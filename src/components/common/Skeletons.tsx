@@ -1,0 +1,47 @@
+import React from "react";
+
+export const LeaderboardSkeleton: React.FC = () => (
+  <div className="w-full max-w-5xl mx-auto rounded-2xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-zinc-900/60 overflow-hidden animate-pulse">
+    <div className="p-5 sm:p-6 border-b border-zinc-200 dark:border-white/10 space-y-4">
+      <div className="flex items-center justify-between gap-4">
+        <div className="h-6 w-44 rounded bg-zinc-200 dark:bg-zinc-800" />
+        <div className="h-9 w-40 rounded-lg bg-zinc-200 dark:bg-zinc-800" />
+      </div>
+      <div className="flex gap-3">
+        <div className="h-10 flex-1 rounded-lg bg-zinc-200 dark:bg-zinc-800" />
+        <div className="h-10 w-32 rounded-lg bg-zinc-200 dark:bg-zinc-800" />
+      </div>
+    </div>
+    <div className="divide-y divide-zinc-200/70 dark:divide-white/5">
+      {Array.from({ length: 10 }).map((_, idx) => (
+        <div key={idx} className="px-4 sm:px-6 py-4 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3 flex-1 min-w-0">
+            <div className="h-4 w-6 rounded bg-zinc-200 dark:bg-zinc-800 shrink-0" />
+            <div className="h-4 w-40 sm:w-56 rounded bg-zinc-200 dark:bg-zinc-800" />
+          </div>
+          <div className="flex items-center gap-3 sm:gap-5 shrink-0">
+            <div className="h-7 w-7 rounded-full bg-zinc-200 dark:bg-zinc-800" />
+            <div className="h-7 w-7 rounded-full bg-zinc-200 dark:bg-zinc-800" />
+            <div className="h-7 w-7 rounded-full bg-zinc-200 dark:bg-zinc-800" />
+            <div className="h-5 w-10 rounded bg-zinc-200 dark:bg-zinc-800" />
+          </div>
+        </div>
+      ))}
+    </div>
+  </div>
+);
+
+export const HomeKpiSkeleton: React.FC = () => (
+  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 animate-pulse">
+    {Array.from({ length: 4 }).map((_, i) => (
+      <div
+        key={i}
+        className="rounded-2xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-zinc-900/60 p-6 space-y-4 min-h-[156px]"
+      >
+        <div className="h-3 w-24 rounded bg-zinc-200 dark:bg-zinc-800" />
+        <div className="h-9 w-28 rounded bg-zinc-200 dark:bg-zinc-800" />
+        <div className="h-8 w-full rounded bg-zinc-200/70 dark:bg-zinc-800/70" />
+      </div>
+    ))}
+  </div>
+);

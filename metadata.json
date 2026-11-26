@@ -1,0 +1,6 @@
+{
+  "name": "APEX PARKOUR WORLD",
+  "description": "An open-source, permissionless speed parkour league dashboard.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

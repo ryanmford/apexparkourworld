@@ -1,0 +1,355 @@
+import { describe, expect, it } from "vitest";
+import {
+  computeAPWState,
+  extractCoachNamesFromCsv,
+  type RawAPWPayloads,
+} from "../apw-compute";
+import {
+  createSlug,
+  extractYouTubeId,
+  getEarnedPlayerBelts,
+  getEventMilestoneLevel,
+  getHighestCoachBelt,
+  getHighestPlayerBelt,
+  getLevelConfig,
+  getNextBeltTarget,
+  isSafeHttpUrl,
+  normalizeForSearch,
+} from "../apw-utils";
+
+const emptyPayloads = (overrides: Partial<RawAPWPayloads> = {}): RawAPWPayloads => ({
+  speedCoursesCsv: "",
+  speedRankingsMCsv: "",
+  speedRankingsFCsv: "",
+  speedLiveFeedCsv: "",
+  skillCoursesCsv: "",
+  skillRankingsMCsv: "",
+  skillRankingsFCsv: "",
+  skillLiveFeedCsv: "",
+  coachesCsv: "",
+  memberTabs: [],
+  ...overrides,
+});
+
+describe("apw-utils belt progression & helpers", () => {
+  it("maps every belt tier boundary accurately from 0 through 100+", () => {
+    const cases: Array<[number, string]> = [
+      [0, "Zero"],
+      [1, "White"],
+      [9, "White"],
+      [10, "Yellow"],
+      [19, "Yellow"],
+      [20, "Orange"],
+      [29, "Orange"],
+      [30, "Red"],
+      [40, "Green"],
+      [50, "Blue"],
+      [60, "Purple"],
+      [70, "Brown"],
+      [80, "Black"],
+      [90, "Onyx"],
+      [99, "Onyx"],
+      [100, "Ether"],
+      [142, "Ether"],
+    ];
+
+    for (const [level, expectedLabel] of cases) {
+      expect(getLevelConfig(level).label).toBe(expectedLabel);
+    }
+  });
+
+  it("computes next belt target thresholds and progress percentages", () => {
+    const zero = getNextBeltTarget(0);
+    expect(zero.isMax).toBe(false);
+    expect(zero.nextThreshold).toBe(1);
+    expect(zero.remaining).toBe(1);
+    expect(zero.progressPct).toBe(0);
+
+    const midBlue = getNextBeltTarget(55);
+    expect(midBlue.currentTier.label).toBe("Blue");
+    expect(midBlue.nextTier.label).toBe("Purple");
+    expect(midBlue.nextThreshold).toBe(60);
+    expect(midBlue.remaining).toBe(5);
+    expect(midBlue.progressPct).toBe(50);
+
+    const ether = getNextBeltTarget(105);
+    expect(ether.isMax).toBe(true);
+    expect(ether.remaining).toBe(0);
+    expect(ether.progressPct).toBe(100);
+  });
+
+  it("normalizes diacritics for slugs and search keys", () => {
+    expect(createSlug("José María-López")).toBe("jose-maria-lopez");
+    expect(normalizeForSearch("  Élodie  ")).toBe("elodie");
+  });
+
+  it("validates only http/https URLs and parses YouTube IDs", () => {
+    expect(isSafeHttpUrl("https://youtu.be/dQw4w9WgXcQ")).toBe(true);
+    expect(isSafeHttpUrl("http://example.com/clip")).toBe(true);
+    expect(isSafeHttpUrl("javascript:alert(1)")).toBe(false);
+    expect(isSafeHttpUrl("data:text/html,<script>")).toBe(false);
+    expect(isSafeHttpUrl("Add link here")).toBe(false);
+
+    expect(extractYouTubeId("https://www.youtube.com/watch?v=dQw4w9WgXcQ")).toBe("dQw4w9WgXcQ");
+    expect(extractYouTubeId("https://youtu.be/dQw4w9WgXcQ?t=12")).toBe("dQw4w9WgXcQ");
+    expect(extractYouTubeId("https://youtube.com/shorts/dQw4w9WgXcQ")).toBe("dQw4w9WgXcQ");
+    expect(extractYouTubeId("https://instagram.com/reel/abc")).toBeNull();
+  });
+
+  it("picks the highest-ranked progression belt for players and coaches", () => {
+    expect(getHighestPlayerBelt({ speedLevel: 0, skillLevel: 0, styleLevel: 0 })).toBeNull();
+
+    const playerTop = getHighestPlayerBelt({ speedLevel: 14, skillLevel: 52, styleLevel: 3 });
+    expect(playerTop?.trackLabel).toBe("Skill");
+    expect(playerTop?.level).toBe(52);
+    expect(playerTop?.config.label).toBe("Blue");
+    expect(playerTop?.config.emoji).toBe("🔵");
+
+    expect(getHighestCoachBelt({ l1: 0, strength: 0, speed: 0, l2: 0, total: 0 })).toBeNull();
+
+    const coachTop = getHighestCoachBelt({ l1: 100, strength: 75, speed: 40, l2: 20, total: 235 });
+    expect(coachTop?.trackLabel).toBe("L1");
+    expect(coachTop?.level).toBe(100);
+    expect(coachTop?.config.label).toBe("Ether");
+    expect(coachTop?.config.emoji).toBe("🔳");
+  });
+
+  it("returns 0, 1, 2, or 3 earned player belts in Speed -> Skill -> Style order", () => {
+    expect(getEarnedPlayerBelts({ speedLevel: 0, skillLevel: 0, styleLevel: 0 })).toEqual([]);
+
+    const one = getEarnedPlayerBelts({ speedLevel: 25, skillLevel: 0, styleLevel: 0 });
+    expect(one.map((b) => [b.trackLabel, b.config.emoji])).toEqual([["Speed", "🟠"]]);
+
+    const two = getEarnedPlayerBelts({ speedLevel: 25, skillLevel: 55, styleLevel: 0 });
+    expect(two.map((b) => [b.trackLabel, b.config.emoji])).toEqual([
+      ["Speed", "🟠"],
+      ["Skill", "🔵"],
+    ]);
+
+    const three = getEarnedPlayerBelts({ speedLevel: 25, skillLevel: 55, styleLevel: 12 });
+    expect(three.map((b) => [b.trackLabel, b.config.emoji])).toEqual([
+      ["Speed", "🟠"],
+      ["Skill", "🔵"],
+      ["Style", "🟡"],
+    ]);
+  });
+
+  it("extracts milestone levels from explicit metadata or event titles", () => {
+    expect(
+      getEventMilestoneLevel({ type: "milestone", milestoneLevel: 60, title: "Reached Level 60 SKILL" }),
+    ).toBe(60);
+    expect(
+      getEventMilestoneLevel({ type: "milestone", title: "Reached Level 40 SPEED" }),
+    ).toBe(40);
+    expect(getEventMilestoneLevel({ type: "run", title: "Level 50 Course" })).toBeNull();
+  });
+});
+
+describe("apw-compute CSV aggregation & scoring rules", () => {
+  it("filters failed/incomplete runs, ignores INTERIM TOP TIME, and merges Speed + Skill case-insensitively", () => {
+    const speedCoursesCsv = [
+      "Course,City,State/Province,Country,Flag,Points",
+      "Boulder Rail,Boulder,CO,USA,🇺🇸,10",
+      "London Vault,London,,UK,🇬🇧,12",
+    ].join("\n");
+
+    const speedLiveFeedCsv = [
+      "Course,Player,Time,Division,Date,🏴,Video",
+      "Boulder Rail,Jane Doe,12.40,F,2025-01-10,🇺🇸,https://youtu.be/abcdefghijk",
+      "London Vault,jane doe,14.10,F,2025-02-05,🇺🇸,",
+      "Boulder Rail,INTERIM TOP TIME,9.99,M,2025-01-01,🇺🇸,",
+      "Boulder Rail,Incomplete Runner,?,M,2025-01-02,🇺🇸,",
+    ].join("\n");
+
+    const skillCoursesCsv = [
+      "Challenge,City,Country,Flag",
+      "Precision Gap,Paris,France,🇫🇷",
+    ].join("\n");
+
+    const skillLiveFeedCsv = [
+      "Challenge,Player,✅ / ❌,Division,Date,Video",
+      "Precision Gap,Jane Doe,✅,F,2025-03-01,https://youtu.be/12345678901",
+      "Precision Gap,Jane Doe,❌,F,2025-03-02,https://youtu.be/12345678901",
+    ].join("\n");
+
+    const state = computeAPWState(
+      emptyPayloads({
+        speedCoursesCsv,
+        speedLiveFeedCsv,
+        skillCoursesCsv,
+        skillLiveFeedCsv,
+      }),
+    );
+
+    expect(state.players).toHaveLength(1);
+    const jane = state.players[0];
+    expect(jane.name).toBe("Jane Doe");
+    expect(jane.slug).toBe("jane-doe");
+    expect(jane.gender).toBe("women");
+    expect(jane.speedRuns).toBe(2);
+    expect(jane.skillRuns).toBe(1);
+    expect(jane.totalRuns).toBe(3);
+    expect(jane.uniqueCountries).toBe(3);
+    expect(jane.uniqueCities).toBe(3);
+    expect(state.kpiStats.totalRuns).toBe(3);
+    expect(state.kpiStats.totalCountries).toBe(3);
+    expect(state.kpiStats.totalVideoProofs).toBe(2);
+  });
+
+  it("parses coaching certification percentages and sums total out of 400", () => {
+    const coachesCsv = [
+      "Name,L1,Strength,Speed,L2",
+      "Alex Coach,100%,85%,90%,50%",
+      "Clamp Test,140%,-10%,N/A,25.6%",
+      "INTERIM TOP TIME,100%,100%,100%,100%",
+    ].join("\n");
+
+    expect(extractCoachNamesFromCsv(coachesCsv)).toEqual(["Alex Coach", "Clamp Test"]);
+
+    const state = computeAPWState(emptyPayloads({ coachesCsv }));
+    expect(state.coaches).toHaveLength(2);
+    expect(state.coaches[0].name).toBe("Alex Coach");
+    expect(state.coaches[0].coaching).toEqual({
+      l1: 100,
+      strength: 85,
+      speed: 90,
+      l2: 50,
+      total: 325,
+    });
+    expect(state.coaches[1].coaching).toEqual({
+      l1: 100,
+      strength: 0,
+      speed: 0,
+      l2: 26,
+      total: 126,
+    });
+  });
+
+  it("enforces Foundations 26/26 badge strictly requiring BOTH checkbox TRUE and valid video proof URL", () => {
+    const coachesCsv = ["Name,L1,Strength,Speed,L2", "Taylor Verified,100%,100%,100%,100%", "Sam MissingLink,50%,0%,0%,0%"].join(
+      "\n",
+    );
+
+    const makeTab = (missingLinkIndex: number | null) => {
+      const rows = ["ColA,Assignment,Done,Video Proof,Date"];
+      for (let i = 1; i <= 26; i++) {
+        const link =
+          missingLinkIndex === i ? "Add link here" : `https://youtu.be/video${String(i).padStart(6, "0")}`;
+        rows.push(`,Training Assignment ${i},TRUE,${link},2025-04-${String((i % 28) + 1).padStart(2, "0")}`);
+      }
+      return rows.join("\n");
+    };
+
+    const state = computeAPWState(
+      emptyPayloads({
+        coachesCsv,
+        memberTabs: [
+          { name: "Taylor Verified", csv: makeTab(null) },
+          { name: "Sam MissingLink", csv: makeTab(14) },
+        ],
+      }),
+    );
+
+    const taylor = state.coaches.find((c) => c.name === "Taylor Verified")!;
+    const sam = state.coaches.find((c) => c.name === "Sam MissingLink")!;
+
+    expect(taylor.foundations?.earned).toBe(true);
+    expect(taylor.foundations?.completedCount).toBe(26);
+    expect(taylor.foundations?.totalCount).toBe(26);
+
+    expect(sam.foundations?.earned).toBe(false);
+    expect(sam.foundations?.completedCount).toBe(25);
+    expect(sam.foundations?.assignments.find((a) => a.number === 14)?.checkedWithoutProof).toBe(true);
+    expect(state.kpiStats.totalFoundationsEarned).toBe(1);
+  });
+
+  it("generates Milestone Audits strictly on run #1 and every 10th run per track chronologically", () => {
+    const speedRows = ["Course,Player,Time,Division,Date,Video"];
+    for (let i = 1; i <= 21; i++) {
+      const day = String(i).padStart(2, "0");
+      speedRows.push(`Course ${i},Milestone Athlete,10.${day},M,2025-01-${day},https://youtu.be/vid${String(i).padStart(8, "0")}`);
+    }
+
+    const skillRows = ["Challenge,Player,✅ / ❌,Division,Date"];
+    skillRows.push("Skill One,Milestone Athlete,✅,M,2025-02-01");
+
+    const state = computeAPWState(
+      emptyPayloads({
+        speedLiveFeedCsv: speedRows.join("\n"),
+        skillLiveFeedCsv: skillRows.join("\n"),
+      }),
+    );
+
+    const athlete = state.players[0];
+    const spdAudits = athlete.audits.filter((a) => a.track === "SPD");
+    const sklAudits = athlete.audits.filter((a) => a.track === "SKL");
+
+    expect(spdAudits.map((a) => a.level)).toEqual([1, 10, 20]);
+    expect(spdAudits[0].courses).toHaveLength(1);
+    expect(spdAudits[0].date).toBe("2025-01-01");
+    expect(spdAudits[1].courses).toHaveLength(10);
+    expect(spdAudits[1].date).toBe("2025-01-10");
+    expect(spdAudits[2].courses).toHaveLength(10);
+    expect(spdAudits[2].date).toBe("2025-01-20");
+
+    expect(sklAudits.map((a) => a.level)).toEqual([1]);
+    expect(sklAudits[0].courses).toHaveLength(1);
+  });
+
+  it("parses STYLE LIVE FEED tab, extracts Video proof links, merges ALL-CAPS players, and generates STL audits", () => {
+    const speedCoursesCsv = "Course,City,State/Province,Country,Flag\nBoulder Rail,Boulder,CO,USA,🇺🇸";
+    const speedLiveFeedCsv = [
+      "Course,Player,Time,Division,Date,🏴,Video",
+      "Boulder Rail,Taylor Carpenter,11.2,F,2024-05-01,🇺🇸,https://youtu.be/speedvid001",
+    ].join("\n");
+
+    const styleRows = [
+      ",,,,,,,,,,,,,,,,",
+      "Date,Player,✅ / ❌,Division,Event,Video proof,City,State,Country,Filmer,Camera,Shoes,Challenge ID,Player ID,Send ID,Country,🏴",
+    ];
+    for (let i = 1; i <= 10; i++) {
+      const day = String(i).padStart(2, "0");
+      styleRows.push(
+        `2025-06-${day},TAYLOR CARPENTER,✅,F,,https://www.youtube.com/shorts/stylevid${day}a,Golden,Colorado,USA,,,,,,,,`,
+      );
+    }
+    styleRows.push(
+      `2025-06-11,TAYLOR CARPENTER,❌,F,,https://www.youtube.com/shorts/failedvid11,Golden,Colorado,USA,,,,,,,,`,
+    );
+    styleRows.push(
+      `2025-06-12,NEW STYLE PLAYER,✅,M,Summer Jam,https://www.youtube.com/shorts/newstyle012,Denver,Colorado,USA,,,,,,,,`,
+    );
+
+    const state = computeAPWState(
+      emptyPayloads({
+        speedCoursesCsv,
+        speedLiveFeedCsv,
+        styleLiveFeedCsv: styleRows.join("\n"),
+      }),
+    );
+
+    const taylor = state.players.find((p) => p.slug === "taylor-carpenter")!;
+    expect(taylor).toBeDefined();
+    expect(taylor.name).toBe("Taylor Carpenter");
+    expect(taylor.speedRuns).toBe(1);
+    expect(taylor.styleRuns).toBe(10);
+    expect(taylor.styleLevel).toBe(10);
+    expect(taylor.totalRuns).toBe(11);
+    expect(taylor.cities).toContain("Golden");
+
+    const stlAudits = taylor.audits.filter((a) => a.track === "STL");
+    expect(stlAudits.map((a) => a.level)).toEqual([1, 10]);
+    expect(stlAudits[0].courses[0].videoUrl).toBe("https://www.youtube.com/shorts/stylevid01a");
+    expect(stlAudits[0].courses[0].flag).toBe("🇺🇸");
+
+    const styleOnly = state.players.find((p) => p.slug === "new-style-player")!;
+    expect(styleOnly).toBeDefined();
+    expect(styleOnly.name).toBe("New Style Player");
+    expect(styleOnly.flag).toBe("🇺🇸");
+    expect(styleOnly.runs[0].course).toBe("Summer Jam (Denver)");
+
+    expect(state.kpiStats.totalStyleRuns).toBe(11);
+    expect(state.kpiStats.totalRuns).toBe(12);
+    expect(state.kpiStats.totalVideoProofs).toBe(12);
+  });
+});
