@@ -445,7 +445,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                         {ev.athleteFlag.split(" ")[0]}
                       </span>
                     )}
-                    <span className="font-medium text-zinc-900 dark:text-zinc-100 shrink-0">
+                    <span className="font-medium text-zinc-900 dark:text-zinc-100 max-w-[52%] sm:max-w-none truncate shrink-0">
                       {ev.athleteName}
                     </span>
                     {trackBadge && (

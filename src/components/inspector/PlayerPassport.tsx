@@ -279,7 +279,7 @@ export const PlayerPassport: React.FC<PlayerPassportProps> = ({
 
         {/* Belt Readout Summary (the primary intentional color moment) */}
         {hasRuns ? (
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="grid grid-cols-3 sm:flex sm:items-center gap-2 shrink-0 w-full sm:w-auto">
             {[
               { label: "Speed", level: athlete.speedLevel },
               { label: "Skill", level: athlete.skillLevel },
@@ -290,7 +290,7 @@ export const PlayerPassport: React.FC<PlayerPassportProps> = ({
                 <div
                   key={label}
                   className={cn(
-                    "flex flex-col items-center justify-center min-w-[74px] px-2.5 py-2 rounded-xl border",
+                    "flex flex-col items-center justify-center sm:min-w-[74px] px-2.5 py-2 rounded-xl border",
                     level === 0
                       ? "border-zinc-200 dark:border-white/10 text-zinc-400 dark:text-zinc-600 bg-transparent"
                       : cfg.color,
@@ -311,7 +311,7 @@ export const PlayerPassport: React.FC<PlayerPassportProps> = ({
             })}
           </div>
         ) : coaching ? (
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <div className="grid grid-cols-4 sm:flex sm:items-center gap-1.5 sm:gap-2 shrink-0 w-full sm:w-auto">
             {[
               { label: "L1", value: coaching.l1 },
               { label: "Str", value: coaching.strength },
@@ -779,7 +779,14 @@ export const PlayerPassport: React.FC<PlayerPassportProps> = ({
         <div className="space-y-3">
           <div className="flex items-center justify-between gap-2">
             <div className="inline-flex bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-white/10 rounded-lg p-0.5">
-              {(["all", "speed", "skill", "style"] as const).map((t) => (
+              {(
+                [
+                  "all",
+                  ...(athlete.speedRuns > 0 ? (["speed"] as const) : []),
+                  ...(athlete.skillRuns > 0 ? (["skill"] as const) : []),
+                  ...(athlete.styleRuns > 0 ? (["style"] as const) : []),
+                ] as const
+              ).map((t) => (
                 <button
                   key={t}
                   type="button"

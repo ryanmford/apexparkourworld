@@ -7,6 +7,8 @@
     "dev": "tsx server.ts",
     "start": "node server.ts",
     "build": "tsc && vite build",
+    "prerender": "tsx scripts/prerender.ts",
+    "build:pages": "npm run build && npm run prerender && cp dist/index.html dist/404.html",
     "lint": "tsc --noEmit",
     "test": "vitest run",
     "preview": "vite preview"

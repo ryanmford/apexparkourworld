@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef } from "react";
 import localforage from "localforage";
 import { CONFIG } from "../lib/apw-utils";
-import { extractCoachNamesFromCsv, type RawAPWPayloads } from "../lib/apw-compute";
+import { computeAPWState, extractCoachNamesFromCsv, type RawAPWPayloads } from "../lib/apw-compute";
 import { useDataStore } from "../store/useDataStore";
 import type { ComputedAPWState } from "../types";
 
@@ -120,6 +120,16 @@ async function fetchDirectGoogleSheetsFallback(): Promise<RawAPWPayloads> {
   };
 }
 
+const IS_STATIC_DEPLOY = import.meta.env.VITE_STATIC_DEPLOY === "true";
+
+async function computeStateWithFallback(rawPayloads: RawAPWPayloads): Promise<ComputedAPWState> {
+  try {
+    return await runComputeInWorker(rawPayloads);
+  } catch {
+    return computeAPWState(rawPayloads);
+  }
+}
+
 export const useAPWData = () => {
   const hydrateState = useDataStore((s) => s.hydrateState);
   const setFetchStatus = useDataStore((s) => s.setFetchStatus);
@@ -152,46 +162,70 @@ export const useAPWData = () => {
       });
 
       try {
-        // Fast path: server-aggregated snapshot with ETag
         let snapshotDone = false;
-        try {
-          const savedEtag =
-            restoredFromCache || !isInitial
-              ? await localforage.getItem<string>(CONFIG.ETAG_KEY)
-              : null;
-          const headers: Record<string, string> = {};
-          if (savedEtag) {
-            headers["If-None-Match"] = savedEtag;
-          }
-          const res = await fetch("/api/snapshot", { headers });
-          if (res.status === 304) {
-            setFetchStatus({ isLoading: false, isSyncing: false, hasError: false });
-            snapshotDone = true;
-          } else if (res.ok) {
-            const contentType = res.headers.get("content-type") || "";
-            if (contentType.includes("application/json")) {
-              const payload = (await res.json()) as ComputedAPWState;
-              if (payload && Array.isArray(payload.allAthletes)) {
-                hydrateState(payload);
-                const etag = res.headers.get("etag");
-                await localforage.setItem(CONFIG.SNAPSHOT_KEY, payload).catch(() => {});
-                if (etag) {
-                  await localforage.setItem(CONFIG.ETAG_KEY, etag).catch(() => {});
+
+        if (!IS_STATIC_DEPLOY) {
+          // Fast path: server-aggregated snapshot with ETag
+          try {
+            const savedEtag =
+              restoredFromCache || !isInitial
+                ? await localforage.getItem<string>(CONFIG.ETAG_KEY)
+                : null;
+            const headers: Record<string, string> = {};
+            if (savedEtag) {
+              headers["If-None-Match"] = savedEtag;
+            }
+            const res = await fetch("/api/snapshot", { headers });
+            if (res.status === 304) {
+              setFetchStatus({ isLoading: false, isSyncing: false, hasError: false });
+              snapshotDone = true;
+            } else if (res.ok) {
+              const contentType = res.headers.get("content-type") || "";
+              if (contentType.includes("application/json")) {
+                const payload = (await res.json()) as ComputedAPWState;
+                if (payload && Array.isArray(payload.allAthletes)) {
+                  hydrateState(payload);
+                  const etag = res.headers.get("etag");
+                  await localforage.setItem(CONFIG.SNAPSHOT_KEY, payload).catch(() => {});
+                  if (etag) {
+                    await localforage.setItem(CONFIG.ETAG_KEY, etag).catch(() => {});
+                  }
+                  snapshotDone = true;
                 }
-                snapshotDone = true;
               }
             }
+          } catch {
+            // Fall through to direct Google Sheets worker path
           }
-        } catch {
-          // Fall through to client worker fallback
+        } else if (!restoredFromCache && useDataStore.getState().allAthletes.length === 0) {
+          // Static deploy fast first paint: hydrate build-time snapshot.json while live Sheets sync
+          try {
+            const staticRes = await fetch(`${import.meta.env.BASE_URL}snapshot.json`);
+            if (staticRes.ok) {
+              const contentType = staticRes.headers.get("content-type") || "";
+              if (contentType.includes("application/json")) {
+                const prebuilt = (await staticRes.json()) as ComputedAPWState;
+                if (prebuilt && Array.isArray(prebuilt.allAthletes) && prebuilt.allAthletes.length > 0) {
+                  hydrateState(prebuilt);
+                  setFetchStatus({ isLoading: false, isSyncing: true, hasError: false });
+                }
+              }
+            }
+          } catch {
+            // Ignore missing static snapshot and proceed to live Google Sheets fetch
+          }
         }
 
-        // Fallback: direct Google Sheets CSV -> Web Worker
+        // Live sync via direct Google Sheets CSV -> Web Worker (primary on static deploys, fallback on server)
         if (!snapshotDone) {
           const rawPayloads = await fetchDirectGoogleSheetsFallback();
-          const computed = await runComputeInWorker(rawPayloads);
-          hydrateState(computed);
-          await localforage.setItem(CONFIG.SNAPSHOT_KEY, computed).catch(() => {});
+          const computed = await computeStateWithFallback(rawPayloads);
+          if (computed.allAthletes.length > 0 || useDataStore.getState().allAthletes.length === 0) {
+            hydrateState(computed);
+            await localforage.setItem(CONFIG.SNAPSHOT_KEY, computed).catch(() => {});
+          } else {
+            setFetchStatus({ isLoading: false, isSyncing: false, hasError: false });
+          }
         }
       } catch (err: unknown) {
         const message = err instanceof Error ? err.message : "Failed to sync data";

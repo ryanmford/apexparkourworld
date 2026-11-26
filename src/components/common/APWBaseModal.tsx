@@ -97,8 +97,13 @@ export const APWBaseModal: React.FC<APWBaseModalProps> = ({
             onClick={(e) => e.stopPropagation()}
             className="relative w-full sm:max-w-3xl max-h-[92dvh] sm:max-h-[88dvh] rounded-t-3xl sm:rounded-3xl border border-zinc-200 dark:border-white/12 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 shadow-2xl flex flex-col overflow-hidden"
           >
+            {/* Mobile Bottom Sheet Handle */}
+            <div className="sm:hidden flex justify-center pt-2.5 pb-0.5 shrink-0" aria-hidden="true">
+              <div className="w-10 h-1 rounded-full bg-zinc-300 dark:bg-zinc-700" />
+            </div>
+
             {/* Sticky Modal Header */}
-            <div className="flex items-center justify-between gap-3 px-4 sm:px-6 py-3 border-b border-zinc-200 dark:border-white/10 bg-white/95 dark:bg-zinc-950/95 shrink-0">
+            <div className="flex items-center justify-between gap-3 px-4 sm:px-6 py-2.5 sm:py-3 border-b border-zinc-200 dark:border-white/10 bg-white/95 dark:bg-zinc-950/95 shrink-0">
               <div className="flex items-center gap-1.5 min-w-0">
                 {(canBack || canForward) && (
                   <div className="flex items-center gap-1 mr-1">
@@ -160,7 +165,7 @@ export const APWBaseModal: React.FC<APWBaseModalProps> = ({
             {/* Scrollable Body */}
             <div
               ref={scrollRef}
-              className="flex-1 overflow-y-auto overscroll-contain p-4 sm:p-6 pb-10"
+              className="flex-1 overflow-y-auto overscroll-contain p-4 sm:p-6 pb-[calc(2.5rem+var(--safe-bottom))]"
             >
               {children}
             </div>

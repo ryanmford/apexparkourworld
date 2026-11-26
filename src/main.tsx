@@ -5,10 +5,12 @@ import App from "./App.tsx";
 import { ErrorBoundary } from "./components/common/ErrorBoundary.tsx";
 import "./index.css";
 
+const routerBasename = import.meta.env.BASE_URL.replace(/\/+$/, "") || "/";
+
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <ErrorBoundary>
-      <BrowserRouter>
+      <BrowserRouter basename={routerBasename}>
         <App />
       </BrowserRouter>
     </ErrorBoundary>

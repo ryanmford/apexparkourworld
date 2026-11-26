@@ -89,6 +89,7 @@ export const APWHeader: React.FC<APWHeaderProps> = ({ onSelectAthlete }) => {
       {mobileSearchOpen && (
         <div className="md:hidden px-4 pb-3 border-t border-zinc-100 dark:border-white/[0.05] pt-2.5">
           <APWGlobalSearch
+            autoFocus
             onSelectAthlete={(athlete, section) => {
               setMobileSearchOpen(false);
               onSelectAthlete(athlete, section);

@@ -12,13 +12,24 @@ import type { Athlete } from "../../types";
 
 interface APWGlobalSearchProps {
   onSelectAthlete: (athlete: Athlete, preferredSection?: "players" | "coaches") => void;
+  autoFocus?: boolean;
 }
 
-export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({ onSelectAthlete }) => {
+export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({
+  onSelectAthlete,
+  autoFocus = false,
+}) => {
   const allAthletes = useDataStore((s) => s.allAthletes);
   const [query, setQuery] = useState("");
   const [isOpen, setIsOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (autoFocus) {
+      inputRef.current?.focus();
+    }
+  }, [autoFocus]);
 
   const results = useMemo(() => {
     const norm = normalizeForSearch(query);
@@ -55,10 +66,11 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({ onSelectAthlet
   }, []);
 
   return (
-    <div ref={containerRef} className="relative w-full max-w-sm">
+    <div ref={containerRef} className="relative w-full">
       <div className="relative flex items-center">
         <Search className="w-4 h-4 text-zinc-400 dark:text-zinc-500 absolute left-3.5 pointer-events-none" />
         <input
+          ref={inputRef}
           type="text"
           value={query}
           onFocus={() => setIsOpen(true)}
@@ -68,7 +80,7 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({ onSelectAthlet
           }}
           placeholder="Search players, coaches, cities..."
           aria-label="Global search"
-          className="w-full min-h-[40px] pl-10 pr-9 py-1.5 rounded-full text-base sm:text-sm bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-white/10 text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-500 outline-none focus:border-blue-500 transition-colors"
+          className="w-full min-h-[42px] pl-10 pr-9 py-1.5 rounded-full text-base bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-white/10 text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-500 outline-none focus:border-blue-500 transition-colors"
         />
         {query && (
           <button
