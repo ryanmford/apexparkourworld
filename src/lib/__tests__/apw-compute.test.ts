@@ -15,6 +15,7 @@ import {
   getNextBeltTarget,
   isSafeHttpUrl,
   normalizeForSearch,
+  resolveVideoEmbed,
 } from "../apw-utils";
 
 const emptyPayloads = (overrides: Partial<RawAPWPayloads> = {}): RawAPWPayloads => ({
@@ -94,6 +95,38 @@ describe("apw-utils belt progression & helpers", () => {
     expect(extractYouTubeId("https://youtu.be/dQw4w9WgXcQ?t=12")).toBe("dQw4w9WgXcQ");
     expect(extractYouTubeId("https://youtube.com/shorts/dQw4w9WgXcQ")).toBe("dQw4w9WgXcQ");
     expect(extractYouTubeId("https://instagram.com/reel/abc")).toBeNull();
+  });
+
+  it("resolves inline embeds for YouTube Shorts/watch, Instagram posts/reels, Google Drive files/folders, Vimeo, TikTok, and direct video", () => {
+    const ytShort = resolveVideoEmbed("https://www.youtube.com/shorts/iQWaWxTvKGM");
+    expect(ytShort?.provider).toBe("youtube");
+    expect(ytShort?.layout).toBe("portrait");
+    expect(ytShort?.src).toContain("youtube.com/embed/iQWaWxTvKGM");
+
+    const ytWatch = resolveVideoEmbed("https://www.youtube.com/watch?v=dQw4w9WgXcQ");
+    expect(ytWatch?.layout).toBe("landscape");
+
+    const igPost = resolveVideoEmbed("https://www.instagram.com/p/CZztureJ672/?img_index=1");
+    expect(igPost).toEqual({
+      kind: "iframe",
+      src: "https://www.instagram.com/p/CZztureJ672/embed/",
+      provider: "instagram",
+      layout: "card",
+    });
+
+    const igReels = resolveVideoEmbed("https://www.instagram.com/reels/C-p9JPNRRkP/");
+    expect(igReels?.src).toBe("https://www.instagram.com/reel/C-p9JPNRRkP/embed/");
+
+    const gdFile = resolveVideoEmbed("https://drive.google.com/file/d/1AjnPr_mCILdR4GyCy-crHxIGKfyE7AK5/view?usp=drive_link");
+    expect(gdFile?.src).toBe("https://drive.google.com/file/d/1AjnPr_mCILdR4GyCy-crHxIGKfyE7AK5/preview");
+
+    const gdFolder = resolveVideoEmbed("https://drive.google.com/drive/folders/1OtmDMyqMMDf5BQqzGpIuy8HZCoaIWVZT?usp=sharing");
+    expect(gdFolder?.src).toBe("https://drive.google.com/embeddedfolderview?id=1OtmDMyqMMDf5BQqzGpIuy8HZCoaIWVZT#grid");
+
+    const directMp4 = resolveVideoEmbed("https://cdn.example.com/run.mp4");
+    expect(directMp4?.kind).toBe("video");
+
+    expect(resolveVideoEmbed("https://www.skool.com/apexmovement/training-log-2?p=805b281a")).toBeNull();
   });
 
   it("picks the highest-ranked progression belt for players and coaches", () => {

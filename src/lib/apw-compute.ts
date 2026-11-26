@@ -92,7 +92,16 @@ const extractSafeHttpUrl = (raw: string): string | undefined => {
   if (isPlaceholderValue(trimmed)) return undefined;
   const match = trimmed.match(/https?:\/\/\S+/i);
   if (!match) return undefined;
-  const candidate = match[0].replace(/[),.;]+$/, "");
+  let candidate = match[0].replace(/[,.;]+$/, "");
+  while (candidate.endsWith(")")) {
+    const opens = (candidate.match(/\(/g) || []).length;
+    const closes = (candidate.match(/\)/g) || []).length;
+    if (closes > opens) {
+      candidate = candidate.slice(0, -1);
+    } else {
+      break;
+    }
+  }
   return isSafeHttpUrl(candidate) ? candidate : undefined;
 };
 

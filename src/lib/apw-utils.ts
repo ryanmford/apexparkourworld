@@ -356,6 +356,101 @@ export const extractYouTubeId = (url: string | null | undefined): string | null 
   return match && match[2] && match[2].length === 11 ? match[2] : null;
 };
 
+export interface VideoEmbedSpec {
+  kind: "iframe" | "video";
+  src: string;
+  provider: "youtube" | "instagram" | "gdrive-file" | "gdrive-folder" | "vimeo" | "tiktok" | "direct";
+  layout: "landscape" | "portrait" | "card";
+}
+
+export const resolveVideoEmbed = (url: string | null | undefined): VideoEmbedSpec | null => {
+  if (!isSafeHttpUrl(url)) return null;
+  const cleaned = url.trim();
+
+  // 1. YouTube (watch, youtu.be, shorts, embed)
+  const ytId = extractYouTubeId(cleaned);
+  if (ytId) {
+    const isShort = /youtube\.com\/shorts\//i.test(cleaned);
+    return {
+      kind: "iframe",
+      src: `https://www.youtube.com/embed/${ytId}?autoplay=1&rel=0&playsinline=1`,
+      provider: "youtube",
+      layout: isShort ? "portrait" : "landscape",
+    };
+  }
+
+  // 2. Instagram (/p/, /reel/, /reels/, /tv/, with or without username prefix)
+  const igMatch = cleaned.match(
+    /instagram\.com\/(?:[^/?#]+\/)?(p|reel|reels|tv)\/([A-Za-z0-9_-]+)/i,
+  );
+  if (igMatch && igMatch[2]) {
+    const rawType = igMatch[1].toLowerCase();
+    const normType = rawType === "reels" ? "reel" : rawType;
+    return {
+      kind: "iframe",
+      src: `https://www.instagram.com/${normType}/${igMatch[2]}/embed/`,
+      provider: "instagram",
+      layout: "card",
+    };
+  }
+
+  // 3. Google Drive file preview
+  const gdFileMatch = cleaned.match(/drive\.google\.com\/file\/d\/([a-zA-Z0-9_-]+)/i);
+  if (gdFileMatch && gdFileMatch[1]) {
+    return {
+      kind: "iframe",
+      src: `https://drive.google.com/file/d/${gdFileMatch[1]}/preview`,
+      provider: "gdrive-file",
+      layout: "landscape",
+    };
+  }
+
+  // 4. Google Drive folder embedded grid
+  const gdFolderMatch = cleaned.match(/drive\.google\.com\/drive\/folders\/([a-zA-Z0-9_-]+)/i);
+  if (gdFolderMatch && gdFolderMatch[1]) {
+    return {
+      kind: "iframe",
+      src: `https://drive.google.com/embeddedfolderview?id=${gdFolderMatch[1]}#grid`,
+      provider: "gdrive-folder",
+      layout: "card",
+    };
+  }
+
+  // 5. Vimeo
+  const vimeoMatch = cleaned.match(/vimeo\.com\/(?:video\/)?(\d+)/i);
+  if (vimeoMatch && vimeoMatch[1]) {
+    return {
+      kind: "iframe",
+      src: `https://player.vimeo.com/video/${vimeoMatch[1]}?autoplay=1`,
+      provider: "vimeo",
+      layout: "landscape",
+    };
+  }
+
+  // 6. TikTok
+  const tiktokMatch = cleaned.match(/tiktok\.com\/@[^/]+\/video\/(\d+)/i);
+  if (tiktokMatch && tiktokMatch[1]) {
+    return {
+      kind: "iframe",
+      src: `https://www.tiktok.com/embed/v2/${tiktokMatch[1]}`,
+      provider: "tiktok",
+      layout: "portrait",
+    };
+  }
+
+  // 7. Direct HTML5 video files
+  if (/\.(mp4|webm|mov|m4v)(\?.*)?$/i.test(cleaned)) {
+    return {
+      kind: "video",
+      src: cleaned,
+      provider: "direct",
+      layout: "landscape",
+    };
+  }
+
+  return null;
+};
+
 export const getDenverDateSeed = (): number => {
   try {
     const parts = new Intl.DateTimeFormat("en-CA", {

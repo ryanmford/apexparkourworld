@@ -1,23 +1,17 @@
-import React, { useEffect } from "react";
-import { ExternalLink, Play, X } from "lucide-react";
+import React, { useEffect, useState } from "react";
+import { ExternalLink, Loader2, Play, X } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import { useAppStore } from "../../store/useAppStore";
-import { extractYouTubeId, isSafeHttpUrl } from "../../lib/apw-utils";
-
-function getGoogleDrivePreviewUrl(url: string): string | null {
-  const match = url.match(/drive\.google\.com\/file\/d\/([a-zA-Z0-9_-]+)/i);
-  if (match && match[1]) {
-    return `https://drive.google.com/file/d/${match[1]}/preview`;
-  }
-  return null;
-}
+import { cn, isSafeHttpUrl, resolveVideoEmbed } from "../../lib/apw-utils";
 
 export const APWVideoModal: React.FC = () => {
   const url = useAppStore((s) => s.playingVideoUrl);
   const title = useAppStore((s) => s.playingVideoTitle);
   const closeVideo = useAppStore((s) => s.closeVideo);
+  const [isFrameLoaded, setIsFrameLoaded] = useState(false);
 
   useEffect(() => {
+    setIsFrameLoaded(false);
     if (!url) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") closeVideo();
@@ -27,17 +21,17 @@ export const APWVideoModal: React.FC = () => {
   }, [url, closeVideo]);
 
   const safeUrl = isSafeHttpUrl(url) ? url : null;
-  const ytId = safeUrl ? extractYouTubeId(safeUrl) : null;
-  const drivePreview = safeUrl ? getGoogleDrivePreviewUrl(safeUrl) : null;
-  const embedSrc = ytId
-    ? `https://www.youtube.com/embed/${ytId}?autoplay=1&rel=0`
-    : drivePreview;
+  const embed = safeUrl ? resolveVideoEmbed(safeUrl) : null;
+
+  const isPortrait = embed?.layout === "portrait";
+  const isInstagram = embed?.provider === "instagram";
+  const isDriveFolder = embed?.provider === "gdrive-folder";
 
   return (
     <AnimatePresence>
       {safeUrl && (
         <div
-          className="fixed inset-0 z-[150] flex items-center justify-center p-4"
+          className="fixed inset-0 z-[150] flex items-center justify-center p-3 sm:p-4"
           role="dialog"
           aria-modal="true"
           aria-label={title || "Video Proof"}
@@ -55,52 +49,103 @@ export const APWVideoModal: React.FC = () => {
             exit={{ opacity: 0, scale: 0.96 }}
             transition={{ duration: 0.16 }}
             onClick={(e) => e.stopPropagation()}
-            className="relative w-full max-w-3xl rounded-2xl border border-white/15 bg-zinc-950 text-white shadow-2xl overflow-hidden"
+            className={cn(
+              "relative w-full rounded-2xl border border-white/15 bg-zinc-950 text-white shadow-2xl overflow-hidden flex flex-col max-h-[92dvh]",
+              isPortrait
+                ? "max-w-[420px]"
+                : isInstagram
+                  ? "max-w-[460px]"
+                  : "max-w-3xl",
+            )}
           >
-            <div className="flex items-center justify-between gap-3 px-4 sm:px-5 py-3 border-b border-white/10">
+            <div className="flex items-center justify-between gap-2.5 px-4 sm:px-5 py-3 border-b border-white/10 shrink-0">
               <div className="min-w-0">
                 <p className="font-display text-sm font-bold truncate">
                   {title || "Video Proof"}
                 </p>
               </div>
-              <div className="flex items-center gap-2 shrink-0">
+              <div className="flex items-center gap-1.5 shrink-0">
                 <a
                   href={safeUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 min-h-[36px] px-3 rounded-lg text-xs font-medium bg-white/10 hover:bg-white/15 text-zinc-100 transition-colors"
+                  aria-label="Open original video source in new tab"
+                  className="inline-flex items-center gap-1.5 min-h-[36px] px-2.5 sm:px-3 rounded-lg text-xs font-medium bg-white/10 hover:bg-white/15 text-zinc-100 transition-colors"
                 >
-                  <span>Open source</span>
+                  <span className="hidden sm:inline">Open source</span>
                   <ExternalLink className="w-3.5 h-3.5" />
                 </a>
                 <button
                   type="button"
                   onClick={closeVideo}
                   aria-label="Close video proof"
-                  className="min-w-[40px] min-h-[40px] rounded-full flex items-center justify-center text-zinc-400 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+                  className="min-w-[38px] min-h-[38px] rounded-full flex items-center justify-center text-zinc-400 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
                 >
                   <X className="w-5 h-5" />
                 </button>
               </div>
             </div>
 
-            {embedSrc ? (
-              <div className="aspect-video w-full bg-black">
-                <iframe
-                  src={embedSrc}
-                  title={title || "Video proof player"}
-                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                  allowFullScreen
-                  className="w-full h-full border-0"
-                />
-              </div>
+            {embed ? (
+              embed.kind === "video" ? (
+                <div className="w-full bg-black flex items-center justify-center">
+                  <video
+                    key={embed.src}
+                    src={embed.src}
+                    controls
+                    autoPlay
+                    playsInline
+                    className="w-full max-h-[78dvh] bg-black"
+                  />
+                </div>
+              ) : (
+                <div
+                  className={cn(
+                    "relative w-full overflow-hidden",
+                    isInstagram || isDriveFolder ? "bg-white" : "bg-black",
+                    isPortrait
+                      ? "aspect-[9/16] max-h-[78dvh] mx-auto"
+                      : isInstagram
+                        ? "h-[min(78dvh,640px)]"
+                        : isDriveFolder
+                          ? "h-[min(74dvh,560px)]"
+                          : "aspect-video",
+                  )}
+                >
+                  {!isFrameLoaded && (
+                    <div
+                      className={cn(
+                        "absolute inset-0 flex items-center justify-center pointer-events-none",
+                        isInstagram || isDriveFolder
+                          ? "bg-zinc-950 text-zinc-400"
+                          : "bg-black text-zinc-400",
+                      )}
+                    >
+                      <Loader2 className="w-6 h-6 animate-spin" />
+                    </div>
+                  )}
+                  <iframe
+                    key={embed.src}
+                    src={embed.src}
+                    title={title || "Video proof player"}
+                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                    allowFullScreen
+                    referrerPolicy="strict-origin-when-cross-origin"
+                    onLoad={() => setIsFrameLoaded(true)}
+                    className={cn(
+                      "w-full h-full border-0 transition-opacity duration-200",
+                      isFrameLoaded ? "opacity-100" : "opacity-0",
+                    )}
+                  />
+                </div>
+              )
             ) : (
               <div className="p-8 sm:p-10 text-center space-y-4">
                 <div className="w-12 h-12 rounded-2xl bg-white/10 mx-auto flex items-center justify-center text-blue-400">
                   <Play className="w-5 h-5" />
                 </div>
                 <p className="text-sm text-zinc-300 max-w-md mx-auto">
-                  This host blocks inline embedding. Open the verified video proof directly in a new tab.
+                  This host cannot play inline inside the app. Open the verified proof directly in a new tab.
                 </p>
                 <a
                   href={safeUrl}
