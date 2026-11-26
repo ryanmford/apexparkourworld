@@ -2,13 +2,11 @@ import React, { useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import {
   Award,
-  Check,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
   Circle,
   ExternalLink,
-  Link2,
   Play,
   Swords,
 } from "lucide-react";
@@ -69,7 +67,6 @@ export const PlayerPassport: React.FC<PlayerPassportProps> = ({
 
   const [searchParams, setSearchParams] = useSearchParams();
   const [expandedAudit, setExpandedAudit] = useState<string | null>(null);
-  const [copiedLink, setCopiedLink] = useState(false);
 
   const rawTab = searchParams.get("tab") as PassportTab | null;
   const currentTab: PassportTab =
@@ -112,22 +109,16 @@ export const PlayerPassport: React.FC<PlayerPassportProps> = ({
     );
   };
 
-  const handleCopyLink = () => {
-    if (typeof navigator === "undefined" || !navigator.clipboard) return;
-    navigator.clipboard
-      .writeText(window.location.href)
-      .then(() => {
-        setCopiedLink(true);
-        window.setTimeout(() => setCopiedLink(false), 1800);
-      })
-      .catch(() => {});
-  };
-
   const speedNext = getNextBeltTarget(athlete.speedLevel);
   const skillNext = getNextBeltTarget(athlete.skillLevel);
   const styleNext = getNextBeltTarget(athlete.styleLevel);
   const earnedPlayerBelts = getEarnedPlayerBelts(athlete);
   const coachHighest = getHighestCoachBelt(coaching);
+  const activeRunTracks = [
+    ...(athlete.speedRuns > 0 ? (["speed"] as const) : []),
+    ...(athlete.skillRuns > 0 ? (["skill"] as const) : []),
+    ...(athlete.styleRuns > 0 ? (["style"] as const) : []),
+  ];
 
   const filteredRuns = useMemo(() => {
     const list =
@@ -179,39 +170,53 @@ export const PlayerPassport: React.FC<PlayerPassportProps> = ({
             )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-zinc-500 dark:text-zinc-400">
-            {hasRuns && (
-              <span className="font-mono tabular-nums text-zinc-700 dark:text-zinc-300">
-                {athlete.totalRuns} total runs
-              </span>
-            )}
-            {athlete.uniqueCountries > 0 && (
-              <>
-                <span aria-hidden="true">·</span>
-                <span>
+          {(() => {
+            const metaItems: React.ReactNode[] = [];
+            if (hasRuns) {
+              metaItems.push(
+                <span key="runs" className="font-mono tabular-nums text-zinc-700 dark:text-zinc-300">
+                  {athlete.totalRuns} total runs
+                </span>,
+              );
+            }
+            if (athlete.uniqueCountries > 0) {
+              metaItems.push(
+                <span key="geo">
                   {athlete.uniqueCities} {athlete.uniqueCities === 1 ? "city" : "cities"},{" "}
                   {athlete.uniqueCountries}{" "}
                   {athlete.uniqueCountries === 1 ? "country" : "countries"}
-                </span>
-              </>
-            )}
-            {coaching && (
-              <>
-                <span aria-hidden="true">·</span>
-                <span className="font-mono tabular-nums">
+                </span>,
+              );
+            }
+            if (coaching) {
+              metaItems.push(
+                <span key="coach" className="font-mono tabular-nums">
                   Coach {coaching.total}/400
-                </span>
-              </>
-            )}
-            {athlete.foundations?.earned && (
-              <>
-                <span aria-hidden="true">·</span>
-                <span className="inline-flex items-center gap-1 font-medium text-emerald-600 dark:text-emerald-400">
+                </span>,
+              );
+            }
+            if (athlete.foundations?.earned) {
+              metaItems.push(
+                <span
+                  key="foundations"
+                  className="inline-flex items-center gap-1 font-medium text-emerald-600 dark:text-emerald-400"
+                >
                   <Award className="w-3.5 h-3.5" /> Foundations 26/26
-                </span>
-              </>
-            )}
-          </div>
+                </span>,
+              );
+            }
+            if (metaItems.length === 0) return null;
+            return (
+              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-zinc-500 dark:text-zinc-400">
+                {metaItems.map((node, i) => (
+                  <React.Fragment key={i}>
+                    {i > 0 && <span aria-hidden="true">·</span>}
+                    {node}
+                  </React.Fragment>
+                ))}
+              </div>
+            );
+          })()}
 
           {/* Quiet action links */}
           <div className="flex flex-wrap items-center gap-3 pt-0.5 text-xs">
@@ -227,18 +232,6 @@ export const PlayerPassport: React.FC<PlayerPassportProps> = ({
             >
               <Swords className="w-3.5 h-3.5" />
               <span>{isCompareOpen ? "Hide compare" : "Compare"}</span>
-            </button>
-
-            <span className="text-zinc-300 dark:text-zinc-700" aria-hidden="true">
-              ·
-            </span>
-            <button
-              type="button"
-              onClick={handleCopyLink}
-              className="inline-flex items-center gap-1.5 text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white transition-colors cursor-pointer"
-            >
-              {copiedLink ? <Check className="w-3.5 h-3.5" /> : <Link2 className="w-3.5 h-3.5" />}
-              <span>{copiedLink ? "Copied" : "Copy link"}</span>
             </button>
 
             {athlete.speedRuns > 0 && (
@@ -440,9 +433,13 @@ export const PlayerPassport: React.FC<PlayerPassportProps> = ({
                 )}
 
                 {foundations && (
-                  <div className="space-y-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab("foundations")}
+                    className="w-full text-left space-y-1.5 group cursor-pointer"
+                  >
                     <div className="flex items-center justify-between text-xs gap-2">
-                      <span className="inline-flex items-center gap-1.5 font-medium text-zinc-800 dark:text-zinc-200">
+                      <span className="inline-flex items-center gap-1.5 font-medium text-zinc-800 dark:text-zinc-200 group-hover:text-zinc-950 dark:group-hover:text-white transition-colors">
                         <Award className="w-3.5 h-3.5 text-emerald-500" />
                         <span>Foundations Badge</span>
                       </span>
@@ -469,13 +466,17 @@ export const PlayerPassport: React.FC<PlayerPassportProps> = ({
                         }}
                       />
                     </div>
-                  </div>
+                  </button>
                 )}
 
                 {coaching && (
-                  <div className="space-y-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab("coaching")}
+                    className="w-full text-left space-y-1.5 group cursor-pointer"
+                  >
                     <div className="flex items-center justify-between text-xs gap-2">
-                      <span className="inline-flex items-center gap-1.5 font-medium text-zinc-800 dark:text-zinc-200">
+                      <span className="inline-flex items-center gap-1.5 font-medium text-zinc-800 dark:text-zinc-200 group-hover:text-zinc-950 dark:group-hover:text-white transition-colors">
                         <span>Coaching Certifications</span>
                         {coachHighest && (
                           <>
@@ -501,7 +502,7 @@ export const PlayerPassport: React.FC<PlayerPassportProps> = ({
                         style={{ width: `${Math.min(100, Math.round((coaching.total / 400) * 100))}%` }}
                       />
                     </div>
-                  </div>
+                  </button>
                 )}
               </div>
             </div>
@@ -659,7 +660,7 @@ export const PlayerPassport: React.FC<PlayerPassportProps> = ({
                   )}
                   <span
                     className={cn(
-                      "truncate",
+                      "leading-snug break-words",
                       item.completed
                         ? "text-zinc-900 dark:text-zinc-100 font-medium"
                         : "text-zinc-500 dark:text-zinc-500",
@@ -700,37 +701,39 @@ export const PlayerPassport: React.FC<PlayerPassportProps> = ({
       {/* TAB: COACHING */}
       {currentTab === "coaching" && coaching && (
         <div className="space-y-4">
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-            {[
-              { label: "L1", value: coaching.l1 },
-              { label: "Strength", value: coaching.strength },
-              { label: "Speed", value: coaching.speed },
-              { label: "L2", value: coaching.l2 },
-            ].map(({ label, value }) => {
-              const cfg = getLevelConfig(value);
-              return (
-                <div
-                  key={label}
-                  className={cn(
-                    "rounded-xl border p-3.5 flex flex-col items-center justify-center",
-                    value === 0
-                      ? "border-zinc-200 dark:border-white/10 text-zinc-400 dark:text-zinc-600 bg-transparent"
-                      : cfg.color,
-                  )}
-                >
-                  <span className="font-display text-[10px] font-bold uppercase tracking-wider opacity-90">
-                    {label}
-                  </span>
-                  <span className="font-mono text-2xl font-bold tabular-nums mt-1 leading-none">
-                    {value}
-                  </span>
-                  <span className="font-display text-[10px] font-semibold opacity-80 mt-1">
-                    {cfg.label} · {value}%
-                  </span>
-                </div>
-              );
-            })}
-          </div>
+          {hasRuns && (
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+              {[
+                { label: "L1", value: coaching.l1 },
+                { label: "Strength", value: coaching.strength },
+                { label: "Speed", value: coaching.speed },
+                { label: "L2", value: coaching.l2 },
+              ].map(({ label, value }) => {
+                const cfg = getLevelConfig(value);
+                return (
+                  <div
+                    key={label}
+                    className={cn(
+                      "rounded-xl border p-3.5 flex flex-col items-center justify-center",
+                      value === 0
+                        ? "border-zinc-200 dark:border-white/10 text-zinc-400 dark:text-zinc-600 bg-transparent"
+                        : cfg.color,
+                    )}
+                  >
+                    <span className="font-display text-[10px] font-bold uppercase tracking-wider opacity-90">
+                      {label}
+                    </span>
+                    <span className="font-mono text-2xl font-bold tabular-nums mt-1 leading-none">
+                      {value}
+                    </span>
+                    <span className="font-display text-[10px] font-semibold opacity-80 mt-1">
+                      {cfg.label} · {value}%
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          )}
 
           <div className="space-y-2.5">
             {[
@@ -778,30 +781,29 @@ export const PlayerPassport: React.FC<PlayerPassportProps> = ({
       {currentTab === "runs" && hasRuns && (
         <div className="space-y-3">
           <div className="flex items-center justify-between gap-2">
-            <div className="inline-flex bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-white/10 rounded-lg p-0.5">
-              {(
-                [
-                  "all",
-                  ...(athlete.speedRuns > 0 ? (["speed"] as const) : []),
-                  ...(athlete.skillRuns > 0 ? (["skill"] as const) : []),
-                  ...(athlete.styleRuns > 0 ? (["style"] as const) : []),
-                ] as const
-              ).map((t) => (
-                <button
-                  key={t}
-                  type="button"
-                  onClick={() => setRunTrackFilter(t)}
-                  className={cn(
-                    "px-3 py-1.5 rounded-md text-xs font-display font-bold uppercase tracking-wider transition-colors cursor-pointer",
-                    runTrackFilter === t
-                      ? "bg-white dark:bg-zinc-800 text-zinc-950 dark:text-white shadow-sm"
-                      : "text-zinc-500 dark:text-zinc-400",
-                  )}
-                >
-                  {t}
-                </button>
-              ))}
-            </div>
+            {activeRunTracks.length > 1 ? (
+              <div className="inline-flex bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-white/10 rounded-lg p-0.5">
+                {(["all", ...activeRunTracks] as const).map((t) => (
+                  <button
+                    key={t}
+                    type="button"
+                    onClick={() => setRunTrackFilter(t)}
+                    className={cn(
+                      "px-3 py-1.5 rounded-md text-xs font-display font-bold uppercase tracking-wider transition-colors cursor-pointer",
+                      runTrackFilter === t
+                        ? "bg-white dark:bg-zinc-800 text-zinc-950 dark:text-white shadow-sm"
+                        : "text-zinc-500 dark:text-zinc-400",
+                    )}
+                  >
+                    {t}
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <span className="font-display text-xs font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                {activeRunTracks[0] ? `${activeRunTracks[0]} runs` : "Runs"}
+              </span>
+            )}
             <span className="font-mono text-xs text-zinc-500 tabular-nums">
               {filteredRuns.length} logged
             </span>

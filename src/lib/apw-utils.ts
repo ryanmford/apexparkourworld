@@ -2,10 +2,10 @@ import type { ThemeMode } from "../theme-context";
 import type { Athlete, CoachStats, TickerEvent, Track } from "../types";
 
 export const CONFIG = {
-  SNAPSHOT_KEY: "apw_snapshot_vault_v1",
-  ETAG_KEY: "apw_snapshot_etag_v1",
+  SNAPSHOT_KEY: "apw_snapshot_vault_v2",
+  ETAG_KEY: "apw_snapshot_etag_v2",
   THEME_KEY: "apw_theme_v1",
-  REFRESH_INTERVAL_MS: 5 * 60 * 1000,
+  REFRESH_INTERVAL_MS: 2 * 60 * 1000,
   SPEED_SHEET_ID: "1DcLZyAO2QZij_176vsC7_rWWTVbxwt8X9Jw7YWM_7j4",
   SKILL_SHEET_ID: "19qI0mQJc4iW_tz-OycA1atgAM4qMzrS_diChMAbrobo",
   COACHES_SHEET_ID: "1m7E-gBABELz5qRr6YvhkQXqLAK6QEunLYQ5LVRjZjFY",

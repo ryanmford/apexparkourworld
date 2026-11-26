@@ -117,7 +117,7 @@ export const APWCompareDrawer: React.FC<APWCompareDrawerProps> = ({
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Pick a player or coach to compare..."
+              placeholder="search to compare..."
               className="w-full min-h-[42px] bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-white/10 rounded-xl pl-9 pr-4 py-2 text-base text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-500 outline-none focus:border-zinc-500 dark:focus:border-white/30"
             />
           </div>

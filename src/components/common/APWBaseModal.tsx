@@ -27,6 +27,7 @@ export const APWBaseModal: React.FC<APWBaseModalProps> = ({
 }) => {
   const scrollRef = useRef<HTMLDivElement>(null);
   const [copied, setCopied] = useState(false);
+  const [isScrolled, setIsScrolled] = useState(false);
 
   useEffect(() => {
     if (!copied) return;
@@ -51,6 +52,7 @@ export const APWBaseModal: React.FC<APWBaseModalProps> = ({
   useLayoutEffect(() => {
     if (isOpen && scrollRef.current) {
       scrollRef.current.scrollTo({ top: 0, behavior: "instant" });
+      setIsScrolled(false);
     }
   }, [isOpen, historyKey]);
 
@@ -60,8 +62,9 @@ export const APWBaseModal: React.FC<APWBaseModalProps> = ({
       try {
         await navigator.share({ title: `${title} | APEX PARKOUR WORLD`, url });
         return;
-      } catch {
-        // User cancelled or share unsupported; fall back to clipboard
+      } catch (err) {
+        if (err instanceof Error && err.name === "AbortError") return;
+        // Share unsupported or failed; fall back to clipboard
       }
     }
     try {
@@ -103,7 +106,13 @@ export const APWBaseModal: React.FC<APWBaseModalProps> = ({
             </div>
 
             {/* Sticky Modal Header */}
-            <div className="flex items-center justify-between gap-3 px-4 sm:px-6 py-2.5 sm:py-3 border-b border-zinc-200 dark:border-white/10 bg-white/95 dark:bg-zinc-950/95 shrink-0">
+            <div
+              className={`flex items-center justify-between gap-3 px-4 sm:px-6 py-2.5 sm:py-3 border-b bg-white/95 dark:bg-zinc-950/95 shrink-0 transition-colors duration-150 ${
+                isScrolled
+                  ? "border-zinc-200 dark:border-white/10"
+                  : "border-transparent"
+              }`}
+            >
               <div className="flex items-center gap-1.5 min-w-0">
                 {(canBack || canForward) && (
                   <div className="flex items-center gap-1 mr-1">
@@ -127,7 +136,11 @@ export const APWBaseModal: React.FC<APWBaseModalProps> = ({
                     </button>
                   </div>
                 )}
-                <span className="font-display text-xs font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 truncate">
+                <span
+                  className={`font-display text-xs font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 truncate transition-opacity duration-150 ${
+                    isScrolled ? "opacity-100" : "opacity-0 pointer-events-none"
+                  }`}
+                >
                   {title}
                 </span>
               </div>
@@ -165,7 +178,11 @@ export const APWBaseModal: React.FC<APWBaseModalProps> = ({
             {/* Scrollable Body */}
             <div
               ref={scrollRef}
-              className="flex-1 overflow-y-auto overscroll-contain p-4 sm:p-6 pb-[calc(2.5rem+var(--safe-bottom))]"
+              onScroll={(e) => {
+                const next = e.currentTarget.scrollTop > 44;
+                if (next !== isScrolled) setIsScrolled(next);
+              }}
+              className="flex-1 overflow-y-auto overscroll-contain px-4 sm:px-6 pt-1 pb-[calc(2.5rem+var(--safe-bottom))]"
             >
               {children}
             </div>

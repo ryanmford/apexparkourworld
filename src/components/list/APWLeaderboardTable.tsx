@@ -5,7 +5,6 @@ import { Award, ChevronDown, Search, X } from "lucide-react";
 import {
   calculateLevel,
   cn,
-  getEarnedPlayerBelts,
   getLevelConfig,
   normalizeForSearch,
 } from "../../lib/apw-utils";
@@ -263,9 +262,11 @@ export const APWLeaderboardTable: React.FC<APWLeaderboardTableProps> = ({
                   </button>
                 </>
               )}
-              <span className="sm:hidden text-[11px] text-zinc-400 dark:text-zinc-500">
-                · Swipe stats →
-              </span>
+              {mode === "coaches" && (
+                <span className="sm:hidden text-[11px] text-zinc-400 dark:text-zinc-500">
+                  · Swipe stats →
+                </span>
+              )}
             </div>
           </div>
 
@@ -307,8 +308,8 @@ export const APWLeaderboardTable: React.FC<APWLeaderboardTableProps> = ({
               onChange={(e) => handleSearchChange(e.target.value)}
               placeholder={
                 mode === "players"
-                  ? "Filter by player, city, or country..."
-                  : "Filter coaches by name..."
+                  ? "search players..."
+                  : "search coaches..."
               }
               aria-label={mode === "players" ? "Filter players" : "Filter coaches"}
               className="w-full min-h-[44px] bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-white/10 text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-500 text-base rounded-xl pl-10 pr-10 py-2 outline-none focus:border-zinc-500 dark:focus:border-white/30 transition-colors"
@@ -367,11 +368,11 @@ export const APWLeaderboardTable: React.FC<APWLeaderboardTableProps> = ({
 
       {/* Horizontally scrollable table on mobile with sticky left Rank + Name column */}
       <div className="overflow-x-auto overscroll-x-contain">
-        <div className={mode === "players" ? "min-w-[464px] sm:min-w-0" : "min-w-[496px] sm:min-w-0"}>
+        <div className={mode === "players" ? "min-w-[336px] sm:min-w-0" : "min-w-[364px] sm:min-w-0"}>
           {/* Column Header Row */}
           {mode === "players" ? (
-            <div className="grid grid-cols-[224px_58px_58px_58px_66px] sm:grid-cols-[1fr_80px_80px_80px_84px] items-center bg-zinc-50 dark:bg-[#09090b] border-b border-zinc-200 dark:border-white/10">
-              <div className="flex items-center gap-2 sm:gap-3 pl-3 sm:pl-6 pr-2 py-3 max-sm:sticky max-sm:left-0 max-sm:z-10 max-sm:bg-zinc-50 max-sm:dark:bg-[#09090b] max-sm:border-r max-sm:border-zinc-200/80 max-sm:dark:border-white/[0.08]">
+            <div className="grid grid-cols-[minmax(152px,1fr)_45px_45px_45px_49px] sm:grid-cols-[1fr_80px_80px_80px_84px] items-center bg-zinc-50 dark:bg-[#09090b] border-b border-zinc-200 dark:border-white/10">
+              <div className="flex items-center gap-1.5 sm:gap-3 pl-3 sm:pl-6 pr-2 py-3 max-sm:sticky max-sm:left-0 max-sm:z-10 max-sm:bg-zinc-50 max-sm:dark:bg-[#09090b] max-sm:border-r max-sm:border-zinc-200/80 max-sm:dark:border-white/[0.08]">
                 <span className="w-5 sm:w-8 text-[10px] sm:text-xs font-display font-bold uppercase tracking-wider text-zinc-500 text-center shrink-0">
                   #
                 </span>
@@ -410,8 +411,8 @@ export const APWLeaderboardTable: React.FC<APWLeaderboardTableProps> = ({
               </div>
             </div>
           ) : (
-            <div className="grid grid-cols-[204px_56px_56px_56px_56px_68px] sm:grid-cols-[1fr_76px_84px_76px_76px_84px] items-center bg-zinc-50 dark:bg-[#09090b] border-b border-zinc-200 dark:border-white/10">
-              <div className="flex items-center gap-2 sm:gap-3 pl-3 sm:pl-6 pr-2 py-3 max-sm:sticky max-sm:left-0 max-sm:z-10 max-sm:bg-zinc-50 max-sm:dark:bg-[#09090b] max-sm:border-r max-sm:border-zinc-200/80 max-sm:dark:border-white/[0.08]">
+            <div className="grid grid-cols-[minmax(140px,1fr)_44px_44px_44px_44px_48px] sm:grid-cols-[1fr_76px_84px_76px_76px_84px] items-center bg-zinc-50 dark:bg-[#09090b] border-b border-zinc-200 dark:border-white/10">
+              <div className="flex items-center gap-1.5 sm:gap-3 pl-3 sm:pl-6 pr-2 py-3 max-sm:sticky max-sm:left-0 max-sm:z-10 max-sm:bg-zinc-50 max-sm:dark:bg-[#09090b] max-sm:border-r max-sm:border-zinc-200/80 max-sm:dark:border-white/[0.08]">
                 <span className="w-5 sm:w-8 text-[10px] sm:text-xs font-display font-bold uppercase tracking-wider text-zinc-500 text-center shrink-0">
                   #
                 </span>
@@ -480,7 +481,6 @@ export const APWLeaderboardTable: React.FC<APWLeaderboardTableProps> = ({
                   if (!athlete) return null;
                   const rank = vRow.index + 1;
                   const topOffset = vRow.start - virtualizer.options.scrollMargin;
-                  const earnedPlayerBelts = mode === "players" ? getEarnedPlayerBelts(athlete) : [];
                   const totalColor =
                     mode === "players" || (athlete.coaching?.total || 0) > 0
                       ? "text-zinc-950 dark:text-white"
@@ -505,11 +505,11 @@ export const APWLeaderboardTable: React.FC<APWLeaderboardTableProps> = ({
                         className={cn(
                           "group w-full text-left border-b border-zinc-100 dark:border-white/[0.05] hover:bg-zinc-50 dark:hover:bg-[#141418] transition-colors cursor-pointer items-center min-h-[56px]",
                           mode === "players"
-                            ? "grid grid-cols-[224px_58px_58px_58px_66px] sm:grid-cols-[1fr_80px_80px_80px_84px]"
-                            : "grid grid-cols-[204px_56px_56px_56px_56px_68px] sm:grid-cols-[1fr_76px_84px_76px_76px_84px]",
+                            ? "grid grid-cols-[minmax(152px,1fr)_45px_45px_45px_49px] sm:grid-cols-[1fr_80px_80px_80px_84px]"
+                            : "grid grid-cols-[minmax(140px,1fr)_44px_44px_44px_44px_48px] sm:grid-cols-[1fr_76px_84px_76px_76px_84px]",
                         )}
                       >
-                        <div className="flex items-center gap-2 sm:gap-3 pl-3 sm:pl-6 pr-2.5 min-h-[56px] min-w-0 max-sm:sticky max-sm:left-0 max-sm:z-10 max-sm:bg-white max-sm:dark:bg-[#0c0c0f] max-sm:group-hover:bg-zinc-50 max-sm:dark:group-hover:bg-[#141418] max-sm:border-r max-sm:border-zinc-200/70 max-sm:dark:border-white/[0.07] max-sm:shadow-[4px_0_10px_-6px_rgba(0,0,0,0.3)] transition-colors">
+                        <div className="flex items-center gap-1.5 sm:gap-3 pl-3 sm:pl-6 pr-2 min-h-[56px] min-w-0 max-sm:sticky max-sm:left-0 max-sm:z-10 max-sm:bg-white max-sm:dark:bg-[#0c0c0f] max-sm:group-hover:bg-zinc-50 max-sm:dark:group-hover:bg-[#141418] max-sm:border-r max-sm:border-zinc-200/70 max-sm:dark:border-white/[0.07] max-sm:shadow-[4px_0_10px_-6px_rgba(0,0,0,0.3)] transition-colors">
                           <span
                             className={cn(
                               "w-5 sm:w-8 font-mono text-xs sm:text-sm font-bold tabular-nums text-center shrink-0",
@@ -534,24 +534,6 @@ export const APWLeaderboardTable: React.FC<APWLeaderboardTableProps> = ({
                             <span className="font-medium text-zinc-900 dark:text-zinc-100 truncate">
                               {athlete.name}
                             </span>
-                            {earnedPlayerBelts.length > 0 && (
-                              <span
-                                className="inline-flex items-center gap-[0.35em] shrink-0"
-                                aria-label={earnedPlayerBelts
-                                  .map((b) => `${b.trackLabel} ${b.config.label}`)
-                                  .join(", ")}
-                              >
-                                {earnedPlayerBelts.map((badge) => (
-                                  <span
-                                    key={badge.trackLabel}
-                                    className="emoji-font text-xs sm:text-sm leading-none"
-                                    title={`${badge.trackLabel}: ${badge.config.label} (Lvl ${badge.level})`}
-                                  >
-                                    {badge.config.emoji}
-                                  </span>
-                                ))}
-                              </span>
-                            )}
                             {athlete.foundations?.earned && (
                               <Award
                                 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0"

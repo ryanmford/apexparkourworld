@@ -78,7 +78,7 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({
             setQuery(e.target.value);
             setIsOpen(true);
           }}
-          placeholder="Search players, coaches, cities..."
+          placeholder="search Apex Parkour World..."
           aria-label="Global search"
           className="w-full min-h-[42px] pl-10 pr-9 py-1.5 rounded-full text-base bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-white/10 text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-500 outline-none focus:border-blue-500 transition-colors"
         />

@@ -18,7 +18,8 @@ import {
 import type { ComputedAPWState } from "./src/types.ts";
 
 const PORT = Number(process.env.PORT || 3000);
-const CACHE_TTL_MS = 5 * 60 * 1000;
+const CACHE_TTL_MS = 60 * 1000;
+const MIN_FORCE_REFRESH_MS = 10 * 1000;
 
 const ALLOWED_SHEETS: Record<string, string> = {
   speed: CONFIG.SPEED_SHEET_ID,
@@ -39,7 +40,10 @@ function escapeHtml(str: string): string {
 
 async function fetchCsvWithTimeout(url: string, timeoutMs = 12000): Promise<string> {
   try {
-    const res = await fetch(url, { signal: AbortSignal.timeout(timeoutMs) });
+    const res = await fetch(url, {
+      cache: "no-store",
+      signal: AbortSignal.timeout(timeoutMs),
+    });
     if (!res.ok) return "";
     return await res.text();
   } catch {
@@ -133,11 +137,14 @@ async function buildFreshSnapshot(): Promise<SnapshotCacheEntry> {
 
 async function getSnapshot(forceRefresh = false): Promise<SnapshotCacheEntry> {
   const now = Date.now();
+  if (snapshotCache && forceRefresh && now - snapshotCache.fetchedAt < MIN_FORCE_REFRESH_MS) {
+    return snapshotCache;
+  }
   if (snapshotCache && !forceRefresh && now - snapshotCache.fetchedAt < CACHE_TTL_MS) {
     return snapshotCache;
   }
 
-  // Stale-while-revalidate if we already have cached data
+  // Stale-while-revalidate for passive requests when cached data exists
   if (snapshotCache && !forceRefresh) {
     if (!inflightSnapshot) {
       inflightSnapshot = buildFreshSnapshot().finally(() => {
@@ -323,10 +330,11 @@ async function startServer() {
 
   app.get("/api/snapshot", async (req, res) => {
     try {
-      const entry = await getSnapshot();
+      const forceRefresh = req.query.refresh === "1" || req.query.refresh === "true";
+      const entry = await getSnapshot(forceRefresh);
       res.setHeader("ETag", entry.etag);
-      res.setHeader("Cache-Control", "public, max-age=60, stale-while-revalidate=240");
-      if (req.headers["if-none-match"] === entry.etag) {
+      res.setHeader("Cache-Control", forceRefresh ? "no-store" : "no-cache");
+      if (!forceRefresh && req.headers["if-none-match"] === entry.etag) {
         return res.status(304).end();
       }
       res.setHeader("Content-Type", "application/json; charset=utf-8");

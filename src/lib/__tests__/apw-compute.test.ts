@@ -225,17 +225,62 @@ describe("apw-compute CSV aggregation & scoring rules", () => {
     });
   });
 
-  it("enforces Foundations 26/26 badge strictly requiring BOTH checkbox TRUE and valid video proof URL", () => {
-    const coachesCsv = ["Name,L1,Strength,Speed,L2", "Taylor Verified,100%,100%,100%,100%", "Sam MissingLink,50%,0%,0%,0%"].join(
-      "\n",
-    );
+  it("enforces Foundations 26/26 badge across renamed (N/26) assignments and legacy Training Assignment rows", () => {
+    const coachesCsv = [
+      "Name,L1,Strength,Speed,L2",
+      "Taylor Verified,100%,100%,100%,100%",
+      "Sam MissingLink,50%,0%,0%,0%",
+      "Legacy Athlete,100%,0%,0%,0%",
+    ].join("\n");
 
-    const makeTab = (missingLinkIndex: number | null) => {
-      const rows = ["ColA,Assignment,Done,Video Proof,Date"];
-      for (let i = 1; i <= 26; i++) {
+    const renamedAssignments = [
+      "Apply your quadrupedal movement (1/26)",
+      "Apply your gallop landing (2/26)",
+      "Apply your precision landing (3/26)",
+      "Apply your forward roll (4/26)",
+      "Build an earth route (5/26)",
+      "Apply your back roll (6/26)",
+      "Apply your auzinho or cartwheel (7/26)",
+      "Apply your dismount (8/26)",
+      "Apply your kong-up or top-out (9/26)",
+      "Apply your rail balance (10/26)",
+      "Apply your broad jump (11/26)",
+      "Create a lava course (12/26)",
+      "Apply your step vault (13/26)",
+      "Apply your kong-up or kong vault (14/26)",
+      "Create a vault combo (15/26)",
+      "Apply your climb-down (16/26)",
+      "Apply your wall run (17/26)",
+      "Apply your underbar (18/26)",
+      "Apply your pop vault (19/26)",
+      "Apply your running or jumping climb-up (20/26)",
+      "Apply your cat leap + climb-up (21/26)",
+      "Practice/film a 10-second drill (22/26)",
+      "Play/build/film a 5-10 move game of add-on (23/26)",
+      "Set, complete, & film a parkour challenge (24/26)",
+      "Complete & film a speed run (25/26)",
+      "Set, complete, & film a freestyle parkour run (26/26)",
+    ];
+
+    const makeRenamedTab = (missingLinkIndex: number | null) => {
+      const rows = [
+        "ColA,Assignment,Done,Video Proof,Date",
+        ",Mobility test: ankle dorsiflexion (R),TRUE,https://youtu.be/ignore00001,2025-04-01",
+      ];
+      renamedAssignments.forEach((title, idx) => {
+        const i = idx + 1;
         const link =
           missingLinkIndex === i ? "Add link here" : `https://youtu.be/video${String(i).padStart(6, "0")}`;
-        rows.push(`,Training Assignment ${i},TRUE,${link},2025-04-${String((i % 28) + 1).padStart(2, "0")}`);
+        rows.push(`,"${title}",TRUE,${link},2025-04-${String((i % 28) + 1).padStart(2, "0")}`);
+      });
+      rows.push(",Coaching assignment 1,TRUE,https://youtu.be/ignore00002,2025-04-28");
+      return rows.join("\n");
+    };
+
+    const makeLegacyTab = () => {
+      const rows = ["ColA,Assignment,Done,Video Proof,Date"];
+      for (let i = 1; i <= 26; i++) {
+        rows.push(`,Training Assignment ${i},TRUE,https://youtu.be/legacy${String(i).padStart(5, "0")},2025-04-${String((i % 28) + 1).padStart(2, "0")}`);
       }
       return rows.join("\n");
     };
@@ -244,23 +289,32 @@ describe("apw-compute CSV aggregation & scoring rules", () => {
       emptyPayloads({
         coachesCsv,
         memberTabs: [
-          { name: "Taylor Verified", csv: makeTab(null) },
-          { name: "Sam MissingLink", csv: makeTab(14) },
+          { name: "Taylor Verified", csv: makeRenamedTab(null) },
+          { name: "Sam MissingLink", csv: makeRenamedTab(14) },
+          { name: "Legacy Athlete", csv: makeLegacyTab() },
         ],
       }),
     );
 
     const taylor = state.coaches.find((c) => c.name === "Taylor Verified")!;
     const sam = state.coaches.find((c) => c.name === "Sam MissingLink")!;
+    const legacy = state.coaches.find((c) => c.name === "Legacy Athlete")!;
 
     expect(taylor.foundations?.earned).toBe(true);
     expect(taylor.foundations?.completedCount).toBe(26);
     expect(taylor.foundations?.totalCount).toBe(26);
+    expect(taylor.foundations?.assignments[0].title).toBe("Apply your quadrupedal movement (1/26)");
+    expect(taylor.foundations?.assignments[23].title).toBe("Set, complete, & film a parkour challenge (24/26)");
+    expect(taylor.foundations?.assignments[25].title).toBe("Set, complete, & film a freestyle parkour run (26/26)");
 
     expect(sam.foundations?.earned).toBe(false);
     expect(sam.foundations?.completedCount).toBe(25);
     expect(sam.foundations?.assignments.find((a) => a.number === 14)?.checkedWithoutProof).toBe(true);
-    expect(state.kpiStats.totalFoundationsEarned).toBe(1);
+    expect(sam.foundations?.assignments.find((a) => a.number === 14)?.title).toBe("Apply your kong-up or kong vault (14/26)");
+
+    expect(legacy.foundations?.earned).toBe(true);
+    expect(legacy.foundations?.completedCount).toBe(26);
+    expect(state.kpiStats.totalFoundationsEarned).toBe(2);
   });
 
   it("generates Milestone Audits strictly on run #1 and every 10th run per track chronologically", () => {

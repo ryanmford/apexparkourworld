@@ -132,14 +132,26 @@ export const extractCoachNamesFromCsv = (coachesCsv: string): string[] => {
 
 const parseFoundationsTab = (rows: string[][]): BeginnerCurriculum | null => {
   const assignments: CurriculumAssignment[] = [];
+  const seenNumbers = new Set<number>();
 
   for (const row of rows) {
     if (!row || row.length < 3) continue;
     const label = (row[1] || "").trim();
-    const match = label.match(/^training assignment\s+(\d+)$/i);
-    if (!match) continue;
+    if (!label) continue;
 
-    const number = Number(match[1]);
+    // Supports current sheet format ("Apply your quadrupedal movement (1/26)")
+    // and legacy format ("Training Assignment 1")
+    const numberedSuffixMatch = label.match(/^(.+?)\s*\((\d+)\s*\/\s*26\)\s*$/);
+    const legacyMatch = !numberedSuffixMatch
+      ? label.match(/^training assignment\s+(\d+)$/i)
+      : null;
+
+    if (!numberedSuffixMatch && !legacyMatch) continue;
+
+    const number = Number(numberedSuffixMatch ? numberedSuffixMatch[2] : legacyMatch![1]);
+    if (!Number.isFinite(number) || number < 1 || seenNumbers.has(number)) continue;
+    seenNumbers.add(number);
+
     const checked = (row[2] || "").trim().toUpperCase() === "TRUE";
     const videoUrl = extractSafeHttpUrl(row[3] || "");
     const rawDate = (row[4] || "").trim();

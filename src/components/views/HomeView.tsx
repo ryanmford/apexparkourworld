@@ -144,7 +144,6 @@ export const HomeView: React.FC<HomeViewProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-zinc-500 dark:text-zinc-400">
-          <span>Sister apps:</span>
           <a
             href={CONFIG.LINKS.SPEED_RUN}
             target="_blank"

@@ -135,9 +135,10 @@ export const useAPWData = () => {
   const setFetchStatus = useDataStore((s) => s.setFetchStatus);
   const refreshTrigger = useDataStore((s) => s.refreshTrigger);
   const inFlightRef = useRef(false);
+  const lastSyncAtRef = useRef(0);
 
   const syncData = useCallback(
-    async (isInitial: boolean) => {
+    async (isInitial: boolean, forceRefresh = false) => {
       if (inFlightRef.current) return;
       inFlightRef.current = true;
 
@@ -168,14 +169,18 @@ export const useAPWData = () => {
           // Fast path: server-aggregated snapshot with ETag
           try {
             const savedEtag =
-              restoredFromCache || !isInitial
+              !forceRefresh && (restoredFromCache || !isInitial)
                 ? await localforage.getItem<string>(CONFIG.ETAG_KEY)
                 : null;
             const headers: Record<string, string> = {};
             if (savedEtag) {
               headers["If-None-Match"] = savedEtag;
             }
-            const res = await fetch("/api/snapshot", { headers });
+            const endpoint = forceRefresh ? "/api/snapshot?refresh=1" : "/api/snapshot";
+            const res = await fetch(endpoint, {
+              headers,
+              cache: forceRefresh ? "no-store" : "no-cache",
+            });
             if (res.status === 304) {
               setFetchStatus({ isLoading: false, isSyncing: false, hasError: false });
               snapshotDone = true;
@@ -237,6 +242,7 @@ export const useAPWData = () => {
           errorMessage: hasCachedData ? null : message,
         });
       } finally {
+        lastSyncAtRef.current = Date.now();
         inFlightRef.current = false;
       }
     },
@@ -244,18 +250,32 @@ export const useAPWData = () => {
   );
 
   useEffect(() => {
-    syncData(true);
+    syncData(true, false);
     const interval = window.setInterval(() => {
       if (document.visibilityState === "visible") {
-        syncData(false);
+        syncData(false, false);
       }
     }, CONFIG.REFRESH_INTERVAL_MS);
-    return () => window.clearInterval(interval);
+
+    const handleVisibility = () => {
+      if (
+        document.visibilityState === "visible" &&
+        Date.now() - lastSyncAtRef.current >= 60_000
+      ) {
+        syncData(false, false);
+      }
+    };
+    document.addEventListener("visibilitychange", handleVisibility);
+
+    return () => {
+      window.clearInterval(interval);
+      document.removeEventListener("visibilitychange", handleVisibility);
+    };
   }, [syncData]);
 
   useEffect(() => {
     if (refreshTrigger > 0) {
-      syncData(false);
+      syncData(false, true);
     }
   }, [refreshTrigger, syncData]);
 };
