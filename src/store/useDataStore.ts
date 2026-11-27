@@ -1,11 +1,19 @@
 import { create } from "zustand";
-import type { Athlete, ComputedAPWState, KpiStats, TickerEvent } from "../types";
+import { derivePlayerAndCoachLists, hydrateSnapshot } from "../lib/apw-utils";
+import type {
+  Athlete,
+  ComputedAPWState,
+  KpiStats,
+  SerializedAPWSnapshot,
+  TickerEvent,
+} from "../types";
 
 export interface APWDataStoreState {
   players: Athlete[];
   coaches: Athlete[];
   allAthletes: Athlete[];
   bySlug: Record<string, Athlete>;
+  detailLoadingSlugs: Record<string, boolean>;
   recentEvents: TickerEvent[];
   kpiStats: KpiStats | null;
   isLoading: boolean;
@@ -14,7 +22,9 @@ export interface APWDataStoreState {
   errorMessage: string | null;
   lastUpdated: number | null;
   refreshTrigger: number;
-  hydrateState: (state: ComputedAPWState) => void;
+  hydrateState: (state: ComputedAPWState | SerializedAPWSnapshot) => void;
+  hydrateAthleteDetail: (athlete: Athlete) => void;
+  setDetailLoading: (slug: string, loading: boolean) => void;
   setFetchStatus: (status: {
     isLoading?: boolean;
     isSyncing?: boolean;
@@ -29,6 +39,7 @@ export const useDataStore = create<APWDataStoreState>((set) => ({
   coaches: [],
   allAthletes: [],
   bySlug: {},
+  detailLoadingSlugs: {},
   recentEvents: [],
   kpiStats: null,
   isLoading: true,
@@ -37,25 +48,93 @@ export const useDataStore = create<APWDataStoreState>((set) => ({
   errorMessage: null,
   lastUpdated: null,
   refreshTrigger: 0,
-  hydrateState: (computed) => {
-    const bySlug: Record<string, Athlete> = {};
-    for (const athlete of computed.allAthletes) {
-      bySlug[athlete.slug] = athlete;
-    }
-    set({
-      players: computed.players,
-      coaches: computed.coaches,
-      allAthletes: computed.allAthletes,
-      bySlug,
-      recentEvents: computed.recentEvents,
-      kpiStats: computed.kpiStats,
-      lastUpdated: computed.generatedAt || Date.now(),
-      isLoading: false,
-      isSyncing: false,
-      hasError: false,
-      errorMessage: null,
+  hydrateState: (raw) => {
+    set((prev) => {
+      const computed = hydrateSnapshot(raw);
+      const mergedAll: Athlete[] = computed.allAthletes.map((incoming) => {
+        if (incoming.detailsLoaded) return incoming;
+        const existing = prev.bySlug[incoming.slug];
+        if (
+          existing &&
+          existing.detailsLoaded &&
+          existing.totalRuns === incoming.totalRuns &&
+          existing.latestActivityDate === incoming.latestActivityDate &&
+          (existing.foundations?.completedCount || 0) === (incoming.foundations?.completedCount || 0) &&
+          (existing.coaching?.total || 0) === (incoming.coaching?.total || 0)
+        ) {
+          return {
+            ...incoming,
+            runs: existing.runs,
+            audits: existing.audits,
+            foundations: existing.foundations ?? incoming.foundations,
+            detailsLoaded: true,
+          };
+        }
+        return incoming;
+      });
+
+      const bySlug: Record<string, Athlete> = {};
+      for (const athlete of mergedAll) {
+        bySlug[athlete.slug] = athlete;
+      }
+
+      const { players, coaches } = derivePlayerAndCoachLists(mergedAll);
+
+      return {
+        players,
+        coaches,
+        allAthletes: mergedAll,
+        bySlug,
+        recentEvents: computed.recentEvents,
+        kpiStats: computed.kpiStats,
+        lastUpdated: computed.generatedAt || Date.now(),
+        isLoading: false,
+        isSyncing: false,
+        hasError: false,
+        errorMessage: null,
+      };
     });
   },
+  hydrateAthleteDetail: (incoming) => {
+    set((prev) => {
+      const enriched: Athlete = {
+        ...incoming,
+        runs: Array.isArray(incoming.runs) ? incoming.runs : [],
+        audits: Array.isArray(incoming.audits) ? incoming.audits : [],
+        detailsLoaded: true,
+      };
+      const existsInDirectory = Boolean(prev.bySlug[enriched.slug]);
+      const bySlug = { ...prev.bySlug, [enriched.slug]: enriched };
+
+      const nextLoading = { ...prev.detailLoadingSlugs };
+      delete nextLoading[enriched.slug];
+
+      // Keep players/coaches/allAthletes array references stable when hydrating detail
+      // for an athlete already in the directory so virtualized tables never re-memoize.
+      if (existsInDirectory) {
+        return {
+          bySlug,
+          detailLoadingSlugs: nextLoading,
+        };
+      }
+
+      return {
+        bySlug,
+        allAthletes: [...prev.allAthletes, enriched],
+        detailLoadingSlugs: nextLoading,
+      };
+    });
+  },
+  setDetailLoading: (slug, loading) =>
+    set((prev) => {
+      const next = { ...prev.detailLoadingSlugs };
+      if (loading) {
+        next[slug] = true;
+      } else {
+        delete next[slug];
+      }
+      return { detailLoadingSlugs: next };
+    }),
   setFetchStatus: (status) => set((state) => ({ ...state, ...status })),
   triggerRefresh: () => set((state) => ({ refreshTrigger: state.refreshTrigger + 1 })),
 }));

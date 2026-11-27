@@ -1,8 +1,8 @@
-import React, { useState } from "react";
+import React, { useCallback, useState } from "react";
 import { CheckCircle2, ExternalLink, RefreshCw, X } from "lucide-react";
-import { motion, AnimatePresence } from "motion/react";
 import { CONFIG } from "../../lib/apw-utils";
 import { useDataStore } from "../../store/useDataStore";
+import { APWModalShell } from "./APWModalShell";
 
 type LegalModalType = "about" | "privacy" | "terms" | null;
 
@@ -12,7 +12,12 @@ export const APWFooter: React.FC = () => {
   const isSyncing = useDataStore((s) => s.isSyncing);
   const triggerRefresh = useDataStore((s) => s.triggerRefresh);
 
-  const modalContent: Record<Exclude<LegalModalType, null>, { title: string; body: React.ReactNode }> = {
+  const handleClose = useCallback(() => setActiveModal(null), []);
+
+  const modalContent: Record<
+    Exclude<LegalModalType, null>,
+    { title: string; body: React.ReactNode }
+  > = {
     about: {
       title: "About APEX PARKOUR WORLD",
       body: (
@@ -68,7 +73,7 @@ export const APWFooter: React.FC = () => {
 
   return (
     <>
-      <footer className="w-full mt-16 border-t border-zinc-200 dark:border-white/[0.07] bg-zinc-50 dark:bg-zinc-950 text-zinc-500 dark:text-zinc-400 pt-10 pb-[calc(6.5rem+var(--safe-bottom))] md:pb-24 px-4 sm:px-6">
+      <footer className="w-full mt-16 border-t border-zinc-200 dark:border-white/[0.07] bg-zinc-50 dark:bg-zinc-950 text-zinc-600 dark:text-zinc-400 pt-10 pb-[calc(6rem+var(--safe-bottom))] md:pb-12 px-4 sm:px-6">
         <div className="max-w-6xl mx-auto space-y-8">
           <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6">
             <div className="space-y-1.5">
@@ -107,21 +112,21 @@ export const APWFooter: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setActiveModal("about")}
-                className="hover:text-zinc-950 dark:hover:text-white transition-colors cursor-pointer"
+                className="min-h-[44px] hover:text-zinc-950 dark:hover:text-white transition-colors cursor-pointer"
               >
                 About
               </button>
               <button
                 type="button"
                 onClick={() => setActiveModal("privacy")}
-                className="hover:text-zinc-950 dark:hover:text-white transition-colors cursor-pointer"
+                className="min-h-[44px] hover:text-zinc-950 dark:hover:text-white transition-colors cursor-pointer"
               >
                 Privacy
               </button>
               <button
                 type="button"
                 onClick={() => setActiveModal("terms")}
-                className="hover:text-zinc-950 dark:hover:text-white transition-colors cursor-pointer"
+                className="min-h-[44px] hover:text-zinc-950 dark:hover:text-white transition-colors cursor-pointer"
               >
                 Terms & Risk
               </button>
@@ -133,7 +138,7 @@ export const APWFooter: React.FC = () => {
             <button
               type="button"
               onClick={triggerRefresh}
-              className="inline-flex items-center gap-1.5 font-mono text-[11px] text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 min-h-[44px] font-mono text-[11px] text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white transition-colors cursor-pointer"
             >
               {isSyncing ? (
                 <>
@@ -159,48 +164,35 @@ export const APWFooter: React.FC = () => {
         </div>
       </footer>
 
-      <AnimatePresence>
+      <APWModalShell
+        isOpen={Boolean(activeModal)}
+        onClose={handleClose}
+        ariaLabel={activeModal ? modalContent[activeModal].title : "Information"}
+        zLayer="overlay"
+        maxWidthClass="max-w-lg"
+        panelClassName="max-h-[85dvh] flex flex-col"
+      >
         {activeModal && (
-          <div
-            className="fixed inset-0 z-[150] flex items-center justify-center p-4"
-            role="dialog"
-            aria-modal="true"
-            aria-label={modalContent[activeModal].title}
-          >
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              onClick={() => setActiveModal(null)}
-              className="absolute inset-0 bg-black/65 backdrop-blur-sm"
-            />
-            <motion.div
-              initial={{ opacity: 0, scale: 0.96, y: 10 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.96, y: 10 }}
-              onClick={(e) => e.stopPropagation()}
-              className="relative w-full max-w-lg rounded-2xl border border-zinc-200 dark:border-white/12 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 shadow-2xl overflow-hidden max-h-[85dvh] flex flex-col"
-            >
-              <div className="flex items-center justify-between px-5 py-4 border-b border-zinc-200 dark:border-white/10">
-                <h2 className="font-display text-base font-bold">
-                  {modalContent[activeModal].title}
-                </h2>
-                <button
-                  type="button"
-                  onClick={() => setActiveModal(null)}
-                  aria-label="Close modal"
-                  className="min-w-[40px] min-h-[40px] rounded-full flex items-center justify-center text-zinc-500 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/10 cursor-pointer"
-                >
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
-              <div className="p-5 sm:p-6 overflow-y-auto">
-                {modalContent[activeModal].body}
-              </div>
-            </motion.div>
-          </div>
+          <>
+            <div className="flex items-center justify-between px-5 py-3.5 border-b border-zinc-200 dark:border-white/10">
+              <h2 className="font-display text-base font-bold">
+                {modalContent[activeModal].title}
+              </h2>
+              <button
+                type="button"
+                onClick={handleClose}
+                aria-label="Close modal"
+                className="min-w-[44px] min-h-[44px] rounded-full flex items-center justify-center text-zinc-500 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/10 cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="p-5 sm:p-6 overflow-y-auto">
+              {modalContent[activeModal].body}
+            </div>
+          </>
         )}
-      </AnimatePresence>
+      </APWModalShell>
     </>
   );
 };

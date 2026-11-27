@@ -1,3 +1,4 @@
+export type ThemeMode = "dark" | "light";
 export type AthleteType = "standard" | "premium";
 export type Track = "speed" | "skill" | "style";
 export type Gender = "men" | "women" | "open";
@@ -6,6 +7,7 @@ export interface RunLog {
   id: string;
   track: Track;
   date: string;
+  timestamp?: number;
   course: string;
   location: string;
   city?: string;
@@ -13,6 +15,7 @@ export interface RunLog {
   flag?: string;
   points?: number;
   videoUrl?: string;
+  repeatIndex?: number;
 }
 
 export interface CoachStats {
@@ -50,6 +53,7 @@ export interface AuditCourseEntry {
 export interface AuditMilestone {
   level: number;
   date: string;
+  timestamp?: number;
   track: "SPD" | "SKL" | "STL";
   courses: AuditCourseEntry[];
   verifiedCount: number;
@@ -78,7 +82,10 @@ export interface Athlete {
   latestActivityDate?: string;
   coaching?: CoachStats;
   foundations?: BeginnerCurriculum;
-  sponsoredCourses: string[];
+  videoProofCount?: number;
+  courseSearchKey?: string;
+  courseIds?: number[];
+  detailsLoaded?: boolean;
   runs: RunLog[];
   audits: AuditMilestone[];
 }
@@ -112,6 +119,7 @@ export interface KpiStats {
   totalStyleRuns: number;
   totalCountries: number;
   totalCities: number;
+  totalSpots: number;
   totalFoundationsEarned: number;
   totalEtherAthletes: number;
   totalVideoProofs: number;
@@ -124,6 +132,22 @@ export interface KpiStats {
 export interface ComputedAPWState {
   players: Athlete[];
   coaches: Athlete[];
+  allAthletes: Athlete[];
+  recentEvents: TickerEvent[];
+  kpiStats: KpiStats;
+  generatedAt: number;
+}
+
+/**
+ * Compact deduplicated wire format for /api/snapshot, snapshot.json, and IndexedDB.
+ * Omits redundant `players` and `coaches` arrays (derived client-side from `allAthletes`).
+ * Version 4 supports lean directory snapshots (`isDirectory: true`) where per-athlete
+ * `runs`, `audits`, and `foundations.assignments` are hydrated on demand via `/api/athletes/:slug`.
+ */
+export interface SerializedAPWSnapshot {
+  version: 3 | 4;
+  isDirectory?: boolean;
+  courseIndex?: string[];
   allAthletes: Athlete[];
   recentEvents: TickerEvent[];
   kpiStats: KpiStats;

@@ -1,20 +1,39 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useTransition,
+} from "react";
 import { useSearchParams } from "react-router-dom";
 import { useWindowVirtualizer } from "@tanstack/react-virtual";
-import { Award, ChevronDown, Search, X } from "lucide-react";
+import { ArrowUp } from "lucide-react";
 import {
-  calculateLevel,
-  cn,
+  compareCoachesByCredentials,
+  getEarnedCoachCertCount,
   getLevelConfig,
   normalizeForSearch,
 } from "../../lib/apw-utils";
+import { useAppStore } from "../../store/useAppStore";
 import { APWEmptyState } from "../common/APWEmptyState";
+import {
+  SortButton,
+  getSortMetric,
+  type CoachSortColumn,
+  type DivisionFilter,
+  type LeaderboardMode,
+  type PlayerSortColumn,
+} from "./leaderboard/LeaderboardShared";
+import {
+  LeaderboardToolbar,
+  type ActiveFilterChip,
+} from "./leaderboard/LeaderboardToolbar";
+import { LeaderboardRow } from "./leaderboard/LeaderboardRow";
 import type { Athlete } from "../../types";
 
-export type LeaderboardMode = "players" | "coaches";
-type PlayerSortColumn = "speed" | "skill" | "style" | "total";
-type CoachSortColumn = "l1" | "strength" | "speed" | "l2" | "total";
-type BeltFilter = "all" | "ether" | "advanced" | "foundations";
+export type { LeaderboardMode };
 
 interface APWLeaderboardTableProps {
   mode: LeaderboardMode;
@@ -22,32 +41,8 @@ interface APWLeaderboardTableProps {
   coaches: Athlete[];
   onModeChange: (mode: LeaderboardMode) => void;
   onSelectAthlete: (athlete: Athlete, mode: LeaderboardMode) => void;
+  onCompareAthlete?: (athlete: Athlete, mode: LeaderboardMode) => void;
 }
-
-const StatCircle: React.FC<{ value: number; isPercent?: boolean }> = React.memo(
-  ({ value, isPercent = false }) => {
-    const isLarge = value >= 100;
-    const cfg = getLevelConfig(calculateLevel(value));
-    return (
-      <span
-        title={
-          isPercent
-            ? `${cfg.label} (${value}%)`
-            : `${cfg.emoji} ${cfg.label} (Lvl ${value})`
-        }
-        className={cn(
-          "inline-flex items-center justify-center w-7 h-7 sm:w-8 sm:h-8 rounded-full border font-mono font-bold tabular-nums",
-          isLarge ? "text-[10px]" : "text-[11px] sm:text-xs",
-          value === 0
-            ? "border-transparent text-zinc-300 dark:text-zinc-700 bg-transparent"
-            : cfg.color,
-        )}
-      >
-        {value}
-      </span>
-    );
-  },
-);
 
 export const APWLeaderboardTable: React.FC<APWLeaderboardTableProps> = ({
   mode,
@@ -55,39 +50,65 @@ export const APWLeaderboardTable: React.FC<APWLeaderboardTableProps> = ({
   coaches,
   onModeChange,
   onSelectAthlete,
+  onCompareAthlete,
 }) => {
   const [searchParams, setSearchParams] = useSearchParams();
+  const pinnedAthleteSlug = useAppStore((s) => s.pinnedAthleteSlug);
   const urlQuery = searchParams.get("q") || "";
   const [searchInput, setSearchInput] = useState(urlQuery);
   const [deferredQuery, setDeferredQuery] = useState(urlQuery);
+  const lastSyncedQueryRef = useRef(urlQuery);
+  const queryDebounceRef = useRef<number | null>(null);
   const [, startTransition] = useTransition();
+  const toolbarRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
+  const [scrollMargin, setScrollMargin] = useState(0);
+  const [isMobile, setIsMobile] = useState(() =>
+    typeof window !== "undefined" ? window.innerWidth < 640 : false,
+  );
+  const [filtersOpen, setFiltersOpen] = useState(false);
 
   useEffect(() => {
-    setSearchInput(urlQuery);
-    setDeferredQuery(urlQuery);
+    const mq = window.matchMedia("(max-width: 639px)");
+    const sync = () => setIsMobile(mq.matches);
+    sync();
+    mq.addEventListener("change", sync);
+    return () => mq.removeEventListener("change", sync);
+  }, []);
+
+  useEffect(() => {
+    if (urlQuery !== lastSyncedQueryRef.current) {
+      lastSyncedQueryRef.current = urlQuery;
+      setSearchInput(urlQuery);
+      setDeferredQuery(urlQuery);
+    }
   }, [urlQuery]);
 
-  const rawDiv = searchParams.get("division");
-  const genderFilter: "all" | "men" | "women" =
-    rawDiv === "men" || rawDiv === "women" ? rawDiv : "all";
-
-  const rawTier = searchParams.get("tier");
-  const beltFilter: BeltFilter =
-    rawTier === "foundations" ||
-    (mode === "players" && (rawTier === "ether" || rawTier === "advanced"))
-      ? rawTier
-      : "all";
+  useEffect(() => {
+    return () => {
+      if (queryDebounceRef.current !== null) {
+        window.clearTimeout(queryDebounceRef.current);
+      }
+    };
+  }, []);
 
   const rawSort = searchParams.get("sort");
   const playerSort: PlayerSortColumn =
-    rawSort === "skill" || rawSort === "style" || rawSort === "total"
+    rawSort === "speed" || rawSort === "skill" || rawSort === "style"
       ? rawSort
-      : "speed";
+      : "total";
   const coachSort: CoachSortColumn =
     rawSort === "l1" || rawSort === "strength" || rawSort === "speed" || rawSort === "l2"
       ? rawSort
-      : "total";
+      : "certs";
+
+  const rawDiv = searchParams.get("div");
+  const divisionFilter: DivisionFilter =
+    mode === "players" && (rawDiv === "men" || rawDiv === "women") ? rawDiv : "all";
+  // Gate ?belt= strictly to Players mode so switching to /coaches never leaks player belt filters
+  const beltFilter = mode === "players" ? searchParams.get("belt") || "" : "";
+  const certFilter = mode === "coaches" ? searchParams.get("cert") || "" : "";
+  const countryFilter = searchParams.get("country") || "";
 
   const updateParam = useCallback(
     (key: string, value: string | null) => {
@@ -107,27 +128,40 @@ export const APWLeaderboardTable: React.FC<APWLeaderboardTableProps> = ({
     [setSearchParams],
   );
 
-  const setGenderFilter = (val: "all" | "men" | "women") =>
-    updateParam("division", val === "all" ? null : val);
+  const setPlayerSort = useCallback(
+    (val: PlayerSortColumn) => updateParam("sort", val === "total" ? null : val),
+    [updateParam],
+  );
 
-  const setBeltFilter = (val: BeltFilter) =>
-    updateParam("tier", val === "all" ? null : val);
+  const setCoachSort = useCallback(
+    (val: CoachSortColumn) => updateParam("sort", val === "certs" ? null : val),
+    [updateParam],
+  );
 
-  const setPlayerSort = (val: PlayerSortColumn) =>
-    updateParam("sort", val === "speed" ? null : val);
+  const handleSearchChange = useCallback(
+    (value: string) => {
+      setSearchInput(value);
+      startTransition(() => {
+        setDeferredQuery(value);
+      });
+      if (queryDebounceRef.current !== null) {
+        window.clearTimeout(queryDebounceRef.current);
+      }
+      queryDebounceRef.current = window.setTimeout(() => {
+        const normalizedParam = value.trim() ? value : "";
+        lastSyncedQueryRef.current = normalizedParam;
+        updateParam("q", normalizedParam || null);
+      }, 200);
+    },
+    [updateParam],
+  );
 
-  const setCoachSort = (val: CoachSortColumn) =>
-    updateParam("sort", val === "total" ? null : val);
-
-  const handleSearchChange = (value: string) => {
-    setSearchInput(value);
-    startTransition(() => {
-      setDeferredQuery(value);
-      updateParam("q", value.trim() ? value : null);
-    });
-  };
-
-  const resetFilters = () => {
+  const resetAllFilters = useCallback(() => {
+    if (queryDebounceRef.current !== null) {
+      window.clearTimeout(queryDebounceRef.current);
+      queryDebounceRef.current = null;
+    }
+    lastSyncedQueryRef.current = "";
     setSearchInput("");
     startTransition(() => {
       setDeferredQuery("");
@@ -135,14 +169,29 @@ export const APWLeaderboardTable: React.FC<APWLeaderboardTableProps> = ({
         (prev) => {
           const next = new URLSearchParams(prev);
           next.delete("q");
-          next.delete("division");
-          next.delete("tier");
+          next.delete("div");
+          next.delete("belt");
+          next.delete("cert");
+          next.delete("country");
           return next;
         },
         { replace: true },
       );
     });
-  };
+  }, [setSearchParams]);
+
+  const availableCountries = useMemo(() => {
+    const counts = new Map<string, number>();
+    const source = mode === "players" ? players : coaches;
+    for (const a of source) {
+      for (const c of a.countries) {
+        counts.set(c, (counts.get(c) || 0) + 1);
+      }
+    }
+    return Array.from(counts.entries())
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+      .map(([country]) => country);
+  }, [mode, players, coaches]);
 
   const filteredItems = useMemo(() => {
     const norm = normalizeForSearch(deferredQuery);
@@ -151,20 +200,15 @@ export const APWLeaderboardTable: React.FC<APWLeaderboardTableProps> = ({
     if (mode === "players") {
       return players
         .filter((a) => {
-          if (genderFilter !== "all" && a.gender !== genderFilter) return false;
-          if (
-            beltFilter === "ether" &&
-            a.speedLevel < 100 &&
-            a.skillLevel < 100 &&
-            a.styleLevel < 100
-          ) {
-            return false;
-          }
-          if (beltFilter === "advanced" && Math.max(a.speedLevel, a.skillLevel, a.styleLevel) < 50) {
-            return false;
-          }
-          if (beltFilter === "foundations" && !a.foundations?.earned) return false;
           if (terms.length > 0 && !terms.every((t) => a.searchKey.includes(t))) return false;
+          if (divisionFilter !== "all" && a.gender !== divisionFilter) return false;
+          if (countryFilter && !a.countries.includes(countryFilter)) return false;
+          if (beltFilter === "foundations" && !a.foundations?.earned) return false;
+          if (beltFilter && beltFilter !== "foundations") {
+            const minLvl = Number(beltFilter);
+            const highest = Math.max(a.speedLevel, a.skillLevel, a.styleLevel);
+            if (Number.isFinite(minLvl) && highest < minLvl) return false;
+          }
           return true;
         })
         .sort((a, b) => {
@@ -177,425 +221,368 @@ export const APWLeaderboardTable: React.FC<APWLeaderboardTableProps> = ({
           if (playerSort === "style") {
             return b.styleRuns - a.styleRuns || b.totalRuns - a.totalRuns;
           }
-          return b.totalRuns - a.totalRuns || b.speedRuns - a.speedRuns || b.skillRuns - a.skillRuns;
+          return (
+            b.totalRuns - a.totalRuns ||
+            b.speedRuns - a.speedRuns ||
+            b.skillRuns - a.skillRuns ||
+            b.styleRuns - a.styleRuns
+          );
         });
     }
 
     return coaches
       .filter((a) => {
         if (!a.coaching) return false;
-        if (beltFilter === "foundations" && !a.foundations?.earned) return false;
         if (terms.length > 0 && !terms.every((t) => a.searchKey.includes(t))) return false;
+        if (countryFilter && !a.countries.includes(countryFilter)) return false;
+        if (certFilter === "any" && getEarnedCoachCertCount(a.coaching) < 1) return false;
+        if (certFilter === "l1" && a.coaching.l1 < 100) return false;
+        if (certFilter === "strength" && a.coaching.strength < 100) return false;
+        if (certFilter === "speed" && a.coaching.speed < 100) return false;
+        if (certFilter === "l2" && a.coaching.l2 < 100) return false;
+        if (certFilter === "foundations" && !a.foundations?.earned) return false;
         return true;
       })
       .sort((a, b) => {
         const ca = a.coaching!;
         const cb = b.coaching!;
-        if (coachSort === "l1") return cb.l1 - ca.l1 || cb.total - ca.total;
-        if (coachSort === "strength") return cb.strength - ca.strength || cb.total - ca.total;
-        if (coachSort === "speed") return cb.speed - ca.speed || cb.total - ca.total;
-        if (coachSort === "l2") return cb.l2 - ca.l2 || cb.total - ca.total;
-        return (
-          cb.total - ca.total ||
-          cb.l1 - ca.l1 ||
-          cb.strength - ca.strength ||
-          cb.speed - ca.speed ||
-          cb.l2 - ca.l2
-        );
+        if (coachSort === "l1") return cb.l1 - ca.l1 || compareCoachesByCredentials(ca, cb);
+        if (coachSort === "strength")
+          return cb.strength - ca.strength || compareCoachesByCredentials(ca, cb);
+        if (coachSort === "speed") return cb.speed - ca.speed || compareCoachesByCredentials(ca, cb);
+        if (coachSort === "l2") return cb.l2 - ca.l2 || compareCoachesByCredentials(ca, cb);
+        return compareCoachesByCredentials(ca, cb);
       });
-  }, [mode, players, coaches, deferredQuery, genderFilter, beltFilter, playerSort, coachSort]);
+  }, [
+    mode,
+    players,
+    coaches,
+    deferredQuery,
+    divisionFilter,
+    beltFilter,
+    certFilter,
+    countryFilter,
+    playerSort,
+    coachSort,
+  ]);
+
+  // Standard competition ranking (1, 2, 2, 4) based on the active sort column
+  const competitionRanks = useMemo(() => {
+    const ranks = new Array<number>(filteredItems.length);
+    let prevVal = -1;
+    let prevRank = 1;
+    for (let i = 0; i < filteredItems.length; i++) {
+      const val = getSortMetric(filteredItems[i], mode, playerSort, coachSort);
+      const rank = i === 0 ? 1 : val === prevVal ? prevRank : i + 1;
+      ranks[i] = rank;
+      prevVal = val;
+      prevRank = rank;
+    }
+    return ranks;
+  }, [filteredItems, mode, playerSort, coachSort]);
+
+  const pinnedIndex = useMemo(() => {
+    if (!pinnedAthleteSlug) return -1;
+    return filteredItems.findIndex((a) => a.slug === pinnedAthleteSlug);
+  }, [filteredItems, pinnedAthleteSlug]);
+
+  // Observe the toolbar above the list (never the list's parent) so scrollMargin updates without resize feedback loops
+  useLayoutEffect(() => {
+    const el = listRef.current;
+    if (!el) return;
+    const measure = () => {
+      const rect = el.getBoundingClientRect();
+      const top = Math.max(0, Math.round(rect.top + window.scrollY));
+      setScrollMargin((prev) => (prev === top ? prev : top));
+    };
+    measure();
+    window.addEventListener("resize", measure, { passive: true });
+    let ro: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== "undefined" && toolbarRef.current) {
+      ro = new ResizeObserver(measure);
+      ro.observe(toolbarRef.current);
+    }
+    return () => {
+      window.removeEventListener("resize", measure);
+      ro?.disconnect();
+    };
+  }, [mode, filtersOpen, isMobile]);
 
   const virtualizer = useWindowVirtualizer({
     count: filteredItems.length,
-    estimateSize: () => 56,
+    estimateSize: () => (isMobile ? 76 : 56),
     overscan: 12,
-    scrollMargin: listRef.current?.offsetTop ?? 0,
+    scrollMargin,
   });
 
-  const hasActiveFilters =
-    Boolean(searchInput.trim()) || genderFilter !== "all" || beltFilter !== "all";
+  const activeFilterCount =
+    (mode === "players" && divisionFilter !== "all" ? 1 : 0) +
+    (mode === "players" && beltFilter ? 1 : 0) +
+    (mode === "coaches" && certFilter ? 1 : 0) +
+    (countryFilter ? 1 : 0);
+  const hasAnyFilter = Boolean(searchInput.trim()) || activeFilterCount > 0;
 
-  const SortButton: React.FC<{
-    active: boolean;
-    label: React.ReactNode;
-    align?: "center" | "right";
-    onClick: () => void;
-  }> = ({ active, label, align = "center", onClick }) => (
-    <button
-      type="button"
-      onClick={onClick}
-      className={cn(
-        "inline-flex items-center gap-0.5 text-[10px] sm:text-xs font-display font-bold uppercase tracking-wider transition-colors cursor-pointer whitespace-nowrap",
-        align === "right" ? "justify-end" : "justify-center",
-        active
-          ? "text-blue-600 dark:text-blue-400"
-          : "text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white",
-      )}
-    >
-      <span>{label}</span>
-      {active && <ChevronDown className="w-3 h-3 shrink-0" />}
-    </button>
-  );
+  const activeFilterChips = useMemo<ActiveFilterChip[]>(() => {
+    const chips: ActiveFilterChip[] = [];
+    if (mode === "players" && divisionFilter !== "all") {
+      chips.push({
+        key: "div",
+        label: divisionFilter === "men" ? "Division: Men" : "Division: Women",
+        onClear: () => startTransition(() => updateParam("div", null)),
+      });
+    }
+    if (mode === "coaches" && certFilter) {
+      const certLabels: Record<string, string> = {
+        any: "Certified (1+)",
+        l1: "L1 Certified",
+        strength: "Strength Certified",
+        speed: "Speed Certified",
+        l2: "L2 Certified",
+        foundations: "Foundations 26/26",
+      };
+      chips.push({
+        key: "cert",
+        label: certLabels[certFilter] || certFilter,
+        onClear: () => startTransition(() => updateParam("cert", null)),
+      });
+    }
+    if (mode === "players" && beltFilter) {
+      if (beltFilter === "foundations") {
+        chips.push({
+          key: "belt",
+          label: "Foundations 26/26",
+          onClear: () => startTransition(() => updateParam("belt", null)),
+        });
+      } else {
+        const minLvl = Number(beltFilter);
+        const cfg = getLevelConfig(Number.isFinite(minLvl) ? minLvl : 0);
+        chips.push({
+          key: "belt",
+          label: `${cfg.emoji} ${cfg.label}+ (Lvl ${minLvl}+)`,
+          onClear: () => startTransition(() => updateParam("belt", null)),
+        });
+      }
+    }
+    if (countryFilter) {
+      chips.push({
+        key: "country",
+        label: countryFilter,
+        onClear: () => startTransition(() => updateParam("country", null)),
+      });
+    }
+    return chips;
+  }, [mode, divisionFilter, certFilter, beltFilter, countryFilter, updateParam]);
 
   return (
-    <div className="w-full max-w-5xl mx-auto rounded-2xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#0c0c0f] shadow-sm overflow-hidden">
-      {/* Toolbar */}
-      <div className="p-4 sm:p-6 border-b border-zinc-200 dark:border-white/10 space-y-3.5 sm:space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3.5 sm:gap-4">
-          <div>
-            <h1 className="font-display text-xl sm:text-2xl font-bold tracking-tight text-zinc-950 dark:text-white">
-              {mode === "players" ? "Players Leaderboard" : "Coaches Leaderboard"}
-            </h1>
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs sm:text-sm text-zinc-500 dark:text-zinc-400 mt-0.5 font-mono tabular-nums">
-              <span>
-                {filteredItems.length.toLocaleString()} {mode === "players" ? "players" : "coaches"} on record
-              </span>
-              {hasActiveFilters && (
-                <>
-                  <span aria-hidden="true">·</span>
-                  <button
-                    type="button"
-                    onClick={resetFilters}
-                    className="font-sans font-medium text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
-                  >
-                    Clear filters
-                  </button>
-                </>
-              )}
-              {mode === "coaches" && (
-                <span className="sm:hidden text-[11px] text-zinc-400 dark:text-zinc-500">
-                  · Swipe stats →
-                </span>
-              )}
-            </div>
-          </div>
+    <div className="w-full max-w-5xl mx-auto rounded-2xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#0c0c0f] shadow-sm overflow-x-clip">
+      <LeaderboardToolbar
+        toolbarRef={toolbarRef}
+        mode={mode}
+        filteredCount={filteredItems.length}
+        pinnedRank={pinnedIndex >= 0 ? competitionRanks[pinnedIndex] : null}
+        hasAnyFilter={hasAnyFilter}
+        searchInput={searchInput}
+        filtersOpen={filtersOpen}
+        activeFilterCount={activeFilterCount}
+        activeFilterChips={activeFilterChips}
+        divisionFilter={divisionFilter}
+        beltFilter={beltFilter}
+        certFilter={certFilter}
+        countryFilter={countryFilter}
+        availableCountries={availableCountries}
+        playerSort={playerSort}
+        coachSort={coachSort}
+        onModeChange={onModeChange}
+        onJumpToPinned={() => {
+          if (pinnedIndex >= 0) {
+            virtualizer.scrollToIndex(pinnedIndex, { align: "center" });
+          }
+        }}
+        onResetFilters={resetAllFilters}
+        onSearchChange={handleSearchChange}
+        onToggleFilters={() => setFiltersOpen((v) => !v)}
+        onDivisionChange={(div) =>
+          startTransition(() => updateParam("div", div === "all" ? null : div))
+        }
+        onBeltChange={(val) =>
+          startTransition(() => updateParam("belt", val || null))
+        }
+        onCertChange={(val) =>
+          startTransition(() => updateParam("cert", val || null))
+        }
+        onCountryChange={(val) =>
+          startTransition(() => updateParam("country", val || null))
+        }
+        onPlayerSortChange={(val) => startTransition(() => setPlayerSort(val))}
+        onCoachSortChange={(val) => startTransition(() => setCoachSort(val))}
+      />
 
-          <div className="inline-flex bg-zinc-100 dark:bg-zinc-950 border border-zinc-200 dark:border-white/10 rounded-xl p-1 w-full sm:w-auto">
-            <button
-              type="button"
-              onClick={() => onModeChange("players")}
-              className={cn(
-                "flex-1 sm:flex-initial min-h-[38px] px-4 text-xs font-display font-bold uppercase tracking-wider rounded-lg transition-colors cursor-pointer whitespace-nowrap",
-                mode === "players"
-                  ? "bg-white dark:bg-zinc-800 text-zinc-950 dark:text-white shadow-sm"
-                  : "text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200",
-              )}
-            >
-              Players
-            </button>
-            <button
-              type="button"
-              onClick={() => onModeChange("coaches")}
-              className={cn(
-                "flex-1 sm:flex-initial min-h-[38px] px-4 text-xs font-display font-bold uppercase tracking-wider rounded-lg transition-colors cursor-pointer whitespace-nowrap",
-                mode === "coaches"
-                  ? "bg-white dark:bg-zinc-800 text-zinc-950 dark:text-white shadow-sm"
-                  : "text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200",
-              )}
-            >
-              Coaches
-            </button>
-          </div>
-        </div>
-
-        {/* Search & Filters (16px text-base prevents iOS Safari zoom) */}
-        <div className="flex flex-col sm:flex-row gap-2.5">
-          <div className="relative flex-1">
-            <Search className="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              type="text"
-              value={searchInput}
-              onChange={(e) => handleSearchChange(e.target.value)}
-              placeholder={
-                mode === "players"
-                  ? "search players..."
-                  : "search coaches..."
-              }
-              aria-label={mode === "players" ? "Filter players" : "Filter coaches"}
-              className="w-full min-h-[44px] bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-white/10 text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-500 text-base rounded-xl pl-10 pr-10 py-2 outline-none focus:border-zinc-500 dark:focus:border-white/30 transition-colors"
-            />
-            {searchInput && (
-              <button
-                type="button"
-                onClick={() => handleSearchChange("")}
-                aria-label="Clear filter"
-                className="absolute right-1.5 top-1/2 -translate-y-1/2 min-w-[36px] min-h-[36px] flex items-center justify-center text-zinc-400 hover:text-zinc-900 dark:hover:text-white cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            )}
-          </div>
-
-          <div
-            className={cn(
-              "gap-2 sm:flex sm:shrink-0",
-              mode === "players" ? "grid grid-cols-2" : "flex",
-            )}
-          >
-            {mode === "players" && (
-              <select
-                aria-label="Division filter"
-                value={genderFilter}
-                onChange={(e) =>
-                  startTransition(() =>
-                    setGenderFilter(e.target.value as "all" | "men" | "women"),
-                  )
-                }
-                className="w-full sm:w-auto min-h-[44px] bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-white/10 text-zinc-900 dark:text-zinc-100 text-base rounded-xl px-3 py-2 outline-none focus:border-zinc-500 dark:focus:border-white/30 cursor-pointer"
-              >
-                <option value="all">All Divisions</option>
-                <option value="men">Men</option>
-                <option value="women">Women</option>
-              </select>
-            )}
-
-            <select
-              aria-label="Milestone filter"
-              value={beltFilter}
-              onChange={(e) =>
-                startTransition(() => setBeltFilter(e.target.value as BeltFilter))
-              }
-              className="w-full sm:w-auto min-h-[44px] bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-white/10 text-zinc-900 dark:text-zinc-100 text-base rounded-xl px-3 py-2 outline-none focus:border-zinc-500 dark:focus:border-white/30 cursor-pointer"
-            >
-              <option value="all">All Tiers</option>
-              {mode === "players" && <option value="ether">🔳 Ether (100+)</option>}
-              {mode === "players" && <option value="advanced">🔵 Blue+ (50+)</option>}
-              <option value="foundations">🏅 Foundations 26/26</option>
-            </select>
-          </div>
-        </div>
-      </div>
-
-      {/* Horizontally scrollable table on mobile with sticky left Rank + Name column */}
-      <div className="overflow-x-auto overscroll-x-contain">
-        <div className={mode === "players" ? "min-w-[336px] sm:min-w-0" : "min-w-[364px] sm:min-w-0"}>
-          {/* Column Header Row */}
+      {/* Sticky Desktop Column Header Row (safe-area aware offset) */}
+      <div className="hidden sm:block sticky top-[calc(3.5rem+var(--safe-top))] sm:top-[calc(4rem+var(--safe-top))] z-30 bg-zinc-50 dark:bg-[#09090b] border-b border-zinc-200 dark:border-white/10">
+        <div className="flex items-center">
           {mode === "players" ? (
-            <div className="grid grid-cols-[minmax(152px,1fr)_45px_45px_45px_49px] sm:grid-cols-[1fr_80px_80px_80px_84px] items-center bg-zinc-50 dark:bg-[#09090b] border-b border-zinc-200 dark:border-white/10">
-              <div className="flex items-center gap-1.5 sm:gap-3 pl-3 sm:pl-6 pr-2 py-3 max-sm:sticky max-sm:left-0 max-sm:z-10 max-sm:bg-zinc-50 max-sm:dark:bg-[#09090b] max-sm:border-r max-sm:border-zinc-200/80 max-sm:dark:border-white/[0.08]">
-                <span className="w-5 sm:w-8 text-[10px] sm:text-xs font-display font-bold uppercase tracking-wider text-zinc-500 text-center shrink-0">
+            <div className="flex-1 grid grid-cols-[1fr_80px_80px_80px_84px] items-center">
+              <div className="flex items-center gap-3 pl-6 pr-2 py-1.5">
+                <span className="w-8 text-xs font-display font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 text-center shrink-0">
                   #
                 </span>
-                <span className="text-[10px] sm:text-xs font-display font-bold uppercase tracking-wider text-zinc-500">
+                <span className="text-xs font-display font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
                   Player
                 </span>
               </div>
-              <div className="flex justify-center py-3">
+              <div className="flex justify-center py-1.5">
                 <SortButton
                   active={playerSort === "speed"}
-                  label={<><span className="hidden sm:inline">Speed</span><span className="sm:hidden">Spd</span></>}
+                  label="Speed"
                   onClick={() => startTransition(() => setPlayerSort("speed"))}
                 />
               </div>
-              <div className="flex justify-center py-3">
+              <div className="flex justify-center py-1.5">
                 <SortButton
                   active={playerSort === "skill"}
-                  label={<><span className="hidden sm:inline">Skill</span><span className="sm:hidden">Skl</span></>}
+                  label="Skill"
                   onClick={() => startTransition(() => setPlayerSort("skill"))}
                 />
               </div>
-              <div className="flex justify-center py-3">
+              <div className="flex justify-center py-1.5">
                 <SortButton
                   active={playerSort === "style"}
-                  label={<><span className="hidden sm:inline">Style</span><span className="sm:hidden">Stl</span></>}
+                  label="Style"
                   onClick={() => startTransition(() => setPlayerSort("style"))}
                 />
               </div>
-              <div className="flex justify-end pr-3 sm:pr-6 py-3">
+              <div className="flex justify-end pr-4 py-1.5">
                 <SortButton
                   active={playerSort === "total"}
                   align="right"
-                  label={<><span className="hidden sm:inline">Total</span><span className="sm:hidden">Tot</span></>}
+                  label="Total"
                   onClick={() => startTransition(() => setPlayerSort("total"))}
                 />
               </div>
             </div>
           ) : (
-            <div className="grid grid-cols-[minmax(140px,1fr)_44px_44px_44px_44px_48px] sm:grid-cols-[1fr_76px_84px_76px_76px_84px] items-center bg-zinc-50 dark:bg-[#09090b] border-b border-zinc-200 dark:border-white/10">
-              <div className="flex items-center gap-1.5 sm:gap-3 pl-3 sm:pl-6 pr-2 py-3 max-sm:sticky max-sm:left-0 max-sm:z-10 max-sm:bg-zinc-50 max-sm:dark:bg-[#09090b] max-sm:border-r max-sm:border-zinc-200/80 max-sm:dark:border-white/[0.08]">
-                <span className="w-5 sm:w-8 text-[10px] sm:text-xs font-display font-bold uppercase tracking-wider text-zinc-500 text-center shrink-0">
+            <div className="flex-1 grid grid-cols-[1fr_76px_84px_76px_76px_84px] items-center">
+              <div className="flex items-center gap-3 pl-6 pr-2 py-1.5">
+                <span className="w-8 text-xs font-display font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 text-center shrink-0">
                   #
                 </span>
-                <span className="text-[10px] sm:text-xs font-display font-bold uppercase tracking-wider text-zinc-500">
+                <span className="text-xs font-display font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
                   Coach
                 </span>
               </div>
-              <div className="flex justify-center py-3">
+              <div className="flex justify-center py-1.5">
                 <SortButton
                   active={coachSort === "l1"}
                   label="L1"
                   onClick={() => startTransition(() => setCoachSort("l1"))}
                 />
               </div>
-              <div className="flex justify-center py-3">
+              <div className="flex justify-center py-1.5">
                 <SortButton
                   active={coachSort === "strength"}
-                  label={<><span className="hidden sm:inline">Strength</span><span className="sm:hidden">Str</span></>}
+                  label="Strength"
                   onClick={() => startTransition(() => setCoachSort("strength"))}
                 />
               </div>
-              <div className="flex justify-center py-3">
+              <div className="flex justify-center py-1.5">
                 <SortButton
                   active={coachSort === "speed"}
-                  label={<><span className="hidden sm:inline">Speed</span><span className="sm:hidden">Spd</span></>}
+                  label="Speed"
                   onClick={() => startTransition(() => setCoachSort("speed"))}
                 />
               </div>
-              <div className="flex justify-center py-3">
+              <div className="flex justify-center py-1.5">
                 <SortButton
                   active={coachSort === "l2"}
                   label="L2"
                   onClick={() => startTransition(() => setCoachSort("l2"))}
                 />
               </div>
-              <div className="flex justify-end pr-3 sm:pr-6 py-3">
+              <div className="flex justify-end pr-4 py-1.5">
                 <SortButton
-                  active={coachSort === "total"}
+                  active={coachSort === "certs"}
                   align="right"
-                  label={<><span className="hidden sm:inline">Total</span><span className="sm:hidden">Tot</span></>}
-                  onClick={() => startTransition(() => setCoachSort("total"))}
+                  label="Certs"
+                  onClick={() => startTransition(() => setCoachSort("certs"))}
                 />
               </div>
             </div>
           )}
-
-          {/* Virtualized Rows */}
-          <div ref={listRef}>
-            {filteredItems.length === 0 ? (
-              <APWEmptyState
-                title={`No ${mode} found`}
-                description="Adjust your search query or clear active division and tier filters."
-                actionLabel="Reset filters"
-                onAction={resetFilters}
-              />
-            ) : (
-              <div
-                style={{
-                  height: `${virtualizer.getTotalSize()}px`,
-                  position: "relative",
-                  width: "100%",
-                }}
-              >
-                {virtualizer.getVirtualItems().map((vRow) => {
-                  const athlete = filteredItems[vRow.index];
-                  if (!athlete) return null;
-                  const rank = vRow.index + 1;
-                  const topOffset = vRow.start - virtualizer.options.scrollMargin;
-                  const totalColor =
-                    mode === "players" || (athlete.coaching?.total || 0) > 0
-                      ? "text-zinc-950 dark:text-white"
-                      : "text-zinc-400 dark:text-zinc-600";
-
-                  return (
-                    <div
-                      key={athlete.id}
-                      data-index={vRow.index}
-                      ref={virtualizer.measureElement}
-                      style={{
-                        position: "absolute",
-                        top: 0,
-                        left: 0,
-                        width: "100%",
-                        transform: `translateY(${topOffset}px)`,
-                      }}
-                    >
-                      <button
-                        type="button"
-                        onClick={() => onSelectAthlete(athlete, mode)}
-                        className={cn(
-                          "group w-full text-left border-b border-zinc-100 dark:border-white/[0.05] hover:bg-zinc-50 dark:hover:bg-[#141418] transition-colors cursor-pointer items-center min-h-[56px]",
-                          mode === "players"
-                            ? "grid grid-cols-[minmax(152px,1fr)_45px_45px_45px_49px] sm:grid-cols-[1fr_80px_80px_80px_84px]"
-                            : "grid grid-cols-[minmax(140px,1fr)_44px_44px_44px_44px_48px] sm:grid-cols-[1fr_76px_84px_76px_76px_84px]",
-                        )}
-                      >
-                        <div className="flex items-center gap-1.5 sm:gap-3 pl-3 sm:pl-6 pr-2 min-h-[56px] min-w-0 max-sm:sticky max-sm:left-0 max-sm:z-10 max-sm:bg-white max-sm:dark:bg-[#0c0c0f] max-sm:group-hover:bg-zinc-50 max-sm:dark:group-hover:bg-[#141418] max-sm:border-r max-sm:border-zinc-200/70 max-sm:dark:border-white/[0.07] max-sm:shadow-[4px_0_10px_-6px_rgba(0,0,0,0.3)] transition-colors">
-                          <span
-                            className={cn(
-                              "w-5 sm:w-8 font-mono text-xs sm:text-sm font-bold tabular-nums text-center shrink-0",
-                              rank === 1
-                                ? "text-amber-500 dark:text-amber-400"
-                                : rank === 2
-                                  ? "text-slate-500 dark:text-slate-300"
-                                  : rank === 3
-                                    ? "text-orange-600 dark:text-orange-400"
-                                    : "text-zinc-400 dark:text-zinc-600",
-                            )}
-                          >
-                            {rank}
-                          </span>
-
-                          <div className="flex items-center gap-[0.35em] min-w-0 text-sm sm:text-[15px]">
-                            {athlete.flag && (
-                              <span className="emoji-font text-base sm:text-lg leading-none shrink-0">
-                                {athlete.flag.split(" ")[0]}
-                              </span>
-                            )}
-                            <span className="font-medium text-zinc-900 dark:text-zinc-100 truncate">
-                              {athlete.name}
-                            </span>
-                            {athlete.foundations?.earned && (
-                              <Award
-                                className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0"
-                                aria-label="Foundations 26/26 Earned"
-                              />
-                            )}
-                          </div>
-                        </div>
-
-                        {mode === "players" ? (
-                          <>
-                            <div className="flex justify-center">
-                              <StatCircle value={athlete.speedRuns} />
-                            </div>
-                            <div className="flex justify-center">
-                              <StatCircle value={athlete.skillRuns} />
-                            </div>
-                            <div className="flex justify-center">
-                              <StatCircle value={athlete.styleRuns} />
-                            </div>
-                            <div
-                              className={cn(
-                                "text-right pr-3 sm:pr-6 font-mono font-bold tabular-nums text-sm sm:text-base",
-                                totalColor,
-                              )}
-                            >
-                              {athlete.totalRuns}
-                            </div>
-                          </>
-                        ) : (
-                          <>
-                            <div className="flex justify-center">
-                              <StatCircle value={athlete.coaching?.l1 || 0} isPercent />
-                            </div>
-                            <div className="flex justify-center">
-                              <StatCircle value={athlete.coaching?.strength || 0} isPercent />
-                            </div>
-                            <div className="flex justify-center">
-                              <StatCircle value={athlete.coaching?.speed || 0} isPercent />
-                            </div>
-                            <div className="flex justify-center">
-                              <StatCircle value={athlete.coaching?.l2 || 0} isPercent />
-                            </div>
-                            <div
-                              className={cn(
-                                "text-right pr-3 sm:pr-6 font-mono font-bold tabular-nums text-sm sm:text-base",
-                                totalColor,
-                              )}
-                            >
-                              {athlete.coaching?.total || 0}
-                            </div>
-                          </>
-                        )}
-                      </button>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
+          {onCompareAthlete && <div className="w-13 shrink-0" aria-hidden="true" />}
         </div>
       </div>
+
+      {/* Virtualized Rows */}
+      <div ref={listRef}>
+        {filteredItems.length === 0 ? (
+          <APWEmptyState
+            title={`No ${mode} found`}
+            description="Try clearing filters or searching another name, city, or country."
+            actionLabel="Clear filters"
+            onAction={resetAllFilters}
+          />
+        ) : (
+          <div
+            style={{
+              height: `${virtualizer.getTotalSize()}px`,
+              position: "relative",
+              width: "100%",
+            }}
+          >
+            {virtualizer.getVirtualItems().map((vRow) => {
+              const athlete = filteredItems[vRow.index];
+              if (!athlete) return null;
+              const rank = competitionRanks[vRow.index] ?? vRow.index + 1;
+              const isPinned = pinnedAthleteSlug === athlete.slug;
+              const isLastVisible = vRow.index === filteredItems.length - 1;
+              const topOffset = vRow.start - virtualizer.options.scrollMargin;
+
+              return (
+                <div
+                  key={athlete.id}
+                  data-index={vRow.index}
+                  ref={virtualizer.measureElement}
+                  style={{
+                    position: "absolute",
+                    top: 0,
+                    left: 0,
+                    width: "100%",
+                    transform: `translateY(${topOffset}px)`,
+                  }}
+                >
+                  <LeaderboardRow
+                    athlete={athlete}
+                    mode={mode}
+                    rank={rank}
+                    isPinned={isPinned}
+                    isLastVisible={isLastVisible}
+                    showRoundedBottom={isLastVisible && filteredItems.length <= 25}
+                    onSelectAthlete={onSelectAthlete}
+                    onCompareAthlete={onCompareAthlete}
+                  />
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      {/* Footer summary + Back to Top */}
+      {filteredItems.length > 25 && (
+        <div className="px-4 sm:px-6 py-3.5 border-t border-zinc-200 dark:border-white/10 bg-zinc-50/70 dark:bg-[#09090b] rounded-b-2xl flex items-center justify-between gap-3">
+          <div className="text-xs font-mono tabular-nums text-zinc-600 dark:text-zinc-400">
+            All {filteredItems.length.toLocaleString()} {mode} loaded
+          </div>
+          <button
+            type="button"
+            onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
+            className="min-h-[44px] px-3.5 rounded-xl text-zinc-600 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/5 font-display font-bold text-xs uppercase tracking-wider inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+          >
+            <ArrowUp className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>Top</span>
+          </button>
+        </div>
+      )}
     </div>
   );
 };

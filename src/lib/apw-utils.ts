@@ -1,9 +1,17 @@
-import type { ThemeMode } from "../theme-context";
-import type { Athlete, CoachStats, TickerEvent, Track } from "../types";
+import type {
+  Athlete,
+  CoachStats,
+  ComputedAPWState,
+  RunLog,
+  SerializedAPWSnapshot,
+  TickerEvent,
+  Track,
+} from "../types.ts";
 
 export const CONFIG = {
-  SNAPSHOT_KEY: "apw_snapshot_vault_v2",
-  ETAG_KEY: "apw_snapshot_etag_v2",
+  SNAPSHOT_KEY: "apw_snapshot_vault_v3",
+  ETAG_KEY: "apw_snapshot_etag_v3",
+  LEGACY_CACHE_KEYS: ["apw_snapshot_vault_v2", "apw_snapshot_etag_v2"],
   THEME_KEY: "apw_theme_v1",
   REFRESH_INTERVAL_MS: 2 * 60 * 1000,
   SPEED_SHEET_ID: "1DcLZyAO2QZij_176vsC7_rWWTVbxwt8X9Jw7YWM_7j4",
@@ -36,24 +44,6 @@ export const CONFIG = {
 export const cn = (...classes: (string | undefined | null | false)[]) =>
   classes.filter(Boolean).join(" ");
 
-export const THEME = {
-  SURFACE: (t: ThemeMode) =>
-    t === "dark"
-      ? "bg-zinc-900/75 border-white/10 text-zinc-100"
-      : "bg-white border-zinc-200 text-zinc-900",
-  SUBSURFACE: (t: ThemeMode) =>
-    t === "dark"
-      ? "bg-zinc-950/70 border-white/8 text-zinc-200"
-      : "bg-zinc-50 border-zinc-200/80 text-zinc-800",
-  CARD_HOVER: (t: ThemeMode) =>
-    t === "dark"
-      ? "hover:bg-zinc-900 hover:border-white/20"
-      : "hover:bg-zinc-50 hover:border-zinc-300",
-  LABEL:
-    "font-display text-[11px] font-bold uppercase tracking-[0.14em] text-zinc-500 dark:text-zinc-400",
-  VALUE: "font-mono font-bold tabular-nums tracking-tight",
-};
-
 export const normalizeForSearch = (str: string | null | undefined): string => {
   if (!str) return "";
   return str
@@ -61,6 +51,390 @@ export const normalizeForSearch = (str: string | null | undefined): string => {
     .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase()
     .trim();
+};
+
+/**
+ * UTC-safe date parser for UI components (avoids local timezone drift on ISO or slash dates).
+ */
+export const parseUtcDateTimestamp = (raw?: string | null): number => {
+  if (!raw) return 0;
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed === "?" || trimmed === "—" || trimmed === "-") return 0;
+
+  const iso = trimmed.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
+  if (iso) {
+    const ts = Date.UTC(Number(iso[1]), Number(iso[2]) - 1, Number(iso[3]));
+    return Number.isFinite(ts) ? ts : 0;
+  }
+
+  const us = trimmed.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/);
+  if (us) {
+    let year = Number(us[3]);
+    if (year < 100) year += 2000;
+    const ts = Date.UTC(year, Number(us[1]) - 1, Number(us[2]));
+    return Number.isFinite(ts) ? ts : 0;
+  }
+
+  const hasTz = /([zZ]|[+-]\d{2}:?\d{2}|GMT|UTC)$/.test(trimmed);
+  const parsed = Date.parse(hasTz ? trimmed : `${trimmed} UTC`);
+  return Number.isFinite(parsed) ? parsed : 0;
+};
+
+/**
+ * Shared clipboard copy helper with off-screen textarea fallback for restricted/iOS contexts.
+ */
+export const copyTextWithFallback = async (text: string): Promise<boolean> => {
+  if (!text) return false;
+  try {
+    if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    // Fall through to legacy execCommand copy
+  }
+  if (typeof document === "undefined") return false;
+  try {
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.setAttribute("readonly", "");
+    ta.style.position = "fixed";
+    ta.style.left = "-9999px";
+    ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.select();
+    const copied = document.execCommand("copy");
+    document.body.removeChild(ta);
+    return copied;
+  } catch {
+    return false;
+  }
+};
+
+const COUNTRY_FLAG_MAP: Record<string, string> = {
+  usa: "🇺🇸",
+  "united states": "🇺🇸",
+  "united states of america": "🇺🇸",
+  us: "🇺🇸",
+  "puerto rico": "🇵🇷",
+  canada: "🇨🇦",
+  mexico: "🇲🇽",
+  "el salvador": "🇸🇻",
+  guatemala: "🇬🇹",
+  "costa rica": "🇨🇷",
+  panama: "🇵🇦",
+  belize: "🇧🇿",
+  honduras: "🇭🇳",
+  nicaragua: "🇳🇮",
+  "dominican republic": "🇩🇴",
+  "republica dominicana": "🇩🇴",
+  jamaica: "🇯🇲",
+  cuba: "🇨🇺",
+  colombia: "🇨🇴",
+  brazil: "🇧🇷",
+  brasil: "🇧🇷",
+  argentina: "🇦🇷",
+  chile: "🇨🇱",
+  peru: "🇵🇪",
+  ecuador: "🇪🇨",
+  uruguay: "🇺🇾",
+  bolivia: "🇧🇴",
+  venezuela: "🇻🇪",
+  paraguay: "🇵🇾",
+  uk: "🇬🇧",
+  "united kingdom": "🇬🇧",
+  "great britain": "🇬🇧",
+  england: "🏴󠁧󠁢󠁥󠁮󠁧󠁿",
+  scotland: "🏴󠁧󠁢󠁳󠁣󠁴󠁿",
+  wales: "🏴󠁧󠁢󠁷󠁬󠁳󠁿",
+  "northern ireland": "🇬🇧",
+  ireland: "🇮🇪",
+  france: "🇫🇷",
+  spain: "🇪🇸",
+  espana: "🇪🇸",
+  portugal: "🇵🇹",
+  italy: "🇮🇹",
+  italia: "🇮🇹",
+  germany: "🇩🇪",
+  deutschland: "🇩🇪",
+  netherlands: "🇳🇱",
+  holland: "🇳🇱",
+  belgium: "🇧🇪",
+  switzerland: "🇨🇭",
+  austria: "🇦🇹",
+  luxembourg: "🇱🇺",
+  norway: "🇳🇴",
+  sweden: "🇸🇪",
+  denmark: "🇩🇰",
+  finland: "🇫🇮",
+  iceland: "🇮🇸",
+  poland: "🇵🇱",
+  "czech republic": "🇨🇿",
+  czechia: "🇨🇿",
+  slovakia: "🇸🇰",
+  hungary: "🇭🇺",
+  romania: "🇷🇴",
+  bulgaria: "🇧🇬",
+  croatia: "🇭🇷",
+  slovenia: "🇸🇮",
+  serbia: "🇷🇸",
+  greece: "🇬🇷",
+  cyprus: "🇨🇾",
+  malta: "🇲🇹",
+  estonia: "🇪🇪",
+  latvia: "🇱🇻",
+  lithuania: "🇱🇹",
+  ukraine: "🇺🇦",
+  russia: "🇷🇺",
+  turkey: "🇹🇷",
+  turkiye: "🇹🇷",
+  israel: "🇮🇱",
+  "united arab emirates": "🇦🇪",
+  uae: "🇦🇪",
+  "saudi arabia": "🇸🇦",
+  qatar: "🇶🇦",
+  jordan: "🇯🇴",
+  morocco: "🇲🇦",
+  egypt: "🇪🇬",
+  "south africa": "🇿🇦",
+  kenya: "🇰🇪",
+  nigeria: "🇳🇬",
+  japan: "🇯🇵",
+  "south korea": "🇰🇷",
+  korea: "🇰🇷",
+  china: "🇨🇳",
+  taiwan: "🇹🇼",
+  "hong kong": "🇭🇰",
+  singapore: "🇸🇬",
+  thailand: "🇹🇭",
+  vietnam: "🇻🇳",
+  indonesia: "🇮🇩",
+  philippines: "🇵🇭",
+  malaysia: "🇲🇾",
+  india: "🇮🇳",
+  nepal: "🇳🇵",
+  australia: "🇦🇺",
+  "new zealand": "🇳🇿",
+};
+
+export const resolveCountryFlag = (country?: string | null, explicitFlag?: string | null): string => {
+  const cleanExplicit = (explicitFlag || "").trim().split(/\s+/)[0];
+  if (cleanExplicit) return cleanExplicit;
+  const key = normalizeForSearch(country);
+  if (!key) return "";
+  return COUNTRY_FLAG_MAP[key] || "";
+};
+
+export interface LocationCitySummary {
+  city: string;
+  country: string;
+  flag: string;
+  runCount: number;
+  firstDate?: string;
+  lastDate?: string;
+  tracks: {
+    speed: number;
+    skill: number;
+    style: number;
+  };
+  proofCount: number;
+}
+
+export interface LocationCountrySummary {
+  country: string;
+  flag: string;
+  runCount: number;
+  cityCount: number;
+  firstDate?: string;
+  lastDate?: string;
+  sharePct: number;
+  cities: LocationCitySummary[];
+}
+
+export interface AthleteLocationsSummary {
+  countries: LocationCountrySummary[];
+  allCities: LocationCitySummary[];
+  totalCountries: number;
+  totalCities: number;
+  geolocatedRuns: number;
+  isFallback: boolean;
+}
+
+const isValidIsoDate = (d?: string): d is string => Boolean(d && /^\d{4}-\d{2}-\d{2}$/.test(d));
+
+export const buildAthleteLocations = (
+  runs: RunLog[],
+  fallbackCountries: string[] = [],
+  fallbackCities: string[] = [],
+): AthleteLocationsSummary => {
+  if (!runs || runs.length === 0) {
+    const countries: LocationCountrySummary[] = fallbackCountries.map((country) => ({
+      country,
+      flag: resolveCountryFlag(country),
+      runCount: 0,
+      cityCount: 0,
+      sharePct: 0,
+      cities: [],
+    }));
+    const allCities: LocationCitySummary[] = fallbackCities.map((city) => ({
+      city,
+      country: "",
+      flag: "",
+      runCount: 0,
+      tracks: { speed: 0, skill: 0, style: 0 },
+      proofCount: 0,
+    }));
+    return {
+      countries,
+      allCities,
+      totalCountries: countries.length,
+      totalCities: allCities.length,
+      geolocatedRuns: 0,
+      isFallback: true,
+    };
+  }
+
+  const countryMap = new Map<
+    string,
+    {
+      country: string;
+      flag: string;
+      runCount: number;
+      firstDate?: string;
+      lastDate?: string;
+      cityMap: Map<string, LocationCitySummary>;
+    }
+  >();
+
+  const globalCityMap = new Map<string, LocationCitySummary>();
+  let geolocatedRuns = 0;
+
+  for (const run of runs) {
+    const country = (run.country || "").trim();
+    const city = (run.city || "").trim();
+    if (!country && !city) continue;
+
+    geolocatedRuns += 1;
+    const flag = resolveCountryFlag(country, run.flag);
+    const validDate = isValidIsoDate(run.date) ? run.date : undefined;
+
+    if (country) {
+      let cEntry = countryMap.get(country);
+      if (!cEntry) {
+        cEntry = {
+          country,
+          flag,
+          runCount: 0,
+          firstDate: validDate,
+          lastDate: validDate,
+          cityMap: new Map(),
+        };
+        countryMap.set(country, cEntry);
+      }
+      if (!cEntry.flag && flag) cEntry.flag = flag;
+      cEntry.runCount += 1;
+      if (validDate) {
+        if (!cEntry.firstDate || validDate < cEntry.firstDate) cEntry.firstDate = validDate;
+        if (!cEntry.lastDate || validDate > cEntry.lastDate) cEntry.lastDate = validDate;
+      }
+
+      if (city) {
+        let cityEntry = cEntry.cityMap.get(city);
+        if (!cityEntry) {
+          cityEntry = {
+            city,
+            country,
+            flag: cEntry.flag || flag,
+            runCount: 0,
+            firstDate: validDate,
+            lastDate: validDate,
+            tracks: { speed: 0, skill: 0, style: 0 },
+            proofCount: 0,
+          };
+          cEntry.cityMap.set(city, cityEntry);
+        }
+        if (!cityEntry.flag && flag) cityEntry.flag = flag;
+        cityEntry.runCount += 1;
+        cityEntry.tracks[run.track] += 1;
+        if (run.videoUrl) cityEntry.proofCount += 1;
+        if (validDate) {
+          if (!cityEntry.firstDate || validDate < cityEntry.firstDate) cityEntry.firstDate = validDate;
+          if (!cityEntry.lastDate || validDate > cityEntry.lastDate) cityEntry.lastDate = validDate;
+        }
+      }
+    }
+
+    if (city) {
+      const globalKey = `${country}::${city}`;
+      let gCity = globalCityMap.get(globalKey);
+      if (!gCity) {
+        gCity = {
+          city,
+          country,
+          flag,
+          runCount: 0,
+          firstDate: validDate,
+          lastDate: validDate,
+          tracks: { speed: 0, skill: 0, style: 0 },
+          proofCount: 0,
+        };
+        globalCityMap.set(globalKey, gCity);
+      }
+      if (!gCity.flag && flag) gCity.flag = flag;
+      gCity.runCount += 1;
+      gCity.tracks[run.track] += 1;
+      if (run.videoUrl) gCity.proofCount += 1;
+      if (validDate) {
+        if (!gCity.firstDate || validDate < gCity.firstDate) gCity.firstDate = validDate;
+        if (!gCity.lastDate || validDate > gCity.lastDate) gCity.lastDate = validDate;
+      }
+    }
+  }
+
+  const sortCities = (list: LocationCitySummary[]) =>
+    list.sort(
+      (a, b) =>
+        b.runCount - a.runCount ||
+        (b.lastDate || "").localeCompare(a.lastDate || "") ||
+        a.city.localeCompare(b.city),
+    );
+
+  const totalCountryRuns = Math.max(
+    1,
+    Array.from(countryMap.values()).reduce((sum, c) => sum + c.runCount, 0),
+  );
+
+  const countries: LocationCountrySummary[] = Array.from(countryMap.values())
+    .map((c) => {
+      const cities = sortCities(Array.from(c.cityMap.values()));
+      return {
+        country: c.country,
+        flag: c.flag || resolveCountryFlag(c.country),
+        runCount: c.runCount,
+        cityCount: cities.length,
+        firstDate: c.firstDate,
+        lastDate: c.lastDate,
+        sharePct: Math.round((c.runCount / totalCountryRuns) * 100),
+        cities,
+      };
+    })
+    .sort(
+      (a, b) =>
+        b.runCount - a.runCount ||
+        b.cityCount - a.cityCount ||
+        a.country.localeCompare(b.country),
+    );
+
+  const allCities = sortCities(Array.from(globalCityMap.values()));
+
+  return {
+    countries,
+    allCities,
+    totalCountries: countries.length,
+    totalCities: allCities.length,
+    geolocatedRuns,
+    isFallback: false,
+  };
 };
 
 export const createSlug = (name: string): string => {
@@ -75,6 +449,11 @@ export const createSlug = (name: string): string => {
 };
 
 export const calculateLevel = (totalRuns: number): number => totalRuns;
+
+export const getAthleteDefaultSection = (
+  athlete: Pick<Athlete, "totalRuns" | "coaching">,
+): "players" | "coaches" =>
+  athlete.totalRuns === 0 && Boolean(athlete.coaching) ? "coaches" : "players";
 
 export interface LevelConfig {
   label: string;
@@ -279,6 +658,136 @@ export const getHighestPlayerBelt = (
   };
 };
 
+export type CoachCertId = "l1" | "strength" | "speed" | "l2";
+
+export interface CoachCertTrack {
+  id: CoachCertId;
+  label: string;
+  shortLabel: string;
+  compactLabel: string;
+  description: string;
+  value: number;
+  earned: boolean;
+  inProgress: boolean;
+}
+
+export interface CoachCertSummary {
+  tracks: CoachCertTrack[];
+  earned: CoachCertTrack[];
+  inProgress: CoachCertTrack[];
+  notStarted: CoachCertTrack[];
+  earnedCount: number;
+}
+
+const COACH_CERT_META: ReadonlyArray<{
+  id: CoachCertId;
+  label: string;
+  shortLabel: string;
+  compactLabel: string;
+  description: string;
+}> = [
+  {
+    id: "l1",
+    label: "Level 1 (L1)",
+    shortLabel: "L1",
+    compactLabel: "L1",
+    description: "Core parkour coaching fundamentals & safety.",
+  },
+  {
+    id: "strength",
+    label: "Strength",
+    shortLabel: "Strength",
+    compactLabel: "Str",
+    description: "Applied parkour strength & physical preparation.",
+  },
+  {
+    id: "speed",
+    label: "Speed",
+    shortLabel: "Speed",
+    compactLabel: "Spd",
+    description: "Speed course programming & locomotion mechanics.",
+  },
+  {
+    id: "l2",
+    label: "Level 2 (L2)",
+    shortLabel: "L2",
+    compactLabel: "L2",
+    description: "Advanced coaching methodology & leadership.",
+  },
+];
+
+export const getCoachCertSummary = (coaching?: CoachStats): CoachCertSummary | null => {
+  if (!coaching) return null;
+  const tracks: CoachCertTrack[] = COACH_CERT_META.map((meta) => {
+    const value = coaching[meta.id] || 0;
+    return {
+      ...meta,
+      value,
+      earned: value >= 100,
+      inProgress: value > 0 && value < 100,
+    };
+  });
+  const earned = tracks.filter((t) => t.earned);
+  const inProgress = tracks.filter((t) => t.inProgress);
+  const notStarted = tracks.filter((t) => !t.earned && !t.inProgress);
+  return {
+    tracks,
+    earned,
+    inProgress,
+    notStarted,
+    earnedCount: earned.length,
+  };
+};
+
+export const getEarnedCoachCertCount = (coaching?: CoachStats): number => {
+  if (!coaching) return 0;
+  return (
+    (coaching.l1 >= 100 ? 1 : 0) +
+    (coaching.strength >= 100 ? 1 : 0) +
+    (coaching.speed >= 100 ? 1 : 0) +
+    (coaching.l2 >= 100 ? 1 : 0)
+  );
+};
+
+export const compareCoachesByCredentials = (a: CoachStats, b: CoachStats): number => {
+  return (
+    getEarnedCoachCertCount(b) - getEarnedCoachCertCount(a) ||
+    b.total - a.total ||
+    b.l1 - a.l1 ||
+    b.strength - a.strength ||
+    b.speed - a.speed ||
+    b.l2 - a.l2
+  );
+};
+
+export const formatCoachCredentials = (
+  coaching?: CoachStats,
+  options?: { compact?: boolean; includeInProgress?: boolean },
+): string => {
+  const summary = getCoachCertSummary(coaching);
+  if (!summary) return "";
+  const compact = Boolean(options?.compact);
+  const includeInProgress = Boolean(options?.includeInProgress);
+  const nameOf = (t: CoachCertTrack) => (compact ? t.compactLabel : t.shortLabel);
+
+  if (summary.earned.length > 0) {
+    const earnedText = `Certified: ${summary.earned.map(nameOf).join(", ")}`;
+    if (includeInProgress && summary.inProgress.length > 0) {
+      const progressText = summary.inProgress
+        .map((t) => `${nameOf(t)} ${t.value}%`)
+        .join(", ");
+      return `${earnedText} · ${progressText}`;
+    }
+    return earnedText;
+  }
+
+  if (summary.inProgress.length > 0) {
+    return `Coaching: ${summary.inProgress.map((t) => `${nameOf(t)} ${t.value}%`).join(", ")}`;
+  }
+
+  return "Coach on record";
+};
+
 export const getHighestCoachBelt = (coaching?: CoachStats): HighestBeltBadge | null => {
   if (!coaching) return null;
   const candidates = [
@@ -338,22 +847,58 @@ export const getNextBeltTarget = (currentLevel: number) => {
   };
 };
 
-export const isSafeHttpUrl = (raw: string | undefined | null): raw is string => {
-  if (!raw) return false;
+const YOUTUBE_HOSTS = new Set([
+  "youtube.com",
+  "www.youtube.com",
+  "m.youtube.com",
+  "music.youtube.com",
+  "youtube-nocookie.com",
+  "www.youtube-nocookie.com",
+]);
+const YOUTU_BE_HOSTS = new Set(["youtu.be", "www.youtu.be"]);
+const INSTAGRAM_HOSTS = new Set(["instagram.com", "www.instagram.com", "m.instagram.com"]);
+const VIMEO_HOSTS = new Set(["vimeo.com", "www.vimeo.com", "player.vimeo.com"]);
+const TIKTOK_HOSTS = new Set(["tiktok.com", "www.tiktok.com", "m.tiktok.com"]);
+const YT_ID_RE = /^[A-Za-z0-9_-]{11}$/;
+
+const parseSafeHttpUrl = (raw: string | undefined | null): URL | null => {
+  if (!raw) return null;
   try {
     const parsed = new URL(raw.trim());
-    return parsed.protocol === "https:" || parsed.protocol === "http:";
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return null;
+    return parsed;
   } catch {
-    return false;
+    return null;
   }
 };
 
+export const isSafeHttpUrl = (raw: string | undefined | null): raw is string =>
+  parseSafeHttpUrl(raw) !== null;
+
 export const extractYouTubeId = (url: string | null | undefined): string | null => {
-  if (!url) return null;
-  const cleaned = url.trim();
-  const regExp = /^.*(youtu\.be\/|v\/|u\/\w\/|embed\/|watch\?v=|&v=|shorts\/)([^#&?]*).*/;
-  const match = cleaned.match(regExp);
-  return match && match[2] && match[2].length === 11 ? match[2] : null;
+  const parsed = parseSafeHttpUrl(url);
+  if (!parsed) return null;
+  const host = parsed.hostname.toLowerCase();
+
+  if (YOUTU_BE_HOSTS.has(host)) {
+    const candidate = parsed.pathname.split("/").filter(Boolean)[0] || "";
+    return YT_ID_RE.test(candidate) ? candidate : null;
+  }
+
+  if (YOUTUBE_HOSTS.has(host)) {
+    const vParam = parsed.searchParams.get("v");
+    if (vParam && YT_ID_RE.test(vParam)) return vParam;
+
+    const segments = parsed.pathname.split("/").filter(Boolean);
+    if (
+      segments.length >= 2 &&
+      (segments[0] === "shorts" || segments[0] === "embed" || segments[0] === "v" || segments[0] === "live")
+    ) {
+      return YT_ID_RE.test(segments[1]) ? segments[1] : null;
+    }
+  }
+
+  return null;
 };
 
 export interface VideoEmbedSpec {
@@ -364,85 +909,92 @@ export interface VideoEmbedSpec {
 }
 
 export const resolveVideoEmbed = (url: string | null | undefined): VideoEmbedSpec | null => {
-  if (!isSafeHttpUrl(url)) return null;
-  const cleaned = url.trim();
+  const parsed = parseSafeHttpUrl(url);
+  if (!parsed) return null;
 
-  // 1. YouTube (watch, youtu.be, shorts, embed)
-  const ytId = extractYouTubeId(cleaned);
+  const host = parsed.hostname.toLowerCase();
+  const pathname = parsed.pathname;
+
+  // 1. YouTube (watch, youtu.be, shorts, embed, live)
+  const ytId = extractYouTubeId(parsed.href);
   if (ytId) {
-    const isShort = /youtube\.com\/shorts\//i.test(cleaned);
+    const isShort = YOUTUBE_HOSTS.has(host) && /^\/shorts\//i.test(pathname);
     return {
       kind: "iframe",
-      src: `https://www.youtube.com/embed/${ytId}?autoplay=1&rel=0&playsinline=1`,
+      src: `https://www.youtube-nocookie.com/embed/${ytId}?autoplay=1&rel=0&playsinline=1`,
       provider: "youtube",
       layout: isShort ? "portrait" : "landscape",
     };
   }
 
   // 2. Instagram (/p/, /reel/, /reels/, /tv/, with or without username prefix)
-  const igMatch = cleaned.match(
-    /instagram\.com\/(?:[^/?#]+\/)?(p|reel|reels|tv)\/([A-Za-z0-9_-]+)/i,
-  );
-  if (igMatch && igMatch[2]) {
-    const rawType = igMatch[1].toLowerCase();
-    const normType = rawType === "reels" ? "reel" : rawType;
-    return {
-      kind: "iframe",
-      src: `https://www.instagram.com/${normType}/${igMatch[2]}/embed/`,
-      provider: "instagram",
-      layout: "card",
-    };
+  if (INSTAGRAM_HOSTS.has(host)) {
+    const igMatch = pathname.match(/^\/(?:[^/]+\/)?(p|reel|reels|tv)\/([A-Za-z0-9_-]+)(?:\/|$)/i);
+    if (igMatch && igMatch[2]) {
+      const rawType = igMatch[1].toLowerCase();
+      const normType = rawType === "reels" ? "reel" : rawType;
+      return {
+        kind: "iframe",
+        src: `https://www.instagram.com/${normType}/${igMatch[2]}/embed/`,
+        provider: "instagram",
+        layout: "card",
+      };
+    }
   }
 
-  // 3. Google Drive file preview
-  const gdFileMatch = cleaned.match(/drive\.google\.com\/file\/d\/([a-zA-Z0-9_-]+)/i);
-  if (gdFileMatch && gdFileMatch[1]) {
-    return {
-      kind: "iframe",
-      src: `https://drive.google.com/file/d/${gdFileMatch[1]}/preview`,
-      provider: "gdrive-file",
-      layout: "landscape",
-    };
+  // 3. Google Drive file preview & folder grid
+  if (host === "drive.google.com") {
+    const gdFileMatch = pathname.match(/^\/file\/d\/([A-Za-z0-9_-]+)(?:\/|$)/i);
+    if (gdFileMatch && gdFileMatch[1]) {
+      return {
+        kind: "iframe",
+        src: `https://drive.google.com/file/d/${gdFileMatch[1]}/preview`,
+        provider: "gdrive-file",
+        layout: "landscape",
+      };
+    }
+    const gdFolderMatch = pathname.match(/^\/drive\/(?:u\/\d+\/)?folders\/([A-Za-z0-9_-]+)(?:\/|$)/i);
+    if (gdFolderMatch && gdFolderMatch[1]) {
+      return {
+        kind: "iframe",
+        src: `https://drive.google.com/embeddedfolderview?id=${gdFolderMatch[1]}#grid`,
+        provider: "gdrive-folder",
+        layout: "card",
+      };
+    }
   }
 
-  // 4. Google Drive folder embedded grid
-  const gdFolderMatch = cleaned.match(/drive\.google\.com\/drive\/folders\/([a-zA-Z0-9_-]+)/i);
-  if (gdFolderMatch && gdFolderMatch[1]) {
-    return {
-      kind: "iframe",
-      src: `https://drive.google.com/embeddedfolderview?id=${gdFolderMatch[1]}#grid`,
-      provider: "gdrive-folder",
-      layout: "card",
-    };
+  // 4. Vimeo
+  if (VIMEO_HOSTS.has(host)) {
+    const vimeoMatch = pathname.match(/^\/(?:video\/)?(\d+)(?:\/|$)/i);
+    if (vimeoMatch && vimeoMatch[1]) {
+      return {
+        kind: "iframe",
+        src: `https://player.vimeo.com/video/${vimeoMatch[1]}?autoplay=1`,
+        provider: "vimeo",
+        layout: "landscape",
+      };
+    }
   }
 
-  // 5. Vimeo
-  const vimeoMatch = cleaned.match(/vimeo\.com\/(?:video\/)?(\d+)/i);
-  if (vimeoMatch && vimeoMatch[1]) {
-    return {
-      kind: "iframe",
-      src: `https://player.vimeo.com/video/${vimeoMatch[1]}?autoplay=1`,
-      provider: "vimeo",
-      layout: "landscape",
-    };
+  // 5. TikTok
+  if (TIKTOK_HOSTS.has(host)) {
+    const tiktokMatch = pathname.match(/^\/@[^/]+\/video\/(\d+)(?:\/|$)/i);
+    if (tiktokMatch && tiktokMatch[1]) {
+      return {
+        kind: "iframe",
+        src: `https://www.tiktok.com/embed/v2/${tiktokMatch[1]}`,
+        provider: "tiktok",
+        layout: "portrait",
+      };
+    }
   }
 
-  // 6. TikTok
-  const tiktokMatch = cleaned.match(/tiktok\.com\/@[^/]+\/video\/(\d+)/i);
-  if (tiktokMatch && tiktokMatch[1]) {
-    return {
-      kind: "iframe",
-      src: `https://www.tiktok.com/embed/v2/${tiktokMatch[1]}`,
-      provider: "tiktok",
-      layout: "portrait",
-    };
-  }
-
-  // 7. Direct HTML5 video files
-  if (/\.(mp4|webm|mov|m4v)(\?.*)?$/i.test(cleaned)) {
+  // 6. Direct HTML5 video files
+  if (/\.(mp4|webm|mov|m4v)$/i.test(pathname)) {
     return {
       kind: "video",
-      src: cleaned,
+      src: parsed.href,
       provider: "direct",
       layout: "landscape",
     };
@@ -475,3 +1027,140 @@ export const pickDeterministic = <T,>(items: T[], salt: number): T | null => {
   const seed = getDenverDateSeed();
   return items[(seed + salt * 31) % items.length] ?? null;
 };
+
+export function derivePlayerAndCoachLists(allAthletes: Athlete[]): {
+  players: Athlete[];
+  coaches: Athlete[];
+} {
+  const players = allAthletes
+    .filter((a) => a.totalRuns > 0)
+    .sort(
+      (a, b) =>
+        b.totalRuns - a.totalRuns ||
+        b.speedRuns - a.speedRuns ||
+        b.skillRuns - a.skillRuns ||
+        b.styleRuns - a.styleRuns,
+    );
+
+  const coaches = allAthletes
+    .filter((a) => Boolean(a.coaching))
+    .sort((a, b) => compareCoachesByCredentials(a.coaching!, b.coaching!));
+
+  return { players, coaches };
+}
+
+export function serializeSnapshot(state: ComputedAPWState): SerializedAPWSnapshot {
+  return {
+    version: 3,
+    isDirectory: false,
+    allAthletes: state.allAthletes,
+    recentEvents: state.recentEvents,
+    kpiStats: state.kpiStats,
+    generatedAt: state.generatedAt,
+  };
+}
+
+/**
+ * Lean wire format for server `/api/snapshot`: strips per-run logs, milestone audits,
+ * and individual Foundations assignment rows while preserving every leaderboard,
+ * KPI, HOF, and global-search scalar. Deduplicates course strings into a shared
+ * `courseIndex` dictionary referenced by integer `courseIds` per athlete.
+ */
+export function serializeDirectorySnapshot(state: ComputedAPWState): SerializedAPWSnapshot {
+  const courseDict = new Map<string, number>();
+  const courseIndex: string[] = [];
+
+  const getCourseId = (normalizedCourse: string): number => {
+    const existing = courseDict.get(normalizedCourse);
+    if (existing !== undefined) return existing;
+    const id = courseIndex.length;
+    courseIndex.push(normalizedCourse);
+    courseDict.set(normalizedCourse, id);
+    return id;
+  };
+
+  const leanAthletes: Athlete[] = state.allAthletes.map((a) => {
+    const courseIdSet = new Set<number>();
+    if (Array.isArray(a.runs) && a.runs.length > 0) {
+      for (const run of a.runs) {
+        const norm = normalizeForSearch(run.course);
+        if (norm) courseIdSet.add(getCourseId(norm));
+      }
+    } else if (a.courseSearchKey) {
+      const norm = normalizeForSearch(a.courseSearchKey);
+      if (norm) courseIdSet.add(getCourseId(norm));
+    }
+
+    const { courseSearchKey: _omitted, ...rest } = a;
+    return {
+      ...rest,
+      courseIds: courseIdSet.size > 0 ? Array.from(courseIdSet) : undefined,
+      detailsLoaded: false,
+      runs: [],
+      audits: [],
+      foundations: a.foundations
+        ? {
+            completedCount: a.foundations.completedCount,
+            totalCount: a.foundations.totalCount,
+            videoProofCount: a.foundations.videoProofCount,
+            earned: a.foundations.earned,
+            assignments: [],
+          }
+        : undefined,
+    };
+  });
+
+  return {
+    version: 4,
+    isDirectory: true,
+    courseIndex,
+    allAthletes: leanAthletes,
+    recentEvents: state.recentEvents,
+    kpiStats: state.kpiStats,
+    generatedAt: state.generatedAt,
+  };
+}
+
+export function hydrateSnapshot(
+  raw: ComputedAPWState | SerializedAPWSnapshot,
+): ComputedAPWState {
+  const isDirectory = "isDirectory" in raw && Boolean(raw.isDirectory);
+  const courseIndex =
+    "courseIndex" in raw && Array.isArray(raw.courseIndex) ? raw.courseIndex : null;
+  const rawAthletes = Array.isArray(raw.allAthletes) ? raw.allAthletes : [];
+  const allAthletes: Athlete[] = rawAthletes.map((a) => {
+    const runs = Array.isArray(a.runs) ? a.runs : [];
+    const audits = Array.isArray(a.audits) ? a.audits : [];
+    const detailsLoaded =
+      typeof a.detailsLoaded === "boolean" ? a.detailsLoaded : !isDirectory;
+    const videoProofCount =
+      typeof a.videoProofCount === "number"
+        ? a.videoProofCount
+        : runs.filter((r) => Boolean(r.videoUrl)).length +
+          (a.foundations?.videoProofCount || 0);
+    let courseSearchKey = a.courseSearchKey;
+    if (!courseSearchKey && courseIndex && Array.isArray(a.courseIds) && a.courseIds.length > 0) {
+      courseSearchKey = a.courseIds
+        .map((id) => courseIndex[id] || "")
+        .filter(Boolean)
+        .join(" ");
+    }
+    return {
+      ...a,
+      courseSearchKey: courseSearchKey || "",
+      runs,
+      audits,
+      detailsLoaded,
+      videoProofCount,
+    };
+  });
+  const { players, coaches } = derivePlayerAndCoachLists(allAthletes);
+  return {
+    players,
+    coaches,
+    allAthletes,
+    recentEvents: Array.isArray(raw.recentEvents) ? raw.recentEvents : [],
+    kpiStats: raw.kpiStats,
+    generatedAt: raw.generatedAt || Date.now(),
+  };
+}

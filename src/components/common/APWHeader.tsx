@@ -1,20 +1,40 @@
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { Moon, Search, Sun, X } from "lucide-react";
+import { Check, ChevronDown, ExternalLink, Moon, Plus, Search, Sun } from "lucide-react";
 import { useAppStore } from "../../store/useAppStore";
-import { APWGlobalSearch } from "./APWGlobalSearch";
+import { CONFIG, cn } from "../../lib/apw-utils";
 import { PWAInstallButton } from "./PWAInstallButton";
-import type { Athlete } from "../../types";
 
 interface APWHeaderProps {
-  onSelectAthlete: (athlete: Athlete, preferredSection?: "players" | "coaches") => void;
+  activeProfileSlug?: string;
 }
 
-export const APWHeader: React.FC<APWHeaderProps> = ({ onSelectAthlete }) => {
+export const APWHeader: React.FC<APWHeaderProps> = ({ activeProfileSlug }) => {
   const theme = useAppStore((s) => s.theme);
   const toggleTheme = useAppStore((s) => s.toggleTheme);
-  const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
+  const setSubmitModalOpen = useAppStore((s) => s.setIsSubmitModalOpen);
+  const setSearchOpen = useAppStore((s) => s.setIsSearchOpen);
   const location = useLocation();
+  const [switcherOpen, setSwitcherOpen] = useState(false);
+  const switcherRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!switcherOpen) return;
+    const handlePointerDown = (e: MouseEvent) => {
+      if (switcherRef.current && !switcherRef.current.contains(e.target as Node)) {
+        setSwitcherOpen(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setSwitcherOpen(false);
+    };
+    document.addEventListener("mousedown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [switcherOpen]);
 
   const navLinks = [
     { to: "/home", label: "Home" },
@@ -26,30 +46,125 @@ export const APWHeader: React.FC<APWHeaderProps> = ({ onSelectAthlete }) => {
   const isActive = (to: string) =>
     location.pathname === to || location.pathname.startsWith(`${to}/`);
 
+  const speedRunUrl = activeProfileSlug
+    ? `${CONFIG.LINKS.SPEED_RUN}/players/${encodeURIComponent(activeProfileSlug)}`
+    : CONFIG.LINKS.SPEED_RUN;
+
   return (
     <header className="sticky top-0 z-[60] w-full border-b border-zinc-200/80 dark:border-white/[0.07] bg-white/90 dark:bg-zinc-950/85 backdrop-blur-xl pt-[var(--safe-top)]">
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-4 sm:gap-8">
-        {/* Zone 1: Brand Wordmark */}
-        <Link
-          to="/home"
-          className="font-display font-bold tracking-tight text-sm sm:text-base uppercase text-zinc-950 dark:text-white whitespace-nowrap shrink-0 hover:opacity-80 transition-opacity"
-        >
-          APEX PARKOUR WORLD
-        </Link>
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-3 sm:gap-6">
+        {/* Zone 1: Brand Wordmark + Ecosystem Switcher */}
+        <div ref={switcherRef} className="relative flex items-center gap-0.5 shrink-0">
+          <Link
+            to="/home"
+            className="font-display font-bold tracking-tight text-sm sm:text-base uppercase text-zinc-950 dark:text-white whitespace-nowrap shrink-0 hover:opacity-80 transition-opacity py-2"
+          >
+            APEX PARKOUR WORLD
+          </Link>
+          <button
+            type="button"
+            onClick={() => setSwitcherOpen((open) => !open)}
+            aria-label="Switch Apex app"
+            aria-expanded={switcherOpen}
+            aria-haspopup="menu"
+            className="min-w-[36px] min-h-[44px] rounded-lg inline-flex items-center justify-center text-zinc-500 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors cursor-pointer"
+          >
+            <ChevronDown
+              className={cn(
+                "w-4 h-4 transition-transform duration-150",
+                switcherOpen && "rotate-180",
+              )}
+            />
+          </button>
+
+          {switcherOpen && (
+            <div
+              role="menu"
+              aria-label="Apex Ecosystem"
+              className="apw-dialog-in absolute left-0 top-full mt-2 w-72 rounded-2xl border border-zinc-200 dark:border-white/12 bg-white dark:bg-zinc-950 shadow-2xl p-2 z-[90]"
+            >
+              <div className="px-2.5 pt-1 pb-2 font-display text-[10px] font-bold uppercase tracking-[0.16em] text-zinc-500 dark:text-zinc-400">
+                Apex Network
+              </div>
+
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => setSwitcherOpen(false)}
+                className="w-full min-h-[48px] px-2.5 py-2 rounded-xl bg-zinc-100/90 dark:bg-white/[0.07] flex items-center justify-between gap-3 text-left cursor-pointer"
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <span className="w-2.5 h-2.5 rounded-full bg-zinc-950 dark:bg-white shrink-0" />
+                  <div className="min-w-0">
+                    <div className="font-display text-xs font-bold uppercase tracking-tight text-zinc-950 dark:text-white truncate">
+                      APEX PARKOUR WORLD
+                    </div>
+                    <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
+                      Career Ledger · Belts &amp; Coaches
+                    </div>
+                  </div>
+                </div>
+                <Check className="w-4 h-4 text-zinc-900 dark:text-white shrink-0" />
+              </button>
+
+              <a
+                href={speedRunUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                role="menuitem"
+                onClick={() => setSwitcherOpen(false)}
+                className="mt-1 w-full min-h-[48px] px-2.5 py-2 rounded-xl hover:bg-zinc-100/80 dark:hover:bg-white/[0.05] flex items-center justify-between gap-3 text-left transition-colors"
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <span className="w-2.5 h-2.5 rounded-full bg-blue-500 shrink-0" />
+                  <div className="min-w-0">
+                    <div className="font-display text-xs font-bold uppercase tracking-tight text-zinc-950 dark:text-white truncate">
+                      APEX SPEED RUN
+                    </div>
+                    <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
+                      {activeProfileSlug ? "View athlete on Speed Run" : "Speed Courses & Spot Map"}
+                    </div>
+                  </div>
+                </div>
+                <ExternalLink className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
+              </a>
+
+              <a
+                href={CONFIG.LINKS.SKILL_RUN}
+                target="_blank"
+                rel="noopener noreferrer"
+                role="menuitem"
+                onClick={() => setSwitcherOpen(false)}
+                className="mt-1 w-full min-h-[48px] px-2.5 py-2 rounded-xl hover:bg-zinc-100/80 dark:hover:bg-white/[0.05] flex items-center justify-between gap-3 text-left transition-colors"
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <span className="w-2.5 h-2.5 rounded-full bg-purple-500 shrink-0" />
+                  <div className="min-w-0">
+                    <div className="font-display text-xs font-bold uppercase tracking-tight text-zinc-950 dark:text-white truncate">
+                      APEX SKILL RUN
+                    </div>
+                    <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
+                      Skill Challenges &amp; Sends
+                    </div>
+                  </div>
+                </div>
+                <ExternalLink className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
+              </a>
+            </div>
+          )}
+        </div>
 
         {/* Zone 2: Desktop Nav */}
-        <nav
-          className="hidden md:flex items-center gap-6 shrink-0"
-          aria-label="Primary"
-        >
+        <nav className="hidden md:flex items-center gap-6 shrink-0" aria-label="Primary">
           {navLinks.map((link) => (
             <Link
               key={link.to}
               to={link.to}
+              aria-current={isActive(link.to) ? "page" : undefined}
               className={`text-sm whitespace-nowrap shrink-0 transition-colors ${
                 isActive(link.to)
                   ? "text-zinc-950 dark:text-white font-semibold"
-                  : "text-zinc-500 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white"
+                  : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white"
               }`}
             >
               {link.label}
@@ -57,19 +172,42 @@ export const APWHeader: React.FC<APWHeaderProps> = ({ onSelectAthlete }) => {
           ))}
         </nav>
 
-        {/* Zone 3: Search + Theme Toggle */}
-        <div className="flex items-center gap-2 shrink-0 flex-1 md:flex-initial justify-end max-w-xs">
-          <div className="hidden md:block w-56 lg:w-64">
-            <APWGlobalSearch onSelectAthlete={onSelectAthlete} />
-          </div>
+        {/* Zone 3: Search Trigger + Verify CTA + Install + Theme Toggle */}
+        <div className="flex items-center gap-2 shrink-0 justify-end">
+          <button
+            type="button"
+            onClick={() => setSearchOpen(true)}
+            aria-label="Search APEX PARKOUR WORLD (Command K)"
+            className="hidden md:inline-flex items-center justify-between gap-3 w-52 lg:w-64 min-h-[44px] px-3.5 rounded-xl bg-zinc-100/80 dark:bg-zinc-900/90 border border-zinc-200 dark:border-white/10 text-zinc-500 dark:text-zinc-400 hover:border-zinc-300 dark:hover:border-white/20 hover:text-zinc-900 dark:hover:text-zinc-200 transition-colors cursor-pointer"
+          >
+            <span className="inline-flex items-center gap-2.5 text-xs font-medium truncate">
+              <Search className="w-4 h-4 shrink-0" />
+              <span className="truncate">search Apex Parkour World...</span>
+            </span>
+            <kbd
+              aria-hidden="true"
+              className="hidden lg:inline-flex items-center px-1.5 py-0.5 rounded border border-zinc-300 dark:border-white/15 bg-white/80 dark:bg-zinc-800/80 font-mono text-[10px] font-semibold text-zinc-500 dark:text-zinc-400 shrink-0"
+            >
+              ⌘K
+            </kbd>
+          </button>
 
           <button
             type="button"
-            onClick={() => setMobileSearchOpen((v) => !v)}
-            aria-label={mobileSearchOpen ? "Close search" : "Search public record"}
+            onClick={() => setSubmitModalOpen(true)}
+            className="hidden md:inline-flex items-center gap-1.5 min-h-[44px] px-4 rounded-full bg-zinc-950 text-white dark:bg-white dark:text-zinc-950 text-xs font-display font-bold uppercase tracking-wider hover:opacity-90 active:scale-95 transition-all whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>Verify</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setSearchOpen(true)}
+            aria-label="Search public record"
             className="md:hidden min-w-[44px] min-h-[44px] rounded-full border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-zinc-900 text-zinc-700 dark:text-zinc-200 flex items-center justify-center transition-colors active:scale-95 cursor-pointer"
           >
-            {mobileSearchOpen ? <X className="w-4 h-4" /> : <Search className="w-4 h-4" />}
+            <Search className="w-4 h-4" />
           </button>
 
           <PWAInstallButton />
@@ -84,19 +222,6 @@ export const APWHeader: React.FC<APWHeaderProps> = ({ onSelectAthlete }) => {
           </button>
         </div>
       </div>
-
-      {/* Collapsible Mobile Search Drawer (keeps default mobile header slim) */}
-      {mobileSearchOpen && (
-        <div className="md:hidden px-4 pb-3 border-t border-zinc-100 dark:border-white/[0.05] pt-2.5">
-          <APWGlobalSearch
-            autoFocus
-            onSelectAthlete={(athlete, section) => {
-              setMobileSearchOpen(false);
-              onSelectAthlete(athlete, section);
-            }}
-          />
-        </div>
-      )}
     </header>
   );
 };

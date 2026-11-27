@@ -1,12 +1,10 @@
 import fs from "fs/promises";
 import path from "path";
 import { fileURLToPath } from "url";
-import { CONFIG } from "../src/lib/apw-utils.ts";
-import {
-  computeAPWState,
-  extractCoachNamesFromCsv,
-  type RawAPWPayloads,
-} from "../src/lib/apw-compute.ts";
+import { serializeDirectorySnapshot, serializeSnapshot } from "../src/lib/apw-utils.ts";
+import { computeAPWState } from "../src/lib/apw-compute.ts";
+import { fetchAPWPayloads } from "../src/lib/apw-sheets.ts";
+import { describeAthlete, injectMetaTags } from "../src/lib/apw-meta.ts";
 import {
   buildAthleteOgSvg,
   buildGlobalOgSvg,
@@ -19,149 +17,15 @@ const __dirname = path.dirname(__filename);
 const ROOT = path.join(__dirname, "..");
 const DIST_DIR = path.join(ROOT, "dist");
 
-function escapeHtml(str: string): string {
-  return String(str || "")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
-}
-
-async function fetchCsvWithTimeout(url: string, timeoutMs = 15000): Promise<string> {
-  for (let attempt = 0; attempt < 2; attempt++) {
-    try {
-      const res = await fetch(url, { signal: AbortSignal.timeout(timeoutMs) });
-      if (res.ok) return await res.text();
-    } catch {
-      // retry once
-    }
-  }
-  return "";
-}
-
 async function fetchLiveState(): Promise<ComputedAPWState> {
-  const cb = Date.now();
-  const exportUrl = (sheetId: string, gid: string) =>
-    `https://docs.google.com/spreadsheets/d/${sheetId}/export?format=csv&gid=${gid}&cb=${cb}`;
-  const namedUrl = (sheetId: string, sheetName: string) =>
-    `https://docs.google.com/spreadsheets/d/${sheetId}/gviz/tq?tqx=out:csv&sheet=${encodeURIComponent(sheetName)}&cb=${cb}`;
-
   console.log("Fetching live Google Sheets data for static prerender...");
-  const [
-    speedCoursesCsv,
-    speedRankingsMCsv,
-    speedRankingsFCsv,
-    speedLiveFeedCsv,
-    skillCoursesCsv,
-    skillRankingsMCsv,
-    skillRankingsFCsv,
-    skillLiveFeedCsv,
-    styleLiveFeedCsv,
-    coachesCsv,
-  ] = await Promise.all([
-    fetchCsvWithTimeout(exportUrl(CONFIG.SPEED_SHEET_ID, CONFIG.GIDS.COURSE_STATS)),
-    fetchCsvWithTimeout(exportUrl(CONFIG.SPEED_SHEET_ID, CONFIG.GIDS.RANKINGS_M)),
-    fetchCsvWithTimeout(exportUrl(CONFIG.SPEED_SHEET_ID, CONFIG.GIDS.RANKINGS_F)),
-    fetchCsvWithTimeout(exportUrl(CONFIG.SPEED_SHEET_ID, CONFIG.GIDS.LIVE_FEED)),
-    fetchCsvWithTimeout(exportUrl(CONFIG.SKILL_SHEET_ID, CONFIG.GIDS.COURSE_STATS)),
-    fetchCsvWithTimeout(exportUrl(CONFIG.SKILL_SHEET_ID, CONFIG.GIDS.RANKINGS_M)),
-    fetchCsvWithTimeout(exportUrl(CONFIG.SKILL_SHEET_ID, CONFIG.GIDS.RANKINGS_F)),
-    fetchCsvWithTimeout(exportUrl(CONFIG.SKILL_SHEET_ID, CONFIG.GIDS.LIVE_FEED)),
-    fetchCsvWithTimeout(exportUrl(CONFIG.SKILL_SHEET_ID, CONFIG.GIDS.STYLE_LIVE_FEED)),
-    fetchCsvWithTimeout(exportUrl(CONFIG.COACHES_SHEET_ID, CONFIG.GIDS.COACHES_OVERALL)),
-  ]);
-
-  const coachNames = extractCoachNamesFromCsv(coachesCsv);
-  const memberTabs: Array<{ name: string; csv: string }> = [];
-
-  const BATCH_SIZE = 8;
-  for (let i = 0; i < coachNames.length; i += BATCH_SIZE) {
-    const batch = coachNames.slice(i, i + BATCH_SIZE);
-    const batchResults = await Promise.all(
-      batch.map(async (name) => ({
-        name,
-        csv: await fetchCsvWithTimeout(namedUrl(CONFIG.COACHES_SHEET_ID, name), 10000),
-      })),
-    );
-    memberTabs.push(...batchResults);
-  }
-
-  const payload: RawAPWPayloads = {
-    speedCoursesCsv,
-    speedRankingsMCsv,
-    speedRankingsFCsv,
-    speedLiveFeedCsv,
-    skillCoursesCsv,
-    skillRankingsMCsv,
-    skillRankingsFCsv,
-    skillLiveFeedCsv,
-    styleLiveFeedCsv,
-    coachesCsv,
-    memberTabs,
-  };
-
+  const payload = await fetchAPWPayloads({
+    timeoutMs: 15000,
+    memberTimeoutMs: 10000,
+    retries: 1,
+    batchSize: 8,
+  });
   return computeAPWState(payload);
-}
-
-interface PageMeta {
-  title: string;
-  description: string;
-  imageUrl: string;
-  imageAlt: string;
-  canonicalUrl: string;
-}
-
-function injectMetaTags(template: string, meta: PageMeta): string {
-  const safeTitle = escapeHtml(meta.title);
-  const safeDesc = escapeHtml(meta.description);
-  const safeImage = escapeHtml(meta.imageUrl);
-  const safeAlt = escapeHtml(meta.imageAlt);
-  const safeUrl = escapeHtml(meta.canonicalUrl);
-
-  return template
-    .replace(/<title>.*?<\/title>/s, `<title>${safeTitle}</title>`)
-    .replace(/<meta name="title"[^>]*>/i, `<meta name="title" content="${safeTitle}" />`)
-    .replace(/<meta name="description"[^>]*>/i, `<meta name="description" content="${safeDesc}" />`)
-    .replace(/<link rel="canonical"[^>]*>/i, `<link rel="canonical" href="${safeUrl}" />`)
-    .replace(/<meta property="og:url"[^>]*>/i, `<meta property="og:url" content="${safeUrl}" />`)
-    .replace(/<meta property="og:title"[^>]*>/i, `<meta property="og:title" content="${safeTitle}" />`)
-    .replace(
-      /<meta property="og:description"[^>]*>/i,
-      `<meta property="og:description" content="${safeDesc}" />`,
-    )
-    .replace(/<meta property="og:image"[^>]*>/i, `<meta property="og:image" content="${safeImage}" />`)
-    .replace(/<meta property="og:image:alt"[^>]*>/i, `<meta property="og:image:alt" content="${safeAlt}" />`)
-    .replace(
-      /<meta name="twitter:title"[^>]*>/i,
-      `<meta name="twitter:title" content="${safeTitle}" />`,
-    )
-    .replace(
-      /<meta name="twitter:description"[^>]*>/i,
-      `<meta name="twitter:description" content="${safeDesc}" />`,
-    )
-    .replace(/<meta name="twitter:image"[^>]*>/i, `<meta name="twitter:image" content="${safeImage}" />`)
-    .replace(/<meta name="twitter:image:alt"[^>]*>/i, `<meta name="twitter:image:alt" content="${safeAlt}" />`);
-}
-
-function describeAthlete(athlete: Athlete): string {
-  const parts: string[] = [];
-  if (athlete.totalRuns > 0) {
-    const stylePart = athlete.styleLevel > 0 ? ` · Style Lvl ${athlete.styleLevel}` : "";
-    parts.push(
-      `Speed Lvl ${athlete.speedLevel} · Skill Lvl ${athlete.skillLevel}${stylePart} · ${athlete.totalRuns} total runs`,
-    );
-  }
-  if (athlete.coaching) {
-    parts.push(`Coaching ${athlete.coaching.total}/400 pts`);
-  }
-  if (athlete.foundations?.earned) {
-    parts.push("Foundations 26/26 Earned");
-  }
-  return (
-    parts.join(" · ") ||
-    `${athlete.name}'s verified public progression record on APEX PARKOUR WORLD.`
-  );
 }
 
 async function runWithConcurrency<T>(
@@ -187,15 +51,25 @@ async function run() {
   const normalizedBase = `/${rawBase.replace(/^\/+|\/+$/g, "")}/`.replace(/^\/\/+$/, "/");
   const basePrefix = normalizedBase === "/" ? "" : normalizedBase.replace(/\/+$/, "");
   const siteBaseUrl = `${rawOrigin}${basePrefix}`;
+  const siteHost = `${rawOrigin.replace(/^https?:\/\//i, "")}${basePrefix}`;
 
   const indexPath = path.join(DIST_DIR, "index.html");
   const baseHtml = await fs.readFile(indexPath, "utf-8");
 
   const data = await fetchLiveState();
 
-  // Save static snapshot for instant first-paint hydration on GitHub Pages
-  await fs.writeFile(path.join(DIST_DIR, "snapshot.json"), JSON.stringify(data));
-  await fs.writeFile(path.join(DIST_DIR, ".nojekyll"), "");
+  // Save deduplicated full & lean directory snapshots for instant first-paint hydration
+  await Promise.all([
+    fs.writeFile(
+      path.join(DIST_DIR, "snapshot.json"),
+      JSON.stringify(serializeSnapshot(data)),
+    ),
+    fs.writeFile(
+      path.join(DIST_DIR, "snapshot-directory.json"),
+      JSON.stringify(serializeDirectorySnapshot(data)),
+    ),
+    fs.writeFile(path.join(DIST_DIR, ".nojekyll"), ""),
+  ]);
 
   const ogDir = path.join(DIST_DIR, "og");
   await fs.mkdir(ogDir, { recursive: true });
@@ -241,7 +115,7 @@ async function run() {
 
   for (const view of globalViews) {
     const ogFile = `${view.key}.png`;
-    const png = renderSvgToPng(buildGlobalOgSvg(data, view.key));
+    const png = renderSvgToPng(buildGlobalOgSvg(data, view.key, siteHost));
     await fs.writeFile(path.join(ogDir, ogFile), png);
 
     const html = injectMetaTags(baseHtml, {
@@ -275,7 +149,7 @@ async function run() {
   await runWithConcurrency(targets, 12, async ({ athlete, section }) => {
     const ogType = section === "coaches" ? "coach" : "player";
     const ogFile = `${ogType}-${athlete.slug}.png`;
-    const png = renderSvgToPng(buildAthleteOgSvg(athlete, ogType));
+    const png = renderSvgToPng(buildAthleteOgSvg(athlete, ogType, siteHost));
     await fs.writeFile(path.join(ogDir, ogFile), png);
 
     const html = injectMetaTags(baseHtml, {

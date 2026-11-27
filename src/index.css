@@ -10,6 +10,12 @@
 :root {
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --z-header: 60;
+  --z-dock: 75;
+  --z-modal: 110;
+  --z-search: 130;
+  --z-dialog: 140;
+  --z-overlay: 150;
 }
 
 html,
@@ -33,7 +39,7 @@ html.dark body {
 
 html:not(.dark),
 html:not(.dark) body {
-  background-color: #ffffff;
+  background-color: #f8fafc;
   color: #18181b;
 }
 
@@ -48,6 +54,98 @@ html:not(.dark) body {
 .ticker-edge-mask {
   mask-image: linear-gradient(to right, transparent, black 1.5rem, black calc(100% - 1.5rem), transparent);
   -webkit-mask-image: linear-gradient(to right, transparent, black 1.5rem, black calc(100% - 1.5rem), transparent);
+}
+
+/* GPU-composited marquee animation */
+@keyframes apw-marquee {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+.apw-marquee-track {
+  display: flex;
+  width: max-content;
+  will-change: transform;
+  animation: apw-marquee var(--apw-marquee-duration, var(--marquee-duration, 45s)) linear infinite;
+}
+
+.apw-marquee-root:hover .apw-marquee-track,
+.apw-marquee-root:focus-within .apw-marquee-track {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .apw-marquee-track {
+    animation: none;
+  }
+}
+
+/* Zero-JS modal/sheet entrance transitions */
+@keyframes apw-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes apw-dialog-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 12px, 0) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes apw-sheet-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 20px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.apw-backdrop-in {
+  animation: apw-fade-in 150ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.apw-dialog-in {
+  animation: apw-dialog-in 170ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.apw-sheet-in {
+  animation: apw-sheet-in 180ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .apw-backdrop-in,
+  .apw-dialog-in,
+  .apw-sheet-in {
+    animation: none;
+  }
+}
+
+/* Accessible focus-visible baseline (layered so Tailwind utilities can customize focus rings) */
+@layer base {
+  button:focus-visible,
+  a:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible {
+    outline: 2px solid #3b82f6;
+    outline-offset: 2px;
+  }
 }
 
 button,

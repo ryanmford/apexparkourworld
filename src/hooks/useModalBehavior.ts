@@ -1,0 +1,122 @@
+import { useEffect, useId, useRef } from "react";
+
+/**
+ * Global LIFO stack so only the top-most open modal responds to Escape
+ * and document.body scroll lock is cleanly reference-counted.
+ */
+const modalStack: string[] = [];
+let savedBodyOverflow: string | null = null;
+
+function pushModal(id: string) {
+  const existingIdx = modalStack.indexOf(id);
+  if (existingIdx !== -1) modalStack.splice(existingIdx, 1);
+  if (modalStack.length === 0 && typeof document !== "undefined") {
+    savedBodyOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+  }
+  modalStack.push(id);
+}
+
+function popModal(id: string) {
+  const idx = modalStack.indexOf(id);
+  if (idx !== -1) modalStack.splice(idx, 1);
+  if (modalStack.length === 0 && typeof document !== "undefined") {
+    document.body.style.overflow = savedBodyOverflow ?? "";
+    savedBodyOverflow = null;
+  }
+}
+
+function isTopModal(id: string): boolean {
+  return modalStack.length > 0 && modalStack[modalStack.length - 1] === id;
+}
+
+export function hasOpenModal(): boolean {
+  return modalStack.length > 0;
+}
+
+const FOCUSABLE_SELECTOR =
+  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+export function useModalBehavior(
+  isOpen: boolean,
+  onClose: () => void,
+  containerRef?: React.RefObject<HTMLElement | null>,
+) {
+  const id = useId();
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
+  useEffect(() => {
+    if (!isOpen) return;
+
+    const previouslyFocused =
+      typeof document !== "undefined" ? (document.activeElement as HTMLElement | null) : null;
+
+    pushModal(id);
+
+    // Move initial focus inside dialog if focus is still outside
+    const focusTimer = window.setTimeout(() => {
+      const container = containerRef?.current;
+      if (!container) return;
+      if (!container.contains(document.activeElement)) {
+        const firstFocusable = container.querySelector<HTMLElement>(FOCUSABLE_SELECTOR);
+        if (firstFocusable) {
+          firstFocusable.focus({ preventScroll: true });
+        } else {
+          container.focus({ preventScroll: true });
+        }
+      }
+    }, 0);
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (!isTopModal(id)) return;
+
+      if (e.key === "Escape") {
+        e.preventDefault();
+        onCloseRef.current();
+        return;
+      }
+
+      if (e.key === "Tab" && containerRef?.current) {
+        const focusables = Array.from(
+          containerRef.current.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR),
+        ).filter((el) => el.offsetParent !== null);
+
+        if (focusables.length === 0) {
+          e.preventDefault();
+          return;
+        }
+
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        const active = document.activeElement as HTMLElement | null;
+
+        if (e.shiftKey) {
+          if (!active || active === first || !containerRef.current.contains(active)) {
+            e.preventDefault();
+            last.focus();
+          }
+        } else {
+          if (!active || active === last || !containerRef.current.contains(active)) {
+            e.preventDefault();
+            first.focus();
+          }
+        }
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+
+    return () => {
+      window.clearTimeout(focusTimer);
+      window.removeEventListener("keydown", handleKeyDown);
+      popModal(id);
+      if (previouslyFocused && typeof previouslyFocused.focus === "function") {
+        // Restore focus only if element is still connected in DOM
+        if (previouslyFocused.isConnected) {
+          previouslyFocused.focus({ preventScroll: true });
+        }
+      }
+    };
+  }, [isOpen, id, containerRef]);
+}

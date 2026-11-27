@@ -1,6 +1,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Check, CornerUpLeft, CornerUpRight, Share2, X } from "lucide-react";
-import { motion, AnimatePresence } from "motion/react";
+import { useModalBehavior } from "../../hooks/useModalBehavior";
+import { copyTextWithFallback } from "../../lib/apw-utils";
 
 interface APWBaseModalProps {
   isOpen: boolean;
@@ -26,35 +27,36 @@ export const APWBaseModal: React.FC<APWBaseModalProps> = ({
   children,
 }) => {
   const scrollRef = useRef<HTMLDivElement>(null);
-  const [copied, setCopied] = useState(false);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const [shareState, setShareState] = useState<"idle" | "copied" | "failed">("idle");
   const [isScrolled, setIsScrolled] = useState(false);
 
-  useEffect(() => {
-    if (!copied) return;
-    const t = window.setTimeout(() => setCopied(false), 1800);
-    return () => window.clearTimeout(t);
-  }, [copied]);
+  // Mobile swipe-to-dismiss gesture state (compositor transform only)
+  const [dragY, setDragY] = useState(0);
+  const [isDragging, setIsDragging] = useState(false);
+  const [hasInteractedDrag, setHasInteractedDrag] = useState(false);
+  const dragStartRef = useRef<{ y: number; time: number } | null>(null);
+
+  useModalBehavior(isOpen, onClose, dialogRef);
 
   useEffect(() => {
-    if (!isOpen) return;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    const handleKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", handleKey);
-    return () => {
-      document.body.style.overflow = prevOverflow;
-      window.removeEventListener("keydown", handleKey);
-    };
-  }, [isOpen, onClose]);
+    if (shareState === "idle") return;
+    const t = window.setTimeout(() => setShareState("idle"), 2000);
+    return () => window.clearTimeout(t);
+  }, [shareState]);
 
   useLayoutEffect(() => {
     if (isOpen && scrollRef.current) {
-      scrollRef.current.scrollTo({ top: 0, behavior: "instant" });
+      scrollRef.current.scrollTop = 0;
       setIsScrolled(false);
+      setDragY(0);
+      setIsDragging(false);
+      setHasInteractedDrag(false);
+      dragStartRef.current = null;
     }
   }, [isOpen, historyKey]);
+
+  if (!isOpen) return null;
 
   const handleShare = async () => {
     const url = window.location.href;
@@ -64,131 +66,167 @@ export const APWBaseModal: React.FC<APWBaseModalProps> = ({
         return;
       } catch (err) {
         if (err instanceof Error && err.name === "AbortError") return;
-        // Share unsupported or failed; fall back to clipboard
       }
     }
-    try {
-      await navigator.clipboard.writeText(url);
-      setCopied(true);
-    } catch {
-      // Clipboard blocked in sandbox
+    const copied = await copyTextWithFallback(url);
+    setShareState(copied ? "copied" : "failed");
+  };
+
+  const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (window.innerWidth >= 640) return;
+    const touch = e.touches[0];
+    if (!touch) return;
+    dragStartRef.current = { y: touch.clientY, time: performance.now() };
+    setIsDragging(true);
+    setHasInteractedDrag(true);
+  };
+
+  const handleTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (!dragStartRef.current) return;
+    const touch = e.touches[0];
+    if (!touch) return;
+    const delta = touch.clientY - dragStartRef.current.y;
+    if (delta > 0) {
+      setDragY(Math.min(delta, 360));
+    } else {
+      setDragY(0);
+    }
+  };
+
+  const handleTouchEnd = () => {
+    if (!dragStartRef.current) return;
+    const elapsed = Math.max(1, performance.now() - dragStartRef.current.time);
+    const velocity = dragY / elapsed;
+    const shouldDismiss = dragY > 90 || (dragY > 36 && velocity > 0.45);
+    dragStartRef.current = null;
+    setIsDragging(false);
+    if (shouldDismiss) {
+      setDragY(0);
+      onClose();
+    } else {
+      setDragY(0);
     }
   };
 
   return (
-    <AnimatePresence>
-      {isOpen && (
+    <div
+      className="fixed inset-0 z-[110] flex items-end sm:items-center justify-center sm:p-6 overflow-hidden"
+      role="dialog"
+      aria-modal="true"
+      aria-label={title}
+    >
+      <div
+        className="apw-backdrop-in absolute inset-0 bg-black/65 backdrop-blur-sm"
+        onClick={onClose}
+      />
+      <div
+        ref={dialogRef}
+        tabIndex={-1}
+        onClick={(e) => e.stopPropagation()}
+        style={
+          hasInteractedDrag
+            ? {
+                transform: `translate3d(0, ${dragY}px, 0)`,
+                transition: isDragging ? "none" : "transform 200ms cubic-bezier(0.16, 1, 0.3, 1)",
+              }
+            : undefined
+        }
+        className="apw-sheet-in relative w-full sm:max-w-3xl max-h-[92dvh] sm:max-h-[88dvh] rounded-t-3xl sm:rounded-3xl border border-zinc-200 dark:border-white/12 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 shadow-2xl flex flex-col overflow-hidden outline-none"
+      >
+        {/* Mobile Bottom Sheet Swipe-to-Dismiss Handle + Header */}
         <div
-          className="fixed inset-0 z-[110] flex items-end sm:items-center justify-center sm:p-6 overflow-hidden"
-          role="dialog"
-          aria-modal="true"
-          aria-label={title}
+          onTouchStart={handleTouchStart}
+          onTouchMove={handleTouchMove}
+          onTouchEnd={handleTouchEnd}
+          onTouchCancel={handleTouchEnd}
+          className="shrink-0 touch-none"
         >
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.16 }}
-            className="absolute inset-0 bg-black/65 backdrop-blur-sm"
-            onClick={onClose}
-          />
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 20 }}
-            transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-            onClick={(e) => e.stopPropagation()}
-            className="relative w-full sm:max-w-3xl max-h-[92dvh] sm:max-h-[88dvh] rounded-t-3xl sm:rounded-3xl border border-zinc-200 dark:border-white/12 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 shadow-2xl flex flex-col overflow-hidden"
+          <div className="sm:hidden flex justify-center pt-2.5 pb-1" aria-hidden="true">
+            <div className="w-10 h-1.5 rounded-full bg-zinc-300 dark:bg-zinc-700" />
+          </div>
+
+          <div
+            className={`flex items-center justify-between gap-3 px-4 sm:px-6 py-2.5 sm:py-3 border-b bg-white/95 dark:bg-zinc-950/95 transition-colors duration-150 ${
+              isScrolled ? "border-zinc-200 dark:border-white/10" : "border-transparent"
+            }`}
           >
-            {/* Mobile Bottom Sheet Handle */}
-            <div className="sm:hidden flex justify-center pt-2.5 pb-0.5 shrink-0" aria-hidden="true">
-              <div className="w-10 h-1 rounded-full bg-zinc-300 dark:bg-zinc-700" />
+            <div className="flex items-center gap-1.5 min-w-0">
+              {(canBack || canForward) && (
+                <div className="flex items-center gap-1 mr-1">
+                  <button
+                    type="button"
+                    disabled={!canBack}
+                    onClick={onBack}
+                    aria-label="Previous profile"
+                    className="min-w-[44px] min-h-[44px] rounded-full flex items-center justify-center text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/10 disabled:opacity-30 disabled:pointer-events-none transition-colors cursor-pointer"
+                  >
+                    <CornerUpLeft className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!canForward}
+                    onClick={onForward}
+                    aria-label="Next profile"
+                    className="min-w-[44px] min-h-[44px] rounded-full flex items-center justify-center text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/10 disabled:opacity-30 disabled:pointer-events-none transition-colors cursor-pointer"
+                  >
+                    <CornerUpRight className="w-4 h-4" />
+                  </button>
+                </div>
+              )}
+              <span
+                className={`font-display text-xs font-bold uppercase tracking-wider text-zinc-600 dark:text-zinc-400 truncate transition-opacity duration-150 ${
+                  isScrolled ? "opacity-100" : "opacity-0 pointer-events-none"
+                }`}
+              >
+                {title}
+              </span>
             </div>
 
-            {/* Sticky Modal Header */}
-            <div
-              className={`flex items-center justify-between gap-3 px-4 sm:px-6 py-2.5 sm:py-3 border-b bg-white/95 dark:bg-zinc-950/95 shrink-0 transition-colors duration-150 ${
-                isScrolled
-                  ? "border-zinc-200 dark:border-white/10"
-                  : "border-transparent"
-              }`}
-            >
-              <div className="flex items-center gap-1.5 min-w-0">
-                {(canBack || canForward) && (
-                  <div className="flex items-center gap-1 mr-1">
-                    <button
-                      type="button"
-                      disabled={!canBack}
-                      onClick={onBack}
-                      aria-label="Previous profile"
-                      className="min-w-[40px] min-h-[40px] rounded-full flex items-center justify-center text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/10 disabled:opacity-30 disabled:pointer-events-none transition-colors cursor-pointer"
-                    >
-                      <CornerUpLeft className="w-4 h-4" />
-                    </button>
-                    <button
-                      type="button"
-                      disabled={!canForward}
-                      onClick={onForward}
-                      aria-label="Next profile"
-                      className="min-w-[40px] min-h-[40px] rounded-full flex items-center justify-center text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/10 disabled:opacity-30 disabled:pointer-events-none transition-colors cursor-pointer"
-                    >
-                      <CornerUpRight className="w-4 h-4" />
-                    </button>
-                  </div>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={handleShare}
+                aria-label="Share public profile link"
+                className="min-h-[44px] px-3.5 rounded-full inline-flex items-center gap-1.5 text-xs font-medium border border-zinc-200 dark:border-white/10 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors cursor-pointer"
+              >
+                {shareState === "copied" ? (
+                  <>
+                    <Check className="w-3.5 h-3.5 text-emerald-500" />
+                    <span>Copied</span>
+                  </>
+                ) : shareState === "failed" ? (
+                  <span className="text-amber-600 dark:text-amber-400">Copy URL from bar</span>
+                ) : (
+                  <>
+                    <Share2 className="w-3.5 h-3.5" />
+                    <span className="hidden sm:inline">Share</span>
+                  </>
                 )}
-                <span
-                  className={`font-display text-xs font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 truncate transition-opacity duration-150 ${
-                    isScrolled ? "opacity-100" : "opacity-0 pointer-events-none"
-                  }`}
-                >
-                  {title}
-                </span>
-              </div>
-
-              <div className="flex items-center gap-1.5 shrink-0">
-                <button
-                  type="button"
-                  onClick={handleShare}
-                  aria-label="Share public profile link"
-                  className="min-h-[40px] px-3 rounded-full inline-flex items-center gap-1.5 text-xs font-medium border border-zinc-200 dark:border-white/10 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors cursor-pointer"
-                >
-                  {copied ? (
-                    <>
-                      <Check className="w-3.5 h-3.5 text-emerald-500" />
-                      <span>Copied</span>
-                    </>
-                  ) : (
-                    <>
-                      <Share2 className="w-3.5 h-3.5" />
-                      <span className="hidden sm:inline">Share</span>
-                    </>
-                  )}
-                </button>
-                <button
-                  type="button"
-                  onClick={onClose}
-                  aria-label="Close modal"
-                  className="min-w-[40px] min-h-[40px] rounded-full flex items-center justify-center text-zinc-500 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors cursor-pointer"
-                >
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
+              </button>
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label="Close modal"
+                className="min-w-[44px] min-h-[44px] rounded-full flex items-center justify-center text-zinc-600 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
             </div>
-
-            {/* Scrollable Body */}
-            <div
-              ref={scrollRef}
-              onScroll={(e) => {
-                const next = e.currentTarget.scrollTop > 44;
-                if (next !== isScrolled) setIsScrolled(next);
-              }}
-              className="flex-1 overflow-y-auto overscroll-contain px-4 sm:px-6 pt-1 pb-[calc(2.5rem+var(--safe-bottom))]"
-            >
-              {children}
-            </div>
-          </motion.div>
+          </div>
         </div>
-      )}
-    </AnimatePresence>
+
+        {/* Scrollable Body */}
+        <div
+          ref={scrollRef}
+          onScroll={(e) => {
+            const next = e.currentTarget.scrollTop > 44;
+            if (next !== isScrolled) setIsScrolled(next);
+          }}
+          className="flex-1 overflow-y-auto overscroll-contain px-4 sm:px-6 pt-1 pb-[calc(2.5rem+var(--safe-bottom))]"
+        >
+          {children}
+        </div>
+      </div>
+    </div>
   );
 };

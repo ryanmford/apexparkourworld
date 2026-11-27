@@ -1,6 +1,19 @@
 import { create } from "zustand";
 import { CONFIG } from "../lib/apw-utils";
-import type { ThemeMode } from "../theme-context";
+import type { ThemeMode } from "../types";
+
+const PINNED_ATHLETE_KEY = "apw_pinned_athlete_v1";
+const RECENT_SEARCHES_KEY = "apw_recent_searches_v1";
+const MAX_RECENT_SEARCHES = 6;
+
+export function syncThemeDom(theme: ThemeMode) {
+  if (typeof document === "undefined") return;
+  document.documentElement.classList.toggle("dark", theme === "dark");
+  const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+  if (meta) {
+    meta.content = theme === "dark" ? "#030303" : "#f8fafc";
+  }
+}
 
 interface AppStoreState {
   theme: ThemeMode;
@@ -10,6 +23,8 @@ interface AppStoreState {
   playingVideoTitle: string | null;
   openVideo: (url: string, title?: string) => void;
   closeVideo: () => void;
+  isSearchOpen: boolean;
+  setIsSearchOpen: (open: boolean) => void;
   isSubmitModalOpen: boolean;
   setIsSubmitModalOpen: (open: boolean) => void;
   isOnboardingOpen: boolean;
@@ -18,6 +33,11 @@ interface AppStoreState {
   setIsCompareOpen: (open: boolean) => void;
   compareOpponentSlug: string | null;
   setCompareOpponentSlug: (slug: string | null) => void;
+  pinnedAthleteSlug: string | null;
+  setPinnedAthleteSlug: (slug: string | null) => void;
+  recentSearchSlugs: string[];
+  addRecentSearchSlug: (slug: string) => void;
+  clearRecentSearches: () => void;
 }
 
 const getInitialTheme = (): ThemeMode => {
@@ -30,17 +50,41 @@ const getInitialTheme = (): ThemeMode => {
   return "dark";
 };
 
+const getInitialPinnedSlug = (): string | null => {
+  try {
+    const saved = localStorage.getItem(PINNED_ATHLETE_KEY);
+    return saved && /^[a-z0-9-]+$/i.test(saved) ? saved : null;
+  } catch {
+    return null;
+  }
+};
+
+const getInitialRecentSearches = (): string[] => {
+  try {
+    const raw = localStorage.getItem(RECENT_SEARCHES_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter((item): item is string => typeof item === "string" && item.length > 0)
+      .slice(0, MAX_RECENT_SEARCHES);
+  } catch {
+    return [];
+  }
+};
+
+const initialTheme = getInitialTheme();
+syncThemeDom(initialTheme);
+
 export const useAppStore = create<AppStoreState>((set) => ({
-  theme: getInitialTheme(),
+  theme: initialTheme,
   setTheme: (theme) => {
     try {
       localStorage.setItem(CONFIG.THEME_KEY, theme);
     } catch {
       // ignore storage errors
     }
-    if (typeof document !== "undefined") {
-      document.documentElement.classList.toggle("dark", theme === "dark");
-    }
+    syncThemeDom(theme);
     set({ theme });
   },
   toggleTheme: () =>
@@ -51,9 +95,7 @@ export const useAppStore = create<AppStoreState>((set) => ({
       } catch {
         // ignore storage errors
       }
-      if (typeof document !== "undefined") {
-        document.documentElement.classList.toggle("dark", next === "dark");
-      }
+      syncThemeDom(next);
       return { theme: next };
     }),
   playingVideoUrl: null,
@@ -61,6 +103,8 @@ export const useAppStore = create<AppStoreState>((set) => ({
   openVideo: (url, title) =>
     set({ playingVideoUrl: url, playingVideoTitle: title || "Video Proof" }),
   closeVideo: () => set({ playingVideoUrl: null, playingVideoTitle: null }),
+  isSearchOpen: false,
+  setIsSearchOpen: (isSearchOpen) => set({ isSearchOpen }),
   isSubmitModalOpen: false,
   setIsSubmitModalOpen: (isSubmitModalOpen) => set({ isSubmitModalOpen }),
   isOnboardingOpen: false,
@@ -69,4 +113,39 @@ export const useAppStore = create<AppStoreState>((set) => ({
   setIsCompareOpen: (isCompareOpen) => set({ isCompareOpen }),
   compareOpponentSlug: null,
   setCompareOpponentSlug: (compareOpponentSlug) => set({ compareOpponentSlug }),
+  pinnedAthleteSlug: getInitialPinnedSlug(),
+  setPinnedAthleteSlug: (slug) => {
+    try {
+      if (slug) {
+        localStorage.setItem(PINNED_ATHLETE_KEY, slug);
+      } else {
+        localStorage.removeItem(PINNED_ATHLETE_KEY);
+      }
+    } catch {
+      // ignore storage errors
+    }
+    set({ pinnedAthleteSlug: slug });
+  },
+  recentSearchSlugs: getInitialRecentSearches(),
+  addRecentSearchSlug: (slug) =>
+    set((state) => {
+      const next = [slug, ...state.recentSearchSlugs.filter((s) => s !== slug)].slice(
+        0,
+        MAX_RECENT_SEARCHES,
+      );
+      try {
+        localStorage.setItem(RECENT_SEARCHES_KEY, JSON.stringify(next));
+      } catch {
+        // ignore storage errors
+      }
+      return { recentSearchSlugs: next };
+    }),
+  clearRecentSearches: () => {
+    try {
+      localStorage.removeItem(RECENT_SEARCHES_KEY);
+    } catch {
+      // ignore storage errors
+    }
+    set({ recentSearchSlugs: [] });
+  },
 }));

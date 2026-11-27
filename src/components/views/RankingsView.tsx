@@ -12,15 +12,18 @@ import type { Athlete } from "../../types";
 interface RankingsViewProps {
   mode: LeaderboardMode;
   onSelectAthlete: (athlete: Athlete, mode: LeaderboardMode) => void;
+  onCompareAthlete?: (athlete: Athlete, mode: LeaderboardMode) => void;
 }
 
 export const RankingsView: React.FC<RankingsViewProps> = ({
   mode,
   onSelectAthlete,
+  onCompareAthlete,
 }) => {
   const navigate = useNavigate();
   const players = useDataStore((s) => s.players);
   const coaches = useDataStore((s) => s.coaches);
+  const allAthletes = useDataStore((s) => s.allAthletes);
   const isLoading = useDataStore((s) => s.isLoading);
   const hasError = useDataStore((s) => s.hasError);
   const errorMessage = useDataStore((s) => s.errorMessage);
@@ -32,9 +35,9 @@ export const RankingsView: React.FC<RankingsViewProps> = ({
 
   return (
     <div className="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-10">
-      {isLoading && players.length === 0 ? (
+      {isLoading && allAthletes.length === 0 ? (
         <LeaderboardSkeleton />
-      ) : hasError && players.length === 0 ? (
+      ) : hasError && allAthletes.length === 0 ? (
         <APWEmptyState
           title="Unable to sync public record"
           description={errorMessage || "Check your connection and retry."}
@@ -48,6 +51,7 @@ export const RankingsView: React.FC<RankingsViewProps> = ({
           coaches={coaches}
           onModeChange={handleModeChange}
           onSelectAthlete={onSelectAthlete}
+          onCompareAthlete={onCompareAthlete}
         />
       )}
     </div>

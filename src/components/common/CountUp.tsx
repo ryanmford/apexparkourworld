@@ -7,21 +7,22 @@ interface CountUpProps {
   className?: string;
 }
 
+const prefersReducedMotion = () =>
+  typeof window !== "undefined" &&
+  Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
+
 export const CountUp: React.FC<CountUpProps> = ({
   value,
   duration = 550,
   decimals = 0,
   className,
 }) => {
-  const [display, setDisplay] = useState(value);
-  const prevRef = useRef(value);
+  const initialStart = prefersReducedMotion() || duration <= 0 ? value : 0;
+  const [display, setDisplay] = useState(initialStart);
+  const prevRef = useRef(initialStart);
 
   useEffect(() => {
-    const prefersReduced =
-      typeof window !== "undefined" &&
-      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-
-    if (prefersReduced || duration <= 0) {
+    if (prefersReducedMotion() || duration <= 0) {
       setDisplay(value);
       prevRef.current = value;
       return;
@@ -29,7 +30,10 @@ export const CountUp: React.FC<CountUpProps> = ({
 
     const startVal = prevRef.current;
     const diff = value - startVal;
-    if (diff === 0) return;
+    if (diff === 0) {
+      setDisplay(value);
+      return;
+    }
 
     let rafId = 0;
     const startTime = performance.now();
@@ -38,7 +42,9 @@ export const CountUp: React.FC<CountUpProps> = ({
       const elapsed = now - startTime;
       const progress = Math.min(1, elapsed / duration);
       const eased = 1 - Math.pow(1 - progress, 3);
-      setDisplay(startVal + diff * eased);
+      const next = startVal + diff * eased;
+      setDisplay(next);
+      prevRef.current = next;
       if (progress < 1) {
         rafId = requestAnimationFrame(tick);
       } else {

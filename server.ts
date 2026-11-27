@@ -4,131 +4,232 @@ import { createServer as createViteServer } from "vite";
 import path from "path";
 import fs from "fs/promises";
 import crypto from "crypto";
-import { CONFIG } from "./src/lib/apw-utils.ts";
-import {
-  computeAPWState,
-  extractCoachNamesFromCsv,
-  type RawAPWPayloads,
-} from "./src/lib/apw-compute.ts";
+import zlib from "zlib";
+import { promisify } from "util";
+import { serializeDirectorySnapshot, serializeSnapshot } from "./src/lib/apw-utils.ts";
+import { computeAPWState } from "./src/lib/apw-compute.ts";
+import { fetchAPWPayloads, type MemberTabCacheEntry } from "./src/lib/apw-sheets.ts";
+import { describeAthlete, injectMetaTags } from "./src/lib/apw-meta.ts";
 import {
   buildAthleteOgSvg,
   buildGlobalOgSvg,
   renderSvgToPng,
 } from "./src/lib/apw-og.ts";
-import type { ComputedAPWState } from "./src/types.ts";
+import type { Athlete, ComputedAPWState } from "./src/types.ts";
+
+const gzipAsync = promisify(zlib.gzip);
+const brotliAsync = promisify(zlib.brotliCompress);
 
 const PORT = Number(process.env.PORT || 3000);
 const CACHE_TTL_MS = 60 * 1000;
-const MIN_FORCE_REFRESH_MS = 10 * 1000;
+const MEMBER_TABS_TTL_MS = 10 * 60 * 1000;
+const MIN_FORCE_REFRESH_MS = 30 * 1000;
 
-const ALLOWED_SHEETS: Record<string, string> = {
-  speed: CONFIG.SPEED_SHEET_ID,
-  skill: CONFIG.SKILL_SHEET_ID,
-  coaches: CONFIG.COACHES_SHEET_ID,
-};
+const CRITICAL_CORE_FEEDS = new Set(["speedLiveFeed", "skillLiveFeed", "coaches"]);
 
-const ALLOWED_GIDS = new Set<string>(Object.values(CONFIG.GIDS));
-
-function escapeHtml(str: string): string {
-  return String(str || "")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
-}
-
-async function fetchCsvWithTimeout(url: string, timeoutMs = 12000): Promise<string> {
-  try {
-    const res = await fetch(url, {
-      cache: "no-store",
-      signal: AbortSignal.timeout(timeoutMs),
-    });
-    if (!res.ok) return "";
-    return await res.text();
-  } catch {
-    return "";
-  }
+interface CompressedPayload {
+  raw: Buffer;
+  gzip: Buffer;
+  brotli: Buffer;
+  etag: string;
 }
 
 interface SnapshotCacheEntry {
   data: ComputedAPWState;
-  json: string;
-  etag: string;
+  bySlug: Map<string, Athlete>;
+  directory: CompressedPayload;
+  full: CompressedPayload;
+  rawPayloadHash: string;
   fetchedAt: number;
 }
 
 let snapshotCache: SnapshotCacheEntry | null = null;
 let inflightSnapshot: Promise<SnapshotCacheEntry> | null = null;
 
-async function buildFreshSnapshot(): Promise<SnapshotCacheEntry> {
-  const cb = Date.now();
-  const exportUrl = (sheetId: string, gid: string) =>
-    `https://docs.google.com/spreadsheets/d/${sheetId}/export?format=csv&gid=${gid}&cb=${cb}`;
-  const namedUrl = (sheetId: string, sheetName: string) =>
-    `https://docs.google.com/spreadsheets/d/${sheetId}/gviz/tq?tqx=out:csv&sheet=${encodeURIComponent(sheetName)}&cb=${cb}`;
+const memberTabCacheMap = new Map<string, MemberTabCacheEntry>();
 
-  const [
-    speedCoursesCsv,
-    speedRankingsMCsv,
-    speedRankingsFCsv,
-    speedLiveFeedCsv,
-    skillCoursesCsv,
-    skillRankingsMCsv,
-    skillRankingsFCsv,
-    skillLiveFeedCsv,
-    styleLiveFeedCsv,
-    coachesCsv,
-  ] = await Promise.all([
-    fetchCsvWithTimeout(exportUrl(CONFIG.SPEED_SHEET_ID, CONFIG.GIDS.COURSE_STATS)),
-    fetchCsvWithTimeout(exportUrl(CONFIG.SPEED_SHEET_ID, CONFIG.GIDS.RANKINGS_M)),
-    fetchCsvWithTimeout(exportUrl(CONFIG.SPEED_SHEET_ID, CONFIG.GIDS.RANKINGS_F)),
-    fetchCsvWithTimeout(exportUrl(CONFIG.SPEED_SHEET_ID, CONFIG.GIDS.LIVE_FEED)),
-    fetchCsvWithTimeout(exportUrl(CONFIG.SKILL_SHEET_ID, CONFIG.GIDS.COURSE_STATS)),
-    fetchCsvWithTimeout(exportUrl(CONFIG.SKILL_SHEET_ID, CONFIG.GIDS.RANKINGS_M)),
-    fetchCsvWithTimeout(exportUrl(CONFIG.SKILL_SHEET_ID, CONFIG.GIDS.RANKINGS_F)),
-    fetchCsvWithTimeout(exportUrl(CONFIG.SKILL_SHEET_ID, CONFIG.GIDS.LIVE_FEED)),
-    fetchCsvWithTimeout(exportUrl(CONFIG.SKILL_SHEET_ID, CONFIG.GIDS.STYLE_LIVE_FEED)),
-    fetchCsvWithTimeout(exportUrl(CONFIG.COACHES_SHEET_ID, CONFIG.GIDS.COACHES_OVERALL)),
+async function compressPayload(jsonStr: string, etagPrefix = ""): Promise<CompressedPayload> {
+  const raw = Buffer.from(jsonStr, "utf-8");
+  const [gzip, brotli] = await Promise.all([
+    gzipAsync(raw, { level: 6 }),
+    brotliAsync(raw, {
+      params: {
+        [zlib.constants.BROTLI_PARAM_QUALITY]: 5,
+      },
+    }),
   ]);
+  const hash = crypto.createHash("sha256").update(raw).digest("hex").slice(0, 20);
+  const etag = `"${etagPrefix}${hash}"`;
+  return { raw, gzip, brotli, etag };
+}
 
-  const coachNames = extractCoachNamesFromCsv(coachesCsv);
-  const memberTabs: Array<{ name: string; csv: string }> = [];
+async function sendCompressedJson(
+  req: express.Request,
+  res: express.Response,
+  raw: Buffer,
+  gzip?: Buffer,
+  brotli?: Buffer,
+) {
+  const accept = String(req.headers["accept-encoding"] || "").toLowerCase();
+  res.setHeader("Vary", "Accept-Encoding");
+  res.setHeader("Content-Type", "application/json; charset=utf-8");
 
-  const BATCH_SIZE = 8;
-  for (let i = 0; i < coachNames.length; i += BATCH_SIZE) {
-    const batch = coachNames.slice(i, i + BATCH_SIZE);
-    const batchResults = await Promise.all(
-      batch.map(async (name) => ({
-        name,
-        csv: await fetchCsvWithTimeout(namedUrl(CONFIG.COACHES_SHEET_ID, name), 8000),
-      })),
-    );
-    memberTabs.push(...batchResults);
+  if (accept.includes("br")) {
+    const body =
+      brotli ||
+      (await brotliAsync(raw, {
+        params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 4 },
+      }));
+    res.setHeader("Content-Encoding", "br");
+    res.setHeader("Content-Length", String(body.length));
+    return res.send(body);
+  }
+  if (accept.includes("gzip")) {
+    const body = gzip || (await gzipAsync(raw, { level: 5 }));
+    res.setHeader("Content-Encoding", "gzip");
+    res.setHeader("Content-Length", String(body.length));
+    return res.send(body);
+  }
+  res.setHeader("Content-Length", String(raw.length));
+  return res.send(raw);
+}
+
+// Lightweight per-IP sliding-window rate limiter using Express's trusted `req.ip`
+function createRateLimiter(maxRequests: number, windowMs: number) {
+  const buckets = new Map<string, { count: number; resetAt: number }>();
+  return (req: express.Request, res: express.Response, next: express.NextFunction) => {
+    const now = Date.now();
+    const clientIp = req.ip || req.socket.remoteAddress || "unknown";
+
+    if (buckets.size > 5000) {
+      for (const [k, v] of buckets) {
+        if (v.resetAt <= now) buckets.delete(k);
+      }
+    }
+
+    const bucket = buckets.get(clientIp);
+    if (!bucket || bucket.resetAt <= now) {
+      buckets.set(clientIp, { count: 1, resetAt: now + windowMs });
+      return next();
+    }
+    if (bucket.count >= maxRequests) {
+      const retryAfterSec = Math.max(1, Math.ceil((bucket.resetAt - now) / 1000));
+      res.setHeader("Retry-After", String(retryAfterSec));
+      return res.status(429).json({ error: "Too many requests. Try again shortly." });
+    }
+    bucket.count += 1;
+    return next();
+  };
+}
+
+const ogRateLimit = createRateLimiter(60, 60 * 1000);
+const refreshRateLimit = createRateLimiter(6, 60 * 1000);
+
+function hashRawPayloads(payload: Awaited<ReturnType<typeof fetchAPWPayloads>>): string {
+  const hash = crypto.createHash("sha256");
+  hash.update(payload.speedCoursesCsv);
+  hash.update("\0");
+  hash.update(payload.speedRankingsMCsv);
+  hash.update("\0");
+  hash.update(payload.speedRankingsFCsv);
+  hash.update("\0");
+  hash.update(payload.speedLiveFeedCsv);
+  hash.update("\0");
+  hash.update(payload.skillCoursesCsv);
+  hash.update("\0");
+  hash.update(payload.skillRankingsMCsv);
+  hash.update("\0");
+  hash.update(payload.skillRankingsFCsv);
+  hash.update("\0");
+  hash.update(payload.skillLiveFeedCsv);
+  hash.update("\0");
+  hash.update(payload.styleLiveFeedCsv || "");
+  hash.update("\0");
+  hash.update(payload.coachesCsv);
+  for (const tab of payload.memberTabs) {
+    hash.update("\0");
+    hash.update(tab.name);
+    hash.update("\0");
+    hash.update(tab.csv);
+  }
+  return hash.digest("hex");
+}
+
+async function buildFreshSnapshot(forceMemberRefresh = false): Promise<SnapshotCacheEntry> {
+  const payload = await fetchAPWPayloads({
+    timeoutMs: 12000,
+    memberTimeoutMs: 8000,
+    retries: 1,
+    batchSize: 8,
+    cachedMemberTabMap: memberTabCacheMap,
+    memberTabTtlMs: MEMBER_TABS_TTL_MS,
+    forceMemberRefresh,
+  });
+
+  const failedCritical = (payload.failedFeeds || []).filter((f) => CRITICAL_CORE_FEEDS.has(f));
+
+  // Skip recomputation and 4x compression when upstream CSV bytes are completely unchanged
+  const rawPayloadHash = hashRawPayloads(payload);
+  if (
+    snapshotCache &&
+    failedCritical.length === 0 &&
+    rawPayloadHash === snapshotCache.rawPayloadHash
+  ) {
+    snapshotCache = {
+      ...snapshotCache,
+      fetchedAt: Date.now(),
+    };
+    return snapshotCache;
   }
 
-  const payload: RawAPWPayloads = {
-    speedCoursesCsv,
-    speedRankingsMCsv,
-    speedRankingsFCsv,
-    speedLiveFeedCsv,
-    skillCoursesCsv,
-    skillRankingsMCsv,
-    skillRankingsFCsv,
-    skillLiveFeedCsv,
-    styleLiveFeedCsv,
-    coachesCsv,
-    memberTabs,
-  };
+  const data = computeAPWState(payload, snapshotCache?.bySlug);
 
-  const data = computeAPWState(payload);
-  const json = JSON.stringify(data);
-  const etag = `"${crypto.createHash("sha256").update(json).digest("hex").slice(0, 20)}"`;
+  // Guard healthy cache against partial or degraded upstream Google Sheets responses
+  if (snapshotCache) {
+    const prevCount = snapshotCache.data.allAthletes.length;
+    const nextCount = data.allAthletes.length;
+    const prevRuns = snapshotCache.data.kpiStats.totalRuns;
+    const nextRuns = data.kpiStats.totalRuns;
+    const prevCoaches = snapshotCache.data.coaches.length;
+    const nextCoaches = data.coaches.length;
+
+    const degraded =
+      failedCritical.length > 0 ||
+      nextCount === 0 ||
+      (prevCount >= 10 && nextCount < Math.floor(prevCount * 0.5)) ||
+      (prevRuns >= 20 && nextRuns < Math.floor(prevRuns * 0.5)) ||
+      (prevCoaches >= 5 && nextCoaches < Math.floor(prevCoaches * 0.5));
+
+    if (degraded) {
+      console.warn(
+        `Retaining previous healthy snapshot (${prevCount} athletes, ${prevRuns} runs, ${prevCoaches} coaches); discarded degraded fetch (${nextCount} athletes, ${nextRuns} runs, ${nextCoaches} coaches, failed: ${failedCritical.join(",") || "none"}).`,
+      );
+      snapshotCache = {
+        ...snapshotCache,
+        fetchedAt: Date.now(),
+      };
+      return snapshotCache;
+    }
+  } else if (data.allAthletes.length === 0) {
+    throw new Error("Upstream sheets returned zero athletes on cold boot");
+  }
+
+  const bySlug = new Map<string, Athlete>();
+  for (const athlete of data.allAthletes) {
+    bySlug.set(athlete.slug, athlete);
+  }
+
+  const [directory, full] = await Promise.all([
+    compressPayload(JSON.stringify(serializeDirectorySnapshot(data)), "dir-"),
+    compressPayload(JSON.stringify(serializeSnapshot(data)), "full-"),
+  ]);
 
   const entry: SnapshotCacheEntry = {
     data,
-    json,
-    etag,
+    bySlug,
+    directory,
+    full,
+    rawPayloadHash,
     fetchedAt: Date.now(),
   };
   snapshotCache = entry;
@@ -147,40 +248,126 @@ async function getSnapshot(forceRefresh = false): Promise<SnapshotCacheEntry> {
   // Stale-while-revalidate for passive requests when cached data exists
   if (snapshotCache && !forceRefresh) {
     if (!inflightSnapshot) {
-      inflightSnapshot = buildFreshSnapshot().finally(() => {
-        inflightSnapshot = null;
-      });
+      inflightSnapshot = buildFreshSnapshot(false)
+        .catch((err) => {
+          console.warn("Background snapshot refresh failed:", err);
+          return snapshotCache!;
+        })
+        .finally(() => {
+          inflightSnapshot = null;
+        });
     }
     return snapshotCache;
   }
 
   if (!inflightSnapshot) {
-    inflightSnapshot = buildFreshSnapshot().finally(() => {
+    inflightSnapshot = buildFreshSnapshot(forceRefresh).finally(() => {
       inflightSnapshot = null;
     });
   }
   return inflightSnapshot;
 }
 
-const MAX_OG_CACHE = 200;
+const MAX_OG_CACHE = 400;
+const MAX_OG_CACHE_BYTES = 25 * 1024 * 1024;
 let ogCacheEtag = "";
+let ogCacheBytes = 0;
 const ogPngCache = new Map<string, Buffer>();
 
 function getCachedOgPng(key: string, currentEtag: string, build: () => Buffer): Buffer {
   if (currentEtag && currentEtag !== ogCacheEtag) {
     ogPngCache.clear();
+    ogCacheBytes = 0;
     ogCacheEtag = currentEtag;
   }
   const hit = ogPngCache.get(key);
-  if (hit) return hit;
+  if (hit) {
+    // True LRU promotion on cache hit
+    ogPngCache.delete(key);
+    ogPngCache.set(key, hit);
+    return hit;
+  }
 
   const png = build();
-  if (ogPngCache.size >= MAX_OG_CACHE) {
-    const oldest = ogPngCache.keys().next().value;
-    if (oldest) ogPngCache.delete(oldest);
+  while (
+    ogPngCache.size > 0 &&
+    (ogPngCache.size >= MAX_OG_CACHE || ogCacheBytes + png.length > MAX_OG_CACHE_BYTES)
+  ) {
+    const oldestKey = ogPngCache.keys().next().value;
+    if (!oldestKey) break;
+    const evicted = ogPngCache.get(oldestKey);
+    if (evicted) ogCacheBytes = Math.max(0, ogCacheBytes - evicted.length);
+    ogPngCache.delete(oldestKey);
   }
   ogPngCache.set(key, png);
+  ogCacheBytes += png.length;
   return png;
+}
+
+// Per-athlete compressed response LRU cache (invalidated when snapshot ETag changes)
+const MAX_ATHLETE_CACHE = 250;
+let athleteCacheEtag = "";
+const athletePayloadCache = new Map<string, CompressedPayload>();
+
+async function getCachedAthletePayload(
+  athlete: Athlete,
+  generatedAt: number,
+  snapshotEtag: string,
+): Promise<CompressedPayload> {
+  if (snapshotEtag && snapshotEtag !== athleteCacheEtag) {
+    athletePayloadCache.clear();
+    athleteCacheEtag = snapshotEtag;
+  }
+  const hit = athletePayloadCache.get(athlete.slug);
+  if (hit) {
+    athletePayloadCache.delete(athlete.slug);
+    athletePayloadCache.set(athlete.slug, hit);
+    return hit;
+  }
+  const payload = await compressPayload(
+    JSON.stringify({ athlete, generatedAt }),
+    `ath-${athlete.slug}-`,
+  );
+  if (athletePayloadCache.size >= MAX_ATHLETE_CACHE) {
+    const oldest = athletePayloadCache.keys().next().value;
+    if (oldest) athletePayloadCache.delete(oldest);
+  }
+  athletePayloadCache.set(athlete.slug, payload);
+  return payload;
+}
+
+function getConfiguredSiteHost(): string {
+  const rawHost = process.env.SITE_HOST?.trim();
+  if (rawHost && /^[a-z0-9.-]+(:\d+)?$/i.test(rawHost)) {
+    return rawHost;
+  }
+  const configured = process.env.APP_URL?.trim().replace(/\/+$/, "");
+  if (configured && /^https?:\/\//i.test(configured)) {
+    try {
+      const parsed = new URL(configured);
+      if (parsed.hostname !== "localhost" && parsed.hostname !== "127.0.0.1") {
+        return parsed.host;
+      }
+    } catch {
+      // fall through
+    }
+  }
+  return "apexparkourworld.com";
+}
+
+const CANONICAL_SITE_HOST = getConfiguredSiteHost();
+
+function isTrustedHost(host: string): boolean {
+  const lower = host.toLowerCase();
+  const hostname = lower.split(":")[0];
+  return (
+    lower === CANONICAL_SITE_HOST.toLowerCase() ||
+    hostname === CANONICAL_SITE_HOST.toLowerCase().split(":")[0] ||
+    hostname === "localhost" ||
+    hostname === "127.0.0.1" ||
+    hostname.endsWith(".run.app") ||
+    hostname.endsWith(".apexparkourworld.com")
+  );
 }
 
 function getRequestOrigin(req: express.Request): string {
@@ -188,12 +375,11 @@ function getRequestOrigin(req: express.Request): string {
   if (configured && /^https?:\/\//i.test(configured)) {
     return configured;
   }
-  const rawProto = (req.headers["x-forwarded-proto"] as string | undefined)?.split(",")[0]?.trim();
-  const proto = rawProto === "https" || rawProto === "http" ? rawProto : req.protocol || "https";
-  const host = (req.headers["x-forwarded-host"] as string | undefined)?.split(",")[0]?.trim() || req.get("host") || "";
-  if (!host || !/^[a-z0-9.-]+(:\d+)?$/i.test(host)) {
-    return "";
+  const host = (req.get("host") || "").trim();
+  if (!host || !/^[a-z0-9.-]+(:\d+)?$/i.test(host) || !isTrustedHost(host)) {
+    return `https://${CANONICAL_SITE_HOST}`;
   }
+  const proto = req.protocol === "https" ? "https" : "http";
   return `${proto}://${host}`;
 }
 
@@ -203,6 +389,7 @@ interface DynamicMeta {
   imagePath: string;
   imageAlt: string;
   canonicalPath: string;
+  notFound?: boolean;
 }
 
 function getDynamicMeta(pathname: string, cache: SnapshotCacheEntry | null): DynamicMeta {
@@ -251,64 +438,39 @@ function getDynamicMeta(pathname: string, cache: SnapshotCacheEntry | null): Dyn
 
   const section = match[1].toLowerCase() === "coaches" ? "coach" : "player";
   const slug = match[2].toLowerCase();
-  const athlete = cache.data.allAthletes.find((a) => a.slug === slug);
-  if (!athlete) return defaultMeta;
-
-  const parts: string[] = [];
-  if (athlete.totalRuns > 0) {
-    const stylePart = athlete.styleLevel > 0 ? ` · Style Lvl ${athlete.styleLevel}` : "";
-    parts.push(
-      `Speed Lvl ${athlete.speedLevel} · Skill Lvl ${athlete.skillLevel}${stylePart} · ${athlete.totalRuns} total runs`,
-    );
-  }
-  if (athlete.coaching) {
-    parts.push(`Coaching ${athlete.coaching.total}/400 pts`);
-  }
-  if (athlete.foundations?.earned) {
-    parts.push("Foundations 26/26 Earned");
+  const athlete = cache.bySlug.get(slug);
+  if (!athlete) {
+    return {
+      title: "Record Not Found | APEX PARKOUR WORLD",
+      description: "No public record matches that profile URL on APEX PARKOUR WORLD.",
+      imagePath: "/api/og.png",
+      imageAlt: "APEX PARKOUR WORLD public progression record",
+      canonicalPath: `/${section === "coach" ? "coaches" : "players"}`,
+      notFound: true,
+    };
   }
 
   return {
     title: `${athlete.name} | APEX PARKOUR WORLD`,
-    description:
-      parts.join(" · ") ||
-      `${athlete.name}'s verified public progression record on APEX PARKOUR WORLD.`,
+    description: describeAthlete(athlete),
     imagePath: `/api/og.png?slug=${encodeURIComponent(athlete.slug)}&type=${section}`,
     imageAlt: `${athlete.name} — APEX PARKOUR WORLD Public Record`,
     canonicalPath: `/${section === "coach" ? "coaches" : "players"}/${athlete.slug}`,
   };
 }
 
-function injectMetaTags(template: string, meta: DynamicMeta, origin: string): string {
-  const safeTitle = escapeHtml(meta.title);
-  const safeDesc = escapeHtml(meta.description);
-  const safeImage = escapeHtml(origin ? `${origin}${meta.imagePath}` : meta.imagePath);
-  const safeAlt = escapeHtml(meta.imageAlt);
-  const safeUrl = escapeHtml(origin ? `${origin}${meta.canonicalPath}` : meta.canonicalPath);
-
-  return template
-    .replace(/<title>.*?<\/title>/s, `<title>${safeTitle}</title>`)
-    .replace(/<meta name="title"[^>]*>/i, `<meta name="title" content="${safeTitle}" />`)
-    .replace(/<meta name="description"[^>]*>/i, `<meta name="description" content="${safeDesc}" />`)
-    .replace(/<link rel="canonical"[^>]*>/i, `<link rel="canonical" href="${safeUrl}" />`)
-    .replace(/<meta property="og:url"[^>]*>/i, `<meta property="og:url" content="${safeUrl}" />`)
-    .replace(/<meta property="og:title"[^>]*>/i, `<meta property="og:title" content="${safeTitle}" />`)
-    .replace(
-      /<meta property="og:description"[^>]*>/i,
-      `<meta property="og:description" content="${safeDesc}" />`,
-    )
-    .replace(/<meta property="og:image"[^>]*>/i, `<meta property="og:image" content="${safeImage}" />`)
-    .replace(/<meta property="og:image:alt"[^>]*>/i, `<meta property="og:image:alt" content="${safeAlt}" />`)
-    .replace(
-      /<meta name="twitter:title"[^>]*>/i,
-      `<meta name="twitter:title" content="${safeTitle}" />`,
-    )
-    .replace(
-      /<meta name="twitter:description"[^>]*>/i,
-      `<meta name="twitter:description" content="${safeDesc}" />`,
-    )
-    .replace(/<meta name="twitter:image"[^>]*>/i, `<meta name="twitter:image" content="${safeImage}" />`)
-    .replace(/<meta name="twitter:image:alt"[^>]*>/i, `<meta name="twitter:image:alt" content="${safeAlt}" />`);
+function renderHtmlWithMeta(template: string, meta: DynamicMeta, origin: string): string {
+  let html = injectMetaTags(template, {
+    title: meta.title,
+    description: meta.description,
+    imageUrl: origin ? `${origin}${meta.imagePath}` : meta.imagePath,
+    imageAlt: meta.imageAlt,
+    canonicalUrl: origin ? `${origin}${meta.canonicalPath}` : meta.canonicalPath,
+  });
+  if (meta.notFound && !html.includes('name="robots"')) {
+    html = html.replace("</head>", '    <meta name="robots" content="noindex" />\n  </head>');
+  }
+  return html;
 }
 
 async function getSnapshotWithShortWait(timeoutMs = 2000): Promise<SnapshotCacheEntry | null> {
@@ -323,30 +485,94 @@ async function getSnapshotWithShortWait(timeoutMs = 2000): Promise<SnapshotCache
   }
 }
 
+const CSP_HEADER = [
+  "default-src 'self'",
+  "script-src 'self' 'unsafe-inline'",
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+  "font-src 'self' https://fonts.gstatic.com data:",
+  "img-src 'self' data: https:",
+  "media-src 'self' https:",
+  "connect-src 'self' https://docs.google.com https://*.googleusercontent.com",
+  "frame-src 'self' https://www.youtube-nocookie.com https://www.youtube.com https://www.instagram.com https://drive.google.com https://player.vimeo.com https://www.tiktok.com",
+  "worker-src 'self' blob:",
+  "object-src 'none'",
+  "base-uri 'self'",
+].join("; ");
+
 async function startServer() {
   const app = express();
   const httpServer = http.createServer(app);
   const isProd = process.env.NODE_ENV === "production";
 
-  app.get("/api/snapshot", async (req, res) => {
+  app.set("trust proxy", 1);
+  app.disable("x-powered-by");
+  app.use((req, res, next) => {
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+    res.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+    res.setHeader("Content-Security-Policy", CSP_HEADER);
+    if (isProd && req.secure) {
+      res.setHeader("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
+    }
+    next();
+  });
+
+  app.get("/api/snapshot", async (req, res, next) => {
+    const forceRefresh = req.query.refresh === "1" || req.query.refresh === "true";
+    if (forceRefresh) {
+      return refreshRateLimit(req, res, next);
+    }
+    return next();
+  }, async (req, res) => {
     try {
       const forceRefresh = req.query.refresh === "1" || req.query.refresh === "true";
+      const wantFull = req.query.full === "1" || req.query.full === "true";
       const entry = await getSnapshot(forceRefresh);
-      res.setHeader("ETag", entry.etag);
+      const bundle = wantFull ? entry.full : entry.directory;
+      res.setHeader("ETag", bundle.etag);
       res.setHeader("Cache-Control", forceRefresh ? "no-store" : "no-cache");
-      if (!forceRefresh && req.headers["if-none-match"] === entry.etag) {
+      if (!forceRefresh && req.headers["if-none-match"] === bundle.etag) {
         return res.status(304).end();
       }
-      res.setHeader("Content-Type", "application/json; charset=utf-8");
-      return res.send(entry.json);
+      return await sendCompressedJson(req, res, bundle.raw, bundle.gzip, bundle.brotli);
     } catch (err) {
       console.error("Snapshot error:", err);
       return res.status(502).json({ error: "Unable to aggregate live sheet snapshot" });
     }
   });
 
-  // Dynamic 1200x630 OpenGraph PNG social share cards
-  app.get("/api/og.png", async (req, res) => {
+  // Single-athlete deep-link & lazy-hydration endpoint (O(1) lookup + async LRU compression)
+  app.get("/api/athletes/:slug", async (req, res) => {
+    try {
+      const rawSlug = typeof req.params.slug === "string" ? req.params.slug.trim().toLowerCase() : "";
+      if (!/^[a-z0-9-]{1,80}$/.test(rawSlug)) {
+        return res.status(400).json({ error: "Invalid athlete slug" });
+      }
+      const entry = await getSnapshot(false);
+      const athlete = entry.bySlug.get(rawSlug);
+      if (!athlete) {
+        return res.status(404).json({ error: "Athlete not found" });
+      }
+      const athleteEtag = `"ath-${entry.full.etag.replace(/"/g, "")}-${athlete.slug}"`;
+      res.setHeader("ETag", athleteEtag);
+      res.setHeader("Cache-Control", "public, max-age=60, stale-while-revalidate=300");
+      if (req.headers["if-none-match"] === athleteEtag) {
+        return res.status(304).end();
+      }
+      const cached = await getCachedAthletePayload(
+        athlete,
+        entry.data.generatedAt,
+        entry.full.etag,
+      );
+      return await sendCompressedJson(req, res, cached.raw, cached.gzip, cached.brotli);
+    } catch (err) {
+      console.error("Athlete lookup error:", err);
+      return res.status(502).json({ error: "Unable to load athlete record" });
+    }
+  });
+
+  // Dynamic 1200x630 OpenGraph PNG social share cards (trusted canonical host + rate limit)
+  app.get("/api/og.png", ogRateLimit, async (req, res) => {
     try {
       const rawSlug = typeof req.query.slug === "string" ? req.query.slug.trim().toLowerCase() : "";
       const safeSlug = /^[a-z0-9-]{1,80}$/.test(rawSlug) ? rawSlug : "";
@@ -357,11 +583,9 @@ async function startServer() {
         rawView === "players" || rawView === "coaches" || rawView === "hof" ? rawView : "home";
 
       const cache = await getSnapshotWithShortWait(4000);
-      const currentEtag = cache?.etag || "empty";
-      const athlete =
-        safeSlug && cache
-          ? cache.data.allAthletes.find((a) => a.slug === safeSlug) || null
-          : null;
+      const currentEtag = cache?.full.etag || "empty";
+      const siteHost = CANONICAL_SITE_HOST;
+      const athlete = safeSlug && cache ? cache.bySlug.get(safeSlug) || null : null;
 
       const cacheKey = athlete
         ? `ath:${athlete.slug}:${preferredType}`
@@ -369,8 +593,8 @@ async function startServer() {
 
       const png = getCachedOgPng(cacheKey, currentEtag, () => {
         const svg = athlete
-          ? buildAthleteOgSvg(athlete, preferredType)
-          : buildGlobalOgSvg(cache?.data || null, safeView);
+          ? buildAthleteOgSvg(athlete, preferredType, siteHost)
+          : buildGlobalOgSvg(cache?.data || null, safeView, siteHost);
         return renderSvgToPng(svg);
       });
 
@@ -387,26 +611,6 @@ async function startServer() {
       console.error("OG PNG generation error:", err);
       return res.status(500).json({ error: "Unable to render OpenGraph image" });
     }
-  });
-
-  // Strictly allowlisted sheet proxy (prevents arbitrary URL fetching)
-  app.get("/api/proxy-sheet", async (req, res) => {
-    const sheetKey = typeof req.query.sheet === "string" ? req.query.sheet : "";
-    const gid = typeof req.query.gid === "string" ? req.query.gid : "";
-    const sheetId = ALLOWED_SHEETS[sheetKey];
-
-    if (!sheetId || !ALLOWED_GIDS.has(gid)) {
-      return res.status(400).json({ error: "Invalid sheet or gid parameter" });
-    }
-
-    const upstreamUrl = `https://docs.google.com/spreadsheets/d/${sheetId}/export?format=csv&gid=${gid}&cb=${Date.now()}`;
-    const csv = await fetchCsvWithTimeout(upstreamUrl);
-    if (!csv) {
-      return res.status(502).json({ error: "Upstream sheet unavailable" });
-    }
-    res.setHeader("Content-Type", "text/csv; charset=utf-8");
-    res.setHeader("Cache-Control", "public, max-age=120");
-    return res.send(csv);
   });
 
   if (!isProd) {
@@ -429,8 +633,11 @@ async function startServer() {
         const isDeepProfile = /^\/(players|coaches)\/[a-z0-9-]+\/?$/i.test(req.path);
         const cache = isDeepProfile ? await getSnapshotWithShortWait(2000) : snapshotCache;
         const meta = getDynamicMeta(req.path, cache);
-        const html = injectMetaTags(template, meta, getRequestOrigin(req));
-        res.status(200).set({ "Content-Type": "text/html; charset=utf-8" }).end(html);
+        const html = renderHtmlWithMeta(template, meta, getRequestOrigin(req));
+        res
+          .status(meta.notFound ? 404 : 200)
+          .set({ "Content-Type": "text/html; charset=utf-8" })
+          .end(html);
       } catch (e) {
         vite.ssrFixStacktrace(e as Error);
         next(e);
@@ -439,14 +646,35 @@ async function startServer() {
   } else {
     const distPath = path.resolve(process.cwd(), "dist");
     const indexTemplate = await fs.readFile(path.join(distPath, "index.html"), "utf-8");
-    app.use(express.static(distPath, { index: false, maxAge: "1h" }));
+    app.use(
+      express.static(distPath, {
+        index: false,
+        setHeaders: (res, filePath) => {
+          const normalized = filePath.replace(/\\/g, "/");
+          if (
+            normalized.endsWith("/sw.js") ||
+            normalized.endsWith("/registerSW.js") ||
+            normalized.endsWith("/manifest.webmanifest")
+          ) {
+            res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
+          } else if (normalized.includes("/assets/")) {
+            res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+          } else {
+            res.setHeader("Cache-Control", "public, max-age=3600");
+          }
+        },
+      }),
+    );
 
     app.get("*", async (req, res) => {
       const isDeepProfile = /^\/(players|coaches)\/[a-z0-9-]+\/?$/i.test(req.path);
       const cache = isDeepProfile ? await getSnapshotWithShortWait(2000) : snapshotCache;
       const meta = getDynamicMeta(req.path, cache);
-      const html = injectMetaTags(indexTemplate, meta, getRequestOrigin(req));
-      res.status(200).set({ "Content-Type": "text/html; charset=utf-8" }).end(html);
+      const html = renderHtmlWithMeta(indexTemplate, meta, getRequestOrigin(req));
+      res
+        .status(meta.notFound ? 404 : 200)
+        .set({ "Content-Type": "text/html; charset=utf-8" })
+        .end(html);
     });
   }
 

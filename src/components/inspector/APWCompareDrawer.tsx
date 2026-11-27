@@ -1,13 +1,18 @@
-import React, { useMemo, useState } from "react";
-import { ArrowRight, Search, Swords, X } from "lucide-react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
+import { ArrowRight, Check, CheckCircle2, Link2, Swords, X } from "lucide-react";
 import { useDataStore } from "../../store/useDataStore";
 import { useAppStore } from "../../store/useAppStore";
 import {
   cn,
+  copyTextWithFallback,
+  getCoachCertSummary,
+  getEarnedCoachCertCount,
   getEarnedPlayerBelts,
   getLevelConfig,
   normalizeForSearch,
 } from "../../lib/apw-utils";
+import { APWSearchInput } from "../common/APWSearchInput";
 import type { Athlete } from "../../types";
 
 interface APWCompareDrawerProps {
@@ -25,9 +30,59 @@ export const APWCompareDrawer: React.FC<APWCompareDrawerProps> = ({
   const setIsOpen = useAppStore((s) => s.setIsCompareOpen);
   const opponentSlug = useAppStore((s) => s.compareOpponentSlug);
   const setOpponentSlug = useAppStore((s) => s.setCompareOpponentSlug);
+  const [, setSearchParams] = useSearchParams();
   const [query, setQuery] = useState("");
+  const [copyState, setCopyState] = useState<"idle" | "copied" | "failed">("idle");
+  const copyTimerRef = useRef<number | null>(null);
 
-  const opponent = opponentSlug && opponentSlug !== athlete.slug ? bySlug[opponentSlug] : null;
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
+
+  const opponent =
+    opponentSlug && opponentSlug !== athlete.slug ? bySlug[opponentSlug] : null;
+
+  const updateCompareParam = (slug: string | null) => {
+    setOpponentSlug(slug);
+    setCopyState("idle");
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        if (!slug) {
+          next.delete("compare");
+        } else {
+          next.set("compare", slug);
+        }
+        return next;
+      },
+      { replace: true },
+    );
+  };
+
+  const handleClose = () => {
+    setIsOpen(false);
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        next.delete("compare");
+        return next;
+      },
+      { replace: true },
+    );
+  };
+
+  const handleCopyMatchupLink = async () => {
+    const ok = await copyTextWithFallback(window.location.href);
+    setCopyState(ok ? "copied" : "failed");
+    if (copyTimerRef.current !== null) {
+      window.clearTimeout(copyTimerRef.current);
+    }
+    copyTimerRef.current = window.setTimeout(() => setCopyState("idle"), 2000);
+  };
 
   const candidates = useMemo(() => {
     const norm = normalizeForSearch(query);
@@ -37,12 +92,10 @@ export const APWCompareDrawer: React.FC<APWCompareDrawerProps> = ({
       return [...pool]
         .sort((a, b) => {
           const diffA = Math.abs(
-            (a.totalRuns + (a.coaching?.total || 0)) -
-              (athlete.totalRuns + (athlete.coaching?.total || 0)),
+            a.totalRuns + (a.coaching?.total || 0) - (athlete.totalRuns + (athlete.coaching?.total || 0)),
           );
           const diffB = Math.abs(
-            (b.totalRuns + (b.coaching?.total || 0)) -
-              (athlete.totalRuns + (athlete.coaching?.total || 0)),
+            b.totalRuns + (b.coaching?.total || 0) - (athlete.totalRuns + (athlete.coaching?.total || 0)),
           );
           return diffA - diffB;
         })
@@ -57,7 +110,14 @@ export const APWCompareDrawer: React.FC<APWCompareDrawerProps> = ({
   const athleteBelts = getEarnedPlayerBelts(athlete);
   const opponentBelts = opponent ? getEarnedPlayerBelts(opponent) : [];
 
-  const rows: Array<{ label: string; aVal: number; bVal: number; suffix?: string; isLevel?: boolean }> = opponent
+  const rows: Array<{
+    label: string;
+    aVal: number;
+    bVal: number;
+    suffix?: string;
+    isLevel?: boolean;
+    isCert?: boolean;
+  }> = opponent
     ? [
         { label: "Speed Level", aVal: athlete.speedLevel, bVal: opponent.speedLevel, isLevel: true },
         { label: "Skill Level", aVal: athlete.skillLevel, bVal: opponent.skillLevel, isLevel: true },
@@ -70,11 +130,34 @@ export const APWCompareDrawer: React.FC<APWCompareDrawerProps> = ({
         ...(athlete.coaching || opponent.coaching
           ? [
               {
-                label: "Coaching Total",
-                aVal: athlete.coaching?.total || 0,
-                bVal: opponent.coaching?.total || 0,
-                suffix: "/400",
+                label: "Certs Earned",
+                aVal: getEarnedCoachCertCount(athlete.coaching),
+                bVal: getEarnedCoachCertCount(opponent.coaching),
               },
+              ...[
+                {
+                  label: "Coach L1",
+                  aVal: athlete.coaching?.l1 || 0,
+                  bVal: opponent.coaching?.l1 || 0,
+                },
+                {
+                  label: "Coach Strength",
+                  aVal: athlete.coaching?.strength || 0,
+                  bVal: opponent.coaching?.strength || 0,
+                },
+                {
+                  label: "Coach Speed",
+                  aVal: athlete.coaching?.speed || 0,
+                  bVal: opponent.coaching?.speed || 0,
+                },
+                {
+                  label: "Coach L2",
+                  aVal: athlete.coaching?.l2 || 0,
+                  bVal: opponent.coaching?.l2 || 0,
+                },
+              ]
+                .filter((row) => row.aVal > 0 || row.bVal > 0)
+                .map((row) => ({ ...row, suffix: "%", isCert: true })),
             ]
           : []),
         ...(athlete.foundations || opponent.foundations
@@ -94,49 +177,77 @@ export const APWCompareDrawer: React.FC<APWCompareDrawerProps> = ({
     <div className="rounded-2xl border border-zinc-200 dark:border-white/12 bg-zinc-50 dark:bg-zinc-900/70 p-4 sm:p-5 space-y-4">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <Swords className="w-4 h-4 text-zinc-500 dark:text-zinc-400" />
+          <Swords className="w-4 h-4 text-zinc-600 dark:text-zinc-400" />
           <h3 className="font-display text-xs font-bold uppercase tracking-wider text-zinc-900 dark:text-white">
             Head-to-Head Comparison
           </h3>
         </div>
-        <button
-          type="button"
-          onClick={() => setIsOpen(false)}
-          aria-label="Close comparison"
-          className="p-1.5 rounded-full text-zinc-500 hover:text-zinc-950 dark:hover:text-white cursor-pointer"
-        >
-          <X className="w-4 h-4" />
-        </button>
+        <div className="flex items-center gap-1">
+          {opponent && (
+            <button
+              type="button"
+              onClick={handleCopyMatchupLink}
+              className="inline-flex items-center gap-1.5 min-h-[44px] px-2.5 rounded-lg text-xs font-medium text-zinc-600 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-200/60 dark:hover:bg-white/10 transition-colors cursor-pointer"
+            >
+              {copyState === "copied" ? (
+                <>
+                  <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                  <span className="text-emerald-600 dark:text-emerald-400">Copied</span>
+                </>
+              ) : copyState === "failed" ? (
+                <span className="text-red-600 dark:text-red-400">Copy failed</span>
+              ) : (
+                <>
+                  <Link2 className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">Copy matchup link</span>
+                  <span className="sm:hidden">Share</span>
+                </>
+              )}
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={handleClose}
+            aria-label="Close comparison"
+            className="min-w-[44px] min-h-[44px] -mr-2 rounded-full flex items-center justify-center text-zinc-500 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-200/60 dark:hover:bg-white/10 transition-colors cursor-pointer"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
       </div>
 
       {!opponent ? (
         <div className="space-y-3">
-          <div className="relative">
-            <Search className="w-4 h-4 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              type="text"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="search to compare..."
-              className="w-full min-h-[42px] bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-white/10 rounded-xl pl-9 pr-4 py-2 text-base text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-500 outline-none focus:border-zinc-500 dark:focus:border-white/30"
-            />
-          </div>
+          <APWSearchInput
+            value={query}
+            onValueChange={setQuery}
+            placeholder="search an athlete or coach to compare..."
+            aria-label="Search opponent to compare"
+          />
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
             {candidates.map((cand) => {
               const candBelts = getEarnedPlayerBelts(cand);
+              const candCoachSummary = getCoachCertSummary(cand.coaching);
+              const candCertCount = candCoachSummary?.earnedCount || 0;
+              const candHighestActive = candCoachSummary?.inProgress.reduce(
+                (best, cur) => (cur.value > best.value ? cur : best),
+                candCoachSummary.inProgress[0],
+              );
               return (
                 <button
                   key={cand.id}
                   type="button"
                   onClick={() => {
-                    setOpponentSlug(cand.slug);
+                    updateCompareParam(cand.slug);
                     setQuery("");
                   }}
-                  className="flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-zinc-950 hover:border-zinc-400 dark:hover:border-white/25 text-left transition-colors cursor-pointer"
+                  className="flex items-center justify-between gap-2 min-h-[44px] px-3 py-2.5 rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-zinc-950 hover:border-zinc-400 dark:hover:border-white/25 text-left transition-colors cursor-pointer"
                 >
                   <span className="inline-flex items-center gap-[0.35em] text-xs sm:text-sm font-medium text-zinc-900 dark:text-zinc-100 truncate min-w-0">
                     {cand.flag && (
-                      <span className="emoji-font leading-none shrink-0">{cand.flag.split(" ")[0]}</span>
+                      <span className="emoji-font leading-none shrink-0">
+                        {cand.flag.split(" ")[0]}
+                      </span>
                     )}
                     <span className="truncate">{cand.name}</span>
                     {candBelts.length > 0 && (
@@ -153,8 +264,14 @@ export const APWCompareDrawer: React.FC<APWCompareDrawerProps> = ({
                       </span>
                     )}
                   </span>
-                  <span className="font-mono text-xs text-zinc-500 tabular-nums shrink-0">
-                    {cand.totalRuns > 0 ? `${cand.totalRuns} runs` : `${cand.coaching?.total || 0}pt`}
+                  <span className="font-mono text-xs text-zinc-600 dark:text-zinc-400 tabular-nums shrink-0">
+                    {cand.totalRuns > 0
+                      ? `${cand.totalRuns} runs`
+                      : candCertCount > 0
+                        ? `${candCertCount} ${candCertCount === 1 ? "cert" : "certs"}`
+                        : candHighestActive
+                          ? `${candHighestActive.value}%`
+                          : "Coach"}
                   </span>
                 </button>
               );
@@ -180,12 +297,14 @@ export const APWCompareDrawer: React.FC<APWCompareDrawerProps> = ({
                 </span>
               )}
             </span>
-            <span className="font-mono text-xs text-zinc-400 uppercase shrink-0">vs</span>
-            <div className="flex items-center gap-2 min-w-0">
+            <span className="font-mono text-xs text-zinc-500 dark:text-zinc-400 uppercase shrink-0">
+              vs
+            </span>
+            <div className="flex items-center gap-1.5 min-w-0">
               <button
                 type="button"
                 onClick={() => onSelectOpponentProfile(opponent)}
-                className="font-bold text-zinc-950 dark:text-white hover:underline truncate inline-flex items-center gap-[0.35em] cursor-pointer"
+                className="min-h-[44px] px-1.5 font-bold text-zinc-950 dark:text-white hover:underline truncate inline-flex items-center gap-[0.35em] cursor-pointer"
               >
                 <span className="truncate">{opponent.name}</span>
                 {opponentBelts.length > 0 && (
@@ -205,8 +324,8 @@ export const APWCompareDrawer: React.FC<APWCompareDrawerProps> = ({
               </button>
               <button
                 type="button"
-                onClick={() => setOpponentSlug(null)}
-                className="text-xs text-zinc-500 hover:text-zinc-900 dark:hover:text-white underline shrink-0 cursor-pointer"
+                onClick={() => updateCompareParam(null)}
+                className="min-h-[44px] px-2 text-xs text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white underline shrink-0 cursor-pointer"
               >
                 Change
               </button>
@@ -217,48 +336,104 @@ export const APWCompareDrawer: React.FC<APWCompareDrawerProps> = ({
             {rows.map((r) => {
               const aWins = r.aVal > r.bVal;
               const bWins = r.bVal > r.aVal;
-              const aCfg = r.isLevel ? getLevelConfig(r.aVal) : null;
-              const bCfg = r.isLevel ? getLevelConfig(r.bVal) : null;
+              const delta = r.aVal - r.bVal;
+              const maxVal = Math.max(1, r.aVal, r.bVal);
+              const aPct = Math.round((r.aVal / maxVal) * 100);
+              const bPct = Math.round((r.bVal / maxVal) * 100);
+              const aCfg = r.isLevel || r.isCert ? getLevelConfig(r.aVal) : null;
+              const bCfg = r.isLevel || r.isCert ? getLevelConfig(r.bVal) : null;
+              const aCertified = Boolean(r.isCert && r.aVal >= 100);
+              const bCertified = Boolean(r.isCert && r.bVal >= 100);
+
               return (
-                <div
-                  key={r.label}
-                  className="grid grid-cols-[1fr_auto_1fr] items-center py-2.5 gap-3"
-                >
-                  <span
-                    className={cn(
-                      "inline-flex items-center gap-[0.35em] font-mono text-sm tabular-nums",
-                      aCfg
-                        ? cn(aCfg.textColor, aWins ? "font-bold" : "font-medium opacity-80")
-                        : aWins
-                          ? "font-bold text-emerald-600 dark:text-emerald-400"
-                          : "font-medium text-zinc-400 dark:text-zinc-500",
-                    )}
-                  >
-                    {aCfg && <span className="emoji-font text-xs leading-none">{aCfg.emoji}</span>}
-                    <span>
-                      {r.aVal}
-                      {r.suffix || ""}
+                <div key={r.label} className="py-2.5 space-y-1.5">
+                  <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
+                    <span
+                      className={cn(
+                        "inline-flex items-center gap-[0.35em] font-mono text-sm tabular-nums",
+                        aCfg
+                          ? cn(aCfg.textColor, aWins || aCertified ? "font-bold" : "font-medium opacity-85")
+                          : aWins
+                            ? "font-bold text-emerald-600 dark:text-emerald-400"
+                            : "font-medium text-zinc-600 dark:text-zinc-400",
+                      )}
+                    >
+                      {r.isLevel && aCfg && (
+                        <span className="emoji-font text-xs leading-none">{aCfg.emoji}</span>
+                      )}
+                      {aCertified && <CheckCircle2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />}
+                      <span>
+                        {r.isCert && r.aVal === 0
+                          ? "—"
+                          : aCertified
+                            ? "Certified"
+                            : `${r.aVal}${r.suffix || ""}`}
+                      </span>
                     </span>
-                  </span>
-                  <span className="font-display text-[11px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 text-center">
-                    {r.label}
-                  </span>
-                  <span
-                    className={cn(
-                      "inline-flex items-center justify-end gap-[0.35em] font-mono text-sm tabular-nums text-right",
-                      bCfg
-                        ? cn(bCfg.textColor, bWins ? "font-bold" : "font-medium opacity-80")
-                        : bWins
-                          ? "font-bold text-emerald-600 dark:text-emerald-400"
-                          : "font-medium text-zinc-400 dark:text-zinc-500",
-                    )}
-                  >
-                    <span>
-                      {r.bVal}
-                      {r.suffix || ""}
+
+                    <div className="flex items-center gap-1.5 justify-center">
+                      <span className="font-display text-[11px] font-bold uppercase tracking-wider text-zinc-600 dark:text-zinc-400 text-center">
+                        {r.label}
+                      </span>
+                      <span
+                        className={cn(
+                          "font-mono text-[10px] font-bold tabular-nums px-1.5 py-0.5 rounded",
+                          delta > 0
+                            ? "bg-emerald-500/12 text-emerald-700 dark:text-emerald-400"
+                            : delta < 0
+                              ? "bg-zinc-200/80 dark:bg-white/8 text-zinc-600 dark:text-zinc-400"
+                              : "bg-zinc-200/60 dark:bg-white/5 text-zinc-500 dark:text-zinc-400",
+                        )}
+                      >
+                        {delta > 0 ? `+${delta}` : delta === 0 ? "=" : `${delta}`}
+                      </span>
+                    </div>
+
+                    <span
+                      className={cn(
+                        "inline-flex items-center justify-end gap-[0.35em] font-mono text-sm tabular-nums text-right",
+                        bCfg
+                          ? cn(bCfg.textColor, bWins || bCertified ? "font-bold" : "font-medium opacity-85")
+                          : bWins
+                            ? "font-bold text-emerald-600 dark:text-emerald-400"
+                            : "font-medium text-zinc-600 dark:text-zinc-400",
+                      )}
+                    >
+                      <span>
+                        {r.isCert && r.bVal === 0
+                          ? "—"
+                          : bCertified
+                            ? "Certified"
+                            : `${r.bVal}${r.suffix || ""}`}
+                      </span>
+                      {bCertified && <CheckCircle2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />}
+                      {r.isLevel && bCfg && (
+                        <span className="emoji-font text-xs leading-none">{bCfg.emoji}</span>
+                      )}
                     </span>
-                    {bCfg && <span className="emoji-font text-xs leading-none">{bCfg.emoji}</span>}
-                  </span>
+                  </div>
+
+                  {/* Proportional head-to-head bars */}
+                  <div className="grid grid-cols-2 gap-1.5" aria-hidden="true">
+                    <div className="h-1.5 rounded-full bg-zinc-200/80 dark:bg-zinc-800 overflow-hidden flex justify-end">
+                      <div
+                        className={cn(
+                          "h-full rounded-full transition-all duration-300",
+                          aWins ? "bg-emerald-500" : "bg-zinc-400 dark:bg-zinc-600",
+                        )}
+                        style={{ width: `${aPct}%` }}
+                      />
+                    </div>
+                    <div className="h-1.5 rounded-full bg-zinc-200/80 dark:bg-zinc-800 overflow-hidden">
+                      <div
+                        className={cn(
+                          "h-full rounded-full transition-all duration-300",
+                          bWins ? "bg-blue-500" : "bg-zinc-400 dark:bg-zinc-600",
+                        )}
+                        style={{ width: `${bPct}%` }}
+                      />
+                    </div>
+                  </div>
                 </div>
               );
             })}

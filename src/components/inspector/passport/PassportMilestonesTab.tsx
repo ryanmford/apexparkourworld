@@ -1,0 +1,128 @@
+import React, { useMemo, useState } from "react";
+import { ChevronDown, ChevronUp } from "lucide-react";
+import {
+  cn,
+  getLevelConfig,
+  getTrackTextColor,
+  parseUtcDateTimestamp,
+} from "../../../lib/apw-utils";
+import type { Athlete } from "../../../types";
+import { DetailSkeletonRows, ProofButton } from "./ProofButton";
+
+interface PassportMilestonesTabProps {
+  athlete: Athlete;
+  detailsPending: boolean;
+  onOpenVideo: (url: string, title: string) => void;
+}
+
+export const PassportMilestonesTab: React.FC<PassportMilestonesTabProps> = ({
+  athlete,
+  detailsPending,
+  onOpenVideo,
+}) => {
+  const [expandedAudit, setExpandedAudit] = useState<string | null>(null);
+
+  const sortedAudits = useMemo(() => {
+    return [...athlete.audits].sort((a, b) => {
+      const da = a.timestamp ?? parseUtcDateTimestamp(a.date);
+      const db = b.timestamp ?? parseUtcDateTimestamp(b.date);
+      if (da === db) return b.level - a.level;
+      return db - da;
+    });
+  }, [athlete.audits]);
+
+  return (
+    <div className="space-y-2.5">
+      <p className="text-xs text-zinc-600 dark:text-zinc-400">
+        Logged at run #1 and every 10th run per track. Select a milestone to audit its runs.
+      </p>
+      {detailsPending && sortedAudits.length === 0 ? (
+        <DetailSkeletonRows count={3} />
+      ) : (
+        sortedAudits.map((audit, idx) => {
+          const cfg = getLevelConfig(audit.level);
+          const id = `${audit.track}-${audit.level}-${idx}`;
+          const isExpanded = expandedAudit === id;
+
+          return (
+            <div
+              key={id}
+              className="rounded-xl border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-zinc-900/40 overflow-hidden"
+            >
+              <button
+                type="button"
+                aria-expanded={isExpanded}
+                onClick={() => setExpandedAudit(isExpanded ? null : id)}
+                className="w-full min-h-[48px] px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-zinc-100/70 dark:hover:bg-white/[0.03] transition-colors cursor-pointer"
+              >
+                <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 font-mono text-xs sm:text-sm">
+                  <span className="emoji-font text-base leading-none shrink-0">
+                    {cfg.emoji}
+                  </span>
+                  <span className={cn("font-bold tabular-nums w-16 shrink-0", cfg.textColor)}>
+                    Lvl {audit.level}
+                  </span>
+                  <span className={cn("font-bold w-9 shrink-0", getTrackTextColor(audit.track))}>
+                    {audit.track}
+                  </span>
+                  <span className="text-zinc-700 dark:text-zinc-300 tabular-nums">
+                    {audit.date}
+                  </span>
+                  <span className={cn("hidden sm:inline text-xs font-semibold", cfg.textColor)}>
+                    · {cfg.label}
+                  </span>
+                </div>
+                <div className="text-zinc-500 dark:text-zinc-400 shrink-0">
+                  {isExpanded ? (
+                    <ChevronUp className="w-4 h-4" aria-hidden="true" />
+                  ) : (
+                    <ChevronDown className="w-4 h-4" aria-hidden="true" />
+                  )}
+                </div>
+              </button>
+
+              {isExpanded && audit.courses.length > 0 && (
+                <div className="px-4 pb-3 pt-2 border-t border-zinc-200 dark:border-white/10 bg-white dark:bg-zinc-950/60">
+                  <ul className="divide-y divide-zinc-100 dark:divide-white/5 text-xs">
+                    {audit.courses.map((c, i) => (
+                      <li
+                        key={`${c.name}-${i}`}
+                        className="py-2 flex items-center justify-between gap-2"
+                      >
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="font-mono text-zinc-500 dark:text-zinc-400 w-5 text-right shrink-0">
+                            {i + 1}.
+                          </span>
+                          {c.flag && (
+                            <span className="emoji-font text-sm shrink-0">
+                              {c.flag.split(" ")[0]}
+                            </span>
+                          )}
+                          <span className="font-medium text-zinc-800 dark:text-zinc-200 truncate">
+                            {c.name}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <span className="font-mono text-[11px] text-zinc-600 dark:text-zinc-400 tabular-nums">
+                            {c.date}
+                          </span>
+                          {c.videoUrl && (
+                            <ProofButton
+                              onClick={() =>
+                                onOpenVideo(c.videoUrl!, `${athlete.name} — ${c.name}`)
+                              }
+                            />
+                          )}
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </div>
+          );
+        })
+      )}
+    </div>
+  );
+};

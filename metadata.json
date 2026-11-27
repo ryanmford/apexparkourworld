@@ -1,6 +1,6 @@
 {
   "name": "APEX PARKOUR WORLD",
-  "description": "An open-source, permissionless speed parkour league dashboard.",
+  "description": "Track belt progressions across Speed, Skill, and Style, Foundations video proofs, and Coaching Certifications on the public record.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

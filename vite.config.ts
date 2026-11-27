@@ -36,13 +36,8 @@ export default defineConfig(() => {
       tailwindcss(),
       VitePWA({
         registerType: 'autoUpdate',
-        includeAssets: [
-          'icon.svg',
-          'apple-touch-icon.png',
-          'pwa-192x192.png',
-          'pwa-512x512.png',
-          'pwa-maskable-512x512.png',
-        ],
+        // Icons are matched by globPatterns below; keep includeAssets empty to avoid duplicate precache entries
+        includeAssets: [],
         manifest: {
           id: basePath,
           name: 'APEX PARKOUR WORLD',
@@ -76,18 +71,47 @@ export default defineConfig(() => {
           ],
         },
         workbox: {
-          globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
-          globIgnores: ['**/assets/aistudio/**', '**/og/**'],
-          navigateFallbackDenylist: [/^\/api\//],
+          globPatterns: ['**/*.{js,css,ico,png,svg,woff,woff2}'],
+          globIgnores: ['**/og/**', '**/assets/aistudio/**', '**/index.html', '**/404.html'],
+          navigateFallback: null,
           runtimeCaching: [
             {
-              urlPattern: /\/api\/snapshot$/i,
+              urlPattern: ({ request }) => request.mode === 'navigate',
+              handler: 'NetworkFirst',
+              options: {
+                cacheName: 'apw-pages-cache',
+                networkTimeoutSeconds: 4,
+                expiration: {
+                  maxEntries: 24,
+                  maxAgeSeconds: 60 * 60 * 24 * 7,
+                },
+                cacheableResponse: {
+                  statuses: [0, 200],
+                },
+              },
+            },
+            {
+              urlPattern: /\/(api\/snapshot|snapshot(-directory)?\.json)(\?.*)?$/i,
               handler: 'NetworkFirst',
               options: {
                 cacheName: 'apw-snapshot-cache',
                 networkTimeoutSeconds: 5,
                 expiration: {
-                  maxEntries: 2,
+                  maxEntries: 4,
+                  maxAgeSeconds: 60 * 60 * 24 * 7,
+                },
+                cacheableResponse: {
+                  statuses: [0, 200],
+                },
+              },
+            },
+            {
+              urlPattern: /\/api\/athletes\/[a-z0-9-]+$/i,
+              handler: 'StaleWhileRevalidate',
+              options: {
+                cacheName: 'apw-athlete-detail-cache',
+                expiration: {
+                  maxEntries: 60,
                   maxAgeSeconds: 60 * 60 * 24 * 7,
                 },
                 cacheableResponse: {
@@ -134,6 +158,17 @@ export default defineConfig(() => {
     resolve: {
       alias: {
         '@': path.resolve(__dirname, '.'),
+      },
+    },
+    build: {
+      rollupOptions: {
+        output: {
+          manualChunks: {
+            'react-vendor': ['react', 'react-dom', 'react-router-dom'],
+            'ui-vendor': ['lucide-react', '@tanstack/react-virtual'],
+            'state-vendor': ['zustand', 'localforage', 'papaparse'],
+          },
+        },
       },
     },
     server: {

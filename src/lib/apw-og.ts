@@ -1,6 +1,24 @@
+import fs from "fs";
 import { Resvg } from "@resvg/resvg-js";
 import type { Athlete, ComputedAPWState } from "../types.ts";
-import { getLevelConfig } from "./apw-utils.ts";
+import { formatCoachCredentials, getLevelConfig } from "./apw-utils.ts";
+
+const CANDIDATE_FONT_FILES = [
+  "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+  "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+  "/usr/share/fonts/truetype/jetbrains-mono/JetBrainsMono-SemiBold.ttf",
+  "/usr/share/fonts/truetype/jetbrains-mono/JetBrainsMono-Bold.ttf",
+  "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
+  "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
+];
+
+const RESOLVED_FONT_FILES = CANDIDATE_FONT_FILES.filter((filePath) => {
+  try {
+    return fs.existsSync(filePath);
+  } catch {
+    return false;
+  }
+});
 
 interface BeltHexStyle {
   border: string;
@@ -66,6 +84,7 @@ function truncateText(str: string, maxLen: number): string {
 export function buildAthleteOgSvg(
   athlete: Athlete,
   preferredType: "player" | "coach" = "player",
+  siteHost = "apexparkourworld.com",
 ): string {
   const cleanName = truncateText(stripEmojiForSvg(athlete.name) || athlete.name, 30);
   const nameFontSize = cleanName.length > 22 ? 52 : cleanName.length > 16 ? 60 : 68;
@@ -84,7 +103,7 @@ export function buildAthleteOgSvg(
     subParts.push(`${athlete.uniqueCities} ${athlete.uniqueCities === 1 ? "CITY" : "CITIES"}`);
   }
   if (athlete.coaching) {
-    subParts.push(`COACH ${athlete.coaching.total}/400`);
+    subParts.push(formatCoachCredentials(athlete.coaching, { compact: true }).toUpperCase());
   }
   if (athlete.foundations?.earned) {
     subParts.push("FOUNDATIONS 26/26");
@@ -117,12 +136,17 @@ export function buildAthleteOgSvg(
       .map((t, idx) => {
         const x = startX + idx * (boxW + gap);
         const style = getBeltHexStyle(t.value);
+        const isCertified = t.value >= 100;
+        const isNotStarted = t.value <= 0;
+        const mainText = isNotStarted ? "—" : `${t.value}%`;
+        const subText = isCertified ? "CERTIFIED" : isNotStarted ? "NOT STARTED" : style.label;
+        const subFill = isCertified ? style.text : "#71717a";
         return `
           <g transform="translate(${x}, ${y})">
             <rect width="${boxW}" height="184" rx="18" fill="${style.bg}" stroke="${style.border}" stroke-width="2.5" />
             <text x="26" y="44" fill="#a1a1aa" font-family="DejaVu Sans, sans-serif" font-size="16" font-weight="700" letter-spacing="2.2">${escapeXml(t.label)}</text>
-            <text x="26" y="128" fill="${style.text}" font-family="JetBrains Mono, DejaVu Sans Mono, monospace" font-size="68" font-weight="700">${t.value}%</text>
-            <text x="26" y="160" fill="#71717a" font-family="JetBrains Mono, DejaVu Sans Mono, monospace" font-size="14" font-weight="700" letter-spacing="1.8">${escapeXml(style.label)}</text>
+            <text x="26" y="128" fill="${style.text}" font-family="JetBrains Mono, DejaVu Sans Mono, monospace" font-size="68" font-weight="700">${escapeXml(mainText)}</text>
+            <text x="26" y="160" fill="${subFill}" font-family="JetBrains Mono, DejaVu Sans Mono, monospace" font-size="14" font-weight="700" letter-spacing="1.8">${escapeXml(subText)}</text>
           </g>
         `;
       })
@@ -154,7 +178,8 @@ export function buildAthleteOgSvg(
       .join("");
   }
 
-  const routePath = `apexparkourworld.com/${isCoachFocus ? "coaches" : "players"}/${athlete.slug}`;
+  const cleanHost = siteHost.replace(/^https?:\/\//i, "").replace(/\/+$/, "") || "apexparkourworld.com";
+  const routePath = `${cleanHost}/${isCoachFocus ? "coaches" : "players"}/${athlete.slug}`;
 
   return `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
   <rect width="1200" height="630" fill="#030303" />
@@ -184,7 +209,9 @@ export function buildAthleteOgSvg(
 export function buildGlobalOgSvg(
   state: ComputedAPWState | null,
   view: "home" | "players" | "coaches" | "hof" = "home",
+  siteHost = "apexparkourworld.com",
 ): string {
+  const cleanHost = siteHost.replace(/^https?:\/\//i, "").replace(/\/+$/, "") || "apexparkourworld.com";
   const kpi = state?.kpiStats;
   const heading =
     view === "coaches"
@@ -241,7 +268,7 @@ export function buildGlobalOgSvg(
 
   <line x1="72" y1="534" x2="1128" y2="534" stroke="#27272a" stroke-width="1.5" />
   <text x="72" y="572" fill="#71717a" font-family="JetBrains Mono, DejaVu Sans Mono, monospace" font-size="16" font-weight="600">100 COUNTRIES  ·  1,000 SPOTS  ·  10,000 PLAYERS</text>
-  <text x="1128" y="572" text-anchor="end" fill="#71717a" font-family="JetBrains Mono, DejaVu Sans Mono, monospace" font-size="16" font-weight="600">apexparkourworld.com</text>
+  <text x="1128" y="572" text-anchor="end" fill="#71717a" font-family="JetBrains Mono, DejaVu Sans Mono, monospace" font-size="16" font-weight="600">${escapeXml(cleanHost)}</text>
 </svg>`;
 }
 
@@ -249,7 +276,8 @@ export function renderSvgToPng(svg: string): Buffer {
   const resvg = new Resvg(svg, {
     fitTo: { mode: "width", value: 1200 },
     font: {
-      loadSystemFonts: true,
+      fontFiles: RESOLVED_FONT_FILES,
+      loadSystemFonts: RESOLVED_FONT_FILES.length === 0,
       defaultFontFamily: "DejaVu Sans",
       monospaceFamily: "JetBrains Mono",
       sansSerifFamily: "DejaVu Sans",
