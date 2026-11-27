@@ -35,12 +35,24 @@ html.dark,
 html.dark body {
   background-color: #030303;
   color: #f4f4f5;
+  --apw-focus-ring: #f4f4f5;
+}
+
+html.dark ::selection {
+  background-color: #ffffff;
+  color: #09090b;
 }
 
 html:not(.dark),
 html:not(.dark) body {
   background-color: #f8fafc;
   color: #18181b;
+  --apw-focus-ring: #18181b;
+}
+
+html:not(.dark) ::selection {
+  background-color: #09090b;
+  color: #ffffff;
 }
 
 .num-col {
@@ -128,10 +140,27 @@ html:not(.dark) body {
   animation: apw-sheet-in 180ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
+@keyframes apw-nav-pop {
+  0% {
+    transform: scale(0.84);
+  }
+  55% {
+    transform: scale(1.14);
+  }
+  100% {
+    transform: scale(1.04);
+  }
+}
+
+.apw-nav-icon-active {
+  animation: apw-nav-pop 320ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .apw-backdrop-in,
   .apw-dialog-in,
-  .apw-sheet-in {
+  .apw-sheet-in,
+  .apw-nav-icon-active {
     animation: none;
   }
 }
@@ -143,7 +172,7 @@ html:not(.dark) body {
   input:focus-visible,
   select:focus-visible,
   textarea:focus-visible {
-    outline: 2px solid #3b82f6;
+    outline: 2px solid var(--apw-focus-ring, #18181b);
     outline-offset: 2px;
   }
 }

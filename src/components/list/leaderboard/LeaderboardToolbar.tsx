@@ -238,11 +238,13 @@ export const LeaderboardToolbar: React.FC<LeaderboardToolbarProps> = ({
           >
             <option value="">All Belts & Badges</option>
             <option value="foundations">Foundations 26/26 Earned</option>
-            {PROGRESSION_LEVELS.filter((lvl) => lvl >= 10).map((lvl) => {
+            {PROGRESSION_LEVELS.map((lvl) => {
               const cfg = getLevelConfig(lvl);
               return (
                 <option key={lvl} value={String(lvl)}>
-                  {cfg.emoji} {cfg.label}+ (Lvl {lvl}+)
+                  {lvl === 0
+                    ? `${cfg.emoji} ${cfg.label} (LVL 0)`
+                    : `${cfg.emoji} ${cfg.label}+ (LVL ${lvl}+)`}
                 </option>
               );
             })}
@@ -256,10 +258,10 @@ export const LeaderboardToolbar: React.FC<LeaderboardToolbarProps> = ({
           >
             <option value="">All Certifications</option>
             <option value="any">Any Certified (1+)</option>
-            <option value="l1">L1 Certified (100%)</option>
+            <option value="l1">LVL 1 Certified (100%)</option>
             <option value="strength">Strength Certified (100%)</option>
             <option value="speed">Speed Certified (100%)</option>
-            <option value="l2">L2 Certified (100%)</option>
+            <option value="l2">LVL 2 Certified (100%)</option>
             <option value="foundations">Foundations 26/26 Earned</option>
           </select>
         )}
@@ -314,10 +316,10 @@ export const LeaderboardToolbar: React.FC<LeaderboardToolbarProps> = ({
           : (
               [
                 { id: "certs", label: "Certs" },
-                { id: "l1", label: "L1" },
+                { id: "l1", label: "LVL 1" },
                 { id: "strength", label: "Str" },
                 { id: "speed", label: "Spd" },
-                { id: "l2", label: "L2" },
+                { id: "l2", label: "LVL 2" },
               ] as const
             ).map((opt) => (
               <button

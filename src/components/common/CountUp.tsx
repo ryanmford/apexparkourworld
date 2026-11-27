@@ -5,7 +5,10 @@ interface CountUpProps {
   duration?: number;
   decimals?: number;
   className?: string;
+  cacheKey?: string;
 }
+
+const lastValuesByKey = new Map<string, number>();
 
 const prefersReducedMotion = () =>
   typeof window !== "undefined" &&
@@ -16,8 +19,15 @@ export const CountUp: React.FC<CountUpProps> = ({
   duration = 550,
   decimals = 0,
   className,
+  cacheKey,
 }) => {
-  const initialStart = prefersReducedMotion() || duration <= 0 ? value : 0;
+  const cachedStart = cacheKey ? lastValuesByKey.get(cacheKey) : undefined;
+  const initialStart =
+    prefersReducedMotion() || duration <= 0
+      ? value
+      : cachedStart !== undefined
+        ? cachedStart
+        : 0;
   const [display, setDisplay] = useState(initialStart);
   const prevRef = useRef(initialStart);
 
@@ -25,6 +35,7 @@ export const CountUp: React.FC<CountUpProps> = ({
     if (prefersReducedMotion() || duration <= 0) {
       setDisplay(value);
       prevRef.current = value;
+      if (cacheKey) lastValuesByKey.set(cacheKey, value);
       return;
     }
 
@@ -32,6 +43,7 @@ export const CountUp: React.FC<CountUpProps> = ({
     const diff = value - startVal;
     if (diff === 0) {
       setDisplay(value);
+      if (cacheKey) lastValuesByKey.set(cacheKey, value);
       return;
     }
 
@@ -50,12 +62,13 @@ export const CountUp: React.FC<CountUpProps> = ({
       } else {
         setDisplay(value);
         prevRef.current = value;
+        if (cacheKey) lastValuesByKey.set(cacheKey, value);
       }
     };
 
     rafId = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(rafId);
-  }, [value, duration]);
+  }, [value, duration, cacheKey]);
 
   const formatted =
     decimals > 0

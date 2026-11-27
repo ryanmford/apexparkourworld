@@ -84,6 +84,7 @@ export default function App() {
   const playingVideoUrl = useAppStore((s) => s.playingVideoUrl);
   const bySlug = useDataStore((s) => s.bySlug);
   const detailLoadingSlugs = useDataStore((s) => s.detailLoadingSlugs);
+  const detailErrors = useDataStore((s) => s.detailErrors);
   const isLoading = useDataStore((s) => s.isLoading);
 
   // Keep <html class="dark"> and <meta name="theme-color"> synced with store
@@ -103,14 +104,16 @@ export default function App() {
   const isActiveDetailLoading = profileMatch
     ? Boolean(detailLoadingSlugs[profileMatch.slug])
     : false;
+  const activeDetailError = profileMatch ? detailErrors[profileMatch.slug] || null : null;
 
   // Hydrate full athlete runs/audits/foundations when opening a Passport
   useEffect(() => {
     if (!profileMatch) return;
+    if (activeDetailError) return;
     if (!activeAthlete || !activeAthlete.detailsLoaded) {
       void fetchAthleteDetail(profileMatch.slug, false);
     }
-  }, [profileMatch, activeAthlete]);
+  }, [profileMatch, activeAthlete, activeDetailError]);
 
   // Keep modal stack synchronized when browser Back/Forward changes the route
   useEffect(() => {
@@ -263,16 +266,6 @@ export default function App() {
     [openProfile],
   );
 
-  const handleCompareAthlete = useCallback(
-    (athlete: Athlete, preferredSection?: "players" | "coaches") => {
-      const section = preferredSection || getAthleteDefaultSection(athlete);
-      const pinned = useAppStore.getState().pinnedAthleteSlug;
-      const compareSlug = pinned && pinned !== athlete.slug ? pinned : undefined;
-      openProfile(athlete.slug, section, { openCompare: true, compareSlug });
-    },
-    [openProfile],
-  );
-
   const handleSelectSlug = useCallback(
     (slug: string) => {
       const target = bySlug[slug];
@@ -375,7 +368,7 @@ export default function App() {
   );
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#f8fafc] dark:bg-[#030303] text-zinc-900 dark:text-zinc-100 font-sans selection:bg-zinc-500/20">
+    <div className="min-h-screen flex flex-col bg-[#f8fafc] dark:bg-[#030303] text-zinc-900 dark:text-zinc-100 font-sans selection:bg-zinc-900 selection:text-white dark:selection:bg-white dark:selection:text-zinc-950">
       <a
         href="#main-content"
         className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[200] focus:px-4 focus:py-2.5 focus:rounded-xl focus:bg-zinc-900 focus:text-white dark:focus:bg-white dark:focus:text-black focus:text-xs focus:font-display focus:font-bold focus:uppercase focus:tracking-wider focus:shadow-lg"
@@ -383,7 +376,7 @@ export default function App() {
         Skip to content
       </a>
 
-      <APWHeader activeProfileSlug={profileMatch?.slug} />
+      <APWHeader activeAthlete={activeAthlete} />
       {activeNavKey !== "home" && <APWLiveTicker onSelectSlug={handleSelectSlug} />}
 
       <main id="main-content" tabIndex={-1} className="flex-1 w-full focus:outline-none">
@@ -412,7 +405,6 @@ export default function App() {
                   <RankingsView
                     mode="players"
                     onSelectAthlete={handleSelectAthlete}
-                    onCompareAthlete={handleCompareAthlete}
                   />
                 }
               />
@@ -422,7 +414,6 @@ export default function App() {
                   <RankingsView
                     mode="coaches"
                     onSelectAthlete={handleSelectAthlete}
-                    onCompareAthlete={handleCompareAthlete}
                   />
                 }
               />
@@ -466,6 +457,10 @@ export default function App() {
                 athlete={activeAthlete}
                 section={profileMatch?.section}
                 isDetailLoading={isActiveDetailLoading}
+                detailError={activeDetailError}
+                onRetryDetail={() => {
+                  if (profileMatch) void fetchAthleteDetail(profileMatch.slug, true);
+                }}
                 onSelectAthlete={(target) => handleSelectAthlete(target)}
               />
             </Suspense>

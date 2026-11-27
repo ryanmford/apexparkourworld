@@ -18,6 +18,7 @@ import {
   isSafeHttpUrl,
   normalizeForSearch,
   resolveCountryFlag,
+  resolveCountryFromFlag,
   serializeDirectorySnapshot,
   serializeSnapshot,
 } from "./apw-utils.ts";
@@ -203,15 +204,39 @@ export const extractCoachNamesFromCsv = (coachesCsv: string): string[] => {
 const parseFoundationsTab = (rows: string[][]): BeginnerCurriculum | null => {
   const assignments: CurriculumAssignment[] = [];
   const seenNumbers = new Set<number>();
+  let declaredTotal = 0;
 
-  for (const row of rows) {
+  // Detect columns dynamically when headers exist, falling back to legacy positional layout (1..4)
+  const header = findHeaderRow(rows, [
+    ["assignment", "training assignment", "task", "skill", "drill", "lesson", "challenge"],
+    ["done", "completed", "complete", "status", "check", "checked", "✅", "✅ / ❌"],
+  ]);
+  const labelCol = header
+    ? header.getCol(["assignment", "training assignment", "task", "skill", "drill", "lesson", "challenge"])
+    : 1;
+  const checkedCol = header
+    ? header.getCol(["done", "completed", "complete", "status", "check", "checked", "✅", "✅ / ❌"])
+    : 2;
+  const videoCol = header
+    ? header.getCol(["video proof", "video", "video url", "proof", "clip", "link", "url"])
+    : 3;
+  const dateCol = header ? header.getCol(["date", "completed date", "verified date"]) : 4;
+  const startRow = header ? header.headerIdx + 1 : 0;
+
+  const effLabelCol = labelCol >= 0 ? labelCol : 1;
+  const effCheckedCol = checkedCol >= 0 ? checkedCol : 2;
+  const effVideoCol = videoCol >= 0 ? videoCol : 3;
+  const effDateCol = dateCol >= 0 ? dateCol : 4;
+
+  for (let i = startRow; i < rows.length; i++) {
+    const row = rows[i];
     if (!row || row.length < 3) continue;
-    const label = (row[1] || "").trim();
+    const label = getCell(row, effLabelCol);
     if (!label) continue;
 
     // Supports current sheet format ("Apply your quadrupedal movement (1/26)")
     // and legacy format ("Training Assignment 1")
-    const numberedSuffixMatch = label.match(/^(.+?)\s*\((\d+)\s*\/\s*26\)\s*$/);
+    const numberedSuffixMatch = label.match(/^(.+?)\s*\((\d+)\s*\/\s*(\d+)\)\s*$/);
     const legacyMatch = !numberedSuffixMatch
       ? label.match(/^training assignment\s+(\d+)$/i)
       : null;
@@ -219,12 +244,19 @@ const parseFoundationsTab = (rows: string[][]): BeginnerCurriculum | null => {
     if (!numberedSuffixMatch && !legacyMatch) continue;
 
     const number = Number(numberedSuffixMatch ? numberedSuffixMatch[2] : legacyMatch![1]);
+    if (numberedSuffixMatch) {
+      const denom = Number(numberedSuffixMatch[3]);
+      if (Number.isFinite(denom) && denom >= 26) {
+        declaredTotal = Math.max(declaredTotal, denom);
+      }
+    }
     if (!Number.isFinite(number) || number < 1 || seenNumbers.has(number)) continue;
     seenNumbers.add(number);
 
-    const checked = (row[2] || "").trim().toUpperCase() === "TRUE";
-    const videoUrl = extractSafeHttpUrl(row[3] || "");
-    const rawDate = (row[4] || "").trim();
+    const rawChecked = getCell(row, effCheckedCol).toUpperCase();
+    const checked = rawChecked === "TRUE" || rawChecked === "YES" || rawChecked === "✅";
+    const videoUrl = extractSafeHttpUrl(getCell(row, effVideoCol));
+    const rawDate = getCell(row, effDateCol);
     const date = isPlaceholderValue(rawDate) ? undefined : parseSafeDate(rawDate).formatted;
     const completed = checked && Boolean(videoUrl);
 
@@ -243,7 +275,7 @@ const parseFoundationsTab = (rows: string[][]): BeginnerCurriculum | null => {
   assignments.sort((a, b) => a.number - b.number);
   const completedCount = assignments.filter((a) => a.completed).length;
   const videoProofCount = assignments.filter((a) => Boolean(a.videoUrl)).length;
-  const totalCount = assignments.length;
+  const totalCount = Math.max(assignments.length, declaredTotal || 0);
 
   return {
     completedCount,
@@ -407,6 +439,12 @@ export function computeAPWState(
   const uniqueSpots = new Set<string>();
   const countryFlags = new Map<string, string>();
 
+  const normalizeSpotKey = (raw: string): string =>
+    normalizeForSearch(raw)
+      .replace(/[.,;:!?]+$/g, "")
+      .replace(/\s+/g, " ")
+      .trim();
+
   const parseCourses = (rows: string[][], track: Track) => {
     const header = findHeaderRow(rows, [["course", "challenge"], ["city", "country"]]);
     if (!header) return;
@@ -431,7 +469,8 @@ export function computeAPWState(
       const rawPoints = getCell(row, pointsCol);
       const parsedPoints = rawPoints ? Number(rawPoints) : NaN;
 
-      uniqueSpots.add(`${track}:${courseName.toLowerCase()}`);
+      const normSpot = normalizeSpotKey(courseName);
+      if (normSpot) uniqueSpots.add(`${track}:${normSpot}`);
 
       if (country && flag) {
         const key = normalizeForSearch(country);
@@ -505,7 +544,8 @@ export function computeAPWState(
       const videoUrl = extractSafeHttpUrl(getCell(row, videoCol));
 
       const courseKey = course.trim().toLowerCase();
-      uniqueSpots.add(`${track}:${courseKey}`);
+      const normSpot = normalizeSpotKey(course);
+      if (normSpot) uniqueSpots.add(`${track}:${normSpot}`);
 
       const athlete = getOrCreateAthlete(player, division);
       if (athlete) {
@@ -557,6 +597,8 @@ export function computeAPWState(
     const countryCol = header.getCol(["country"]);
     const flagCol = header.getCol(["🏴", "flag"]);
 
+    const seenExactStyleRows = new Set<string>();
+
     for (let i = header.headerIdx + 1; i < feed.length; i++) {
       const row = feed[i];
       if (!row) continue;
@@ -593,10 +635,23 @@ export function computeAPWState(
             ? `Style Line — ${country}`
             : "Style Line";
 
-      uniqueSpots.add(`style:${course.toLowerCase()}`);
+      // Only count explicit Style events/spots toward the global Spots KPI (avoid inflating with generic city fallback labels)
+      if (event) {
+        const normSpot = normalizeSpotKey(course);
+        if (normSpot) uniqueSpots.add(`style:${normSpot}`);
+      }
 
       const athlete = getOrCreateAthlete(player, division);
       if (athlete) {
+        // Deduplicate exact identical Style feed rows per AGENTS.md rules
+        if (formattedDate !== "?" || videoUrl) {
+          const exactKey = `${athlete.slug}|style|${course.trim().toLowerCase()}|${formattedDate}|${videoUrl || ""}|${status.toLowerCase()}`;
+          if (seenExactStyleRows.has(exactKey)) {
+            continue;
+          }
+          seenExactStyleRows.add(exactKey);
+        }
+
         if (resolvedFlag && !athlete.flag) {
           athlete.flag = resolvedFlag;
         }
@@ -627,6 +682,8 @@ export function computeAPWState(
     if (!header) return;
 
     const nameCol = header.getCol(["name"]);
+    const flagCol = header.getCol(["flag", "🏴"]);
+    const countryCol = header.getCol(["country"]);
     const l1Col = header.getCol(["l1"]);
     const strengthCol = header.getCol(["strength"]);
     const speedCol = header.getCol(["speed"]);
@@ -642,10 +699,21 @@ export function computeAPWState(
       const speed = parsePercentPoints(getCell(row, speedCol));
       const l2 = parsePercentPoints(getCell(row, l2Col));
       const total = l1 + strength + speed + l2;
+      const rawFlag = getCell(row, flagCol).replace(/\s+/g, " ");
+      const rawCountry = getCell(row, countryCol);
 
       const athlete = getOrCreateAthlete(name, "");
       if (athlete) {
         athlete.coaching = { l1, strength, speed, l2, total };
+        if (rawFlag && !athlete.flag) {
+          athlete.flag = rawFlag;
+        } else if (rawCountry && !athlete.flag) {
+          const inferredFlag = resolveCountryFlag(rawCountry);
+          if (inferredFlag) athlete.flag = inferredFlag;
+        }
+        if (rawCountry && !athlete.countries.includes(rawCountry)) {
+          athlete.countries.push(rawCountry);
+        }
       }
     }
   };
@@ -723,6 +791,18 @@ export function computeAPWState(
   const globalCities = new Set<string>();
   const globalCountries = new Set<string>();
   const tickerCandidates: TickerEvent[] = [];
+  const courseDict = new Map<string, number>();
+  const courseIndex: string[] = [];
+  const courseLabels: string[] = [];
+  const getCourseId = (normalizedCourse: string, displayLabel: string): number => {
+    const existing = courseDict.get(normalizedCourse);
+    if (existing !== undefined) return existing;
+    const id = courseIndex.length;
+    courseIndex.push(normalizedCourse);
+    courseLabels.push(displayLabel || normalizedCourse);
+    courseDict.set(normalizedCourse, id);
+    return id;
+  };
 
   // Track monthly cumulative growth for sparklines (last 8 active months)
   const runsByMonth = new Map<string, number>();
@@ -732,6 +812,7 @@ export function computeAPWState(
   let totalSpeedRuns = 0;
   let totalSkillRuns = 0;
   let totalStyleRuns = 0;
+  let totalFoundationsProofs = 0;
   let totalFoundationsEarned = 0;
   let totalEtherAthletes = 0;
   let totalVideoProofs = 0;
@@ -766,6 +847,13 @@ export function computeAPWState(
     if (athlete.foundations) {
       athleteVideoProofs += athlete.foundations.videoProofCount;
       totalVideoProofs += athlete.foundations.videoProofCount;
+      totalFoundationsProofs += athlete.foundations.completedCount;
+      for (const assignment of athlete.foundations.assignments) {
+        if (assignment.completed && assignment.date && /^\d{4}-\d{2}-\d{2}$/.test(assignment.date)) {
+          const monthKey = assignment.date.slice(0, 7);
+          runsByMonth.set(monthKey, (runsByMonth.get(monthKey) || 0) + 1);
+        }
+      }
       if (athlete.foundations.earned) {
         totalFoundationsEarned += 1;
       }
@@ -774,6 +862,7 @@ export function computeAPWState(
     const citySet = new Set<string>();
     const countrySet = new Set<string>();
     const courseSearchSet = new Set<string>();
+    const courseIdSet = new Set<number>();
 
     // Chronological order: dated runs first (oldest -> newest), undated runs (ts === 0) after
     // so newly logged undated runs never hijack Run #1 in Milestone Audits.
@@ -813,7 +902,11 @@ export function computeAPWState(
     for (const { run, ts } of sortedRuns) {
       const formatted = run.date;
       if (run.course) {
-        courseSearchSet.add(normalizeForSearch(run.course));
+        const normCourse = normalizeForSearch(run.course);
+        if (normCourse) {
+          courseSearchSet.add(normCourse);
+          courseIdSet.add(getCourseId(normCourse, run.course.trim()));
+        }
         if (run.track === "speed" || run.track === "skill") {
           const repeatKey = `${run.track}:${run.course.trim().toLowerCase()}`;
           const nextCount = (courseRepeatCounts.get(repeatKey) || 0) + 1;
@@ -913,7 +1006,7 @@ export function computeAPWState(
             athleteFlag: athlete.flag || "",
             track: run.track,
             milestoneLevel: trackLevelAfter,
-            title: `Reached Level ${trackLevelAfter} ${run.track.toUpperCase()}`,
+            title: `Reached LVL ${trackLevelAfter} ${run.track.toUpperCase()}`,
             subtitle: run.course,
             date: formatted,
             timestamp: ts + 1000,
@@ -962,6 +1055,14 @@ export function computeAPWState(
       });
     }
 
+    // Derive fallback country from nationality flag for coach-only profiles with 0 runs
+    if (countrySet.size === 0 && athlete.flag) {
+      const inferredCountry = resolveCountryFromFlag(athlete.flag);
+      if (inferredCountry) {
+        countrySet.add(inferredCountry);
+      }
+    }
+
     athlete.cities = Array.from(citySet).sort();
     athlete.countries = Array.from(countrySet).sort();
     athlete.uniqueCities = athlete.cities.length;
@@ -970,6 +1071,7 @@ export function computeAPWState(
     athlete.audits = audits;
     athlete.videoProofCount = athleteVideoProofs;
     athlete.courseSearchKey = Array.from(courseSearchSet).join(" ");
+    athlete.courseIds = courseIdSet.size > 0 ? Array.from(courseIdSet) : undefined;
     athlete.detailsLoaded = true;
     athlete.searchKey = normalizeForSearch(
       [athlete.name, ...athlete.cities, ...athlete.countries].join(" "),
@@ -1014,29 +1116,31 @@ export function computeAPWState(
   });
 
   const coachesTrend: TrendPoint[] = [
-    { label: "L1", value: coaches.filter((c) => (c.coaching?.l1 || 0) >= 100).length },
+    { label: "LVL 1", value: coaches.filter((c) => (c.coaching?.l1 || 0) >= 100).length },
     { label: "STR", value: coaches.filter((c) => (c.coaching?.strength || 0) >= 100).length },
     { label: "SPD", value: coaches.filter((c) => (c.coaching?.speed || 0) >= 100).length },
-    { label: "L2", value: coaches.filter((c) => (c.coaching?.l2 || 0) >= 100).length },
+    { label: "LVL 2", value: coaches.filter((c) => (c.coaching?.l2 || 0) >= 100).length },
   ];
+
+  const totalRuns = totalSpeedRuns + totalSkillRuns + totalStyleRuns;
+  const totalClips = totalRuns + totalFoundationsProofs;
 
   const kpiStats: KpiStats = {
     totalPlayers: players.length,
     totalCoaches: coaches.length,
-    totalRuns: totalSpeedRuns + totalSkillRuns + totalStyleRuns,
+    totalRuns,
+    totalClips,
     totalSpeedRuns,
     totalSkillRuns,
     totalStyleRuns,
+    totalFoundationsProofs,
     totalCountries: globalCountries.size,
     totalCities: globalCities.size,
     totalSpots: uniqueSpots.size,
     totalFoundationsEarned,
     totalEtherAthletes,
     totalVideoProofs,
-    runsTrend: buildCumulativeTrend(
-      runsByMonth,
-      totalSpeedRuns + totalSkillRuns + totalStyleRuns,
-    ),
+    runsTrend: buildCumulativeTrend(runsByMonth, totalClips),
     playersTrend: buildCumulativeTrend(playersByFirstMonth, players.length),
     countriesTrend: buildCumulativeTrend(countriesByFirstMonth, globalCountries.size),
     coachesTrend,
@@ -1046,6 +1150,8 @@ export function computeAPWState(
     players,
     coaches,
     allAthletes,
+    courseIndex,
+    courseLabels,
     recentEvents,
     kpiStats,
     generatedAt: Date.now(),

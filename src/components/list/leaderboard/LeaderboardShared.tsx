@@ -31,7 +31,7 @@ export const getSortMetric = (
   if (coachSort === "strength") return c.strength;
   if (coachSort === "speed") return c.speed;
   if (coachSort === "l2") return c.l2;
-  return getEarnedCoachCertCount(c);
+  return getEarnedCoachCertCount(c) * 1000 + c.total;
 };
 
 export const SortButton: React.FC<{
@@ -71,10 +71,10 @@ export const StatCircle: React.FC<{ value: number; isPercent?: boolean }> = Reac
               ? value === 0
                 ? "Not started"
                 : `${cfg.label} (${value}%)`
-              : `${cfg.emoji} ${cfg.label} (Lvl ${value})`
+              : `${cfg.emoji} ${cfg.label} (LVL ${value})`
         }
         className={cn(
-          "inline-flex items-center justify-center w-8 h-8 rounded-full border font-mono font-bold tabular-nums",
+          "inline-flex items-center justify-center w-8 h-8 rounded-full border font-mono font-bold tabular-nums shrink-0",
           isLarge ? "text-[10px]" : "text-xs",
           value === 0
             ? "border-transparent text-zinc-400 dark:text-zinc-600 bg-transparent"
@@ -82,7 +82,10 @@ export const StatCircle: React.FC<{ value: number; isPercent?: boolean }> = Reac
         )}
       >
         {isCertified ? (
-          <Check className="w-4 h-4 stroke-[2.5]" aria-label="Certified" />
+          <Check
+            className="w-4 h-4 stroke-[2.5] text-zinc-900 dark:text-white opacity-90 shrink-0"
+            aria-label="Certified"
+          />
         ) : isPercent && value === 0 ? (
           "—"
         ) : (
@@ -103,13 +106,18 @@ export const MobileStatChip: React.FC<{
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1 px-2 py-0.5 rounded-md border font-mono text-[11px] font-bold tabular-nums",
+        "inline-flex items-center gap-1 px-2 py-0.5 rounded-md border font-mono text-[11px] font-bold tabular-nums shrink-0",
         value === 0
           ? "border-zinc-200 dark:border-white/10 text-zinc-500 dark:text-zinc-400 bg-transparent"
           : cfg.color,
       )}
     >
-      {isCertified && <Check className="w-3 h-3 stroke-[2.75] shrink-0" aria-hidden="true" />}
+      {isCertified && (
+        <Check
+          className="w-3 h-3 stroke-[2.5] text-zinc-900 dark:text-white opacity-80 shrink-0"
+          aria-hidden="true"
+        />
+      )}
       <span className="font-display text-[9px] uppercase tracking-wider opacity-85">
         {label}
       </span>

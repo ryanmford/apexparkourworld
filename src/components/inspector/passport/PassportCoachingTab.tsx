@@ -1,5 +1,5 @@
 import React from "react";
-import { CheckCircle2 } from "lucide-react";
+import { Check } from "lucide-react";
 import { cn, getLevelConfig } from "../../../lib/apw-utils";
 import type { CoachCertSummary } from "../../../lib/apw-utils";
 
@@ -36,7 +36,10 @@ export const PassportCoachingTab: React.FC<PassportCoachingTabProps> = ({
                     {track.label}
                   </span>
                   <span className="inline-flex items-center gap-1 font-display text-[11px] font-bold uppercase tracking-wider shrink-0">
-                    <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+                    <Check
+                      className="w-3.5 h-3.5 stroke-[2.5] text-zinc-900 dark:text-white opacity-80 shrink-0"
+                      aria-hidden="true"
+                    />
                     <span>Certified</span>
                   </span>
                 </div>

@@ -8,6 +8,8 @@ interface ProofButtonProps {
   className?: string;
 }
 
+export const PROOF_SLOT_CLASS = "w-[86px] shrink-0 flex items-center justify-end";
+
 export const ProofButton: React.FC<ProofButtonProps> = ({
   onClick,
   label = "Proof",
@@ -17,13 +19,17 @@ export const ProofButton: React.FC<ProofButtonProps> = ({
     type="button"
     onClick={onClick}
     className={cn(
-      "inline-flex items-center gap-1 min-h-[44px] px-3 rounded-lg bg-zinc-900 text-white dark:bg-white dark:text-zinc-950 text-[11px] font-display font-bold uppercase tracking-wider hover:opacity-90 transition-opacity cursor-pointer shrink-0",
+      "inline-flex items-center justify-center gap-1 w-[86px] min-h-[44px] px-3 rounded-lg bg-zinc-900 text-white dark:bg-white dark:text-zinc-950 text-[11px] font-display font-bold uppercase tracking-wider hover:opacity-90 transition-opacity cursor-pointer shrink-0",
       className,
     )}
   >
     <Play className="w-3 h-3 shrink-0" aria-hidden="true" />
     <span>{label}</span>
   </button>
+);
+
+export const ProofSlotSpacer: React.FC = () => (
+  <span className="w-[86px] shrink-0" aria-hidden="true" />
 );
 
 export const DetailSkeletonRows: React.FC<{ count?: number }> = ({ count = 4 }) => (

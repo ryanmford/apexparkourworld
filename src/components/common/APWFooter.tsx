@@ -1,6 +1,7 @@
 import React, { useCallback, useState } from "react";
 import { CheckCircle2, ExternalLink, RefreshCw, X } from "lucide-react";
-import { CONFIG } from "../../lib/apw-utils";
+import { CONFIG, buildSisterAppUrl } from "../../lib/apw-utils";
+import { useAppStore } from "../../store/useAppStore";
 import { useDataStore } from "../../store/useDataStore";
 import { APWModalShell } from "./APWModalShell";
 
@@ -8,6 +9,7 @@ type LegalModalType = "about" | "privacy" | "terms" | null;
 
 export const APWFooter: React.FC = () => {
   const [activeModal, setActiveModal] = useState<LegalModalType>(null);
+  const theme = useAppStore((s) => s.theme);
   const lastUpdated = useDataStore((s) => s.lastUpdated);
   const isSyncing = useDataStore((s) => s.isSyncing);
   const triggerRefresh = useDataStore((s) => s.triggerRefresh);
@@ -26,7 +28,7 @@ export const APWFooter: React.FC = () => {
             APEX PARKOUR WORLD is an open-source, permissionless progression ledger for parkour players and coaches worldwide.
           </p>
           <p>
-            It unifies your verified Speed runs, Skill challenges, Style lines, Foundations curriculum video proofs, and Coaching Certifications on one transparent public record.
+            It unifies Speed Runs, Skill Challenges, Style Lines, Foundations, and Coaching Certifications on 1 transparent, public record.
           </p>
           <p>Everybody owns the map. Anyone can start at any time.</p>
         </div>
@@ -40,7 +42,7 @@ export const APWFooter: React.FC = () => {
             APEX PARKOUR WORLD displays publicly submitted leaderboard data, video proof links, and coaching certification progress maintained by the community.
           </p>
           <p>
-            No personal data is sold. Videos submitted for public verification are public records. Contact community administrators on Apex Skool to request corrections or removal.
+            No personal data is sold. Videos submitted for public verification are public records. Contact community administrators on Apex Parkour Skool to request corrections or removal.
           </p>
         </div>
       ),
@@ -82,7 +84,7 @@ export const APWFooter: React.FC = () => {
               </div>
               <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs">
                 <a
-                  href={CONFIG.LINKS.SPEED_RUN}
+                  href={buildSisterAppUrl(CONFIG.LINKS.SPEED_RUN, { theme })}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="inline-flex items-center gap-1 hover:text-zinc-950 dark:hover:text-white transition-colors"
@@ -90,7 +92,7 @@ export const APWFooter: React.FC = () => {
                   Apex Speed Run <ExternalLink className="w-3 h-3" />
                 </a>
                 <a
-                  href={CONFIG.LINKS.SKILL_RUN}
+                  href={buildSisterAppUrl(CONFIG.LINKS.SKILL_RUN, { theme })}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="inline-flex items-center gap-1 hover:text-zinc-950 dark:hover:text-white transition-colors"
@@ -103,7 +105,7 @@ export const APWFooter: React.FC = () => {
                   rel="noopener noreferrer"
                   className="inline-flex items-center gap-1 hover:text-zinc-950 dark:hover:text-white transition-colors"
                 >
-                  Apex Skool <ExternalLink className="w-3 h-3" />
+                  Apex Parkour Skool <ExternalLink className="w-3 h-3" />
                 </a>
               </div>
             </div>
@@ -138,7 +140,10 @@ export const APWFooter: React.FC = () => {
             <button
               type="button"
               onClick={triggerRefresh}
-              className="inline-flex items-center gap-1.5 min-h-[44px] font-mono text-[11px] text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white transition-colors cursor-pointer"
+              disabled={isSyncing}
+              title="Refresh live sheet data"
+              aria-label="Refresh live sheet data"
+              className="group inline-flex items-center gap-1.5 min-h-[44px] font-mono text-[11px] text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white disabled:opacity-60 disabled:cursor-wait transition-colors cursor-pointer"
             >
               {isSyncing ? (
                 <>
@@ -155,9 +160,13 @@ export const APWFooter: React.FC = () => {
                       minute: "2-digit",
                     })}
                   </span>
+                  <RefreshCw className="w-3 h-3 ml-0.5 text-zinc-400 group-hover:text-zinc-900 dark:group-hover:text-white transition-colors" />
                 </>
               ) : (
-                <span>Refresh data</span>
+                <>
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  <span>Refresh data</span>
+                </>
               )}
             </button>
           </div>

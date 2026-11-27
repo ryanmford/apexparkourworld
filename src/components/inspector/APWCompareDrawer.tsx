@@ -1,11 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { ArrowRight, Check, CheckCircle2, Link2, Swords, X } from "lucide-react";
+import { ArrowRight, Check, Link2, Swords, X } from "lucide-react";
 import { useDataStore } from "../../store/useDataStore";
 import { useAppStore } from "../../store/useAppStore";
 import {
   cn,
   copyTextWithFallback,
+  getAthleteTotalClips,
   getCoachCertSummary,
   getEarnedCoachCertCount,
   getEarnedPlayerBelts,
@@ -88,15 +89,12 @@ export const APWCompareDrawer: React.FC<APWCompareDrawerProps> = ({
     const norm = normalizeForSearch(query);
     const pool = allAthletes.filter((a) => a.slug !== athlete.slug);
     if (!norm) {
-      // Suggest closest peers in total runs or coaching points
+      // Suggest closest peers in total clips or coaching points
+      const selfScore = getAthleteTotalClips(athlete) + (athlete.coaching?.total || 0);
       return [...pool]
         .sort((a, b) => {
-          const diffA = Math.abs(
-            a.totalRuns + (a.coaching?.total || 0) - (athlete.totalRuns + (athlete.coaching?.total || 0)),
-          );
-          const diffB = Math.abs(
-            b.totalRuns + (b.coaching?.total || 0) - (athlete.totalRuns + (athlete.coaching?.total || 0)),
-          );
+          const diffA = Math.abs(getAthleteTotalClips(a) + (a.coaching?.total || 0) - selfScore);
+          const diffB = Math.abs(getAthleteTotalClips(b) + (b.coaching?.total || 0) - selfScore);
           return diffA - diffB;
         })
         .slice(0, 6);
@@ -124,7 +122,11 @@ export const APWCompareDrawer: React.FC<APWCompareDrawerProps> = ({
         ...(athlete.styleLevel > 0 || opponent.styleLevel > 0
           ? [{ label: "Style Level", aVal: athlete.styleLevel, bVal: opponent.styleLevel, isLevel: true }]
           : []),
-        { label: "Total Runs", aVal: athlete.totalRuns, bVal: opponent.totalRuns },
+        {
+          label: "Total Clips",
+          aVal: getAthleteTotalClips(athlete),
+          bVal: getAthleteTotalClips(opponent),
+        },
         { label: "Countries", aVal: athlete.uniqueCountries, bVal: opponent.uniqueCountries },
         { label: "Cities", aVal: athlete.uniqueCities, bVal: opponent.uniqueCities },
         ...(athlete.coaching || opponent.coaching
@@ -136,7 +138,7 @@ export const APWCompareDrawer: React.FC<APWCompareDrawerProps> = ({
               },
               ...[
                 {
-                  label: "Coach L1",
+                  label: "Coach LVL 1",
                   aVal: athlete.coaching?.l1 || 0,
                   bVal: opponent.coaching?.l1 || 0,
                 },
@@ -151,7 +153,7 @@ export const APWCompareDrawer: React.FC<APWCompareDrawerProps> = ({
                   bVal: opponent.coaching?.speed || 0,
                 },
                 {
-                  label: "Coach L2",
+                  label: "Coach LVL 2",
                   aVal: athlete.coaching?.l2 || 0,
                   bVal: opponent.coaching?.l2 || 0,
                 },
@@ -256,7 +258,7 @@ export const APWCompareDrawer: React.FC<APWCompareDrawerProps> = ({
                           <span
                             key={b.trackLabel}
                             className="emoji-font text-xs leading-none"
-                            title={`${b.trackLabel}: ${b.config.label} (Lvl ${b.level})`}
+                            title={`${b.trackLabel}: ${b.config.label} (LVL ${b.level})`}
                           >
                             {b.config.emoji}
                           </span>
@@ -265,13 +267,16 @@ export const APWCompareDrawer: React.FC<APWCompareDrawerProps> = ({
                     )}
                   </span>
                   <span className="font-mono text-xs text-zinc-600 dark:text-zinc-400 tabular-nums shrink-0">
-                    {cand.totalRuns > 0
-                      ? `${cand.totalRuns} runs`
-                      : candCertCount > 0
-                        ? `${candCertCount} ${candCertCount === 1 ? "cert" : "certs"}`
-                        : candHighestActive
-                          ? `${candHighestActive.value}%`
-                          : "Coach"}
+                    {(() => {
+                      const candClips = getAthleteTotalClips(cand);
+                      return candClips > 0
+                        ? `${candClips} ${candClips === 1 ? "clip" : "clips"}`
+                        : candCertCount > 0
+                          ? `${candCertCount} ${candCertCount === 1 ? "cert" : "certs"}`
+                          : candHighestActive
+                            ? `${candHighestActive.value}%`
+                            : "Coach";
+                    })()}
                   </span>
                 </button>
               );
@@ -289,7 +294,7 @@ export const APWCompareDrawer: React.FC<APWCompareDrawerProps> = ({
                     <span
                       key={b.trackLabel}
                       className="emoji-font text-xs leading-none"
-                      title={`${b.trackLabel}: ${b.config.label} (Lvl ${b.level})`}
+                      title={`${b.trackLabel}: ${b.config.label} (LVL ${b.level})`}
                     >
                       {b.config.emoji}
                     </span>
@@ -313,7 +318,7 @@ export const APWCompareDrawer: React.FC<APWCompareDrawerProps> = ({
                       <span
                         key={b.trackLabel}
                         className="emoji-font text-xs leading-none"
-                        title={`${b.trackLabel}: ${b.config.label} (Lvl ${b.level})`}
+                        title={`${b.trackLabel}: ${b.config.label} (LVL ${b.level})`}
                       >
                         {b.config.emoji}
                       </span>
@@ -361,7 +366,12 @@ export const APWCompareDrawer: React.FC<APWCompareDrawerProps> = ({
                       {r.isLevel && aCfg && (
                         <span className="emoji-font text-xs leading-none">{aCfg.emoji}</span>
                       )}
-                      {aCertified && <CheckCircle2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />}
+                      {aCertified && (
+                        <Check
+                          className="w-3.5 h-3.5 stroke-[2.5] text-zinc-900 dark:text-white opacity-80 shrink-0"
+                          aria-hidden="true"
+                        />
+                      )}
                       <span>
                         {r.isCert && r.aVal === 0
                           ? "—"
@@ -406,7 +416,12 @@ export const APWCompareDrawer: React.FC<APWCompareDrawerProps> = ({
                             ? "Certified"
                             : `${r.bVal}${r.suffix || ""}`}
                       </span>
-                      {bCertified && <CheckCircle2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />}
+                      {bCertified && (
+                        <Check
+                          className="w-3.5 h-3.5 stroke-[2.5] text-zinc-900 dark:text-white opacity-80 shrink-0"
+                          aria-hidden="true"
+                        />
+                      )}
                       {r.isLevel && bCfg && (
                         <span className="emoji-font text-xs leading-none">{bCfg.emoji}</span>
                       )}

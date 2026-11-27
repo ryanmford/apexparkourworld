@@ -17,6 +17,7 @@ import {
   normalizeForSearch,
 } from "../../lib/apw-utils";
 import { useAppStore } from "../../store/useAppStore";
+import { useDataStore } from "../../store/useDataStore";
 import { APWEmptyState } from "../common/APWEmptyState";
 import {
   SortButton,
@@ -41,7 +42,6 @@ interface APWLeaderboardTableProps {
   coaches: Athlete[];
   onModeChange: (mode: LeaderboardMode) => void;
   onSelectAthlete: (athlete: Athlete, mode: LeaderboardMode) => void;
-  onCompareAthlete?: (athlete: Athlete, mode: LeaderboardMode) => void;
 }
 
 export const APWLeaderboardTable: React.FC<APWLeaderboardTableProps> = ({
@@ -50,10 +50,10 @@ export const APWLeaderboardTable: React.FC<APWLeaderboardTableProps> = ({
   coaches,
   onModeChange,
   onSelectAthlete,
-  onCompareAthlete,
 }) => {
   const [searchParams, setSearchParams] = useSearchParams();
   const pinnedAthleteSlug = useAppStore((s) => s.pinnedAthleteSlug);
+  const hasTicker = useDataStore((s) => s.recentEvents.length > 0);
   const urlQuery = searchParams.get("q") || "";
   const [searchInput, setSearchInput] = useState(urlQuery);
   const [deferredQuery, setDeferredQuery] = useState(urlQuery);
@@ -207,7 +207,9 @@ export const APWLeaderboardTable: React.FC<APWLeaderboardTableProps> = ({
           if (beltFilter && beltFilter !== "foundations") {
             const minLvl = Number(beltFilter);
             const highest = Math.max(a.speedLevel, a.skillLevel, a.styleLevel);
-            if (Number.isFinite(minLvl) && highest < minLvl) return false;
+            if (Number.isFinite(minLvl)) {
+              if (minLvl === 0 ? highest !== 0 : highest < minLvl) return false;
+            }
           }
           return true;
         })
@@ -306,14 +308,30 @@ export const APWLeaderboardTable: React.FC<APWLeaderboardTableProps> = ({
       window.removeEventListener("resize", measure);
       ro?.disconnect();
     };
-  }, [mode, filtersOpen, isMobile]);
+  }, [mode, filtersOpen, isMobile, hasTicker]);
+
+  const isCompactMobileRow =
+    isMobile &&
+    ((mode === "players" && playerSort !== "total") ||
+      (mode === "coaches" && coachSort !== "certs"));
+
+  const getItemKey = useCallback(
+    (index: number) =>
+      `${mode}-${isCompactMobileRow ? "c" : "f"}-${filteredItems[index]?.id ?? index}`,
+    [mode, isCompactMobileRow, filteredItems],
+  );
 
   const virtualizer = useWindowVirtualizer({
     count: filteredItems.length,
-    estimateSize: () => (isMobile ? 76 : 56),
+    getItemKey,
+    estimateSize: () => (isMobile ? (isCompactMobileRow ? 52 : 78) : 56),
     overscan: 12,
     scrollMargin,
   });
+
+  useLayoutEffect(() => {
+    virtualizer.measure();
+  }, [virtualizer, isCompactMobileRow, isMobile, mode, playerSort, coachSort, filteredItems]);
 
   const activeFilterCount =
     (mode === "players" && divisionFilter !== "all" ? 1 : 0) +
@@ -334,10 +352,10 @@ export const APWLeaderboardTable: React.FC<APWLeaderboardTableProps> = ({
     if (mode === "coaches" && certFilter) {
       const certLabels: Record<string, string> = {
         any: "Certified (1+)",
-        l1: "L1 Certified",
+        l1: "LVL 1 Certified",
         strength: "Strength Certified",
         speed: "Speed Certified",
-        l2: "L2 Certified",
+        l2: "LVL 2 Certified",
         foundations: "Foundations 26/26",
       };
       chips.push({
@@ -358,7 +376,10 @@ export const APWLeaderboardTable: React.FC<APWLeaderboardTableProps> = ({
         const cfg = getLevelConfig(Number.isFinite(minLvl) ? minLvl : 0);
         chips.push({
           key: "belt",
-          label: `${cfg.emoji} ${cfg.label}+ (Lvl ${minLvl}+)`,
+          label:
+            minLvl === 0
+              ? `${cfg.emoji} ${cfg.label} (LVL 0)`
+              : `${cfg.emoji} ${cfg.label}+ (LVL ${minLvl}+)`,
           onClear: () => startTransition(() => updateParam("belt", null)),
         });
       }
@@ -451,7 +472,7 @@ export const APWLeaderboardTable: React.FC<APWLeaderboardTableProps> = ({
                   onClick={() => startTransition(() => setPlayerSort("style"))}
                 />
               </div>
-              <div className="flex justify-end pr-4 py-1.5">
+              <div className="flex justify-end pr-6 py-1.5">
                 <SortButton
                   active={playerSort === "total"}
                   align="right"
@@ -473,7 +494,7 @@ export const APWLeaderboardTable: React.FC<APWLeaderboardTableProps> = ({
               <div className="flex justify-center py-1.5">
                 <SortButton
                   active={coachSort === "l1"}
-                  label="L1"
+                  label="LVL 1"
                   onClick={() => startTransition(() => setCoachSort("l1"))}
                 />
               </div>
@@ -494,11 +515,11 @@ export const APWLeaderboardTable: React.FC<APWLeaderboardTableProps> = ({
               <div className="flex justify-center py-1.5">
                 <SortButton
                   active={coachSort === "l2"}
-                  label="L2"
+                  label="LVL 2"
                   onClick={() => startTransition(() => setCoachSort("l2"))}
                 />
               </div>
-              <div className="flex justify-end pr-4 py-1.5">
+              <div className="flex justify-end pr-6 py-1.5">
                 <SortButton
                   active={coachSort === "certs"}
                   align="right"
@@ -508,7 +529,6 @@ export const APWLeaderboardTable: React.FC<APWLeaderboardTableProps> = ({
               </div>
             </div>
           )}
-          {onCompareAthlete && <div className="w-13 shrink-0" aria-hidden="true" />}
         </div>
       </div>
 
@@ -539,7 +559,7 @@ export const APWLeaderboardTable: React.FC<APWLeaderboardTableProps> = ({
 
               return (
                 <div
-                  key={athlete.id}
+                  key={vRow.key}
                   data-index={vRow.index}
                   ref={virtualizer.measureElement}
                   style={{
@@ -553,12 +573,13 @@ export const APWLeaderboardTable: React.FC<APWLeaderboardTableProps> = ({
                   <LeaderboardRow
                     athlete={athlete}
                     mode={mode}
+                    playerSort={playerSort}
+                    coachSort={coachSort}
                     rank={rank}
                     isPinned={isPinned}
                     isLastVisible={isLastVisible}
                     showRoundedBottom={isLastVisible && filteredItems.length <= 25}
                     onSelectAthlete={onSelectAthlete}
-                    onCompareAthlete={onCompareAthlete}
                   />
                 </div>
               );

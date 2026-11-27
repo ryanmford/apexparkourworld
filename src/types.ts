@@ -114,9 +114,11 @@ export interface KpiStats {
   totalPlayers: number;
   totalCoaches: number;
   totalRuns: number;
+  totalClips?: number;
   totalSpeedRuns: number;
   totalSkillRuns: number;
   totalStyleRuns: number;
+  totalFoundationsProofs?: number;
   totalCountries: number;
   totalCities: number;
   totalSpots: number;
@@ -133,6 +135,8 @@ export interface ComputedAPWState {
   players: Athlete[];
   coaches: Athlete[];
   allAthletes: Athlete[];
+  courseIndex?: string[];
+  courseLabels?: string[];
   recentEvents: TickerEvent[];
   kpiStats: KpiStats;
   generatedAt: number;
@@ -148,6 +152,7 @@ export interface SerializedAPWSnapshot {
   version: 3 | 4;
   isDirectory?: boolean;
   courseIndex?: string[];
+  courseLabels?: string[];
   allAthletes: Athlete[];
   recentEvents: TickerEvent[];
   kpiStats: KpiStats;

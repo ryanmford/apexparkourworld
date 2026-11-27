@@ -7,17 +7,22 @@ import {
   parseUtcDateTimestamp,
 } from "../../../lib/apw-utils";
 import type { Athlete } from "../../../types";
-import { DetailSkeletonRows, ProofButton } from "./ProofButton";
+import { APWEmptyState } from "../../common/APWEmptyState";
+import { DetailSkeletonRows, ProofButton, ProofSlotSpacer } from "./ProofButton";
 
 interface PassportMilestonesTabProps {
   athlete: Athlete;
   detailsPending: boolean;
+  detailError?: string | null;
+  onRetryDetail?: () => void;
   onOpenVideo: (url: string, title: string) => void;
 }
 
 export const PassportMilestonesTab: React.FC<PassportMilestonesTabProps> = ({
   athlete,
   detailsPending,
+  detailError,
+  onRetryDetail,
   onOpenVideo,
 }) => {
   const [expandedAudit, setExpandedAudit] = useState<string | null>(null);
@@ -31,13 +36,25 @@ export const PassportMilestonesTab: React.FC<PassportMilestonesTabProps> = ({
     });
   }, [athlete.audits]);
 
+  const anyAuditHasProof = useMemo(
+    () => sortedAudits.some((a) => a.courses.some((c) => Boolean(c.videoUrl))),
+    [sortedAudits],
+  );
+
   return (
     <div className="space-y-2.5">
       <p className="text-xs text-zinc-600 dark:text-zinc-400">
-        Logged at run #1 and every 10th run per track. Select a milestone to audit its runs.
+        Logged at clip #1 and every 10th clip per track. Select a milestone to audit its clips.
       </p>
       {detailsPending && sortedAudits.length === 0 ? (
         <DetailSkeletonRows count={3} />
+      ) : detailError && sortedAudits.length === 0 ? (
+        <APWEmptyState
+          title="Unable to load milestones"
+          description={detailError}
+          actionLabel={onRetryDetail ? "Retry" : undefined}
+          onAction={onRetryDetail}
+        />
       ) : (
         sortedAudits.map((audit, idx) => {
           const cfg = getLevelConfig(audit.level);
@@ -59,8 +76,8 @@ export const PassportMilestonesTab: React.FC<PassportMilestonesTabProps> = ({
                   <span className="emoji-font text-base leading-none shrink-0">
                     {cfg.emoji}
                   </span>
-                  <span className={cn("font-bold tabular-nums w-16 shrink-0", cfg.textColor)}>
-                    Lvl {audit.level}
+                  <span className={cn("font-bold tabular-nums w-[4.25rem] shrink-0", cfg.textColor)}>
+                    LVL {audit.level}
                   </span>
                   <span className={cn("font-bold w-9 shrink-0", getTrackTextColor(audit.track))}>
                     {audit.track}
@@ -103,15 +120,17 @@ export const PassportMilestonesTab: React.FC<PassportMilestonesTabProps> = ({
                           </span>
                         </div>
                         <div className="flex items-center gap-2 shrink-0">
-                          <span className="font-mono text-[11px] text-zinc-600 dark:text-zinc-400 tabular-nums">
+                          <span className="font-mono text-[11px] text-zinc-600 dark:text-zinc-400 tabular-nums text-right whitespace-nowrap">
                             {c.date}
                           </span>
-                          {c.videoUrl && (
+                          {c.videoUrl ? (
                             <ProofButton
                               onClick={() =>
                                 onOpenVideo(c.videoUrl!, `${athlete.name} — ${c.name}`)
                               }
                             />
+                          ) : (
+                            anyAuditHasProof && <ProofSlotSpacer />
                           )}
                         </div>
                       </li>

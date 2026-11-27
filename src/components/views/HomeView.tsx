@@ -3,8 +3,7 @@ import { useNavigate } from "react-router-dom";
 import {
   ArrowRight,
   ArrowUpRight,
-  Award,
-  CheckCircle2,
+  Check,
   ChevronDown,
   ChevronUp,
   ExternalLink,
@@ -18,13 +17,16 @@ import { cancelPrefetchAthleteDetail, prefetchAthleteDetail } from "../../hooks/
 import {
   CONFIG,
   PROGRESSION_LEVELS,
+  buildSisterAppUrl,
   cn,
   formatCoachCredentials,
   getAthleteDefaultSection,
+  getAthleteTotalClips,
   getCoachCertSummary,
   getEarnedCoachCertCount,
   getEarnedPlayerBelts,
   getEventMilestoneLevel,
+  getGlobalTotalClips,
   getLevelConfig,
   getNextBeltTarget,
   getTrackBelt,
@@ -163,6 +165,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const setOnboardingOpen = useAppStore((s) => s.setIsOnboardingOpen);
   const setSearchOpen = useAppStore((s) => s.setIsSearchOpen);
   const pinnedAthleteSlug = useAppStore((s) => s.pinnedAthleteSlug);
+  const theme = useAppStore((s) => s.theme);
 
   const [showKey, setShowKey] = useState<boolean>(getInitialShowKey);
 
@@ -233,7 +236,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
           Track your parkour progression on the public record.
         </h1>
         <p className="text-base text-zinc-600 dark:text-zinc-400 leading-relaxed max-w-2xl">
-          One open, permissionless ledger for Speed runs, Skill challenges, Style lines, Foundations video proofs, and Coaching Certifications. Every verified run expands the grassroots map.
+          The open, permissionless ledger for Speed Runs, Skill Challenges, Style Lines, Foundations, and Coaching Certifications.
         </p>
 
         <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 pt-1">
@@ -267,7 +270,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-zinc-600 dark:text-zinc-400">
           <a
-            href={CONFIG.LINKS.SPEED_RUN}
+            href={buildSisterAppUrl(CONFIG.LINKS.SPEED_RUN, { theme })}
             target="_blank"
             rel="noopener noreferrer"
             className="inline-flex items-center gap-1.5 hover:text-zinc-950 dark:hover:text-white transition-colors"
@@ -277,7 +280,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
             <ExternalLink className="w-3 h-3" />
           </a>
           <a
-            href={CONFIG.LINKS.SKILL_RUN}
+            href={buildSisterAppUrl(CONFIG.LINKS.SKILL_RUN, { theme })}
             target="_blank"
             rel="noopener noreferrer"
             className="inline-flex items-center gap-1.5 hover:text-zinc-950 dark:hover:text-white transition-colors"
@@ -300,11 +303,11 @@ export const HomeView: React.FC<HomeViewProps> = ({
             onClick={() =>
               onSelectAthlete(pinnedAthlete, getAthleteDefaultSection(pinnedAthlete))
             }
-            className="group w-full text-left rounded-2xl border border-blue-500/35 bg-blue-500/[0.04] dark:bg-blue-500/[0.06] hover:border-blue-500/60 p-4 sm:p-5 transition-colors cursor-pointer"
+            className="group w-full text-left rounded-2xl border border-zinc-900/25 dark:border-white/25 bg-zinc-900/[0.03] dark:bg-white/[0.04] hover:border-zinc-900/45 dark:hover:border-white/45 p-4 sm:p-5 transition-colors cursor-pointer"
           >
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="space-y-1 min-w-0">
-                <div className="inline-flex items-center gap-1.5 font-display text-[11px] font-bold uppercase tracking-[0.14em] text-blue-600 dark:text-blue-400">
+                <div className="inline-flex items-center gap-1.5 font-display text-[11px] font-bold uppercase tracking-[0.14em] text-zinc-900 dark:text-white">
                   <Pin className="w-3 h-3" />
                   <span>Your Pinned Record</span>
                 </div>
@@ -321,26 +324,39 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     <span
                       key={b.trackLabel}
                       className="emoji-font text-base leading-none"
-                      title={`${b.trackLabel}: ${b.config.label} (Lvl ${b.level})`}
+                      title={`${b.trackLabel}: ${b.config.label} (LVL ${b.level})`}
                     >
                       {b.config.emoji}
                     </span>
                   ))}
                   {pinnedAthlete.foundations?.earned && (
-                    <Award className="w-4 h-4 text-emerald-500 shrink-0" aria-label="Foundations earned" />
+                    <span
+                      className="emoji-font text-base leading-none shrink-0"
+                      title="Foundations earned"
+                      role="img"
+                      aria-label="Foundations earned"
+                    >
+                      ✅
+                    </span>
                   )}
                 </div>
                 <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs font-mono tabular-nums text-zinc-600 dark:text-zinc-400">
-                  {pinnedAthlete.totalRuns > 0 && (
+                  {getAthleteTotalClips(pinnedAthlete) > 0 && (
                     <span>
-                      Spd {pinnedAthlete.speedLevel} · Skl {pinnedAthlete.skillLevel}
-                      {pinnedAthlete.styleLevel > 0 ? ` · Stl ${pinnedAthlete.styleLevel}` : ""} ·{" "}
-                      {pinnedAthlete.totalRuns} runs
+                      {pinnedAthlete.totalRuns > 0 && (
+                        <>
+                          Spd {pinnedAthlete.speedLevel} · Skl {pinnedAthlete.skillLevel}
+                          {pinnedAthlete.styleLevel > 0 ? ` · Stl ${pinnedAthlete.styleLevel}` : ""}{" "}
+                          ·{" "}
+                        </>
+                      )}
+                      {getAthleteTotalClips(pinnedAthlete)}{" "}
+                      {getAthleteTotalClips(pinnedAthlete) === 1 ? "clip" : "clips"}
                     </span>
                   )}
                   {pinnedAthlete.coaching && (
                     <span>
-                      {pinnedAthlete.totalRuns > 0 ? "· " : ""}
+                      {getAthleteTotalClips(pinnedAthlete) > 0 ? "· " : ""}
                       {formatCoachCredentials(pinnedAthlete.coaching, {
                         compact: true,
                         includeInProgress: true,
@@ -355,7 +371,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   )}
                 </div>
               </div>
-              <span className="inline-flex items-center gap-1.5 font-display text-xs font-bold uppercase tracking-wider text-blue-600 dark:text-blue-400 shrink-0">
+              <span className="inline-flex items-center gap-1.5 font-display text-xs font-bold uppercase tracking-wider text-zinc-900 dark:text-white shrink-0">
                 <span>Open Passport</span>
                 <ArrowUpRight className="w-4 h-4 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
               </span>
@@ -366,12 +382,12 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
       {/* Unified Global Network & Mission KPI Grid */}
       <section aria-label="Network metrics" className="space-y-3.5">
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1.5">
           <h2 className="font-display text-xs font-bold uppercase tracking-[0.14em] text-zinc-600 dark:text-zinc-400">
             Global Network
           </h2>
-          <span className="font-mono text-[11px] text-zinc-500 dark:text-zinc-400">
-            Mission · 100 countries · 1,000 spots · 10,000 players
+          <span className="font-mono text-[clamp(9.5px,2.75vw,11px)] sm:text-[11px] text-zinc-500 dark:text-zinc-400 whitespace-nowrap tabular-nums">
+            Mission · 100 countries · 1K spots · 10K players
           </span>
         </div>
 
@@ -389,17 +405,17 @@ export const HomeView: React.FC<HomeViewProps> = ({
             <button
               type="button"
               onClick={() => navigate("/players")}
-              className="group text-left rounded-2xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-zinc-900/50 p-4 sm:p-5 hover:border-blue-500/45 transition-colors flex flex-col justify-between gap-3 cursor-pointer"
+              className="group text-left rounded-2xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-zinc-900/50 p-4 sm:p-5 hover:border-zinc-900/40 dark:hover:border-white/35 transition-colors flex flex-col justify-between gap-3 cursor-pointer"
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="font-display text-[11px] font-bold uppercase tracking-wider text-blue-600 dark:text-blue-400">
+                <span className="font-display text-[11px] font-bold uppercase tracking-wider text-zinc-900 dark:text-white">
                   Players
                 </span>
-                <ArrowUpRight className="w-3.5 h-3.5 text-zinc-400 group-hover:text-blue-500 transition-colors" />
+                <ArrowUpRight className="w-3.5 h-3.5 text-zinc-400 group-hover:text-zinc-950 dark:group-hover:text-white transition-colors" />
               </div>
               <div className="space-y-1.5">
                 <div className="font-mono text-2xl sm:text-3xl font-bold tabular-nums text-zinc-950 dark:text-white">
-                  <CountUp value={kpiStats.totalPlayers} />
+                  <CountUp value={kpiStats.totalPlayers} cacheKey="kpi-players" />
                 </div>
                 <div className="flex items-center justify-between text-[11px] text-zinc-600 dark:text-zinc-400 font-mono tabular-nums">
                   <span>/ {CONFIG.MISSION.PLAYERS_GOAL.toLocaleString()}</span>
@@ -407,12 +423,12 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 </div>
                 <div className="w-full h-1.5 rounded-full bg-zinc-200 dark:bg-zinc-800 overflow-hidden">
                   <div
-                    className="h-full rounded-full bg-blue-500 transition-all duration-500"
+                    className="h-full rounded-full bg-zinc-900 dark:bg-white transition-all duration-500"
                     style={{ width: `${missionProgress.playersPct}%` }}
                   />
                 </div>
               </div>
-              <MiniSparkline data={kpiStats.playersTrend} colorClass="text-blue-500" />
+              <MiniSparkline data={kpiStats.playersTrend} colorClass="text-zinc-900 dark:text-zinc-200" />
             </button>
 
             <button
@@ -422,18 +438,21 @@ export const HomeView: React.FC<HomeViewProps> = ({
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="font-display text-[11px] font-bold uppercase tracking-wider text-orange-600 dark:text-orange-400">
-                  Verified Runs
+                  Verified Clips
                 </span>
                 <ArrowUpRight className="w-3.5 h-3.5 text-zinc-400 group-hover:text-orange-500 transition-colors" />
               </div>
               <div>
                 <div className="font-mono text-2xl sm:text-3xl font-bold tabular-nums text-zinc-950 dark:text-white">
-                  <CountUp value={kpiStats.totalRuns} />
+                  <CountUp value={getGlobalTotalClips(kpiStats)} cacheKey="kpi-clips" />
                 </div>
                 <div className="text-[11px] text-zinc-600 dark:text-zinc-400 mt-1 font-mono tabular-nums">
                   {kpiStats.totalSpeedRuns.toLocaleString()} Spd · {kpiStats.totalSkillRuns.toLocaleString()} Skl
                   {(kpiStats.totalStyleRuns || 0) > 0
                     ? ` · ${(kpiStats.totalStyleRuns || 0).toLocaleString()} Stl`
+                    : ""}
+                  {(kpiStats.totalFoundationsProofs || 0) > 0
+                    ? ` · ${(kpiStats.totalFoundationsProofs || 0).toLocaleString()} Fnd`
                     : ""}
                 </div>
               </div>
@@ -454,7 +473,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
               <div className="space-y-1.5">
                 <div className="flex items-baseline gap-2">
                   <span className="font-mono text-2xl sm:text-3xl font-bold tabular-nums text-zinc-950 dark:text-white">
-                    <CountUp value={kpiStats.totalCountries} />
+                    <CountUp value={kpiStats.totalCountries} cacheKey="kpi-countries" />
                   </span>
                   <span className="font-mono text-xs text-zinc-500 dark:text-zinc-400 tabular-nums">
                     / {CONFIG.MISSION.COUNTRIES_GOAL}
@@ -494,7 +513,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
               </div>
               <div>
                 <div className="font-mono text-2xl sm:text-3xl font-bold tabular-nums text-zinc-950 dark:text-white">
-                  <CountUp value={kpiStats.totalCoaches} />
+                  <CountUp value={kpiStats.totalCoaches} cacheKey="kpi-coaches" />
                 </div>
                 <div className="text-[11px] text-zinc-600 dark:text-zinc-400 mt-1 font-mono tabular-nums">
                   {kpiStats.totalFoundationsEarned} Foundations earned
@@ -526,9 +545,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     onMouseLeave={() => cancelPrefetchAthleteDetail(dailyPlayer.slug)}
                     onFocus={() => prefetchAthleteDetail(dailyPlayer.slug)}
                     onClick={() => onSelectAthlete(dailyPlayer, "players")}
-                    className="text-left rounded-2xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-zinc-900/50 p-5 hover:border-blue-500/45 transition-colors space-y-2 cursor-pointer"
+                    className="text-left rounded-2xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-zinc-900/50 p-5 hover:border-zinc-900/40 dark:hover:border-white/35 transition-colors space-y-2 cursor-pointer"
                   >
-                    <div className="text-[11px] font-display font-bold uppercase tracking-wider text-blue-600 dark:text-blue-400">
+                    <div className="text-[11px] font-display font-bold uppercase tracking-wider text-zinc-900 dark:text-white">
                       Player of the Day
                     </div>
                     <div className="flex items-center gap-[0.35em] min-w-0 text-base sm:text-lg">
@@ -546,7 +565,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                             <span
                               key={b.trackLabel}
                               className="emoji-font text-sm leading-none"
-                              title={`${b.trackLabel}: ${b.config.label} (Lvl ${b.level})`}
+                              title={`${b.trackLabel}: ${b.config.label} (LVL ${b.level})`}
                             >
                               {b.config.emoji}
                             </span>
@@ -571,7 +590,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
                         </>
                       )}
                       <span aria-hidden="true">·</span>
-                      <span>{dailyPlayer.totalRuns} runs</span>
+                      <span>
+                        {getAthleteTotalClips(dailyPlayer)}{" "}
+                        {getAthleteTotalClips(dailyPlayer) === 1 ? "clip" : "clips"}
+                      </span>
                     </div>
                   </button>
                 );
@@ -587,9 +609,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     onMouseLeave={() => cancelPrefetchAthleteDetail(dailyCoach.slug)}
                     onFocus={() => prefetchAthleteDetail(dailyCoach.slug)}
                     onClick={() => onSelectAthlete(dailyCoach, "coaches")}
-                    className="text-left rounded-2xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-zinc-900/50 p-5 hover:border-purple-500/45 transition-colors space-y-2 cursor-pointer"
+                    className="text-left rounded-2xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-zinc-900/50 p-5 hover:border-sky-500/45 transition-colors space-y-2 cursor-pointer"
                   >
-                    <div className="text-[11px] font-display font-bold uppercase tracking-wider text-purple-600 dark:text-purple-400">
+                    <div className="text-[11px] font-display font-bold uppercase tracking-wider text-sky-600 dark:text-sky-400">
                       Coach of the Day
                     </div>
                     <div className="flex items-center gap-[0.35em] min-w-0 text-base sm:text-lg">
@@ -609,7 +631,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
                             <React.Fragment key={track.id}>
                               {idx > 0 && <span aria-hidden="true">·</span>}
                               <span className="inline-flex items-center gap-1 font-semibold text-sky-600 dark:text-sky-400">
-                                <CheckCircle2 className="w-3 h-3 shrink-0" />
+                                <Check
+                                  className="w-3 h-3 stroke-[2.5] text-zinc-900 dark:text-white opacity-80 shrink-0"
+                                  aria-hidden="true"
+                                />
                                 <span>{track.shortLabel}</span>
                               </span>
                             </React.Fragment>
@@ -655,10 +680,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
                         getAthleteDefaultSection(dailyFoundations),
                       )
                     }
-                    className="text-left rounded-2xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-zinc-900/50 p-5 hover:border-emerald-500/45 transition-colors space-y-2 cursor-pointer"
+                    className="text-left rounded-2xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-zinc-900/50 p-5 hover:border-green-500/45 transition-colors space-y-2 cursor-pointer"
                   >
-                    <div className="text-[11px] font-display font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5">
-                      <Award className="w-3.5 h-3.5" /> Foundations Graduate
+                    <div className="text-[11px] font-display font-bold uppercase tracking-wider text-green-600 dark:text-green-400 flex items-center gap-1.5">
+                      <span className="emoji-font text-xs leading-none" aria-hidden="true">✅</span> Foundations Graduate
                     </div>
                     <div className="flex items-center gap-[0.35em] min-w-0 text-base sm:text-lg">
                       {dailyFoundations.flag && (
@@ -675,7 +700,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                             <span
                               key={b.trackLabel}
                               className="emoji-font text-sm leading-none"
-                              title={`${b.trackLabel}: ${b.config.label} (Lvl ${b.level})`}
+                              title={`${b.trackLabel}: ${b.config.label} (LVL ${b.level})`}
                             >
                               {b.config.emoji}
                             </span>
@@ -684,11 +709,12 @@ export const HomeView: React.FC<HomeViewProps> = ({
                       )}
                     </div>
                     <div className="text-xs font-mono tabular-nums text-zinc-600 dark:text-zinc-400">
-                      <span className="font-semibold text-emerald-600 dark:text-emerald-400">
-                        26/26 Verified Proofs
+                      <span className="font-semibold text-green-600 dark:text-green-400">
+                        {dailyFoundations.foundations?.completedCount ?? 26}/
+                        {dailyFoundations.foundations?.totalCount ?? 26} Verified Proofs
                       </span>
-                      {dailyFoundations.totalRuns > 0
-                        ? ` · ${dailyFoundations.totalRuns} runs`
+                      {getAthleteTotalClips(dailyFoundations) > 0
+                        ? ` · ${getAthleteTotalClips(dailyFoundations)} ${getAthleteTotalClips(dailyFoundations) === 1 ? "clip" : "clips"}`
                         : ""}
                     </div>
                   </button>
@@ -708,7 +734,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
             <button
               type="button"
               onClick={() => navigate("/players")}
-              className="min-h-[44px] inline-flex items-center text-xs font-medium text-blue-600 dark:text-blue-400 hover:opacity-80 transition-opacity cursor-pointer"
+              className="min-h-[44px] inline-flex items-center text-xs font-medium text-zinc-900 dark:text-white hover:opacity-80 transition-opacity cursor-pointer"
             >
               View all →
             </button>
@@ -742,7 +768,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     {trackBadge && (
                       <span
                         className="emoji-font text-xs leading-none shrink-0"
-                        title={`${trackBadge.trackLabel}: ${trackBadge.config.label} (Lvl ${trackBadge.level})`}
+                        title={`${trackBadge.trackLabel}: ${trackBadge.config.label} (LVL ${trackBadge.level})`}
                       >
                         {trackBadge.config.emoji}
                       </span>
@@ -755,7 +781,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                         {milestoneCfg.emoji} {ev.title}
                       </span>
                     ) : ev.type === "foundations" ? (
-                      <span className="font-semibold text-emerald-600 dark:text-emerald-400 truncate">
+                      <span className="font-semibold text-green-600 dark:text-green-400 truncate">
                         {ev.title}
                       </span>
                     ) : (
@@ -815,9 +841,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   <button
                     key={level}
                     type="button"
-                    onClick={() =>
-                      navigate(level >= 10 ? `/players?belt=${level}` : "/players")
-                    }
+                    onClick={() => navigate(`/players?belt=${level}`)}
                     className={cn(
                       "flex flex-col items-center justify-center py-2.5 px-2 border rounded-xl transition-transform hover:scale-[1.02] active:scale-[0.98] cursor-pointer",
                       cfg.color,
@@ -837,8 +861,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
             <div className="pt-4 border-t border-zinc-100 dark:border-white/[0.06] flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-600 dark:text-zinc-400">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="inline-flex items-center gap-1 font-semibold text-emerald-600 dark:text-emerald-400">
-                  <Award className="w-3.5 h-3.5" /> Foundations
+                <span className="inline-flex items-center gap-1 font-semibold text-green-600 dark:text-green-400">
+                  <span className="emoji-font text-xs leading-none" aria-hidden="true">✅</span> Foundations
                 </span>
                 <span aria-hidden="true">·</span>
                 <span>
@@ -848,7 +872,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
               <button
                 type="button"
                 onClick={() => navigate("/players?belt=foundations")}
-                className="min-h-[44px] inline-flex items-center font-medium text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer"
+                className="min-h-[44px] inline-flex items-center font-medium text-green-600 dark:text-green-400 hover:underline cursor-pointer"
               >
                 View graduates →
               </button>

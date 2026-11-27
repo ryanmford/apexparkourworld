@@ -8,7 +8,7 @@ interface APWLocationsCardProps {
   runs: RunLog[];
   countries: string[];
   cities: string[];
-  onInspectLocation: (query: string) => void;
+  onInspectLocation: (filter: { country?: string; city?: string }) => void;
 }
 
 const DEFAULT_ALL_CITY_LIMIT = 12;
@@ -132,9 +132,25 @@ export const APWLocationsCard: React.FC<APWLocationsCardProps> = ({
         <div
           className="flex flex-wrap gap-1.5"
           role="group"
-          aria-label="Filter logged cities by country"
+          aria-label={summary.isFallback ? "Logged countries" : "Filter logged cities by country"}
         >
           {summary.countries.map((entry) => {
+            if (summary.isFallback) {
+              return (
+                <span
+                  key={entry.country}
+                  className="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 rounded-xl border border-zinc-200 dark:border-white/10 bg-white/75 dark:bg-white/[0.03] text-xs text-zinc-700 dark:text-zinc-300 whitespace-nowrap"
+                >
+                  {entry.flag && (
+                    <span className="emoji-font text-sm leading-none shrink-0" aria-hidden="true">
+                      {entry.flag}
+                    </span>
+                  )}
+                  <span>{entry.country}</span>
+                </span>
+              );
+            }
+
             const isSelected = selectedCountry === entry.country;
             return (
               <button
@@ -155,7 +171,7 @@ export const APWLocationsCard: React.FC<APWLocationsCardProps> = ({
                   </span>
                 )}
                 <span>{entry.country}</span>
-                {!summary.isFallback && entry.runCount > 0 && (
+                {entry.runCount > 0 && (
                   <span
                     className={cn(
                       "font-mono text-[11px] tabular-nums",
@@ -190,7 +206,7 @@ export const APWLocationsCard: React.FC<APWLocationsCardProps> = ({
                 <span aria-hidden="true">·</span>
                 <span className="font-mono tabular-nums">
                   {activeCountrySummary.runCount}{" "}
-                  {activeCountrySummary.runCount === 1 ? "run" : "runs"}
+                  {activeCountrySummary.runCount === 1 ? "clip" : "clips"}
                 </span>
                 {activeCountrySummary.cityCount > 0 && (
                   <>
@@ -215,10 +231,10 @@ export const APWLocationsCard: React.FC<APWLocationsCardProps> = ({
             {!summary.isFallback && (
               <button
                 type="button"
-                onClick={() => onInspectLocation(activeCountrySummary.country)}
+                onClick={() => onInspectLocation({ country: activeCountrySummary.country })}
                 className="inline-flex items-center gap-1 min-h-[44px] px-2.5 rounded-lg text-xs font-medium text-zinc-700 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-200/60 dark:hover:bg-white/[0.06] transition-colors whitespace-nowrap cursor-pointer"
               >
-                <span>View runs</span>
+                <span>View clips</span>
                 <ArrowUpRight className="w-3.5 h-3.5" />
               </button>
             )}
@@ -250,9 +266,9 @@ export const APWLocationsCard: React.FC<APWLocationsCardProps> = ({
             {visibleCities.map((entry) => {
               const cityYears = formatYearSpan(entry.firstDate, entry.lastDate);
               const tooltip = summary.isFallback
-                ? `View runs in ${entry.city}`
+                ? `View clips in ${entry.city}`
                 : `${entry.city}${entry.country ? `, ${entry.country}` : ""} — ${entry.runCount} ${
-                    entry.runCount === 1 ? "run" : "runs"
+                    entry.runCount === 1 ? "clip" : "clips"
                   }${cityYears ? ` (${cityYears})` : ""}`;
 
               return (
@@ -260,7 +276,12 @@ export const APWLocationsCard: React.FC<APWLocationsCardProps> = ({
                   key={`${entry.country}-${entry.city}`}
                   type="button"
                   title={tooltip}
-                  onClick={() => onInspectLocation(entry.city)}
+                  onClick={() =>
+                    onInspectLocation({
+                      city: entry.city,
+                      ...(entry.country ? { country: entry.country } : {}),
+                    })
+                  }
                   className="min-h-[44px] px-2 -mx-2 rounded-lg flex items-center justify-between gap-2 text-left hover:bg-zinc-200/60 dark:hover:bg-white/[0.06] transition-colors cursor-pointer group min-w-0"
                 >
                   <span className="flex items-center gap-1.5 min-w-0">

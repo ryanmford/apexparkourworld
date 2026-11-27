@@ -71,25 +71,19 @@ export default defineConfig(() => {
           ],
         },
         workbox: {
-          globPatterns: ['**/*.{js,css,ico,png,svg,woff,woff2}'],
-          globIgnores: ['**/og/**', '**/assets/aistudio/**', '**/index.html', '**/404.html'],
-          navigateFallback: null,
+          globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
+          globIgnores: [
+            '**/og/**',
+            '**/assets/aistudio/**',
+            '**/404.html',
+            '**/home/**',
+            '**/players/**',
+            '**/coaches/**',
+            '**/hof/**',
+          ],
+          navigateFallback: `${basePath}index.html`,
+          navigateFallbackDenylist: [/^\/api\//, /^\/og\//, /\.[a-z0-9]+$/i],
           runtimeCaching: [
-            {
-              urlPattern: ({ request }) => request.mode === 'navigate',
-              handler: 'NetworkFirst',
-              options: {
-                cacheName: 'apw-pages-cache',
-                networkTimeoutSeconds: 4,
-                expiration: {
-                  maxEntries: 24,
-                  maxAgeSeconds: 60 * 60 * 24 * 7,
-                },
-                cacheableResponse: {
-                  statuses: [0, 200],
-                },
-              },
-            },
             {
               urlPattern: /\/(api\/snapshot|snapshot(-directory)?\.json)(\?.*)?$/i,
               handler: 'NetworkFirst',

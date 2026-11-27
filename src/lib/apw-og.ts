@@ -1,13 +1,22 @@
 import fs from "fs";
+import path from "path";
 import { Resvg } from "@resvg/resvg-js";
 import type { Athlete, ComputedAPWState } from "../types.ts";
-import { formatCoachCredentials, getLevelConfig } from "./apw-utils.ts";
+import {
+  formatCoachCredentials,
+  getAthleteTotalClips,
+  getGlobalTotalClips,
+  getLevelConfig,
+} from "./apw-utils.ts";
 
 const CANDIDATE_FONT_FILES = [
-  "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
-  "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+  path.resolve(process.cwd(), "assets/fonts/SpaceGrotesk-Bold.ttf"),
+  path.resolve(process.cwd(), "assets/fonts/JetBrainsMono-Bold.ttf"),
+  path.resolve(process.cwd(), "assets/fonts/JetBrainsMono-SemiBold.ttf"),
   "/usr/share/fonts/truetype/jetbrains-mono/JetBrainsMono-SemiBold.ttf",
   "/usr/share/fonts/truetype/jetbrains-mono/JetBrainsMono-Bold.ttf",
+  "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+  "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
   "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
   "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
 ];
@@ -19,6 +28,11 @@ const RESOLVED_FONT_FILES = CANDIDATE_FONT_FILES.filter((filePath) => {
     return false;
   }
 });
+
+const HAS_SPACE_GROTESK = RESOLVED_FONT_FILES.some((f) => /SpaceGrotesk/i.test(f));
+const DISPLAY_FONT_FAMILY = HAS_SPACE_GROTESK
+  ? "Space Grotesk, DejaVu Sans, sans-serif"
+  : "DejaVu Sans, Liberation Sans, sans-serif";
 
 interface BeltHexStyle {
   border: string;
@@ -34,29 +48,29 @@ function getBeltHexStyle(level: number): BeltHexStyle {
   }
   const base = Math.floor(level / 10) * 10;
   if (base >= 100) {
-    return { border: "#ffffff", bg: "#000000", text: "#ffffff", label: "ETHER" };
+    return { border: "#38bdf8", bg: "#082f49", text: "#ffffff", label: "ETHER" };
   }
   switch (base) {
     case 90:
-      return { border: "#71717a", bg: "#18181b", text: "#d4d4d8", label: cfg.label.toUpperCase() };
+      return { border: "#71717a", bg: "#18181b", text: "#ffffff", label: cfg.label.toUpperCase() };
     case 80:
-      return { border: "#52525b", bg: "#09090b", text: "#e4e4e7", label: cfg.label.toUpperCase() };
+      return { border: "#52525b", bg: "#09090b", text: "#ffffff", label: cfg.label.toUpperCase() };
     case 70:
-      return { border: "#b45309", bg: "#1c130a", text: "#f59e0b", label: cfg.label.toUpperCase() };
+      return { border: "#946648", bg: "#2e1c12", text: "#ffffff", label: cfg.label.toUpperCase() };
     case 60:
-      return { border: "#a855f7", bg: "#1a1026", text: "#c084fc", label: cfg.label.toUpperCase() };
+      return { border: "#a855f7", bg: "#1a1026", text: "#ffffff", label: cfg.label.toUpperCase() };
     case 50:
-      return { border: "#3b82f6", bg: "#0d1829", text: "#60a5fa", label: cfg.label.toUpperCase() };
+      return { border: "#3b82f6", bg: "#0d1829", text: "#ffffff", label: cfg.label.toUpperCase() };
     case 40:
-      return { border: "#10b981", bg: "#091f19", text: "#34d399", label: cfg.label.toUpperCase() };
+      return { border: "#22c55e", bg: "#0a2113", text: "#ffffff", label: cfg.label.toUpperCase() };
     case 30:
-      return { border: "#ef4444", bg: "#240e10", text: "#f87171", label: cfg.label.toUpperCase() };
+      return { border: "#ef4444", bg: "#240e10", text: "#ffffff", label: cfg.label.toUpperCase() };
     case 20:
-      return { border: "#f97316", bg: "#24140a", text: "#fb923c", label: cfg.label.toUpperCase() };
+      return { border: "#f97316", bg: "#331708", text: "#ffffff", label: cfg.label.toUpperCase() };
     case 10:
-      return { border: "#facc15", bg: "#211d08", text: "#fde047", label: cfg.label.toUpperCase() };
+      return { border: "#facc15", bg: "#211d08", text: "#ffffff", label: cfg.label.toUpperCase() };
     default:
-      return { border: "#a1a1aa", bg: "#18181b", text: "#f4f4f5", label: cfg.label.toUpperCase() };
+      return { border: "#a1a1aa", bg: "#18181b", text: "#ffffff", label: cfg.label.toUpperCase() };
   }
 }
 
@@ -91,8 +105,9 @@ export function buildAthleteOgSvg(
   const isCoachFocus = preferredType === "coach" || (athlete.totalRuns === 0 && Boolean(athlete.coaching));
 
   const subParts: string[] = [];
-  if (athlete.totalRuns > 0) {
-    subParts.push(`${athlete.totalRuns} TOTAL RUNS`);
+  const totalClips = getAthleteTotalClips(athlete);
+  if (totalClips > 0) {
+    subParts.push(`${totalClips} TOTAL ${totalClips === 1 ? "CLIP" : "CLIPS"}`);
   }
   if (athlete.uniqueCountries > 0) {
     subParts.push(
@@ -115,17 +130,17 @@ export function buildAthleteOgSvg(
     : isCoachFocus
       ? "COACH RECORD"
       : "PLAYER PASSPORT";
-  const badgeColor = athlete.foundations?.earned ? "#34d399" : "#a1a1aa";
-  const badgeBorder = athlete.foundations?.earned ? "#065f46" : "#27272a";
+  const badgeColor = athlete.foundations?.earned ? "#4ade80" : "#a1a1aa";
+  const badgeBorder = athlete.foundations?.earned ? "#166534" : "#27272a";
 
   let boxesSvg = "";
 
   if (isCoachFocus && athlete.coaching) {
     const tracks = [
-      { label: "L1", value: athlete.coaching.l1 },
+      { label: "LVL 1", value: athlete.coaching.l1 },
       { label: "STRENGTH", value: athlete.coaching.strength },
       { label: "SPEED", value: athlete.coaching.speed },
-      { label: "L2", value: athlete.coaching.l2 },
+      { label: "LVL 2", value: athlete.coaching.l2 },
     ];
     const boxW = 248;
     const gap = 22;
@@ -184,16 +199,17 @@ export function buildAthleteOgSvg(
   return `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
   <rect width="1200" height="630" fill="#030303" />
   <rect x="28" y="28" width="1144" height="574" rx="28" fill="#09090b" stroke="#27272a" stroke-width="2" />
+  <rect x="72" y="28" width="1056" height="4" rx="2" fill="${isCoachFocus ? "#38bdf8" : "#f4f4f5"}" />
 
   <!-- Brand Header -->
-  <text x="72" y="96" fill="#ffffff" font-family="DejaVu Sans, sans-serif" font-size="20" font-weight="700" letter-spacing="3.2">APEX PARKOUR WORLD</text>
+  <text x="72" y="96" fill="#ffffff" font-family="${DISPLAY_FONT_FAMILY}" font-size="20" font-weight="700" letter-spacing="3.2">APEX PARKOUR WORLD</text>
   <rect x="888" y="66" width="240" height="40" rx="20" fill="#030303" stroke="${badgeBorder}" stroke-width="1.5" />
   <text x="1008" y="92" text-anchor="middle" fill="${badgeColor}" font-family="JetBrains Mono, DejaVu Sans Mono, monospace" font-size="14" font-weight="700" letter-spacing="1.6">${escapeXml(badgeLabel)}</text>
 
   <line x1="72" y1="126" x2="1128" y2="126" stroke="#27272a" stroke-width="1.5" />
 
   <!-- Athlete Identity -->
-  <text x="72" y="216" fill="#ffffff" font-family="DejaVu Sans, sans-serif" font-size="${nameFontSize}" font-weight="700">${escapeXml(cleanName)}</text>
+  <text x="72" y="216" fill="#ffffff" font-family="${DISPLAY_FONT_FAMILY}" font-size="${nameFontSize}" font-weight="700">${escapeXml(cleanName)}</text>
   <text x="72" y="264" fill="#a1a1aa" font-family="JetBrains Mono, DejaVu Sans Mono, monospace" font-size="18" font-weight="600" letter-spacing="1.2">${escapeXml(subtitle)}</text>
 
   <!-- Primary Progression Readout -->
@@ -202,7 +218,7 @@ export function buildAthleteOgSvg(
   <!-- Footer -->
   <line x1="72" y1="534" x2="1128" y2="534" stroke="#27272a" stroke-width="1.5" />
   <text x="72" y="572" fill="#71717a" font-family="JetBrains Mono, DejaVu Sans Mono, monospace" font-size="16" font-weight="600">${escapeXml(routePath)}</text>
-  <text x="1128" y="572" text-anchor="end" fill="#71717a" font-family="DejaVu Sans, sans-serif" font-size="15" font-weight="600" letter-spacing="1.4">PUBLIC PROGRESSION LEDGER</text>
+  <text x="1128" y="572" text-anchor="end" fill="#71717a" font-family="${DISPLAY_FONT_FAMILY}" font-size="15" font-weight="600" letter-spacing="1.4">PUBLIC PROGRESSION LEDGER</text>
 </svg>`;
 }
 
@@ -224,14 +240,14 @@ export function buildGlobalOgSvg(
 
   const subheading =
     view === "coaches"
-      ? "L1, Strength, Speed, and L2 Coaching Certifications on the public record."
+      ? "LVL 1, Strength, Speed, and LVL 2 Coaching Certifications on the public record."
       : view === "hof"
-        ? "All-time Speed, Skill, Coaching, and Foundations milestones worldwide."
+        ? "All-time Speed, Skill, Style, Coaching, and Foundations milestones worldwide."
         : "Unified belt progressions, Foundations video proofs, and coaching records.";
 
   const metrics = [
     { label: "PLAYERS", value: kpi ? kpi.totalPlayers.toLocaleString("en-US") : "—" },
-    { label: "RUNS LOGGED", value: kpi ? kpi.totalRuns.toLocaleString("en-US") : "—" },
+    { label: "CLIPS LOGGED", value: kpi ? getGlobalTotalClips(kpi).toLocaleString("en-US") : "—" },
     { label: "COUNTRIES", value: kpi ? kpi.totalCountries.toLocaleString("en-US") : "—" },
     { label: "COACHES", value: kpi ? kpi.totalCoaches.toLocaleString("en-US") : "—" },
   ];
@@ -257,12 +273,13 @@ export function buildGlobalOgSvg(
   return `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
   <rect width="1200" height="630" fill="#030303" />
   <rect x="28" y="28" width="1144" height="574" rx="28" fill="#09090b" stroke="#27272a" stroke-width="2" />
+  <rect x="72" y="28" width="1056" height="4" rx="2" fill="${view === "coaches" ? "#38bdf8" : "#f4f4f5"}" />
 
   <text x="72" y="96" fill="#a1a1aa" font-family="JetBrains Mono, DejaVu Sans Mono, monospace" font-size="16" font-weight="700" letter-spacing="3">APEX PARKOUR WORLD</text>
   <line x1="72" y1="126" x2="1128" y2="126" stroke="#27272a" stroke-width="1.5" />
 
-  <text x="72" y="220" fill="#ffffff" font-family="DejaVu Sans, sans-serif" font-size="64" font-weight="700">${escapeXml(heading)}</text>
-  <text x="72" y="272" fill="#a1a1aa" font-family="DejaVu Sans, sans-serif" font-size="22" font-weight="500">${escapeXml(subheading)}</text>
+  <text x="72" y="220" fill="#ffffff" font-family="${DISPLAY_FONT_FAMILY}" font-size="64" font-weight="700">${escapeXml(heading)}</text>
+  <text x="72" y="272" fill="#a1a1aa" font-family="${DISPLAY_FONT_FAMILY}" font-size="22" font-weight="500">${escapeXml(subheading)}</text>
 
   ${boxesSvg}
 
@@ -278,9 +295,9 @@ export function renderSvgToPng(svg: string): Buffer {
     font: {
       fontFiles: RESOLVED_FONT_FILES,
       loadSystemFonts: RESOLVED_FONT_FILES.length === 0,
-      defaultFontFamily: "DejaVu Sans",
+      defaultFontFamily: HAS_SPACE_GROTESK ? "Space Grotesk" : "DejaVu Sans",
       monospaceFamily: "JetBrains Mono",
-      sansSerifFamily: "DejaVu Sans",
+      sansSerifFamily: HAS_SPACE_GROTESK ? "Space Grotesk" : "DejaVu Sans",
     },
   });
   const rendered = resvg.render();

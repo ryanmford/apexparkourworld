@@ -42,6 +42,13 @@ interface AppStoreState {
 
 const getInitialTheme = (): ThemeMode => {
   try {
+    if (typeof window !== "undefined") {
+      const param = new URLSearchParams(window.location.search).get("theme");
+      if (param === "light" || param === "dark") {
+        localStorage.setItem(CONFIG.THEME_KEY, param);
+        return param;
+      }
+    }
     const saved = localStorage.getItem(CONFIG.THEME_KEY);
     if (saved === "light" || saved === "dark") return saved;
   } catch {

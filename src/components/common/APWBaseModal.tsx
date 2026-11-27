@@ -31,11 +31,9 @@ export const APWBaseModal: React.FC<APWBaseModalProps> = ({
   const [shareState, setShareState] = useState<"idle" | "copied" | "failed">("idle");
   const [isScrolled, setIsScrolled] = useState(false);
 
-  // Mobile swipe-to-dismiss gesture state (compositor transform only)
-  const [dragY, setDragY] = useState(0);
-  const [isDragging, setIsDragging] = useState(false);
-  const [hasInteractedDrag, setHasInteractedDrag] = useState(false);
-  const dragStartRef = useRef<{ y: number; time: number } | null>(null);
+  // Mobile swipe-to-dismiss gesture refs (zero React re-renders during drag)
+  const dragYRef = useRef(0);
+  const dragStartRef = useRef<{ y: number; time: number; active: boolean } | null>(null);
 
   useModalBehavior(isOpen, onClose, dialogRef);
 
@@ -49,10 +47,12 @@ export const APWBaseModal: React.FC<APWBaseModalProps> = ({
     if (isOpen && scrollRef.current) {
       scrollRef.current.scrollTop = 0;
       setIsScrolled(false);
-      setDragY(0);
-      setIsDragging(false);
-      setHasInteractedDrag(false);
+      dragYRef.current = 0;
       dragStartRef.current = null;
+      if (dialogRef.current) {
+        dialogRef.current.style.transform = "";
+        dialogRef.current.style.transition = "";
+      }
     }
   }, [isOpen, historyKey]);
 
@@ -74,37 +74,49 @@ export const APWBaseModal: React.FC<APWBaseModalProps> = ({
 
   const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
     if (window.innerWidth >= 640) return;
+    const target = e.target as HTMLElement | null;
+    if (target?.closest("button, a, input, select, textarea")) return;
     const touch = e.touches[0];
     if (!touch) return;
-    dragStartRef.current = { y: touch.clientY, time: performance.now() };
-    setIsDragging(true);
-    setHasInteractedDrag(true);
+    dragYRef.current = 0;
+    dragStartRef.current = { y: touch.clientY, time: performance.now(), active: false };
   };
 
   const handleTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
-    if (!dragStartRef.current) return;
+    const start = dragStartRef.current;
+    if (!start || !dialogRef.current) return;
     const touch = e.touches[0];
     if (!touch) return;
-    const delta = touch.clientY - dragStartRef.current.y;
-    if (delta > 0) {
-      setDragY(Math.min(delta, 360));
-    } else {
-      setDragY(0);
+    const delta = touch.clientY - start.y;
+    if (!start.active) {
+      if (delta < 8) return;
+      start.active = true;
+      dialogRef.current.style.transition = "none";
     }
+    const clamped = delta > 0 ? Math.min(delta, 360) : 0;
+    dragYRef.current = clamped;
+    dialogRef.current.style.transform = `translate3d(0, ${clamped}px, 0)`;
   };
 
   const handleTouchEnd = () => {
-    if (!dragStartRef.current) return;
-    const elapsed = Math.max(1, performance.now() - dragStartRef.current.time);
-    const velocity = dragY / elapsed;
-    const shouldDismiss = dragY > 90 || (dragY > 36 && velocity > 0.45);
+    const start = dragStartRef.current;
+    if (!start) return;
+    const finalDragY = dragYRef.current;
+    const elapsed = Math.max(1, performance.now() - start.time);
+    const velocity = finalDragY / elapsed;
+    const shouldDismiss = start.active && (finalDragY > 90 || (finalDragY > 36 && velocity > 0.45));
     dragStartRef.current = null;
-    setIsDragging(false);
+    dragYRef.current = 0;
+
     if (shouldDismiss) {
-      setDragY(0);
+      if (dialogRef.current) {
+        dialogRef.current.style.transform = "";
+        dialogRef.current.style.transition = "";
+      }
       onClose();
-    } else {
-      setDragY(0);
+    } else if (start.active && dialogRef.current) {
+      dialogRef.current.style.transition = "transform 200ms cubic-bezier(0.16, 1, 0.3, 1)";
+      dialogRef.current.style.transform = "translate3d(0, 0, 0)";
     }
   };
 
@@ -123,14 +135,6 @@ export const APWBaseModal: React.FC<APWBaseModalProps> = ({
         ref={dialogRef}
         tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
-        style={
-          hasInteractedDrag
-            ? {
-                transform: `translate3d(0, ${dragY}px, 0)`,
-                transition: isDragging ? "none" : "transform 200ms cubic-bezier(0.16, 1, 0.3, 1)",
-              }
-            : undefined
-        }
         className="apw-sheet-in relative w-full sm:max-w-3xl max-h-[92dvh] sm:max-h-[88dvh] rounded-t-3xl sm:rounded-3xl border border-zinc-200 dark:border-white/12 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 shadow-2xl flex flex-col overflow-hidden outline-none"
       >
         {/* Mobile Bottom Sheet Swipe-to-Dismiss Handle + Header */}

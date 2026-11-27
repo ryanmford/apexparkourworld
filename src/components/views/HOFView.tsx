@@ -1,12 +1,15 @@
 import React, { useMemo } from "react";
-import { Award, Compass, Crown, Flame, Layers, Medal, Trophy, Video } from "lucide-react";
+import { Compass, Crown, Flame, Layers, Medal, Trophy, Video } from "lucide-react";
 import { useDataStore } from "../../store/useDataStore";
 import { cancelPrefetchAthleteDetail, prefetchAthleteDetail } from "../../hooks/useAPWData";
 import {
   cn,
   compareCoachesByCredentials,
   formatCoachCredentials,
+  getAllRounderFloor,
   getAthleteDefaultSection,
+  getAthleteFoundationsClips,
+  getAthleteTotalClips,
   getCoachCertSummary,
   getEarnedPlayerBelts,
   getLevelConfig,
@@ -23,7 +26,8 @@ interface HOFBoardSpec {
   id: string;
   title: string;
   subtitle: string;
-  icon: React.ComponentType<{ className?: string }>;
+  icon?: React.ComponentType<{ className?: string }>;
+  emoji?: string;
   iconColor: string;
   section: "players" | "coaches" | "auto";
   badgeCategory: "players" | "coaches" | "auto";
@@ -46,33 +50,34 @@ export const HOFView: React.FC<HOFViewProps> = ({ onSelectAthlete }) => {
   const triggerRefresh = useDataStore((s) => s.triggerRefresh);
 
   const boards = useMemo<HOFBoardSpec[]>(() => {
-    const mostTotal = [...players]
-      .sort((a, b) => b.totalRuns - a.totalRuns)
-      .slice(0, 10)
-      .map((athlete) => ({
-        athlete,
-        metric: `${athlete.totalRuns}`,
-        detail: `Spd ${athlete.speedRuns} · Skl ${athlete.skillRuns}${athlete.styleRuns > 0 ? ` · Stl ${athlete.styleRuns}` : ""}`,
-      }));
-
-    // Balanced multi-discipline mastery: highest minimum across Speed & Skill
-    const mostComplete = [...players]
-      .filter((p) => p.speedRuns > 0 && p.skillRuns > 0)
-      .sort((a, b) => {
-        const minA = Math.min(a.speedRuns, a.skillRuns);
-        const minB = Math.min(b.speedRuns, b.skillRuns);
-        return minB - minA || b.totalRuns - a.totalRuns;
-      })
+    const mostTotal = [...allAthletes]
+      .filter((a) => getAthleteTotalClips(a) > 0)
+      .sort((a, b) => getAthleteTotalClips(b) - getAthleteTotalClips(a) || b.totalRuns - a.totalRuns)
       .slice(0, 10)
       .map((athlete) => {
-        const floorLevel = Math.min(athlete.speedRuns, athlete.skillRuns);
+        const totalClips = getAthleteTotalClips(athlete);
+        const fndClips = getAthleteFoundationsClips(athlete);
+        return {
+          athlete,
+          metric: `${totalClips}`,
+          detail: `Spd ${athlete.speedRuns} · Skl ${athlete.skillRuns}${athlete.styleRuns > 0 ? ` · Stl ${athlete.styleRuns}` : ""}${fndClips > 0 ? ` · Fnd ${fndClips}` : ""}`,
+        };
+      });
+
+    // Balanced multi-discipline mastery: highest minimum across Speed, Skill, and Style
+    const mostComplete = [...players]
+      .filter((p) => getAllRounderFloor(p) > 0)
+      .sort((a, b) => getAllRounderFloor(b) - getAllRounderFloor(a) || b.totalRuns - a.totalRuns)
+      .slice(0, 10)
+      .map((athlete) => {
+        const floorLevel = getAllRounderFloor(athlete);
         const cfg = getLevelConfig(floorLevel);
         return {
           athlete,
           metric: `${floorLevel}`,
           metricColor: cfg.textColor,
           metricEmoji: cfg.emoji,
-          detail: `Spd ${athlete.speedRuns} / Skl ${athlete.skillRuns}${athlete.styleRuns > 0 ? ` · Stl ${athlete.styleRuns}` : ""}`,
+          detail: `Spd ${athlete.speedRuns} · Skl ${athlete.skillRuns} · Stl ${athlete.styleRuns}`,
         };
       });
 
@@ -125,10 +130,10 @@ export const HOFView: React.FC<HOFViewProps> = ({ onSelectAthlete }) => {
         const cfg = getLevelConfig(athlete.styleLevel);
         return {
           athlete,
-          metric: `Lvl ${athlete.styleLevel}`,
+          metric: `LVL ${athlete.styleLevel}`,
           metricColor: cfg.textColor,
           metricEmoji: cfg.emoji,
-          detail: `${athlete.styleRuns} Style lines · ${athlete.totalRuns} total runs`,
+          detail: `${athlete.styleRuns} Style lines · ${getAthleteTotalClips(athlete)} total clips`,
         };
       });
 
@@ -153,13 +158,13 @@ export const HOFView: React.FC<HOFViewProps> = ({ onSelectAthlete }) => {
       .map(({ athlete, runProofs, foundationsProofs, totalProofs }) => ({
         athlete,
         metric: `${totalProofs}`,
-        metricColor: "text-blue-600 dark:text-blue-400",
+        metricColor: "text-zinc-900 dark:text-white",
         detail:
           runProofs > 0 && foundationsProofs > 0
-            ? `${runProofs} runs · ${foundationsProofs} Foundations`
+            ? `${runProofs} discipline · ${foundationsProofs} Foundations`
             : foundationsProofs > 0
-              ? `${foundationsProofs} Foundations proofs`
-              : `${runProofs} verified run clips`,
+              ? `${foundationsProofs} Foundations clips`
+              : `${runProofs} verified clips`,
       }));
 
     const etherClub = [...players]
@@ -174,7 +179,7 @@ export const HOFView: React.FC<HOFViewProps> = ({ onSelectAthlete }) => {
         const cfg = getLevelConfig(maxBand);
         return {
           athlete,
-          metric: `Lvl ${maxBand}`,
+          metric: `LVL ${maxBand}`,
           metricColor: cfg.textColor,
           metricEmoji: cfg.emoji,
           detail: `Spd ${athlete.speedLevel} · Skl ${athlete.skillLevel}${athlete.styleLevel > 0 ? ` · Stl ${athlete.styleLevel}` : ""}`,
@@ -189,40 +194,44 @@ export const HOFView: React.FC<HOFViewProps> = ({ onSelectAthlete }) => {
       )
       .map((athlete) => ({
         athlete,
-        metric: "26/26",
-        metricColor: "text-emerald-600 dark:text-emerald-400",
+        metric: `${athlete.foundations?.completedCount ?? 26}/${athlete.foundations?.totalCount ?? 26}`,
+        metricColor: "text-green-600 dark:text-green-400",
         detail: athlete.coaching
           ? formatCoachCredentials(athlete.coaching, { compact: true })
-          : `${athlete.totalRuns} runs`,
+          : `${getAthleteTotalClips(athlete)} clips`,
       }));
 
     return [
-      {
-        id: "complete",
-        title: "Speed & Skill All-Rounders",
-        subtitle: "Ranked by balanced floor across both Speed and Skill.",
-        icon: Layers,
-        iconColor: "text-blue-500",
-        section: "players",
-        badgeCategory: "players",
-        items: mostComplete,
-      },
+      ...(mostComplete.length > 0
+        ? [
+            {
+              id: "complete",
+              title: "All-Rounders",
+              subtitle: "Ranked by balanced floor across Speed, Skill, and Style.",
+              icon: Layers,
+              iconColor: "text-zinc-900 dark:text-white",
+              section: "players" as const,
+              badgeCategory: "players" as const,
+              items: mostComplete,
+            },
+          ]
+        : []),
       {
         id: "volume",
-        title: "All-Time Total Runs",
-        subtitle: "Combined verified runs across every APW discipline.",
+        title: "All-Time Total Clips",
+        subtitle: "Combined verified clips across Speed, Skill, Style, and Foundations.",
         icon: Trophy,
         iconColor: "text-amber-500",
-        section: "players",
+        section: "auto",
         badgeCategory: "players",
         items: mostTotal,
       },
       {
         id: "coaches",
         title: "Top Certified Coaches",
-        subtitle: "Ranked by standalone certifications completed across L1, Strength, Speed, and L2.",
+        subtitle: "Ranked by standalone certifications completed across LVL 1, Strength, Speed, and LVL 2.",
         icon: Medal,
-        iconColor: "text-purple-500",
+        iconColor: "text-sky-500",
         section: "coaches",
         badgeCategory: "coaches",
         items: topCoaches,
@@ -256,9 +265,9 @@ export const HOFView: React.FC<HOFViewProps> = ({ onSelectAthlete }) => {
             {
               id: "proofs",
               title: "Most Video Proofs",
-              subtitle: "Publicly linked video clips across runs and Foundations.",
+              subtitle: "Publicly linked video clips across Speed, Skill, Style, and Foundations.",
               icon: Video,
-              iconColor: "text-blue-500",
+              iconColor: "text-zinc-900 dark:text-white",
               section: "auto" as const,
               badgeCategory: "auto" as const,
               items: topVideoProofs,
@@ -285,8 +294,8 @@ export const HOFView: React.FC<HOFViewProps> = ({ onSelectAthlete }) => {
               id: "foundations",
               title: "Foundations 26/26 Graduates",
               subtitle: "Verified video proof on all 26 beginner curriculum assignments.",
-              icon: Award,
-              iconColor: "text-emerald-500",
+              emoji: "✅",
+              iconColor: "text-green-500",
               section: "auto" as const,
               badgeCategory: "auto" as const,
               items: foundationsGrads,
@@ -334,7 +343,16 @@ export const HOFView: React.FC<HOFViewProps> = ({ onSelectAthlete }) => {
                       {board.subtitle}
                     </p>
                   </div>
-                  <Icon className={cn("w-4 h-4 shrink-0 mt-1", board.iconColor)} />
+                  {board.emoji ? (
+                    <span
+                      className="emoji-font text-base leading-none shrink-0 mt-0.5"
+                      aria-hidden="true"
+                    >
+                      {board.emoji}
+                    </span>
+                  ) : (
+                    Icon && <Icon className={cn("w-4 h-4 shrink-0 mt-1", board.iconColor)} />
+                  )}
                 </div>
 
                 <div className="divide-y divide-zinc-100 dark:divide-white/[0.05]">
@@ -389,7 +407,7 @@ export const HOFView: React.FC<HOFViewProps> = ({ onSelectAthlete }) => {
                                       <span
                                         key={badge.trackLabel}
                                         className="emoji-font text-xs leading-none"
-                                        title={`${badge.trackLabel}: ${badge.config.label} (Lvl ${badge.level})`}
+                                        title={`${badge.trackLabel}: ${badge.config.label} (LVL ${badge.level})`}
                                       >
                                         {badge.config.emoji}
                                       </span>

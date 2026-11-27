@@ -13,7 +13,10 @@ export interface APWDataStoreState {
   coaches: Athlete[];
   allAthletes: Athlete[];
   bySlug: Record<string, Athlete>;
+  courseIndex: string[];
+  courseLabels: string[];
   detailLoadingSlugs: Record<string, boolean>;
+  detailErrors: Record<string, string>;
   recentEvents: TickerEvent[];
   kpiStats: KpiStats | null;
   isLoading: boolean;
@@ -25,6 +28,7 @@ export interface APWDataStoreState {
   hydrateState: (state: ComputedAPWState | SerializedAPWSnapshot) => void;
   hydrateAthleteDetail: (athlete: Athlete) => void;
   setDetailLoading: (slug: string, loading: boolean) => void;
+  setDetailError: (slug: string, error: string | null) => void;
   setFetchStatus: (status: {
     isLoading?: boolean;
     isSyncing?: boolean;
@@ -39,7 +43,10 @@ export const useDataStore = create<APWDataStoreState>((set) => ({
   coaches: [],
   allAthletes: [],
   bySlug: {},
+  courseIndex: [],
+  courseLabels: [],
   detailLoadingSlugs: {},
+  detailErrors: {},
   recentEvents: [],
   kpiStats: null,
   isLoading: true,
@@ -85,6 +92,8 @@ export const useDataStore = create<APWDataStoreState>((set) => ({
         coaches,
         allAthletes: mergedAll,
         bySlug,
+        courseIndex: computed.courseIndex ?? prev.courseIndex,
+        courseLabels: computed.courseLabels ?? prev.courseLabels,
         recentEvents: computed.recentEvents,
         kpiStats: computed.kpiStats,
         lastUpdated: computed.generatedAt || Date.now(),
@@ -108,6 +117,8 @@ export const useDataStore = create<APWDataStoreState>((set) => ({
 
       const nextLoading = { ...prev.detailLoadingSlugs };
       delete nextLoading[enriched.slug];
+      const nextErrors = { ...prev.detailErrors };
+      delete nextErrors[enriched.slug];
 
       // Keep players/coaches/allAthletes array references stable when hydrating detail
       // for an athlete already in the directory so virtualized tables never re-memoize.
@@ -115,6 +126,7 @@ export const useDataStore = create<APWDataStoreState>((set) => ({
         return {
           bySlug,
           detailLoadingSlugs: nextLoading,
+          detailErrors: nextErrors,
         };
       }
 
@@ -122,18 +134,31 @@ export const useDataStore = create<APWDataStoreState>((set) => ({
         bySlug,
         allAthletes: [...prev.allAthletes, enriched],
         detailLoadingSlugs: nextLoading,
+        detailErrors: nextErrors,
       };
     });
   },
   setDetailLoading: (slug, loading) =>
     set((prev) => {
       const next = { ...prev.detailLoadingSlugs };
+      const nextErrors = loading ? { ...prev.detailErrors } : prev.detailErrors;
       if (loading) {
         next[slug] = true;
+        delete nextErrors[slug];
       } else {
         delete next[slug];
       }
-      return { detailLoadingSlugs: next };
+      return { detailLoadingSlugs: next, detailErrors: nextErrors };
+    }),
+  setDetailError: (slug, error) =>
+    set((prev) => {
+      const next = { ...prev.detailErrors };
+      if (error) {
+        next[slug] = error;
+      } else {
+        delete next[slug];
+      }
+      return { detailErrors: next };
     }),
   setFetchStatus: (status) => set((state) => ({ ...state, ...status })),
   triggerRefresh: () => set((state) => ({ refreshTrigger: state.refreshTrigger + 1 })),

@@ -44,7 +44,21 @@ async function fetchCsvWithTimeout(
       }
       const res = await fetch(url, init);
       if (res.ok) {
-        return { ok: true, text: await res.text() };
+        const contentType = (res.headers.get("content-type") || "").toLowerCase();
+        const text = await res.text();
+        const head = text.trimStart().slice(0, 32).toLowerCase();
+        const isHtmlError =
+          contentType.includes("text/html") ||
+          head.startsWith("<!doctype") ||
+          head.startsWith("<html");
+        if (text.trim().length > 0 && !isHtmlError) {
+          return { ok: true, text };
+        }
+        if (attempt < attempts - 1) {
+          await delay(400 * (attempt + 1));
+          continue;
+        }
+        return { ok: false, text: "" };
       }
       // Retry on 429 or 5xx with brief backoff
       if (attempt < attempts - 1 && (res.status === 429 || res.status >= 500)) {

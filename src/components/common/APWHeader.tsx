@@ -1,15 +1,16 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { Check, ChevronDown, ExternalLink, Moon, Plus, Search, Sun } from "lucide-react";
 import { useAppStore } from "../../store/useAppStore";
-import { CONFIG, cn } from "../../lib/apw-utils";
+import { CONFIG, buildSisterAppUrl, cn, getSearchShortcutLabel } from "../../lib/apw-utils";
 import { PWAInstallButton } from "./PWAInstallButton";
+import type { Athlete } from "../../types";
 
 interface APWHeaderProps {
-  activeProfileSlug?: string;
+  activeAthlete?: Athlete | null;
 }
 
-export const APWHeader: React.FC<APWHeaderProps> = ({ activeProfileSlug }) => {
+export const APWHeader: React.FC<APWHeaderProps> = ({ activeAthlete }) => {
   const theme = useAppStore((s) => s.theme);
   const toggleTheme = useAppStore((s) => s.toggleTheme);
   const setSubmitModalOpen = useAppStore((s) => s.setIsSubmitModalOpen);
@@ -17,6 +18,7 @@ export const APWHeader: React.FC<APWHeaderProps> = ({ activeProfileSlug }) => {
   const location = useLocation();
   const [switcherOpen, setSwitcherOpen] = useState(false);
   const switcherRef = useRef<HTMLDivElement>(null);
+  const shortcutLabel = useMemo(() => getSearchShortcutLabel(), []);
 
   useEffect(() => {
     if (!switcherOpen) return;
@@ -46,9 +48,17 @@ export const APWHeader: React.FC<APWHeaderProps> = ({ activeProfileSlug }) => {
   const isActive = (to: string) =>
     location.pathname === to || location.pathname.startsWith(`${to}/`);
 
-  const speedRunUrl = activeProfileSlug
-    ? `${CONFIG.LINKS.SPEED_RUN}/players/${encodeURIComponent(activeProfileSlug)}`
-    : CONFIG.LINKS.SPEED_RUN;
+  const hasSpeedProfile = Boolean(activeAthlete && activeAthlete.speedRuns > 0);
+  const hasSkillProfile = Boolean(activeAthlete && activeAthlete.skillRuns > 0);
+
+  const speedRunUrl = buildSisterAppUrl(CONFIG.LINKS.SPEED_RUN, {
+    path: hasSpeedProfile ? `/players/${encodeURIComponent(activeAthlete!.slug)}` : undefined,
+    theme,
+  });
+  const skillRunUrl = buildSisterAppUrl(CONFIG.LINKS.SKILL_RUN, {
+    path: hasSkillProfile ? `/players/${encodeURIComponent(activeAthlete!.slug)}` : undefined,
+    theme,
+  });
 
   return (
     <header className="sticky top-0 z-[60] w-full border-b border-zinc-200/80 dark:border-white/[0.07] bg-white/90 dark:bg-zinc-950/85 backdrop-blur-xl pt-[var(--safe-top)]">
@@ -100,7 +110,7 @@ export const APWHeader: React.FC<APWHeaderProps> = ({ activeProfileSlug }) => {
                       APEX PARKOUR WORLD
                     </div>
                     <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
-                      Career Ledger · Belts &amp; Coaches
+                      THE PARKOUR GAME IRL
                     </div>
                   </div>
                 </div>
@@ -122,7 +132,7 @@ export const APWHeader: React.FC<APWHeaderProps> = ({ activeProfileSlug }) => {
                       APEX SPEED RUN
                     </div>
                     <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
-                      {activeProfileSlug ? "View athlete on Speed Run" : "Speed Courses & Spot Map"}
+                      {hasSpeedProfile ? "View athlete on ASR" : "Worldwide Speed Courses"}
                     </div>
                   </div>
                 </div>
@@ -130,7 +140,7 @@ export const APWHeader: React.FC<APWHeaderProps> = ({ activeProfileSlug }) => {
               </a>
 
               <a
-                href={CONFIG.LINKS.SKILL_RUN}
+                href={skillRunUrl}
                 target="_blank"
                 rel="noopener noreferrer"
                 role="menuitem"
@@ -144,7 +154,7 @@ export const APWHeader: React.FC<APWHeaderProps> = ({ activeProfileSlug }) => {
                       APEX SKILL RUN
                     </div>
                     <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
-                      Skill Challenges &amp; Sends
+                      {hasSkillProfile ? "View athlete on ASR" : "Worldwide Skill Challenges"}
                     </div>
                   </div>
                 </div>
@@ -177,7 +187,7 @@ export const APWHeader: React.FC<APWHeaderProps> = ({ activeProfileSlug }) => {
           <button
             type="button"
             onClick={() => setSearchOpen(true)}
-            aria-label="Search APEX PARKOUR WORLD (Command K)"
+            aria-label={`Search APEX PARKOUR WORLD (${shortcutLabel})`}
             className="hidden md:inline-flex items-center justify-between gap-3 w-52 lg:w-64 min-h-[44px] px-3.5 rounded-xl bg-zinc-100/80 dark:bg-zinc-900/90 border border-zinc-200 dark:border-white/10 text-zinc-500 dark:text-zinc-400 hover:border-zinc-300 dark:hover:border-white/20 hover:text-zinc-900 dark:hover:text-zinc-200 transition-colors cursor-pointer"
           >
             <span className="inline-flex items-center gap-2.5 text-xs font-medium truncate">
@@ -188,7 +198,7 @@ export const APWHeader: React.FC<APWHeaderProps> = ({ activeProfileSlug }) => {
               aria-hidden="true"
               className="hidden lg:inline-flex items-center px-1.5 py-0.5 rounded border border-zinc-300 dark:border-white/15 bg-white/80 dark:bg-zinc-800/80 font-mono text-[10px] font-semibold text-zinc-500 dark:text-zinc-400 shrink-0"
             >
-              ⌘K
+              {shortcutLabel}
             </kbd>
           </button>
 

@@ -2,7 +2,6 @@ import React, { useCallback, useDeferredValue, useEffect, useId, useMemo, useRef
 import { useNavigate } from "react-router-dom";
 import {
   ArrowRight,
-  Award,
   Clock,
   Medal,
   Pin,
@@ -19,10 +18,12 @@ import {
   cn,
   formatCoachCredentials,
   getAthleteDefaultSection,
+  getAthleteTotalClips,
   getCoachCertSummary,
   getEarnedCoachCertCount,
   getEarnedPlayerBelts,
   getHighestPlayerBelt,
+  getSearchShortcutLabel,
   normalizeForSearch,
 } from "../../lib/apw-utils";
 import { APWSearchInput } from "./APWSearchInput";
@@ -55,7 +56,10 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({ onSelectAthlet
 
   const allAthletes = useDataStore((s) => s.allAthletes);
   const bySlug = useDataStore((s) => s.bySlug);
+  const courseIndex = useDataStore((s) => s.courseIndex);
+  const courseLabels = useDataStore((s) => s.courseLabels);
   const navigate = useNavigate();
+  const shortcutLabel = useMemo(() => getSearchShortcutLabel(), []);
 
   const [query, setQuery] = useState("");
   const deferredQuery = useDeferredValue(query);
@@ -165,7 +169,7 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({ onSelectAthlet
           key: "jump-coaches",
           group: "Quick Jump",
           actionLabel: "Coaches Leaderboard",
-          actionMeta: "L1, Strength, Speed & L2",
+          actionMeta: "LVL 1, Strength, Speed & LVL 2",
           actionIcon: Medal,
           actionRun: () => {
             handleClose();
@@ -187,7 +191,7 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({ onSelectAthlet
           key: "jump-verify",
           group: "Quick Jump",
           actionLabel: "Verify Progress",
-          actionMeta: "Submit a run or coaching clip",
+          actionMeta: "Submit a clip or coaching proof",
           actionIcon: Plus,
           actionRun: () => {
             handleClose();
@@ -226,32 +230,38 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({ onSelectAthlet
       }
 
       if (norm.length >= 2) {
-        if (athlete.courseSearchKey && terms.every((t) => athlete.courseSearchKey!.includes(t))) {
-          const hitRun = athlete.runs.find((r) => {
-            const cKey = normalizeForSearch(r.course);
-            return terms.every((t) => cKey.includes(t));
+        let matchedCourseName: string | null = null;
+        if (athlete.courseIds && athlete.courseIds.length > 0 && courseIndex.length > 0) {
+          const hitId = athlete.courseIds.find((id) => {
+            const cKey = courseIndex[id];
+            return Boolean(cKey && terms.every((t) => cKey.includes(t)));
           });
-          courseMatches.push({
-            key: `course-${athlete.slug}`,
-            group: "Courses & Spots",
-            athlete,
-            section: "players",
-            matchedCourse: hitRun?.course || deferredQuery.trim(),
-          });
+          if (hitId !== undefined) {
+            matchedCourseName = courseLabels[hitId] || courseIndex[hitId];
+          }
         } else if (athlete.runs.length > 0) {
           const hitRun = athlete.runs.find((r) => {
             const cKey = normalizeForSearch(r.course);
             return terms.every((t) => cKey.includes(t));
           });
           if (hitRun) {
-            courseMatches.push({
-              key: `course-${athlete.slug}`,
-              group: "Courses & Spots",
-              athlete,
-              section: "players",
-              matchedCourse: hitRun.course,
-            });
+            matchedCourseName = hitRun.course;
           }
+        } else if (
+          athlete.courseSearchKey &&
+          terms.every((t) => athlete.courseSearchKey!.includes(t))
+        ) {
+          matchedCourseName = deferredQuery.trim();
+        }
+
+        if (matchedCourseName) {
+          courseMatches.push({
+            key: `course-${athlete.slug}`,
+            group: "Courses & Spots",
+            athlete,
+            section: "players",
+            matchedCourse: matchedCourseName,
+          });
         }
       }
     }
@@ -278,6 +288,8 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({ onSelectAthlet
   }, [
     allAthletes,
     bySlug,
+    courseIndex,
+    courseLabels,
     deferredQuery,
     handleClose,
     navigate,
@@ -400,7 +412,7 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({ onSelectAthlet
               <div key={group} className="mb-2 last:mb-0">
                 <div className="px-4 py-1.5 flex items-center justify-between">
                   <span className="font-display text-[10px] font-bold uppercase tracking-[0.16em] text-zinc-500 dark:text-zinc-400 inline-flex items-center gap-1.5">
-                    {group === "Pinned" && <Pin className="w-3 h-3 text-blue-500" />}
+                    {group === "Pinned" && <Pin className="w-3 h-3 text-zinc-900 dark:text-white" />}
                     {group === "Recent" && <Clock className="w-3 h-3" />}
                     {group}
                   </span>
@@ -421,7 +433,8 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({ onSelectAthlet
 
                     if (item.athlete) {
                       const athlete = item.athlete;
-                      const isCoachOnly = athlete.totalRuns === 0 && Boolean(athlete.coaching);
+                      const totalClips = getAthleteTotalClips(athlete);
+                      const isCoachOnly = totalClips === 0 && Boolean(athlete.coaching);
                       const earnedBelts = getEarnedPlayerBelts(athlete);
                       const playerBadge = getHighestPlayerBelt(athlete);
                       const coachSummary = getCoachCertSummary(athlete.coaching);
@@ -472,7 +485,7 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({ onSelectAthlet
                                         <span
                                           key={b.trackLabel}
                                           className="emoji-font text-xs leading-none"
-                                          title={`${b.trackLabel}: ${b.config.label} (Lvl ${b.level})`}
+                                          title={`${b.trackLabel}: ${b.config.label} (LVL ${b.level})`}
                                         >
                                           {b.config.emoji}
                                         </span>
@@ -480,15 +493,19 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({ onSelectAthlet
                                     </span>
                                   )}
                                   {athlete.foundations?.earned && (
-                                    <Award
-                                      className="w-3.5 h-3.5 text-emerald-500 shrink-0"
+                                    <span
+                                      className="emoji-font text-xs leading-none shrink-0"
+                                      title="Foundations earned"
+                                      role="img"
                                       aria-label="Foundations earned"
-                                    />
+                                    >
+                                      ✅
+                                    </span>
                                   )}
                                 </div>
                                 <div className="text-xs text-zinc-500 dark:text-zinc-400 truncate flex items-center gap-1.5">
                                   {item.matchedCourse ? (
-                                    <span className="text-blue-600 dark:text-blue-400 font-medium truncate">
+                                    <span className="text-zinc-700 dark:text-zinc-300 font-medium truncate">
                                       Course: {item.matchedCourse}
                                     </span>
                                   ) : (
@@ -498,8 +515,11 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({ onSelectAthlet
                                           {playerBadge.config.label}
                                         </span>
                                       )}
-                                      {athlete.totalRuns > 0 && (
-                                        <span>· {athlete.totalRuns} runs</span>
+                                      {totalClips > 0 && (
+                                        <span>
+                                          {playerBadge ? "· " : ""}
+                                          {totalClips} {totalClips === 1 ? "clip" : "clips"}
+                                        </span>
                                       )}
                                       {athlete.coaching && (
                                         <span
@@ -507,7 +527,7 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({ onSelectAthlet
                                             coachCertCount > 0 && "font-medium text-sky-600 dark:text-sky-400",
                                           )}
                                         >
-                                          {athlete.totalRuns > 0 ? "· " : ""}
+                                          {playerBadge || totalClips > 0 ? "· " : ""}
                                           {formatCoachCredentials(athlete.coaching, { compact: true })}
                                         </span>
                                       )}
@@ -526,7 +546,7 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({ onSelectAthlet
                                   : coachHighestActive
                                     ? `${coachHighestActive.value}%`
                                     : "—"
-                                : `${athlete.totalRuns}`}
+                                : `${totalClips}`}
                             </span>
                           </button>
                         </li>
@@ -586,7 +606,7 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({ onSelectAthlet
         {/* Keyboard Hint Footer */}
         <div className="hidden sm:flex items-center justify-between px-4 py-2 border-t border-zinc-200 dark:border-white/10 bg-zinc-50/70 dark:bg-white/[0.02] text-[11px] font-mono text-zinc-500 dark:text-zinc-400">
           <span>↑↓ Navigate · ↵ Open · Esc Close</span>
-          <span>⌘K or /</span>
+          <span>{shortcutLabel} or /</span>
         </div>
       </div>
     </div>

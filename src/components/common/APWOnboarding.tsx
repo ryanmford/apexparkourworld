@@ -1,29 +1,36 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { Award, ChevronLeft, ChevronRight, Medal, Shield, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Medal, Shield, X } from "lucide-react";
 import { useAppStore } from "../../store/useAppStore";
 import { PROGRESSION_LEVELS, getLevelConfig } from "../../lib/apw-utils";
 import { APWModalShell } from "./APWModalShell";
 
-const STEPS = [
+const STEPS: Array<{
+  icon?: React.ComponentType<{ className?: string }>;
+  emoji?: string;
+  iconTint: string;
+  title: string;
+  body: string;
+  showBelts: boolean;
+}> = [
   {
-    icon: Award,
-    iconTint: "bg-emerald-500/12 text-emerald-600 dark:text-emerald-400",
+    emoji: "✅",
+    iconTint: "bg-green-500/12 text-green-600 dark:text-green-400",
     title: "Foundations Badge (26 Proofs)",
     body: "Start here. Complete all 26 core parkour training assignments with public video proof to build your general movement base and earn your verified Foundations badge.",
     showBelts: false,
   },
   {
     icon: Shield,
-    iconTint: "bg-blue-500/12 text-blue-600 dark:text-blue-400",
+    iconTint: "bg-zinc-900/10 text-zinc-900 dark:bg-white/10 dark:text-white",
     title: "Belt Progression (0–100+)",
-    body: "With your foundation in place, branch into Speed, Skill, and Style independently. Every verified run or challenge adds +1 level across 12 belt tiers from White (1–9) to Ether (100+).",
+    body: "With your foundation in place, branch into Speed, Skill, and Style independently. Every verified clip in a discipline adds +1 level across 12 belt tiers from White (1–9) to Ether (100+).",
     showBelts: true,
   },
   {
     icon: Medal,
-    iconTint: "bg-purple-500/12 text-purple-600 dark:text-purple-400",
+    iconTint: "bg-sky-500/12 text-sky-600 dark:text-sky-400",
     title: "Coaching Certifications",
-    body: "Ready to teach? Pursue four standalone credentials—L1, Strength, Speed, and L2—and earn coaching certifications to display on the public record.",
+    body: "Ready to teach? Pursue four standalone credentials—LVL 1, Strength, Speed, and LVL 2—and earn coaching certifications to display on the public record.",
     showBelts: false,
   },
 ];
@@ -68,7 +75,13 @@ export const APWOnboarding: React.FC = () => {
 
       <div className="space-y-3 py-2">
         <div className={`w-11 h-11 rounded-2xl flex items-center justify-center ${current.iconTint}`}>
-          <Icon className="w-5 h-5" />
+          {current.emoji ? (
+            <span className="emoji-font text-xl leading-none" aria-hidden="true">
+              {current.emoji}
+            </span>
+          ) : (
+            Icon && <Icon className="w-5 h-5" />
+          )}
         </div>
         <h2 className="font-display text-xl font-bold tracking-tight">
           {current.title}

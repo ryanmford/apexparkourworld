@@ -12,13 +12,11 @@ import type { Athlete } from "../../types";
 interface RankingsViewProps {
   mode: LeaderboardMode;
   onSelectAthlete: (athlete: Athlete, mode: LeaderboardMode) => void;
-  onCompareAthlete?: (athlete: Athlete, mode: LeaderboardMode) => void;
 }
 
 export const RankingsView: React.FC<RankingsViewProps> = ({
   mode,
   onSelectAthlete,
-  onCompareAthlete,
 }) => {
   const navigate = useNavigate();
   const players = useDataStore((s) => s.players);
@@ -51,7 +49,6 @@ export const RankingsView: React.FC<RankingsViewProps> = ({
           coaches={coaches}
           onModeChange={handleModeChange}
           onSelectAthlete={onSelectAthlete}
-          onCompareAthlete={onCompareAthlete}
         />
       )}
     </div>

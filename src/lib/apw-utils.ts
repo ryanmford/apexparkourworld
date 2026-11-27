@@ -2,8 +2,10 @@ import type {
   Athlete,
   CoachStats,
   ComputedAPWState,
+  KpiStats,
   RunLog,
   SerializedAPWSnapshot,
+  ThemeMode,
   TickerEvent,
   Track,
 } from "../types.ts";
@@ -28,8 +30,8 @@ export const CONFIG = {
   LINKS: {
     SPEED_RUN: "https://apexspeedrun.com",
     SKILL_RUN: "https://apexskillrun.com",
-    SKOOL: "https://www.skool.com/apexmovement/about?ref=cdbeb6ddf53f452ab40ac16f6a8deb93",
-    SKOOL_VERIFY: "https://www.skool.com/apexmovement/share-verify-asr-clips-here",
+    SKOOL: "https://www.skool.com/apexmovement",
+    SKOOL_VERIFY: "https://www.skool.com/apexmovement",
     GOOGLE_DRIVE: "https://drive.google.com/drive/folders/1EPR8ZK09w8PtZ9XrC7N7lW7P8nPJ-anN?usp=sharing",
     INSTAGRAM: "https://www.instagram.com/apexmovement/",
     YOUTUBE: "https://www.youtube.com/apexmovement",
@@ -217,12 +219,132 @@ const COUNTRY_FLAG_MAP: Record<string, string> = {
   "new zealand": "🇳🇿",
 };
 
+const FLAG_COUNTRY_CANONICAL: Record<string, string> = {
+  "🇺🇸": "USA",
+  "🇵🇷": "Puerto Rico",
+  "🇨🇦": "Canada",
+  "🇲🇽": "Mexico",
+  "🇸🇻": "El Salvador",
+  "🇬🇹": "Guatemala",
+  "🇨🇷": "Costa Rica",
+  "🇵🇦": "Panama",
+  "🇧🇿": "Belize",
+  "🇭🇳": "Honduras",
+  "🇳🇮": "Nicaragua",
+  "🇩🇴": "Dominican Republic",
+  "🇯🇲": "Jamaica",
+  "🇨🇺": "Cuba",
+  "🇨🇴": "Colombia",
+  "🇧🇷": "Brazil",
+  "🇦🇷": "Argentina",
+  "🇨🇱": "Chile",
+  "🇵🇪": "Peru",
+  "🇪🇨": "Ecuador",
+  "🇺🇾": "Uruguay",
+  "🇧🇴": "Bolivia",
+  "🇻🇪": "Venezuela",
+  "🇵🇾": "Paraguay",
+  "🇬🇧": "United Kingdom",
+  "🏴󠁧󠁢󠁥󠁮󠁧󠁿": "England",
+  "🏴󠁧󠁢󠁳󠁣󠁴󠁿": "Scotland",
+  "🏴󠁧󠁢󠁷󠁬󠁳󠁿": "Wales",
+  "🇮🇪": "Ireland",
+  "🇫🇷": "France",
+  "🇪🇸": "Spain",
+  "🇵🇹": "Portugal",
+  "🇮🇹": "Italy",
+  "🇩🇪": "Germany",
+  "🇳🇱": "Netherlands",
+  "🇧🇪": "Belgium",
+  "🇨🇭": "Switzerland",
+  "🇦🇹": "Austria",
+  "🇱🇺": "Luxembourg",
+  "🇳🇴": "Norway",
+  "🇸🇪": "Sweden",
+  "🇩🇰": "Denmark",
+  "🇫🇮": "Finland",
+  "🇮🇸": "Iceland",
+  "🇵🇱": "Poland",
+  "🇨🇿": "Czech Republic",
+  "🇸🇰": "Slovakia",
+  "🇭🇺": "Hungary",
+  "🇷🇴": "Romania",
+  "🇧🇬": "Bulgaria",
+  "🇭🇷": "Croatia",
+  "🇸🇮": "Slovenia",
+  "🇷🇸": "Serbia",
+  "🇬🇷": "Greece",
+  "🇨🇾": "Cyprus",
+  "🇲🇹": "Malta",
+  "🇪🇪": "Estonia",
+  "🇱🇻": "Latvia",
+  "🇱🇹": "Lithuania",
+  "🇺🇦": "Ukraine",
+  "🇷🇺": "Russia",
+  "🇹🇷": "Turkey",
+  "🇮🇱": "Israel",
+  "🇦🇪": "United Arab Emirates",
+  "🇸🇦": "Saudi Arabia",
+  "🇶🇦": "Qatar",
+  "🇯🇴": "Jordan",
+  "🇲🇦": "Morocco",
+  "🇪🇬": "Egypt",
+  "🇿🇦": "South Africa",
+  "🇰🇪": "Kenya",
+  "🇳🇬": "Nigeria",
+  "🇯🇵": "Japan",
+  "🇰🇷": "South Korea",
+  "🇨🇳": "China",
+  "🇹🇼": "Taiwan",
+  "🇭🇰": "Hong Kong",
+  "🇸🇬": "Singapore",
+  "🇹🇭": "Thailand",
+  "🇻🇳": "Vietnam",
+  "🇮🇩": "Indonesia",
+  "🇵🇭": "Philippines",
+  "🇲🇾": "Malaysia",
+  "🇮🇳": "India",
+  "🇳🇵": "Nepal",
+  "🇦🇺": "Australia",
+  "🇳🇿": "New Zealand",
+};
+
 export const resolveCountryFlag = (country?: string | null, explicitFlag?: string | null): string => {
   const cleanExplicit = (explicitFlag || "").trim().split(/\s+/)[0];
   if (cleanExplicit) return cleanExplicit;
   const key = normalizeForSearch(country);
   if (!key) return "";
   return COUNTRY_FLAG_MAP[key] || "";
+};
+
+export const resolveCountryFromFlag = (flag?: string | null): string => {
+  const token = (flag || "").trim().split(/\s+/)[0];
+  if (!token) return "";
+  return FLAG_COUNTRY_CANONICAL[token] || "";
+};
+
+export const isApplePlatform = (): boolean => {
+  if (typeof navigator === "undefined") return true;
+  const nav = navigator as Navigator & { userAgentData?: { platform?: string } };
+  const platform = nav.userAgentData?.platform || navigator.platform || navigator.userAgent || "";
+  return /mac|iphone|ipad|ipod/i.test(platform);
+};
+
+export const getSearchShortcutLabel = (): "⌘K" | "Ctrl K" =>
+  isApplePlatform() ? "⌘K" : "Ctrl K";
+
+export const buildSisterAppUrl = (
+  baseUrl: string,
+  options?: { path?: string; theme?: ThemeMode },
+): string => {
+  const trimmedBase = baseUrl.replace(/\/+$/, "");
+  const cleanPath = options?.path ? `/${options.path.replace(/^\/+/, "")}` : "";
+  const url = `${trimmedBase}${cleanPath}`;
+  if (options?.theme) {
+    const sep = url.includes("?") ? "&" : "?";
+    return `${url}${sep}theme=${options.theme}`;
+  }
+  return url;
 };
 
 export interface LocationCitySummary {
@@ -450,6 +572,22 @@ export const createSlug = (name: string): string => {
 
 export const calculateLevel = (totalRuns: number): number => totalRuns;
 
+export const getAthleteFoundationsClips = (
+  athlete: Pick<Athlete, "foundations">,
+): number => athlete.foundations?.completedCount || 0;
+
+export const getAthleteTotalClips = (
+  athlete: Pick<Athlete, "totalRuns" | "foundations">,
+): number => athlete.totalRuns + getAthleteFoundationsClips(athlete);
+
+export const getAllRounderFloor = (
+  athlete: Pick<Athlete, "speedLevel" | "skillLevel" | "styleLevel">,
+): number => Math.min(athlete.speedLevel, athlete.skillLevel, athlete.styleLevel);
+
+export const getGlobalTotalClips = (
+  kpi: Pick<KpiStats, "totalRuns" | "totalClips" | "totalFoundationsProofs">,
+): number => kpi.totalClips ?? kpi.totalRuns + (kpi.totalFoundationsProofs || 0);
+
 export const getAthleteDefaultSection = (
   athlete: Pick<Athlete, "totalRuns" | "coaching">,
 ): "players" | "coaches" =>
@@ -486,7 +624,7 @@ export const getLevelConfig = (level: number): LevelConfig => {
     return {
       label: "Ether",
       emoji: "🔳",
-      color: "text-sky-950 dark:text-white border-sky-500/80 dark:border-sky-300/80 bg-gradient-to-br from-sky-100 via-white to-indigo-100 dark:from-sky-950/80 dark:via-zinc-950 dark:to-indigo-950/70 shadow-[0_0_10px_rgba(56,189,248,0.2)]",
+      color: "text-zinc-950 dark:text-white border-sky-500/80 dark:border-sky-300/80 bg-gradient-to-br from-sky-100 via-white to-indigo-100 dark:from-sky-950/80 dark:via-zinc-950 dark:to-indigo-950/70 shadow-[0_0_10px_rgba(56,189,248,0.2)]",
       textColor: "text-sky-700 dark:text-sky-300",
       accentBg: "bg-sky-500 dark:bg-sky-400",
       rangeLabel: "100+",
@@ -499,7 +637,7 @@ export const getLevelConfig = (level: number): LevelConfig => {
       return {
         label: "Onyx",
         emoji: "⬛",
-        color: "text-slate-900 dark:text-slate-100 border-slate-700 dark:border-slate-400/80 bg-slate-900/12 dark:bg-slate-900 ring-1 ring-inset ring-slate-500/25",
+        color: "text-zinc-950 dark:text-white border-slate-700 dark:border-slate-400/80 bg-slate-900/12 dark:bg-slate-900 ring-1 ring-inset ring-slate-500/25",
         textColor: "text-slate-800 dark:text-slate-200",
         accentBg: "bg-slate-700 dark:bg-slate-300",
         rangeLabel: "90–99",
@@ -509,7 +647,7 @@ export const getLevelConfig = (level: number): LevelConfig => {
       return {
         label: "Black",
         emoji: "⚫",
-        color: "text-zinc-950 dark:text-zinc-100 border-zinc-800 dark:border-zinc-500 bg-zinc-900/12 dark:bg-zinc-950",
+        color: "text-zinc-950 dark:text-white border-zinc-800 dark:border-zinc-500 bg-zinc-900/12 dark:bg-zinc-950",
         textColor: "text-zinc-900 dark:text-zinc-200",
         accentBg: "bg-zinc-900 dark:bg-zinc-300",
         rangeLabel: "80–89",
@@ -519,9 +657,9 @@ export const getLevelConfig = (level: number): LevelConfig => {
       return {
         label: "Brown",
         emoji: "🟤",
-        color: "text-amber-900 dark:text-amber-400 border-amber-700/60 dark:border-amber-600/75 bg-amber-800/12 dark:bg-amber-950/45",
-        textColor: "text-amber-800 dark:text-amber-400",
-        accentBg: "bg-amber-700 dark:bg-amber-600",
+        color: "text-zinc-950 dark:text-white border-[#7c4d30]/75 dark:border-[#946648]/85 bg-[#7c4d30]/16 dark:bg-[#422819]/80",
+        textColor: "text-[#6b4226] dark:text-[#b58768]",
+        accentBg: "bg-[#7c4d30] dark:bg-[#8b5a3c]",
         rangeLabel: "70–79",
         minLevel: 70,
       };
@@ -529,7 +667,7 @@ export const getLevelConfig = (level: number): LevelConfig => {
       return {
         label: "Purple",
         emoji: "🟣",
-        color: "text-purple-700 dark:text-purple-300 border-purple-500/60 dark:border-purple-400/70 bg-purple-500/12 dark:bg-purple-500/20",
+        color: "text-zinc-950 dark:text-white border-purple-500/60 dark:border-purple-400/70 bg-purple-500/12 dark:bg-purple-500/20",
         textColor: "text-purple-700 dark:text-purple-400",
         accentBg: "bg-purple-500",
         rangeLabel: "60–69",
@@ -539,7 +677,7 @@ export const getLevelConfig = (level: number): LevelConfig => {
       return {
         label: "Blue",
         emoji: "🔵",
-        color: "text-blue-700 dark:text-blue-300 border-blue-500/60 dark:border-blue-400/70 bg-blue-500/12 dark:bg-blue-500/20",
+        color: "text-zinc-950 dark:text-white border-blue-500/60 dark:border-blue-400/70 bg-blue-500/12 dark:bg-blue-500/20",
         textColor: "text-blue-700 dark:text-blue-400",
         accentBg: "bg-blue-500",
         rangeLabel: "50–59",
@@ -549,9 +687,9 @@ export const getLevelConfig = (level: number): LevelConfig => {
       return {
         label: "Green",
         emoji: "🟢",
-        color: "text-emerald-700 dark:text-emerald-300 border-emerald-500/60 dark:border-emerald-400/70 bg-emerald-500/12 dark:bg-emerald-500/20",
-        textColor: "text-emerald-700 dark:text-emerald-400",
-        accentBg: "bg-emerald-500",
+        color: "text-zinc-950 dark:text-white border-green-500/60 dark:border-green-400/70 bg-green-500/12 dark:bg-green-500/20",
+        textColor: "text-green-700 dark:text-green-400",
+        accentBg: "bg-green-500",
         rangeLabel: "40–49",
         minLevel: 40,
       };
@@ -559,7 +697,7 @@ export const getLevelConfig = (level: number): LevelConfig => {
       return {
         label: "Red",
         emoji: "🔴",
-        color: "text-red-700 dark:text-red-300 border-red-500/60 dark:border-red-400/70 bg-red-500/12 dark:bg-red-500/20",
+        color: "text-zinc-950 dark:text-white border-red-500/60 dark:border-red-400/70 bg-red-500/12 dark:bg-red-500/20",
         textColor: "text-red-700 dark:text-red-400",
         accentBg: "bg-red-500",
         rangeLabel: "30–39",
@@ -569,8 +707,8 @@ export const getLevelConfig = (level: number): LevelConfig => {
       return {
         label: "Orange",
         emoji: "🟠",
-        color: "text-orange-700 dark:text-orange-300 border-orange-500/60 dark:border-orange-400/70 bg-orange-500/12 dark:bg-orange-500/20",
-        textColor: "text-orange-700 dark:text-orange-400",
+        color: "text-zinc-950 dark:text-white border-orange-500/75 dark:border-orange-500/85 bg-orange-500/14 dark:bg-orange-500/26",
+        textColor: "text-orange-600 dark:text-orange-400",
         accentBg: "bg-orange-500",
         rangeLabel: "20–29",
         minLevel: 20,
@@ -579,8 +717,8 @@ export const getLevelConfig = (level: number): LevelConfig => {
       return {
         label: "Yellow",
         emoji: "🟡",
-        color: "text-amber-700 dark:text-yellow-300 border-amber-500/60 dark:border-yellow-400/70 bg-yellow-400/16 dark:bg-yellow-400/18",
-        textColor: "text-amber-700 dark:text-yellow-400",
+        color: "text-zinc-950 dark:text-white border-yellow-500/75 dark:border-yellow-400/75 bg-yellow-400/16 dark:bg-yellow-400/20",
+        textColor: "text-yellow-700 dark:text-yellow-400",
         accentBg: "bg-yellow-400",
         rangeLabel: "10–19",
         minLevel: 10,
@@ -589,7 +727,7 @@ export const getLevelConfig = (level: number): LevelConfig => {
       return {
         label: "White",
         emoji: "⚪",
-        color: "text-zinc-800 dark:text-white border-zinc-300 dark:border-white/50 bg-white dark:bg-white/10",
+        color: "text-zinc-950 dark:text-white border-zinc-300 dark:border-white/50 bg-white dark:bg-white/10",
         textColor: "text-zinc-800 dark:text-zinc-100",
         accentBg: "bg-zinc-400 dark:bg-white",
         rangeLabel: "1–9",
@@ -688,9 +826,9 @@ const COACH_CERT_META: ReadonlyArray<{
 }> = [
   {
     id: "l1",
-    label: "Level 1 (L1)",
-    shortLabel: "L1",
-    compactLabel: "L1",
+    label: "LVL 1",
+    shortLabel: "LVL 1",
+    compactLabel: "LVL 1",
     description: "Core parkour coaching fundamentals & safety.",
   },
   {
@@ -709,9 +847,9 @@ const COACH_CERT_META: ReadonlyArray<{
   },
   {
     id: "l2",
-    label: "Level 2 (L2)",
-    shortLabel: "L2",
-    compactLabel: "L2",
+    label: "LVL 2",
+    shortLabel: "LVL 2",
+    compactLabel: "LVL 2",
     description: "Advanced coaching methodology & leadership.",
   },
 ];
@@ -791,10 +929,10 @@ export const formatCoachCredentials = (
 export const getHighestCoachBelt = (coaching?: CoachStats): HighestBeltBadge | null => {
   if (!coaching) return null;
   const candidates = [
-    { level: coaching.l1, trackLabel: "L1" },
+    { level: coaching.l1, trackLabel: "LVL 1" },
     { level: coaching.strength, trackLabel: "Strength" },
     { level: coaching.speed, trackLabel: "Speed" },
-    { level: coaching.l2, trackLabel: "L2" },
+    { level: coaching.l2, trackLabel: "LVL 2" },
   ];
   const best = candidates.reduce((acc, curr) => (curr.level > acc.level ? curr : acc), candidates[0]);
   if (best.level <= 0) return null;
@@ -808,16 +946,19 @@ export const getHighestCoachBelt = (coaching?: CoachStats): HighestBeltBadge | n
 export const getEventMilestoneLevel = (ev: Pick<TickerEvent, "type" | "milestoneLevel" | "title">): number | null => {
   if (ev.type !== "milestone") return null;
   if (typeof ev.milestoneLevel === "number" && ev.milestoneLevel > 0) return ev.milestoneLevel;
-  const match = ev.title.match(/level\s+(\d+)/i);
+  const match = ev.title.match(/(?:level|lvl)\s+(\d+)/i);
   if (!match) return null;
   const parsed = Number(match[1]);
   return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
 };
 
-export const getTrackTextColor = (track?: Track | "SPD" | "SKL" | "STL"): string => {
+export const getTrackTextColor = (
+  track?: Track | "foundations" | "SPD" | "SKL" | "STL" | "FND",
+): string => {
   if (track === "speed" || track === "SPD") return "text-blue-600 dark:text-blue-400";
   if (track === "skill" || track === "SKL") return "text-purple-600 dark:text-purple-400";
   if (track === "style" || track === "STL") return "text-orange-600 dark:text-orange-400";
+  if (track === "foundations" || track === "FND") return "text-green-600 dark:text-green-400";
   return "text-zinc-500 dark:text-zinc-400";
 };
 
@@ -1053,6 +1194,8 @@ export function serializeSnapshot(state: ComputedAPWState): SerializedAPWSnapsho
   return {
     version: 3,
     isDirectory: false,
+    courseIndex: state.courseIndex,
+    courseLabels: state.courseLabels,
     allAthletes: state.allAthletes,
     recentEvents: state.recentEvents,
     kpiStats: state.kpiStats,
@@ -1063,18 +1206,20 @@ export function serializeSnapshot(state: ComputedAPWState): SerializedAPWSnapsho
 /**
  * Lean wire format for server `/api/snapshot`: strips per-run logs, milestone audits,
  * and individual Foundations assignment rows while preserving every leaderboard,
- * KPI, HOF, and global-search scalar. Deduplicates course strings into a shared
- * `courseIndex` dictionary referenced by integer `courseIds` per athlete.
+ * KPI, HOF, and global-search scalar. Deduplicates course strings into shared
+ * `courseIndex` / `courseLabels` dictionaries referenced by integer `courseIds` per athlete.
  */
 export function serializeDirectorySnapshot(state: ComputedAPWState): SerializedAPWSnapshot {
   const courseDict = new Map<string, number>();
   const courseIndex: string[] = [];
+  const courseLabels: string[] = [];
 
-  const getCourseId = (normalizedCourse: string): number => {
+  const getCourseId = (normalizedCourse: string, displayLabel: string): number => {
     const existing = courseDict.get(normalizedCourse);
     if (existing !== undefined) return existing;
     const id = courseIndex.length;
     courseIndex.push(normalizedCourse);
+    courseLabels.push(displayLabel || normalizedCourse);
     courseDict.set(normalizedCourse, id);
     return id;
   };
@@ -1083,12 +1228,24 @@ export function serializeDirectorySnapshot(state: ComputedAPWState): SerializedA
     const courseIdSet = new Set<number>();
     if (Array.isArray(a.runs) && a.runs.length > 0) {
       for (const run of a.runs) {
-        const norm = normalizeForSearch(run.course);
-        if (norm) courseIdSet.add(getCourseId(norm));
+        const display = (run.course || "").trim();
+        const norm = normalizeForSearch(display);
+        if (norm) courseIdSet.add(getCourseId(norm, display));
+      }
+    } else if (
+      state.courseIndex &&
+      Array.isArray(a.courseIds) &&
+      a.courseIds.length > 0
+    ) {
+      for (const oldId of a.courseIds) {
+        const norm = state.courseIndex[oldId];
+        if (!norm) continue;
+        const label = state.courseLabels?.[oldId] || norm;
+        courseIdSet.add(getCourseId(norm, label));
       }
     } else if (a.courseSearchKey) {
       const norm = normalizeForSearch(a.courseSearchKey);
-      if (norm) courseIdSet.add(getCourseId(norm));
+      if (norm) courseIdSet.add(getCourseId(norm, a.courseSearchKey.trim()));
     }
 
     const { courseSearchKey: _omitted, ...rest } = a;
@@ -1114,6 +1271,7 @@ export function serializeDirectorySnapshot(state: ComputedAPWState): SerializedA
     version: 4,
     isDirectory: true,
     courseIndex,
+    courseLabels,
     allAthletes: leanAthletes,
     recentEvents: state.recentEvents,
     kpiStats: state.kpiStats,
@@ -1126,7 +1284,9 @@ export function hydrateSnapshot(
 ): ComputedAPWState {
   const isDirectory = "isDirectory" in raw && Boolean(raw.isDirectory);
   const courseIndex =
-    "courseIndex" in raw && Array.isArray(raw.courseIndex) ? raw.courseIndex : null;
+    "courseIndex" in raw && Array.isArray(raw.courseIndex) ? raw.courseIndex : undefined;
+  const courseLabels =
+    "courseLabels" in raw && Array.isArray(raw.courseLabels) ? raw.courseLabels : undefined;
   const rawAthletes = Array.isArray(raw.allAthletes) ? raw.allAthletes : [];
   const allAthletes: Athlete[] = rawAthletes.map((a) => {
     const runs = Array.isArray(a.runs) ? a.runs : [];
@@ -1159,6 +1319,8 @@ export function hydrateSnapshot(
     players,
     coaches,
     allAthletes,
+    courseIndex,
+    courseLabels,
     recentEvents: Array.isArray(raw.recentEvents) ? raw.recentEvents : [],
     kpiStats: raw.kpiStats,
     generatedAt: raw.generatedAt || Date.now(),

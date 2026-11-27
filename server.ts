@@ -9,7 +9,7 @@ import { promisify } from "util";
 import { serializeDirectorySnapshot, serializeSnapshot } from "./src/lib/apw-utils.ts";
 import { computeAPWState } from "./src/lib/apw-compute.ts";
 import { fetchAPWPayloads, type MemberTabCacheEntry } from "./src/lib/apw-sheets.ts";
-import { describeAthlete, injectMetaTags } from "./src/lib/apw-meta.ts";
+import { buildAthleteJsonLd, describeAthlete, injectMetaTags } from "./src/lib/apw-meta.ts";
 import {
   buildAthleteOgSvg,
   buildGlobalOgSvg,
@@ -25,7 +25,12 @@ const CACHE_TTL_MS = 60 * 1000;
 const MEMBER_TABS_TTL_MS = 10 * 60 * 1000;
 const MIN_FORCE_REFRESH_MS = 30 * 1000;
 
-const CRITICAL_CORE_FEEDS = new Set(["speedLiveFeed", "skillLiveFeed", "coaches"]);
+const CRITICAL_CORE_FEEDS = new Set([
+  "speedLiveFeed",
+  "skillLiveFeed",
+  "styleLiveFeed",
+  "coaches",
+]);
 
 interface CompressedPayload {
   raw: Buffer;
@@ -38,18 +43,18 @@ interface SnapshotCacheEntry {
   data: ComputedAPWState;
   bySlug: Map<string, Athlete>;
   directory: CompressedPayload;
-  full: CompressedPayload;
+  full?: CompressedPayload;
   rawPayloadHash: string;
   fetchedAt: number;
 }
 
 let snapshotCache: SnapshotCacheEntry | null = null;
 let inflightSnapshot: Promise<SnapshotCacheEntry> | null = null;
+let inflightFullPayload: { etag: string; promise: Promise<CompressedPayload> } | null = null;
 
 const memberTabCacheMap = new Map<string, MemberTabCacheEntry>();
 
-async function compressPayload(jsonStr: string, etagPrefix = ""): Promise<CompressedPayload> {
-  const raw = Buffer.from(jsonStr, "utf-8");
+async function compressBuffer(raw: Buffer, etagPrefix = ""): Promise<CompressedPayload> {
   const [gzip, brotli] = await Promise.all([
     gzipAsync(raw, { level: 6 }),
     brotliAsync(raw, {
@@ -63,16 +68,42 @@ async function compressPayload(jsonStr: string, etagPrefix = ""): Promise<Compre
   return { raw, gzip, brotli, etag };
 }
 
-async function sendCompressedJson(
+async function compressPayload(jsonStr: string, etagPrefix = ""): Promise<CompressedPayload> {
+  return compressBuffer(Buffer.from(jsonStr, "utf-8"), etagPrefix);
+}
+
+async function getFullSnapshotPayload(entry: SnapshotCacheEntry): Promise<CompressedPayload> {
+  if (entry.full) return entry.full;
+  if (inflightFullPayload && inflightFullPayload.etag === entry.directory.etag) {
+    return inflightFullPayload.promise;
+  }
+  const promise = compressPayload(JSON.stringify(serializeSnapshot(entry.data)), "full-")
+    .then((compressed) => {
+      entry.full = compressed;
+      return compressed;
+    })
+    .finally(() => {
+      if (inflightFullPayload?.etag === entry.directory.etag) {
+        inflightFullPayload = null;
+      }
+    });
+  inflightFullPayload = { etag: entry.directory.etag, promise };
+  return promise;
+}
+
+async function sendCompressedBody(
   req: express.Request,
   res: express.Response,
+  contentType: string,
   raw: Buffer,
   gzip?: Buffer,
   brotli?: Buffer,
+  statusCode = 200,
 ) {
   const accept = String(req.headers["accept-encoding"] || "").toLowerCase();
+  res.status(statusCode);
   res.setHeader("Vary", "Accept-Encoding");
-  res.setHeader("Content-Type", "application/json; charset=utf-8");
+  res.setHeader("Content-Type", contentType);
 
   if (accept.includes("br")) {
     const body =
@@ -92,6 +123,101 @@ async function sendCompressedJson(
   }
   res.setHeader("Content-Length", String(raw.length));
   return res.send(raw);
+}
+
+async function sendCompressedJson(
+  req: express.Request,
+  res: express.Response,
+  raw: Buffer,
+  gzip?: Buffer,
+  brotli?: Buffer,
+) {
+  return sendCompressedBody(req, res, "application/json; charset=utf-8", raw, gzip, brotli, 200);
+}
+
+async function sendCompressedHtml(
+  req: express.Request,
+  res: express.Response,
+  html: string,
+  statusCode = 200,
+) {
+  const raw = Buffer.from(html, "utf-8");
+  return sendCompressedBody(req, res, "text/html; charset=utf-8", raw, undefined, undefined, statusCode);
+}
+
+const COMPRESSIBLE_STATIC_TYPES: Record<string, string> = {
+  ".js": "application/javascript; charset=utf-8",
+  ".mjs": "application/javascript; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".svg": "image/svg+xml; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
+  ".webmanifest": "application/manifest+json; charset=utf-8",
+  ".xml": "application/xml; charset=utf-8",
+  ".txt": "text/plain; charset=utf-8",
+};
+
+function createCompressedStaticMiddleware(distPath: string) {
+  const assetCache = new Map<string, CompressedPayload>();
+  const MAX_STATIC_CACHE = 80;
+  const resolvedRoot = path.resolve(distPath);
+
+  return async (req: express.Request, res: express.Response, next: express.NextFunction) => {
+    if (req.method !== "GET" && req.method !== "HEAD") return next();
+    const accept = String(req.headers["accept-encoding"] || "").toLowerCase();
+    if (!accept.includes("br") && !accept.includes("gzip")) return next();
+
+    const cleanPath = req.path.replace(/^\/+/, "");
+    if (!cleanPath || cleanPath.endsWith("/")) return next();
+    const ext = path.extname(cleanPath).toLowerCase();
+    const contentType = COMPRESSIBLE_STATIC_TYPES[ext];
+    if (!contentType) return next();
+
+    const fullPath = path.resolve(resolvedRoot, cleanPath);
+    if (!fullPath.startsWith(`${resolvedRoot}${path.sep}`)) return next();
+
+    try {
+      let cached = assetCache.get(fullPath);
+      if (!cached) {
+        const stat = await fs.stat(fullPath);
+        if (!stat.isFile() || stat.size < 512 || stat.size > 4 * 1024 * 1024) {
+          return next();
+        }
+        const raw = await fs.readFile(fullPath);
+        cached = await compressBuffer(raw, "st-");
+        if (assetCache.size >= MAX_STATIC_CACHE) {
+          const oldest = assetCache.keys().next().value;
+          if (oldest) assetCache.delete(oldest);
+        }
+        assetCache.set(fullPath, cached);
+      }
+
+      const normalized = fullPath.replace(/\\/g, "/");
+      if (
+        normalized.endsWith("/sw.js") ||
+        normalized.endsWith("/registerSW.js") ||
+        normalized.endsWith("/manifest.webmanifest")
+      ) {
+        res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
+      } else if (normalized.includes("/assets/")) {
+        res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+      } else {
+        res.setHeader("Cache-Control", "public, max-age=3600");
+      }
+
+      res.setHeader("ETag", cached.etag);
+      if (req.headers["if-none-match"] === cached.etag) {
+        return res.status(304).end();
+      }
+      if (req.method === "HEAD") {
+        res.setHeader("Vary", "Accept-Encoding");
+        res.setHeader("Content-Type", contentType);
+        return res.status(200).end();
+      }
+      return await sendCompressedBody(req, res, contentType, cached.raw, cached.gzip, cached.brotli, 200);
+    } catch {
+      return next();
+    }
+  };
 }
 
 // Lightweight per-IP sliding-window rate limiter using Express's trusted `req.ip`
@@ -125,6 +251,17 @@ function createRateLimiter(maxRequests: number, windowMs: number) {
 const ogRateLimit = createRateLimiter(60, 60 * 1000);
 const refreshRateLimit = createRateLimiter(6, 60 * 1000);
 
+function hasValidAdminRefreshToken(req: express.Request): boolean {
+  const expected = process.env.APW_ADMIN_REFRESH_TOKEN?.trim();
+  if (!expected) return false;
+  const provided = String(req.headers["x-apw-refresh-token"] || "").trim();
+  if (!provided) return false;
+  const expectedBuf = Buffer.from(expected, "utf-8");
+  const providedBuf = Buffer.from(provided, "utf-8");
+  if (expectedBuf.length !== providedBuf.length) return false;
+  return crypto.timingSafeEqual(expectedBuf, providedBuf);
+}
+
 function hashRawPayloads(payload: Awaited<ReturnType<typeof fetchAPWPayloads>>): string {
   const hash = crypto.createHash("sha256");
   hash.update(payload.speedCoursesCsv);
@@ -156,19 +293,36 @@ function hashRawPayloads(payload: Awaited<ReturnType<typeof fetchAPWPayloads>>):
 }
 
 async function buildFreshSnapshot(forceMemberRefresh = false): Promise<SnapshotCacheEntry> {
-  const payload = await fetchAPWPayloads({
+  let payload = await fetchAPWPayloads({
     timeoutMs: 12000,
     memberTimeoutMs: 8000,
-    retries: 1,
+    retries: 2,
     batchSize: 8,
     cachedMemberTabMap: memberTabCacheMap,
     memberTabTtlMs: MEMBER_TABS_TTL_MS,
     forceMemberRefresh,
   });
 
-  const failedCritical = (payload.failedFeeds || []).filter((f) => CRITICAL_CORE_FEEDS.has(f));
+  let failedCritical = (payload.failedFeeds || []).filter((f) => CRITICAL_CORE_FEEDS.has(f));
 
-  // Skip recomputation and 4x compression when upstream CSV bytes are completely unchanged
+  // On cold boot, retry once more if any critical feed failed so we never cache a partial snapshot
+  if (!snapshotCache && failedCritical.length > 0) {
+    console.warn(
+      `Cold boot missing critical feeds (${failedCritical.join(", ")}); retrying full fetch...`,
+    );
+    payload = await fetchAPWPayloads({
+      timeoutMs: 15000,
+      memberTimeoutMs: 8000,
+      retries: 2,
+      batchSize: 8,
+      cachedMemberTabMap: memberTabCacheMap,
+      memberTabTtlMs: MEMBER_TABS_TTL_MS,
+      forceMemberRefresh,
+    });
+    failedCritical = (payload.failedFeeds || []).filter((f) => CRITICAL_CORE_FEEDS.has(f));
+  }
+
+  // Skip recomputation and compression when upstream CSV bytes are completely unchanged
   const rawPayloadHash = hashRawPayloads(payload);
   if (
     snapshotCache &&
@@ -190,6 +344,10 @@ async function buildFreshSnapshot(forceMemberRefresh = false): Promise<SnapshotC
     const nextCount = data.allAthletes.length;
     const prevRuns = snapshotCache.data.kpiStats.totalRuns;
     const nextRuns = data.kpiStats.totalRuns;
+    const prevSpeed = snapshotCache.data.kpiStats.totalSpeedRuns;
+    const nextSpeed = data.kpiStats.totalSpeedRuns;
+    const prevSkill = snapshotCache.data.kpiStats.totalSkillRuns;
+    const nextSkill = data.kpiStats.totalSkillRuns;
     const prevCoaches = snapshotCache.data.coaches.length;
     const nextCoaches = data.coaches.length;
 
@@ -198,11 +356,13 @@ async function buildFreshSnapshot(forceMemberRefresh = false): Promise<SnapshotC
       nextCount === 0 ||
       (prevCount >= 10 && nextCount < Math.floor(prevCount * 0.5)) ||
       (prevRuns >= 20 && nextRuns < Math.floor(prevRuns * 0.5)) ||
+      (prevSpeed >= 20 && nextSpeed < Math.floor(prevSpeed * 0.5)) ||
+      (prevSkill >= 10 && nextSkill < Math.floor(prevSkill * 0.5)) ||
       (prevCoaches >= 5 && nextCoaches < Math.floor(prevCoaches * 0.5));
 
     if (degraded) {
       console.warn(
-        `Retaining previous healthy snapshot (${prevCount} athletes, ${prevRuns} runs, ${prevCoaches} coaches); discarded degraded fetch (${nextCount} athletes, ${nextRuns} runs, ${nextCoaches} coaches, failed: ${failedCritical.join(",") || "none"}).`,
+        `Retaining previous healthy snapshot (${prevCount} athletes, ${prevRuns} runs, ${prevSpeed} speed, ${prevSkill} skill, ${prevCoaches} coaches); discarded degraded fetch (${nextCount} athletes, ${nextRuns} runs, ${nextSpeed} speed, ${nextSkill} skill, ${nextCoaches} coaches, failed: ${failedCritical.join(",") || "none"}).`,
       );
       snapshotCache = {
         ...snapshotCache,
@@ -210,8 +370,15 @@ async function buildFreshSnapshot(forceMemberRefresh = false): Promise<SnapshotC
       };
       return snapshotCache;
     }
-  } else if (data.allAthletes.length === 0) {
-    throw new Error("Upstream sheets returned zero athletes on cold boot");
+  } else if (
+    data.allAthletes.length === 0 ||
+    failedCritical.includes("speedLiveFeed") ||
+    failedCritical.includes("skillLiveFeed") ||
+    data.kpiStats.totalSpeedRuns === 0
+  ) {
+    throw new Error(
+      `Upstream sheets returned incomplete cold-boot data (athletes: ${data.allAthletes.length}, speed: ${data.kpiStats.totalSpeedRuns}, skill: ${data.kpiStats.totalSkillRuns}, failed: ${failedCritical.join(",") || "none"})`,
+    );
   }
 
   const bySlug = new Map<string, Athlete>();
@@ -219,16 +386,13 @@ async function buildFreshSnapshot(forceMemberRefresh = false): Promise<SnapshotC
     bySlug.set(athlete.slug, athlete);
   }
 
-  const [directory, full] = await Promise.all([
-    compressPayload(JSON.stringify(serializeDirectorySnapshot(data)), "dir-"),
-    compressPayload(JSON.stringify(serializeSnapshot(data)), "full-"),
-  ]);
+  // Only compress the lean directory payload eagerly; full payload compresses lazily on `?full=1`
+  const directory = await compressPayload(JSON.stringify(serializeDirectorySnapshot(data)), "dir-");
 
   const entry: SnapshotCacheEntry = {
     data,
     bySlug,
     directory,
-    full,
     rawPayloadHash,
     fetchedAt: Date.now(),
   };
@@ -236,9 +400,12 @@ async function buildFreshSnapshot(forceMemberRefresh = false): Promise<SnapshotC
   return entry;
 }
 
-async function getSnapshot(forceRefresh = false): Promise<SnapshotCacheEntry> {
+async function getSnapshot(
+  forceRefresh = false,
+  forceMemberRefresh = false,
+): Promise<SnapshotCacheEntry> {
   const now = Date.now();
-  if (snapshotCache && forceRefresh && now - snapshotCache.fetchedAt < MIN_FORCE_REFRESH_MS) {
+  if (snapshotCache && forceRefresh && !forceMemberRefresh && now - snapshotCache.fetchedAt < MIN_FORCE_REFRESH_MS) {
     return snapshotCache;
   }
   if (snapshotCache && !forceRefresh && now - snapshotCache.fetchedAt < CACHE_TTL_MS) {
@@ -261,7 +428,7 @@ async function getSnapshot(forceRefresh = false): Promise<SnapshotCacheEntry> {
   }
 
   if (!inflightSnapshot) {
-    inflightSnapshot = buildFreshSnapshot(forceRefresh).finally(() => {
+    inflightSnapshot = buildFreshSnapshot(forceMemberRefresh).finally(() => {
       inflightSnapshot = null;
     });
   }
@@ -390,6 +557,8 @@ interface DynamicMeta {
   imageAlt: string;
   canonicalPath: string;
   notFound?: boolean;
+  athlete?: Athlete;
+  section?: "player" | "coach";
 }
 
 function getDynamicMeta(pathname: string, cache: SnapshotCacheEntry | null): DynamicMeta {
@@ -456,19 +625,29 @@ function getDynamicMeta(pathname: string, cache: SnapshotCacheEntry | null): Dyn
     imagePath: `/api/og.png?slug=${encodeURIComponent(athlete.slug)}&type=${section}`,
     imageAlt: `${athlete.name} — APEX PARKOUR WORLD Public Record`,
     canonicalPath: `/${section === "coach" ? "coaches" : "players"}/${athlete.slug}`,
+    athlete,
+    section,
   };
 }
 
 function renderHtmlWithMeta(template: string, meta: DynamicMeta, origin: string): string {
+  const imageUrl = origin ? `${origin}${meta.imagePath}` : meta.imagePath;
+  const canonicalUrl = origin ? `${origin}${meta.canonicalPath}` : meta.canonicalPath;
+  const jsonLd =
+    meta.athlete && meta.section
+      ? buildAthleteJsonLd(meta.athlete, canonicalUrl, imageUrl, meta.section)
+      : undefined;
+
   let html = injectMetaTags(template, {
     title: meta.title,
     description: meta.description,
-    imageUrl: origin ? `${origin}${meta.imagePath}` : meta.imagePath,
+    imageUrl,
     imageAlt: meta.imageAlt,
-    canonicalUrl: origin ? `${origin}${meta.canonicalPath}` : meta.canonicalPath,
+    canonicalUrl,
+    jsonLd,
   });
   if (meta.notFound && !html.includes('name="robots"')) {
-    html = html.replace("</head>", '    <meta name="robots" content="noindex" />\n  </head>');
+    html = html.replace("</head>", () => '    <meta name="robots" content="noindex" />\n  </head>');
   }
   return html;
 }
@@ -485,24 +664,53 @@ async function getSnapshotWithShortWait(timeoutMs = 2000): Promise<SnapshotCache
   }
 }
 
-const CSP_HEADER = [
-  "default-src 'self'",
-  "script-src 'self' 'unsafe-inline'",
-  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-  "font-src 'self' https://fonts.gstatic.com data:",
-  "img-src 'self' data: https:",
-  "media-src 'self' https:",
-  "connect-src 'self' https://docs.google.com https://*.googleusercontent.com",
-  "frame-src 'self' https://www.youtube-nocookie.com https://www.youtube.com https://www.instagram.com https://drive.google.com https://player.vimeo.com https://www.tiktok.com",
-  "worker-src 'self' blob:",
-  "object-src 'none'",
-  "base-uri 'self'",
-].join("; ");
+function extractInlineScriptHashes(html: string): string[] {
+  const hashes: string[] = [];
+  const scriptRegex = /<script(?![^>]*\bsrc=)(?![^>]*\btype=["']application\/ld\+json["'])[^>]*>([\s\S]*?)<\/script>/gi;
+  let match: RegExpExecArray | null;
+  while ((match = scriptRegex.exec(html)) !== null) {
+    const content = match[1];
+    if (content && content.trim().length > 0) {
+      const digest = crypto.createHash("sha256").update(content, "utf-8").digest("base64");
+      hashes.push(`'sha256-${digest}'`);
+    }
+  }
+  return hashes;
+}
+
+function buildCspHeader(isProd: boolean, inlineScriptHashes: string[] = []): string {
+  const scriptSrc =
+    isProd && inlineScriptHashes.length > 0
+      ? `script-src 'self' ${inlineScriptHashes.join(" ")}`
+      : "script-src 'self' 'unsafe-inline'";
+  return [
+    "default-src 'self'",
+    scriptSrc,
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+    "font-src 'self' https://fonts.gstatic.com data:",
+    "img-src 'self' data: https:",
+    "media-src 'self' https:",
+    "connect-src 'self' https://docs.google.com https://*.googleusercontent.com",
+    "frame-src 'self' https://www.youtube-nocookie.com https://www.youtube.com https://www.instagram.com https://drive.google.com https://player.vimeo.com https://www.tiktok.com",
+    "worker-src 'self' blob:",
+    "object-src 'none'",
+    "base-uri 'self'",
+  ].join("; ");
+}
 
 async function startServer() {
   const app = express();
   const httpServer = http.createServer(app);
   const isProd = process.env.NODE_ENV === "production";
+
+  let prodIndexTemplate = "";
+  let prodScriptHashes: string[] = [];
+  const distPath = path.resolve(process.cwd(), "dist");
+  if (isProd) {
+    prodIndexTemplate = await fs.readFile(path.join(distPath, "index.html"), "utf-8");
+    prodScriptHashes = extractInlineScriptHashes(prodIndexTemplate);
+  }
+  const cspHeader = buildCspHeader(isProd, prodScriptHashes);
 
   app.set("trust proxy", 1);
   app.disable("x-powered-by");
@@ -510,7 +718,7 @@ async function startServer() {
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
     res.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
-    res.setHeader("Content-Security-Policy", CSP_HEADER);
+    res.setHeader("Content-Security-Policy", cspHeader);
     if (isProd && req.secure) {
       res.setHeader("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
     }
@@ -526,9 +734,10 @@ async function startServer() {
   }, async (req, res) => {
     try {
       const forceRefresh = req.query.refresh === "1" || req.query.refresh === "true";
+      const forceMemberRefresh = forceRefresh && hasValidAdminRefreshToken(req);
       const wantFull = req.query.full === "1" || req.query.full === "true";
-      const entry = await getSnapshot(forceRefresh);
-      const bundle = wantFull ? entry.full : entry.directory;
+      const entry = await getSnapshot(forceRefresh, forceMemberRefresh);
+      const bundle = wantFull ? await getFullSnapshotPayload(entry) : entry.directory;
       res.setHeader("ETag", bundle.etag);
       res.setHeader("Cache-Control", forceRefresh ? "no-store" : "no-cache");
       if (!forceRefresh && req.headers["if-none-match"] === bundle.etag) {
@@ -553,16 +762,17 @@ async function startServer() {
       if (!athlete) {
         return res.status(404).json({ error: "Athlete not found" });
       }
-      const athleteEtag = `"ath-${entry.full.etag.replace(/"/g, "")}-${athlete.slug}"`;
+      const snapshotVersion = entry.directory.etag;
+      const athleteEtag = `"ath-${snapshotVersion.replace(/"/g, "")}-${athlete.slug}"`;
       res.setHeader("ETag", athleteEtag);
-      res.setHeader("Cache-Control", "public, max-age=60, stale-while-revalidate=300");
+      res.setHeader("Cache-Control", "no-cache");
       if (req.headers["if-none-match"] === athleteEtag) {
         return res.status(304).end();
       }
       const cached = await getCachedAthletePayload(
         athlete,
         entry.data.generatedAt,
-        entry.full.etag,
+        snapshotVersion,
       );
       return await sendCompressedJson(req, res, cached.raw, cached.gzip, cached.brotli);
     } catch (err) {
@@ -583,7 +793,7 @@ async function startServer() {
         rawView === "players" || rawView === "coaches" || rawView === "hof" ? rawView : "home";
 
       const cache = await getSnapshotWithShortWait(4000);
-      const currentEtag = cache?.full.etag || "empty";
+      const currentEtag = cache?.directory.etag || "empty";
       const siteHost = CANONICAL_SITE_HOST;
       const athlete = safeSlug && cache ? cache.bySlug.get(safeSlug) || null : null;
 
@@ -644,8 +854,7 @@ async function startServer() {
       }
     });
   } else {
-    const distPath = path.resolve(process.cwd(), "dist");
-    const indexTemplate = await fs.readFile(path.join(distPath, "index.html"), "utf-8");
+    app.use(createCompressedStaticMiddleware(distPath));
     app.use(
       express.static(distPath, {
         index: false,
@@ -670,11 +879,8 @@ async function startServer() {
       const isDeepProfile = /^\/(players|coaches)\/[a-z0-9-]+\/?$/i.test(req.path);
       const cache = isDeepProfile ? await getSnapshotWithShortWait(2000) : snapshotCache;
       const meta = getDynamicMeta(req.path, cache);
-      const html = renderHtmlWithMeta(indexTemplate, meta, getRequestOrigin(req));
-      res
-        .status(meta.notFound ? 404 : 200)
-        .set({ "Content-Type": "text/html; charset=utf-8" })
-        .end(html);
+      const html = renderHtmlWithMeta(prodIndexTemplate, meta, getRequestOrigin(req));
+      return await sendCompressedHtml(req, res, html, meta.notFound ? 404 : 200);
     });
   }
 

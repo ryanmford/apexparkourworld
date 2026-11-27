@@ -1,7 +1,6 @@
 import React from "react";
 import {
-  Award,
-  CheckCircle2,
+  Check,
   ExternalLink,
   Medal,
   Pin,
@@ -10,12 +9,15 @@ import {
 } from "lucide-react";
 import {
   CONFIG,
+  buildSisterAppUrl,
   cn,
   formatCoachCredentials,
+  getAthleteTotalClips,
   getEarnedPlayerBelts,
   getLevelConfig,
 } from "../../../lib/apw-utils";
 import type { CoachCertSummary } from "../../../lib/apw-utils";
+import { useAppStore } from "../../../store/useAppStore";
 import type { Athlete } from "../../../types";
 
 const CoachCertReadout: React.FC<{ summary: CoachCertSummary }> = ({ summary }) => {
@@ -47,7 +49,10 @@ const CoachCertReadout: React.FC<{ summary: CoachCertSummary }> = ({ summary }) 
             </span>
             {track.earned ? (
               <>
-                <CheckCircle2 className="w-5 h-5 mt-1 shrink-0" aria-hidden="true" />
+                <Check
+                  className="w-5 h-5 stroke-[2.5] text-zinc-900 dark:text-white opacity-90 mt-1 shrink-0"
+                  aria-hidden="true"
+                />
                 <span className="text-[9px] font-display font-bold uppercase tracking-wider opacity-90 leading-none mt-1">
                   Certified
                 </span>
@@ -90,14 +95,17 @@ export const PassportHeader: React.FC<PassportHeaderProps> = ({
   onToggleCompare,
   onTogglePin,
 }) => {
+  const theme = useAppStore((s) => s.theme);
   const earnedPlayerBelts = getEarnedPlayerBelts(athlete);
   const coaching = athlete.coaching;
+  const showPlayerBeltTiles = !(preferCoachReadout && coachSummary) && hasRuns;
 
+  const totalClips = getAthleteTotalClips(athlete);
   const metaItems: React.ReactNode[] = [];
-  if (hasRuns) {
+  if (totalClips > 0) {
     metaItems.push(
-      <span key="runs" className="font-mono tabular-nums text-zinc-700 dark:text-zinc-300">
-        {athlete.totalRuns} total {athlete.totalRuns === 1 ? "run" : "runs"}
+      <span key="clips" className="font-mono tabular-nums text-zinc-700 dark:text-zinc-300">
+        {totalClips} total {totalClips === 1 ? "clip" : "clips"}
       </span>,
     );
   }
@@ -150,10 +158,14 @@ export const PassportHeader: React.FC<PassportHeaderProps> = ({
     metaItems.push(
       <span
         key="foundations"
-        className="inline-flex items-center gap-1 font-medium text-emerald-600 dark:text-emerald-400"
+        className="inline-flex items-center gap-1 font-medium text-green-600 dark:text-green-400"
       >
-        <Award className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-        <span>Foundations 26/26</span>
+        <span className="emoji-font text-xs leading-none shrink-0" aria-hidden="true">
+          ✅
+        </span>
+        <span>
+          Foundations {athlete.foundations.completedCount}/{athlete.foundations.totalCount}
+        </span>
       </span>,
     );
   }
@@ -170,13 +182,13 @@ export const PassportHeader: React.FC<PassportHeaderProps> = ({
           <h2 className="font-display font-bold tracking-tight text-zinc-950 dark:text-white leading-tight">
             {athlete.name}
           </h2>
-          {earnedPlayerBelts.length > 0 && (
+          {!showPlayerBeltTiles && earnedPlayerBelts.length > 0 && (
             <span className="inline-flex items-center gap-[0.35em] shrink-0">
               {earnedPlayerBelts.map((badge) => (
                 <span
                   key={badge.trackLabel}
                   className="emoji-font text-xl leading-none"
-                  title={`${badge.trackLabel}: ${badge.config.label} (Lvl ${badge.level})`}
+                  title={`${badge.trackLabel}: ${badge.config.label} (LVL ${badge.level})`}
                 >
                   {badge.config.emoji}
                 </span>
@@ -229,9 +241,13 @@ export const PassportHeader: React.FC<PassportHeaderProps> = ({
 
           {athlete.speedRuns > 0 && (
             <a
-              href={`${CONFIG.LINKS.SPEED_RUN}/players/${athlete.slug}`}
+              href={buildSisterAppUrl(CONFIG.LINKS.SPEED_RUN, {
+                path: `/players/${encodeURIComponent(athlete.slug)}`,
+                theme,
+              })}
               target="_blank"
               rel="noopener noreferrer"
+              title="Open athlete profile on Apex Speed Run"
               className="inline-flex items-center gap-1 min-h-[44px] px-2.5 rounded-lg text-zinc-600 dark:text-zinc-300 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-zinc-100 dark:hover:bg-white/5 transition-colors"
             >
               <span>Speed Run</span>
@@ -241,10 +257,13 @@ export const PassportHeader: React.FC<PassportHeaderProps> = ({
 
           {athlete.skillRuns > 0 && (
             <a
-              href={CONFIG.LINKS.SKILL_RUN}
+              href={buildSisterAppUrl(CONFIG.LINKS.SKILL_RUN, {
+                path: `/players/${encodeURIComponent(athlete.slug)}`,
+                theme,
+              })}
               target="_blank"
               rel="noopener noreferrer"
-              title="Open Apex Skill Run"
+              title="Open athlete profile on Apex Skill Run"
               className="inline-flex items-center gap-1 min-h-[44px] px-2.5 rounded-lg text-zinc-600 dark:text-zinc-300 hover:text-violet-600 dark:hover:text-violet-400 hover:bg-zinc-100 dark:hover:bg-white/5 transition-colors"
             >
               <span>Skill Run</span>

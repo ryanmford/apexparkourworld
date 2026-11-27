@@ -89,9 +89,9 @@ export const APWSubmitModal: React.FC = () => {
                   rel="noopener noreferrer"
                   className="text-blue-600 dark:text-blue-400 font-medium hover:underline"
                 >
-                  Apex Skool
+                  Apex Parkour Skool
                 </a>{" "}
-                so your runs, Foundations badge, or coaching progress sync to the public ledger.
+                so your clips, Foundations badge, or coaching progress sync to the public ledger.
               </p>
             </div>
           </div>
@@ -104,7 +104,7 @@ export const APWSubmitModal: React.FC = () => {
             rel="noopener noreferrer"
             className="w-full min-h-[46px] px-4 py-2.5 rounded-xl bg-zinc-950 text-white dark:bg-white dark:text-zinc-950 font-display text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-2 hover:opacity-90 active:scale-[0.99] transition-all"
           >
-            <span>Submit on Apex Skool</span>
+            <span>Submit on Apex Parkour Skool</span>
             <ExternalLink className="w-4 h-4" />
           </a>
         </div>

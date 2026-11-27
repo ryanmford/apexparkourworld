@@ -4,7 +4,7 @@ import { fileURLToPath } from "url";
 import { serializeDirectorySnapshot, serializeSnapshot } from "../src/lib/apw-utils.ts";
 import { computeAPWState } from "../src/lib/apw-compute.ts";
 import { fetchAPWPayloads } from "../src/lib/apw-sheets.ts";
-import { describeAthlete, injectMetaTags } from "../src/lib/apw-meta.ts";
+import { buildAthleteJsonLd, describeAthlete, injectMetaTags } from "../src/lib/apw-meta.ts";
 import {
   buildAthleteOgSvg,
   buildGlobalOgSvg,
@@ -58,7 +58,10 @@ async function run() {
 
   const data = await fetchLiveState();
 
-  // Save deduplicated full & lean directory snapshots for instant first-paint hydration
+  const athletesDir = path.join(DIST_DIR, "athletes");
+  await fs.mkdir(athletesDir, { recursive: true });
+
+  // Save deduplicated full & lean directory snapshots plus per-athlete static JSON for lazy hydration
   await Promise.all([
     fs.writeFile(
       path.join(DIST_DIR, "snapshot.json"),
@@ -70,6 +73,13 @@ async function run() {
     ),
     fs.writeFile(path.join(DIST_DIR, ".nojekyll"), ""),
   ]);
+
+  await runWithConcurrency(data.allAthletes, 24, async (athlete) => {
+    await fs.writeFile(
+      path.join(athletesDir, `${athlete.slug}.json`),
+      JSON.stringify({ athlete, generatedAt: data.generatedAt }),
+    );
+  });
 
   const ogDir = path.join(DIST_DIR, "og");
   await fs.mkdir(ogDir, { recursive: true });
@@ -128,6 +138,14 @@ async function run() {
 
     if (view.key === "home") {
       await fs.writeFile(indexPath, html);
+      // Clean SPA fallback for static hosts without pinning unknown paths to /home canonical
+      const fallbackHtml = injectMetaTags(baseHtml, {
+        title: view.title,
+        description: view.description,
+        imageUrl: `${siteBaseUrl}/og/${ogFile}`,
+        imageAlt: view.alt,
+      });
+      await fs.writeFile(path.join(DIST_DIR, "404.html"), fallbackHtml);
     }
     const dir = path.join(DIST_DIR, view.routeDir);
     await fs.mkdir(dir, { recursive: true });
@@ -152,12 +170,15 @@ async function run() {
     const png = renderSvgToPng(buildAthleteOgSvg(athlete, ogType, siteHost));
     await fs.writeFile(path.join(ogDir, ogFile), png);
 
+    const imageUrl = `${siteBaseUrl}/og/${ogFile}`;
+    const canonicalUrl = `${siteBaseUrl}/${section}/${athlete.slug}`;
     const html = injectMetaTags(baseHtml, {
       title: `${athlete.name} | APEX PARKOUR WORLD`,
       description: describeAthlete(athlete),
-      imageUrl: `${siteBaseUrl}/og/${ogFile}`,
+      imageUrl,
       imageAlt: `${athlete.name} — APEX PARKOUR WORLD Public Record`,
-      canonicalUrl: `${siteBaseUrl}/${section}/${athlete.slug}`,
+      canonicalUrl,
+      jsonLd: buildAthleteJsonLd(athlete, canonicalUrl, imageUrl, ogType),
     });
 
     const routeDir = path.join(DIST_DIR, section, athlete.slug);

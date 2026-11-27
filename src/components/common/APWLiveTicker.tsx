@@ -19,14 +19,14 @@ export const APWLiveTicker: React.FC<APWLiveTickerProps> = ({ onSelectSlug }) =>
   const recentEvents = useDataStore((s) => s.recentEvents);
   const bySlug = useDataStore((s) => s.bySlug);
 
-  const items = useMemo<TickerEvent[]>(() => {
-    if (!recentEvents.length) return [];
+  const { items, uniqueCount } = useMemo<{ items: TickerEvent[]; uniqueCount: number }>(() => {
+    if (!recentEvents.length) return { items: [], uniqueCount: 0 };
     const base = recentEvents.slice(0, 20);
     let extended = [...base];
     while (extended.length > 0 && extended.length < MIN_ITEMS) {
       extended = [...extended, ...base];
     }
-    return extended;
+    return { items: extended, uniqueCount: base.length };
   }, [recentEvents]);
 
   if (!items.length) return null;
@@ -39,6 +39,7 @@ export const APWLiveTicker: React.FC<APWLiveTickerProps> = ({ onSelectSlug }) =>
       className="flex items-center shrink-0"
     >
       {items.map((ev, idx) => {
+        const isFillerDuplicate = duplicate || idx >= uniqueCount;
         const athlete = bySlug[ev.athleteSlug];
         const trackBadge = athlete ? getTrackBelt(athlete, ev.track) : null;
         const milestoneLevel = getEventMilestoneLevel(ev);
@@ -48,7 +49,8 @@ export const APWLiveTicker: React.FC<APWLiveTickerProps> = ({ onSelectSlug }) =>
           <button
             key={`${ev.id}-${suffix}-${idx}`}
             type="button"
-            tabIndex={duplicate ? -1 : 0}
+            tabIndex={isFillerDuplicate ? -1 : 0}
+            aria-hidden={isFillerDuplicate || undefined}
             onMouseEnter={() => prefetchAthleteDetail(ev.athleteSlug)}
             onMouseLeave={() => cancelPrefetchAthleteDetail(ev.athleteSlug)}
             onClick={() => onSelectSlug(ev.athleteSlug)}
@@ -67,7 +69,7 @@ export const APWLiveTicker: React.FC<APWLiveTickerProps> = ({ onSelectSlug }) =>
               {trackBadge && (
                 <span
                   className="emoji-font text-[11px] leading-none"
-                  title={`${trackBadge.trackLabel}: ${trackBadge.config.label} (Lvl ${trackBadge.level})`}
+                  title={`${trackBadge.trackLabel}: ${trackBadge.config.label} (LVL ${trackBadge.level})`}
                 >
                   {trackBadge.config.emoji}
                 </span>
@@ -81,7 +83,7 @@ export const APWLiveTicker: React.FC<APWLiveTickerProps> = ({ onSelectSlug }) =>
                 {milestoneCfg.emoji} {ev.title}
               </span>
             ) : ev.type === "foundations" ? (
-              <span className="font-semibold text-emerald-700 dark:text-emerald-400">
+              <span className="font-semibold text-green-700 dark:text-green-400">
                 {ev.title}
               </span>
             ) : (

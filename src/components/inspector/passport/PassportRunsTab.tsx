@@ -1,5 +1,5 @@
 import React, { useMemo } from "react";
-import { Video } from "lucide-react";
+import { MapPin, Video, X } from "lucide-react";
 import {
   cn,
   getTrackTextColor,
@@ -7,83 +7,170 @@ import {
   parseUtcDateTimestamp,
 } from "../../../lib/apw-utils";
 import { APWSearchInput } from "../../common/APWSearchInput";
-import type { Athlete } from "../../../types";
-import { DetailSkeletonRows, ProofButton } from "./ProofButton";
+import { APWEmptyState } from "../../common/APWEmptyState";
+import type { Athlete, Track } from "../../../types";
+import { DetailSkeletonRows, ProofButton, ProofSlotSpacer } from "./ProofButton";
 
 export const RUNS_PAGE_SIZE = 60;
+
+export type ClipTrack = Track | "foundations";
+export type ClipTrackFilter = "all" | ClipTrack;
+
+interface ClipEntry {
+  id: string;
+  track: ClipTrack;
+  date: string;
+  timestamp: number;
+  course: string;
+  location: string;
+  city: string;
+  country: string;
+  flag: string;
+  videoUrl?: string;
+  repeatIndex?: number;
+}
 
 interface PassportRunsTabProps {
   athlete: Athlete;
   detailsPending: boolean;
-  runTrackFilter: "all" | "speed" | "skill" | "style";
+  detailError?: string | null;
+  onRetryDetail?: () => void;
+  runTrackFilter: ClipTrackFilter;
   runQuery: string;
+  locationFilter?: { country?: string; city?: string } | null;
   proofOnly: boolean;
   visibleRunsCount: number;
-  onTrackFilterChange: (track: "all" | "speed" | "skill" | "style") => void;
+  onTrackFilterChange: (track: ClipTrackFilter) => void;
   onRunQueryChange: (query: string) => void;
+  onClearLocationFilter?: () => void;
   onToggleProofOnly: () => void;
   onShowMore: () => void;
   onOpenVideo: (url: string, title: string) => void;
 }
 
+const TRACK_LABELS: Record<ClipTrackFilter, string> = {
+  all: "All",
+  speed: "Speed",
+  skill: "Skill",
+  style: "Style",
+  foundations: "Foundations",
+};
+
 export const PassportRunsTab: React.FC<PassportRunsTabProps> = ({
   athlete,
   detailsPending,
+  detailError,
+  onRetryDetail,
   runTrackFilter,
   runQuery,
+  locationFilter,
   proofOnly,
   visibleRunsCount,
   onTrackFilterChange,
   onRunQueryChange,
+  onClearLocationFilter,
   onToggleProofOnly,
   onShowMore,
   onOpenVideo,
 }) => {
-  const activeRunTracks = [
+  const foundationsClipsCount = athlete.foundations?.completedCount || 0;
+
+  const activeClipTracks: ClipTrack[] = [
     ...(athlete.speedRuns > 0 ? (["speed"] as const) : []),
     ...(athlete.skillRuns > 0 ? (["skill"] as const) : []),
     ...(athlete.styleRuns > 0 ? (["style"] as const) : []),
+    ...(foundationsClipsCount > 0 ? (["foundations"] as const) : []),
   ];
 
-  const runsWithProofCount = useMemo(
-    () => athlete.runs.filter((r) => Boolean(r.videoUrl)).length,
-    [athlete.runs],
+  const allClips = useMemo<ClipEntry[]>(() => {
+    const entries: ClipEntry[] = athlete.runs.map((r) => ({
+      id: r.id,
+      track: r.track,
+      date: r.date,
+      timestamp: r.timestamp ?? parseUtcDateTimestamp(r.date),
+      course: r.course,
+      location: r.location,
+      city: r.city || "",
+      country: r.country || "",
+      flag: r.flag || "",
+      videoUrl: r.videoUrl,
+      repeatIndex: r.repeatIndex,
+    }));
+
+    if (athlete.foundations?.assignments?.length) {
+      for (const a of athlete.foundations.assignments) {
+        if (!a.completed) continue;
+        entries.push({
+          id: `fnd-clip-${a.number}`,
+          track: "foundations",
+          date: a.date || "Verified",
+          timestamp: a.date ? parseUtcDateTimestamp(a.date) : 0,
+          course: a.title,
+          location: "Foundations Curriculum",
+          city: "",
+          country: "",
+          flag: "",
+          videoUrl: a.videoUrl,
+        });
+      }
+    }
+
+    return entries;
+  }, [athlete.runs, athlete.foundations]);
+
+  const clipsWithProofCount = useMemo(
+    () => allClips.filter((c) => Boolean(c.videoUrl)).length,
+    [allClips],
   );
 
-  const filteredRuns = useMemo(() => {
+  const filteredClips = useMemo(() => {
     const norm = normalizeForSearch(runQuery);
     const terms = norm ? norm.split(/\s+/).filter(Boolean) : [];
-    const list = athlete.runs.filter((r) => {
-      if (runTrackFilter !== "all" && r.track !== runTrackFilter) return false;
-      if (proofOnly && !r.videoUrl) return false;
+    const filterCountry = locationFilter?.country
+      ? normalizeForSearch(locationFilter.country)
+      : "";
+    const filterCity = locationFilter?.city ? normalizeForSearch(locationFilter.city) : "";
+
+    const list = allClips.filter((c) => {
+      if (runTrackFilter !== "all" && c.track !== runTrackFilter) return false;
+      if (proofOnly && !c.videoUrl) return false;
+      if (filterCountry && normalizeForSearch(c.country) !== filterCountry) return false;
+      if (filterCity && normalizeForSearch(c.city) !== filterCity) return false;
       if (terms.length > 0) {
-        const hay = normalizeForSearch(`${r.course} ${r.city} ${r.country} ${r.date}`);
+        const hay = normalizeForSearch(`${c.course} ${c.city} ${c.country} ${c.location} ${c.date}`);
         if (!terms.every((t) => hay.includes(t))) return false;
       }
       return true;
     });
-    return [...list].sort((a, b) => {
-      const ta = a.timestamp ?? parseUtcDateTimestamp(a.date);
-      const tb = b.timestamp ?? parseUtcDateTimestamp(b.date);
-      return tb - ta;
-    });
-  }, [athlete.runs, runTrackFilter, proofOnly, runQuery]);
+    return [...list].sort((a, b) => b.timestamp - a.timestamp);
+  }, [allClips, runTrackFilter, proofOnly, runQuery, locationFilter]);
 
-  const visibleRuns = useMemo(
-    () => filteredRuns.slice(0, visibleRunsCount),
-    [filteredRuns, visibleRunsCount],
+  const visibleClips = useMemo(
+    () => filteredClips.slice(0, visibleRunsCount),
+    [filteredClips, visibleRunsCount],
   );
+
+  const locationLabel = locationFilter
+    ? [locationFilter.city, locationFilter.country].filter(Boolean).join(", ")
+    : "";
 
   return (
     <div className="space-y-3">
-      {detailsPending && athlete.runs.length === 0 ? (
+      {detailsPending && allClips.length === 0 ? (
         <DetailSkeletonRows count={5} />
+      ) : detailError && allClips.length === 0 ? (
+        <APWEmptyState
+          title="Unable to load clips"
+          description={detailError}
+          actionLabel={onRetryDetail ? "Retry" : undefined}
+          onAction={onRetryDetail}
+        />
       ) : (
         <>
           <div className="flex flex-wrap items-center justify-between gap-2">
-            {activeRunTracks.length > 1 ? (
-              <div className="inline-flex bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-white/10 rounded-lg p-0.5">
-                {(["all", ...activeRunTracks] as const).map((t) => (
+            {activeClipTracks.length > 1 ? (
+              <div className="inline-flex flex-wrap bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-white/10 rounded-lg p-0.5">
+                {(["all", ...activeClipTracks] as const).map((t) => (
                   <button
                     key={t}
                     type="button"
@@ -95,18 +182,18 @@ export const PassportRunsTab: React.FC<PassportRunsTabProps> = ({
                         : "text-zinc-600 dark:text-zinc-400",
                     )}
                   >
-                    {t}
+                    {TRACK_LABELS[t]}
                   </button>
                 ))}
               </div>
             ) : (
               <span className="font-display text-xs font-bold uppercase tracking-wider text-zinc-600 dark:text-zinc-400">
-                {activeRunTracks[0] ? `${activeRunTracks[0]} runs` : "Runs"}
+                {activeClipTracks[0] ? `${TRACK_LABELS[activeClipTracks[0]]} clips` : "Clips"}
               </span>
             )}
 
             <div className="flex items-center gap-2">
-              {runsWithProofCount > 0 && (
+              {clipsWithProofCount > 0 && (
                 <button
                   type="button"
                   onClick={onToggleProofOnly}
@@ -119,75 +206,96 @@ export const PassportRunsTab: React.FC<PassportRunsTabProps> = ({
                   )}
                 >
                   <Video className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>Proof only ({runsWithProofCount})</span>
+                  <span>Proof only ({clipsWithProofCount})</span>
                 </button>
               )}
               <span className="font-mono text-xs text-zinc-600 dark:text-zinc-400 tabular-nums">
-                {filteredRuns.length} logged
+                {filteredClips.length} logged
               </span>
             </div>
           </div>
 
-          {/* Run course/location search (16px text-base prevents iOS Safari zoom; keep lowercase placeholder) */}
-          {(athlete.runs.length >= 6 || Boolean(runQuery)) && (
+          {locationLabel && (
+            <div className="flex items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 pl-3 pr-1.5 py-1 rounded-full border border-zinc-300 dark:border-white/15 bg-zinc-100 dark:bg-white/[0.06] text-xs font-medium text-zinc-800 dark:text-zinc-200">
+                <MapPin className="w-3.5 h-3.5 text-zinc-500 dark:text-zinc-400" aria-hidden="true" />
+                <span>{locationLabel}</span>
+                {onClearLocationFilter && (
+                  <button
+                    type="button"
+                    onClick={onClearLocationFilter}
+                    aria-label="Clear location filter"
+                    className="w-7 h-7 rounded-full inline-flex items-center justify-center text-zinc-500 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-200 dark:hover:bg-white/10 transition-colors cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </span>
+            </div>
+          )}
+
+          {/* Clip search (16px text-base prevents iOS Safari zoom; keep lowercase placeholder) */}
+          {(allClips.length >= 6 || Boolean(runQuery)) && (
             <APWSearchInput
               value={runQuery}
               onValueChange={onRunQueryChange}
-              clearLabel="Clear run filter"
-              placeholder="search runs..."
-              aria-label="Filter athlete runs"
+              clearLabel="Clear clip filter"
+              placeholder="search clips..."
+              aria-label="Filter athlete clips"
             />
           )}
 
-          {visibleRuns.length === 0 ? (
+          {visibleClips.length === 0 ? (
             <div className="rounded-xl border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-zinc-900/40 px-4 py-8 text-center text-xs text-zinc-600 dark:text-zinc-400">
-              No runs match the current filters.
+              No clips match the current filters.
             </div>
           ) : (
             <ul className="divide-y divide-zinc-100 dark:divide-white/[0.06] rounded-xl border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-zinc-900/40 overflow-hidden">
-              {visibleRuns.map((run) => (
+              {visibleClips.map((clip) => (
                 <li
-                  key={run.id}
+                  key={clip.id}
                   className="px-3.5 py-2.5 flex items-center justify-between gap-3 text-xs sm:text-sm"
                 >
                   <div className="min-w-0">
                     <div className="flex items-center gap-1.5 min-w-0">
-                      {run.flag && (
+                      {clip.flag && (
                         <span className="emoji-font text-sm shrink-0">
-                          {run.flag.split(" ")[0]}
+                          {clip.flag.split(" ")[0]}
                         </span>
                       )}
                       <span className="font-medium text-zinc-900 dark:text-zinc-100 truncate">
-                        {run.course}
+                        {clip.course}
                       </span>
-                      {run.repeatIndex && run.repeatIndex > 1 && (
+                      {clip.repeatIndex && clip.repeatIndex > 1 && (
                         <span
-                          title={`Updated submission #${run.repeatIndex} on this course`}
+                          title={`Updated submission #${clip.repeatIndex} on this course`}
                           className="font-mono text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-zinc-200/80 dark:bg-white/10 text-zinc-700 dark:text-zinc-300 shrink-0"
                         >
-                          PR #{run.repeatIndex}
+                          PR #{clip.repeatIndex}
                         </span>
                       )}
                     </div>
                     <div className="text-[11px] text-zinc-600 dark:text-zinc-400 truncate">
-                      <span className={cn("font-semibold", getTrackTextColor(run.track))}>
-                        {run.track.toUpperCase()}
+                      <span className={cn("font-semibold", getTrackTextColor(clip.track))}>
+                        {clip.track === "foundations" ? "FOUNDATIONS" : clip.track.toUpperCase()}
                       </span>
-                      {run.location && run.location !== "Unknown Location"
-                        ? ` · ${run.location}`
+                      {clip.location && clip.location !== "Unknown Location"
+                        ? ` · ${clip.location}`
                         : ""}
                     </div>
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
-                    <span className="font-mono text-[11px] text-zinc-600 dark:text-zinc-400 tabular-nums">
-                      {run.date}
+                    <span className="font-mono text-[11px] text-zinc-600 dark:text-zinc-400 tabular-nums text-right whitespace-nowrap">
+                      {clip.date}
                     </span>
-                    {run.videoUrl && (
+                    {clip.videoUrl ? (
                       <ProofButton
                         onClick={() =>
-                          onOpenVideo(run.videoUrl!, `${athlete.name} — ${run.course}`)
+                          onOpenVideo(clip.videoUrl!, `${athlete.name} — ${clip.course}`)
                         }
                       />
+                    ) : (
+                      clipsWithProofCount > 0 && <ProofSlotSpacer />
                     )}
                   </div>
                 </li>
@@ -195,13 +303,13 @@ export const PassportRunsTab: React.FC<PassportRunsTabProps> = ({
             </ul>
           )}
 
-          {filteredRuns.length > visibleRuns.length && (
+          {filteredClips.length > visibleClips.length && (
             <button
               type="button"
               onClick={onShowMore}
               className="w-full min-h-[44px] rounded-xl border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-zinc-900/50 hover:bg-zinc-100 dark:hover:bg-zinc-900 font-display text-xs font-bold uppercase tracking-wider text-zinc-800 dark:text-zinc-200 transition-colors cursor-pointer"
             >
-              Show more ({filteredRuns.length - visibleRuns.length} remaining)
+              Show more ({filteredClips.length - visibleClips.length} remaining)
             </button>
           )}
         </>

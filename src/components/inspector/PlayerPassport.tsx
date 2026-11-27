@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { cn, getCoachCertSummary } from "../../lib/apw-utils";
+import { cn, getAthleteTotalClips, getCoachCertSummary } from "../../lib/apw-utils";
 import { useAppStore } from "../../store/useAppStore";
 import { APWCompareDrawer } from "./APWCompareDrawer";
 import { PassportHeader } from "./passport/PassportHeader";
@@ -8,15 +8,26 @@ import { PassportOverviewTab } from "./passport/PassportOverviewTab";
 import { PassportMilestonesTab } from "./passport/PassportMilestonesTab";
 import { PassportFoundationsTab } from "./passport/PassportFoundationsTab";
 import { PassportCoachingTab } from "./passport/PassportCoachingTab";
-import { PassportRunsTab, RUNS_PAGE_SIZE } from "./passport/PassportRunsTab";
+import {
+  PassportRunsTab,
+  RUNS_PAGE_SIZE,
+  type ClipTrackFilter,
+} from "./passport/PassportRunsTab";
 import type { Athlete } from "../../types";
 
-type PassportTab = "overview" | "milestones" | "foundations" | "coaching" | "runs";
+export interface LocationFilter {
+  country?: string;
+  city?: string;
+}
+
+type PassportTab = "overview" | "milestones" | "foundations" | "coaching" | "clips";
 
 interface PlayerPassportProps {
   athlete: Athlete;
   section?: "players" | "coaches";
   isDetailLoading?: boolean;
+  detailError?: string | null;
+  onRetryDetail?: () => void;
   onSelectAthlete: (athlete: Athlete) => void;
 }
 
@@ -24,6 +35,8 @@ export const PlayerPassport: React.FC<PlayerPassportProps> = ({
   athlete,
   section,
   isDetailLoading = false,
+  detailError = null,
+  onRetryDetail,
   onSelectAthlete,
 }) => {
   const openVideo = useAppStore((s) => s.openVideo);
@@ -34,10 +47,12 @@ export const PlayerPassport: React.FC<PlayerPassportProps> = ({
   const setPinnedAthleteSlug = useAppStore((s) => s.setPinnedAthleteSlug);
 
   const hasRuns = athlete.totalRuns > 0;
+  const totalClips = getAthleteTotalClips(athlete);
+  const hasClips = totalClips > 0 || athlete.runs.length > 0;
   const coaching = athlete.coaching;
   const coachSummary = useMemo(() => getCoachCertSummary(coaching), [coaching]);
   const foundations = athlete.foundations;
-  const detailsPending = Boolean(isDetailLoading || athlete.detailsLoaded === false);
+  const detailsPending = Boolean(isDetailLoading || (athlete.detailsLoaded === false && !detailError));
   const isPinned = pinnedAthleteSlug === athlete.slug;
   const preferCoachReadout = section === "coaches" && Boolean(coaching);
 
@@ -45,7 +60,7 @@ export const PlayerPassport: React.FC<PlayerPassportProps> = ({
     const list: Array<{ id: PassportTab; label: string }> = [
       { id: "overview", label: "Overview" },
     ];
-    if (athlete.audits.length > 0 || (hasRuns && detailsPending)) {
+    if (athlete.audits.length > 0 || (hasRuns && (detailsPending || Boolean(detailError)))) {
       list.push({
         id: "milestones",
         label: athlete.audits.length > 0 ? `Milestones (${athlete.audits.length})` : "Milestones",
@@ -64,22 +79,25 @@ export const PlayerPassport: React.FC<PlayerPassportProps> = ({
         label: earnedCount > 0 ? `Coaching (${earnedCount})` : "Coaching",
       });
     }
-    if (hasRuns) {
-      list.push({ id: "runs", label: `Runs (${athlete.totalRuns})` });
+    if (hasClips) {
+      list.push({ id: "clips", label: `Clips (${totalClips})` });
     }
     return list;
   }, [
     athlete.audits.length,
-    athlete.totalRuns,
     coaching,
     coachSummary?.earnedCount,
+    detailError,
     detailsPending,
     foundations,
+    hasClips,
     hasRuns,
+    totalClips,
   ]);
 
   const [searchParams, setSearchParams] = useSearchParams();
   const [runQuery, setRunQuery] = useState("");
+  const [locationFilter, setLocationFilter] = useState<LocationFilter | null>(null);
   const [proofOnly, setProofOnly] = useState(false);
   const [visibleRunsCount, setVisibleRunsCount] = useState(RUNS_PAGE_SIZE);
   const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
@@ -97,17 +115,24 @@ export const PlayerPassport: React.FC<PlayerPassportProps> = ({
   // Reset run tab local filters when switching athletes
   useEffect(() => {
     setRunQuery("");
+    setLocationFilter(null);
     setProofOnly(false);
     setVisibleRunsCount(RUNS_PAGE_SIZE);
   }, [athlete.slug]);
 
-  const rawTab = searchParams.get("tab") as PassportTab | null;
+  const rawTabParam = searchParams.get("tab");
+  const normalizedTab = (rawTabParam === "runs" ? "clips" : rawTabParam) as PassportTab | null;
   const currentTab: PassportTab =
-    rawTab && availableTabs.some((t) => t.id === rawTab) ? rawTab : "overview";
+    normalizedTab && availableTabs.some((t) => t.id === normalizedTab) ? normalizedTab : "overview";
 
   const rawTrack = searchParams.get("track");
-  const runTrackFilter: "all" | "speed" | "skill" | "style" =
-    rawTrack === "speed" || rawTrack === "skill" || rawTrack === "style" ? rawTrack : "all";
+  const runTrackFilter: ClipTrackFilter =
+    rawTrack === "speed" ||
+    rawTrack === "skill" ||
+    rawTrack === "style" ||
+    rawTrack === "foundations"
+      ? rawTrack
+      : "all";
 
   const setActiveTab = (tab: PassportTab) => {
     setSearchParams(
@@ -118,7 +143,7 @@ export const PlayerPassport: React.FC<PlayerPassportProps> = ({
         } else {
           next.set("tab", tab);
         }
-        if (tab !== "runs") {
+        if (tab !== "clips") {
           next.delete("track");
         }
         return next;
@@ -147,7 +172,7 @@ export const PlayerPassport: React.FC<PlayerPassportProps> = ({
     }
   };
 
-  const setRunTrackFilter = (track: "all" | "speed" | "skill" | "style") => {
+  const setRunTrackFilter = (track: ClipTrackFilter) => {
     setVisibleRunsCount(RUNS_PAGE_SIZE);
     setSearchParams(
       (prev) => {
@@ -163,15 +188,16 @@ export const PlayerPassport: React.FC<PlayerPassportProps> = ({
     );
   };
 
-  const handleInspectLocation = (locationQuery: string) => {
-    if (!hasRuns) return;
-    setRunQuery(locationQuery);
+  const handleInspectLocation = (filter: LocationFilter) => {
+    if (!hasClips) return;
+    setLocationFilter(filter);
+    setRunQuery("");
     setProofOnly(false);
     setVisibleRunsCount(RUNS_PAGE_SIZE);
     setSearchParams(
       (prev) => {
         const next = new URLSearchParams(prev);
-        next.set("tab", "runs");
+        next.set("tab", "clips");
         next.delete("track");
         return next;
       },
@@ -265,6 +291,8 @@ export const PlayerPassport: React.FC<PlayerPassportProps> = ({
             coachSummary={coachSummary}
             hasRuns={hasRuns}
             detailsPending={detailsPending}
+            detailError={detailError}
+            onRetryDetail={onRetryDetail}
             onSelectTab={(tab) => setActiveTab(tab)}
             onInspectLocation={handleInspectLocation}
           />
@@ -275,6 +303,8 @@ export const PlayerPassport: React.FC<PlayerPassportProps> = ({
             key={athlete.slug}
             athlete={athlete}
             detailsPending={detailsPending}
+            detailError={detailError}
+            onRetryDetail={onRetryDetail}
             onOpenVideo={openVideo}
           />
         )}
@@ -283,6 +313,8 @@ export const PlayerPassport: React.FC<PlayerPassportProps> = ({
           <PassportFoundationsTab
             athlete={athlete}
             detailsPending={detailsPending}
+            detailError={detailError}
+            onRetryDetail={onRetryDetail}
             onOpenVideo={openVideo}
           />
         )}
@@ -291,17 +323,24 @@ export const PlayerPassport: React.FC<PlayerPassportProps> = ({
           <PassportCoachingTab coachSummary={coachSummary} />
         )}
 
-        {currentTab === "runs" && hasRuns && (
+        {currentTab === "clips" && hasClips && (
           <PassportRunsTab
             athlete={athlete}
             detailsPending={detailsPending}
+            detailError={detailError}
+            onRetryDetail={onRetryDetail}
             runTrackFilter={runTrackFilter}
             runQuery={runQuery}
+            locationFilter={locationFilter}
             proofOnly={proofOnly}
             visibleRunsCount={visibleRunsCount}
             onTrackFilterChange={setRunTrackFilter}
             onRunQueryChange={(next) => {
               setRunQuery(next);
+              setVisibleRunsCount(RUNS_PAGE_SIZE);
+            }}
+            onClearLocationFilter={() => {
+              setLocationFilter(null);
               setVisibleRunsCount(RUNS_PAGE_SIZE);
             }}
             onToggleProofOnly={() => {

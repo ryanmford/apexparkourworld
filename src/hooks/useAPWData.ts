@@ -12,6 +12,8 @@ const SERVER_VISIBILITY_THROTTLE_MS = 60 * 1000;
 const STATIC_SNAPSHOT_FRESH_MS = 45 * 60 * 1000;
 const PREFETCH_HOVER_DEBOUNCE_MS = 130;
 const MAX_CONCURRENT_PREFETCH = 2;
+const ATHLETE_LRU_KEY = "apw_athlete_detail_lru_v1";
+const MAX_CACHED_ATHLETES = 40;
 
 const inflightDetails = new Map<string, Promise<Athlete | null>>();
 const prefetchTimers = new Map<string, number>();
@@ -20,10 +22,28 @@ function getAthleteCacheKey(slug: string): string {
   return `apw_athlete_detail_v1_${slug}`;
 }
 
+async function saveCachedAthleteDetail(slug: string, athlete: Athlete): Promise<void> {
+  try {
+    await localforage.setItem(getAthleteCacheKey(slug), athlete);
+    const existingLru = (await localforage.getItem<string[]>(ATHLETE_LRU_KEY)) || [];
+    const nextLru = [slug, ...existingLru.filter((item) => item !== slug)];
+    if (nextLru.length > MAX_CACHED_ATHLETES) {
+      const evicted = nextLru.slice(MAX_CACHED_ATHLETES);
+      await Promise.all(
+        evicted.map((oldSlug) => localforage.removeItem(getAthleteCacheKey(oldSlug)).catch(() => {})),
+      );
+      nextLru.length = MAX_CACHED_ATHLETES;
+    }
+    await localforage.setItem(ATHLETE_LRU_KEY, nextLru);
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
 /**
- * Fetches full per-athlete runs, audits, and Foundations assignments from `/api/athletes/:slug`.
- * Deduplicates concurrent requests and falls back to IndexedDB if offline.
- * No-op on static GitHub Pages builds (where the full snapshot is already local).
+ * Fetches full per-athlete runs, audits, and Foundations assignments from `/api/athletes/:slug`
+ * (or `${BASE_URL}athletes/:slug.json` on static GitHub Pages builds).
+ * Deduplicates concurrent requests, falls back to IndexedDB if offline, and records errors cleanly.
  */
 export async function fetchAthleteDetail(
   slug: string,
@@ -34,9 +54,6 @@ export async function fetchAthleteDetail(
 
   const store = useDataStore.getState();
   const existing = store.bySlug[normalized];
-  if (IS_STATIC_DEPLOY) {
-    return existing || null;
-  }
   if (!force && existing?.detailsLoaded) {
     return existing;
   }
@@ -46,52 +63,78 @@ export async function fetchAthleteDetail(
 
   const task = (async (): Promise<Athlete | null> => {
     useDataStore.getState().setDetailLoading(normalized, true);
+    let lastError = "Unable to load full record details.";
     try {
-      const res = await fetch(`/api/athletes/${encodeURIComponent(normalized)}`, {
-        cache: force ? "no-store" : "default",
+      const endpoint = IS_STATIC_DEPLOY
+        ? `${import.meta.env.BASE_URL}athletes/${encodeURIComponent(normalized)}.json`
+        : `/api/athletes/${encodeURIComponent(normalized)}`;
+      const res = await fetch(endpoint, {
+        cache: force ? "no-store" : "no-cache",
       });
       if (res.ok) {
         const contentType = res.headers.get("content-type") || "";
         if (contentType.includes("application/json")) {
           const payload = (await res.json()) as { athlete?: Athlete };
           if (payload?.athlete && payload.athlete.slug) {
-            useDataStore.getState().hydrateAthleteDetail(payload.athlete);
-            localforage
-              .setItem(getAthleteCacheKey(normalized), payload.athlete)
-              .catch(() => {});
-            return payload.athlete;
+            const existingSummary = useDataStore.getState().bySlug[normalized];
+            const incomingMissingTracks =
+              Boolean(existingSummary) &&
+              ((existingSummary.speedRuns > 0 && payload.athlete.speedRuns === 0) ||
+                (existingSummary.skillRuns > 0 && payload.athlete.skillRuns === 0));
+            if (!incomingMissingTracks) {
+              useDataStore.getState().hydrateAthleteDetail(payload.athlete);
+              void saveCachedAthleteDetail(normalized, payload.athlete);
+              return payload.athlete;
+            }
           }
         }
+      } else if (res.status === 404) {
+        lastError = "Detailed record not found on the server.";
+      } else {
+        lastError = `Server returned status ${res.status}.`;
       }
     } catch {
-      // Offline or server unavailable — try localforage cached detail
-      try {
-        const cached = await localforage.getItem<Athlete>(getAthleteCacheKey(normalized));
-        if (cached && cached.slug) {
-          useDataStore.getState().hydrateAthleteDetail(cached);
-          return cached;
-        }
-      } catch {
-        // ignore storage errors
-      }
-    } finally {
-      useDataStore.getState().setDetailLoading(normalized, false);
-      inflightDetails.delete(normalized);
+      lastError = "Connection unavailable. Could not load full run history.";
     }
+
+    // Fall back to cached IndexedDB detail if available
+    try {
+      const cached = await localforage.getItem<Athlete>(getAthleteCacheKey(normalized));
+      const existingSummary = useDataStore.getState().bySlug[normalized];
+      const cachedLooksDegraded =
+        Boolean(cached && existingSummary) &&
+        ((existingSummary.speedRuns > 0 && (cached?.speedRuns || 0) === 0) ||
+          (existingSummary.skillRuns > 0 && (cached?.skillRuns || 0) === 0));
+      if (cached && cached.slug && !cachedLooksDegraded) {
+        useDataStore.getState().hydrateAthleteDetail(cached);
+        useDataStore.getState().setDetailLoading(normalized, false);
+        return cached;
+      }
+    } catch {
+      // ignore storage errors
+    }
+
+    useDataStore.getState().setDetailError(normalized, lastError);
+    useDataStore.getState().setDetailLoading(normalized, false);
     return useDataStore.getState().bySlug[normalized] || null;
   })();
 
   inflightDetails.set(normalized, task);
+  void task.finally(() => {
+    if (inflightDetails.get(normalized) === task) {
+      inflightDetails.delete(normalized);
+    }
+  });
   return task;
 }
 
 /**
  * Speculatively prefetches an athlete's full detail record on hover/focus with
  * a short hover-intent debounce and concurrency cap so fast pointer sweeps
- * never flood `/api/athletes/:slug`.
+ * never flood athlete detail endpoints.
  */
 export function prefetchAthleteDetail(slug: string): void {
-  if (IS_STATIC_DEPLOY || !slug) return;
+  if (!slug) return;
   const normalized = slug.trim().toLowerCase();
   if (!normalized) return;
   const existing = useDataStore.getState().bySlug[normalized];
@@ -136,6 +179,7 @@ export function cancelPrefetchAthleteDetail(slug?: string): void {
 
 function runComputeInWorker(
   payload: RawAPWPayloads,
+  previousAthletes?: Athlete[],
   timeoutMs = 15000,
 ): Promise<ComputedAPWState> {
   return new Promise((resolve, reject) => {
@@ -176,18 +220,23 @@ function runComputeInWorker(
       reject(new Error(err.message || "Worker runtime error"));
     });
 
-    worker.postMessage({ type: "COMPUTE_APW_STATE", requestId, payload });
+    worker.postMessage({ type: "COMPUTE_APW_STATE", requestId, payload, previousAthletes });
   });
 }
 
 async function computeStateWithFallback(
   rawPayloads: RawAPWPayloads,
+  previousAthletes?: Athlete[],
 ): Promise<ComputedAPWState> {
   try {
-    return await runComputeInWorker(rawPayloads);
+    return await runComputeInWorker(rawPayloads, previousAthletes);
   } catch {
     const { computeAPWState } = await import("../lib/apw-compute");
-    return computeAPWState(rawPayloads);
+    const previousBySlug =
+      previousAthletes && previousAthletes.length > 0
+        ? new Map(previousAthletes.map((a) => [a.slug, a]))
+        : undefined;
+    return computeAPWState(rawPayloads, previousBySlug);
   }
 }
 
@@ -213,7 +262,7 @@ export const useAPWData = (initialProfileSlug?: string | null) => {
         ).catch(() => {});
 
         // On cold profile deep links, fetch single-athlete detail in parallel with directory snapshot
-        if (!IS_STATIC_DEPLOY && initialSlugRef.current) {
+        if (initialSlugRef.current) {
           void fetchAthleteDetail(initialSlugRef.current, false);
         }
 
@@ -221,7 +270,17 @@ export const useAPWData = (initialProfileSlug?: string | null) => {
           const cached = await localforage.getItem<ComputedAPWState | SerializedAPWSnapshot>(
             CONFIG.SNAPSHOT_KEY,
           );
-          if (cached && Array.isArray(cached.allAthletes) && cached.allAthletes.length > 0) {
+          const cachedKpi = cached?.kpiStats;
+          const cachedMissingSpeed =
+            Boolean(cachedKpi) &&
+            (cachedKpi?.totalSpeedRuns || 0) === 0 &&
+            (cachedKpi?.totalSkillRuns || 0) > 0;
+          if (
+            cached &&
+            Array.isArray(cached.allAthletes) &&
+            cached.allAthletes.length > 0 &&
+            !cachedMissingSpeed
+          ) {
             hydrateState(cached);
             restoredFromCache = true;
           }
@@ -283,12 +342,17 @@ export const useAPWData = (initialProfileSlug?: string | null) => {
             // Fall through to direct Google Sheets worker path
           }
         } else if (!forceRefresh) {
-          // Static deploy fast path: check prebuilt snapshot.json (even when IndexedDB had older data)
-          // and skip the 23-request direct Google Sheets scrape if the build snapshot is still fresh.
+          // Static deploy fast path: prefer lean snapshot-directory.json (with per-athlete lazy JSON),
+          // falling back to full snapshot.json if directory artifact is unavailable.
           try {
-            const staticRes = await fetch(`${import.meta.env.BASE_URL}snapshot.json`, {
+            let staticRes = await fetch(`${import.meta.env.BASE_URL}snapshot-directory.json`, {
               cache: "no-cache",
             });
+            if (!staticRes.ok) {
+              staticRes = await fetch(`${import.meta.env.BASE_URL}snapshot.json`, {
+                cache: "no-cache",
+              });
+            }
             if (staticRes.ok) {
               const contentType = staticRes.headers.get("content-type") || "";
               if (contentType.includes("application/json")) {
@@ -330,11 +394,26 @@ export const useAPWData = (initialProfileSlug?: string | null) => {
           const rawPayloads = await fetchAPWPayloads({
             timeoutMs: 12000,
             memberTimeoutMs: 8000,
-            retries: 0,
+            retries: 1,
             batchSize: 6,
           });
-          const computed = await computeStateWithFallback(rawPayloads);
-          if (computed.allAthletes.length > 0 || useDataStore.getState().allAthletes.length === 0) {
+          const failedCore = (rawPayloads.failedFeeds || []).filter(
+            (f) => f === "speedLiveFeed" || f === "skillLiveFeed" || f === "coaches",
+          );
+          const prevStore = useDataStore.getState();
+          const previousAthletes = Object.values(prevStore.bySlug);
+          const computed = await computeStateWithFallback(rawPayloads, previousAthletes);
+          const prevSpeed = prevStore.kpiStats?.totalSpeedRuns || 0;
+          const prevSkill = prevStore.kpiStats?.totalSkillRuns || 0;
+          const isDegradedFallback =
+            failedCore.length > 0 ||
+            (computed.kpiStats.totalSpeedRuns === 0 && computed.kpiStats.totalSkillRuns > 0) ||
+            (prevSpeed >= 20 && computed.kpiStats.totalSpeedRuns < Math.floor(prevSpeed * 0.5)) ||
+            (prevSkill >= 10 && computed.kpiStats.totalSkillRuns < Math.floor(prevSkill * 0.5));
+          if (
+            !isDegradedFallback &&
+            (computed.allAthletes.length > 0 || prevStore.allAthletes.length === 0)
+          ) {
             hydrateState(computed);
             await localforage
               .setItem(CONFIG.SNAPSHOT_KEY, serializeSnapshot(computed))

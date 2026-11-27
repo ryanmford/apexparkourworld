@@ -1,5 +1,5 @@
 import React from "react";
-import { Award, CheckCircle2, Medal } from "lucide-react";
+import { Check, Medal } from "lucide-react";
 import { cn, getLevelConfig, getNextBeltTarget } from "../../../lib/apw-utils";
 import type { CoachCertSummary } from "../../../lib/apw-utils";
 import { APWActivityChart } from "../APWActivityChart";
@@ -11,8 +11,10 @@ interface PassportOverviewTabProps {
   coachSummary: CoachCertSummary | null;
   hasRuns: boolean;
   detailsPending: boolean;
+  detailError?: string | null;
+  onRetryDetail?: () => void;
   onSelectTab: (tab: "foundations" | "coaching") => void;
-  onInspectLocation: (locationQuery: string) => void;
+  onInspectLocation: (filter: { country?: string; city?: string }) => void;
 }
 
 export const PassportOverviewTab: React.FC<PassportOverviewTabProps> = ({
@@ -20,6 +22,8 @@ export const PassportOverviewTab: React.FC<PassportOverviewTabProps> = ({
   coachSummary,
   hasRuns,
   detailsPending,
+  detailError,
+  onRetryDetail,
   onSelectTab,
   onInspectLocation,
 }) => {
@@ -69,7 +73,7 @@ export const PassportOverviewTab: React.FC<PassportOverviewTabProps> = ({
                         <span className="font-mono tabular-nums text-zinc-600 dark:text-zinc-400 inline-flex items-center gap-1">
                           {isUnstartedStyle ? (
                             <span className="font-sans text-zinc-500 dark:text-zinc-400">
-                              Log first Style run
+                              Log first Style line
                             </span>
                           ) : target.isMax ? (
                             <span className={cn("font-semibold", target.currentTier.textColor)}>
@@ -109,25 +113,27 @@ export const PassportOverviewTab: React.FC<PassportOverviewTabProps> = ({
               >
                 <div className="flex items-center justify-between text-xs gap-2">
                   <span className="inline-flex items-center gap-1.5 font-medium text-zinc-800 dark:text-zinc-200 group-hover:text-zinc-950 dark:group-hover:text-white transition-colors">
-                    <Award className="w-3.5 h-3.5 text-emerald-500" aria-hidden="true" />
+                    <span className="emoji-font text-xs leading-none shrink-0" aria-hidden="true">
+                      ✅
+                    </span>
                     <span>Foundations Badge</span>
                   </span>
                   <span
                     className={cn(
                       "font-mono tabular-nums",
                       foundations.earned
-                        ? "font-semibold text-emerald-600 dark:text-emerald-400"
+                        ? "font-semibold text-green-600 dark:text-green-400"
                         : "text-zinc-600 dark:text-zinc-400",
                     )}
                   >
                     {foundations.earned
-                      ? "26/26 Verified"
+                      ? `${foundations.completedCount}/${foundations.totalCount} Verified`
                       : `${foundations.totalCount - foundations.completedCount} proofs remaining`}
                   </span>
                 </div>
                 <div className="w-full h-2 rounded-full bg-zinc-200 dark:bg-zinc-800 overflow-hidden">
                   <div
-                    className="h-full bg-emerald-500 rounded-full transition-all duration-300"
+                    className="h-full bg-green-500 rounded-full transition-all duration-300"
                     style={{
                       width: `${Math.round(
                         (foundations.completedCount / Math.max(1, foundations.totalCount)) * 100,
@@ -166,7 +172,10 @@ export const PassportOverviewTab: React.FC<PassportOverviewTabProps> = ({
                               certCfg.color,
                             )}
                           >
-                            <CheckCircle2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                            <Check
+                              className="w-3.5 h-3.5 stroke-[2.5] text-zinc-900 dark:text-white opacity-80 shrink-0"
+                              aria-hidden="true"
+                            />
                             <span>{track.shortLabel} Certified</span>
                           </span>
                         );
@@ -228,14 +237,31 @@ export const PassportOverviewTab: React.FC<PassportOverviewTabProps> = ({
       )}
 
       {/* Monthly Activity Chart */}
-      {hasRuns &&
-        (detailsPending && athlete.runs.length === 0 ? (
+      {(hasRuns || (foundations && foundations.completedCount > 0)) &&
+        (detailsPending &&
+        athlete.runs.length === 0 &&
+        (foundations?.assignments.length ?? 0) === 0 ? (
           <div className="rounded-2xl border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-zinc-900/40 p-4 sm:p-5 space-y-3 animate-pulse">
             <div className="h-3.5 w-36 rounded bg-zinc-200 dark:bg-zinc-800" />
             <div className="h-24 w-full rounded-lg bg-zinc-200/70 dark:bg-zinc-800/70" />
           </div>
+        ) : detailError &&
+          athlete.runs.length === 0 &&
+          (foundations?.assignments.length ?? 0) === 0 ? (
+          <div className="rounded-2xl border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-zinc-900/40 p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">
+            <p className="text-xs text-zinc-600 dark:text-zinc-400">{detailError}</p>
+            {onRetryDetail && (
+              <button
+                type="button"
+                onClick={onRetryDetail}
+                className="min-h-[44px] px-4 rounded-xl bg-zinc-950 text-white dark:bg-white dark:text-zinc-950 font-display text-xs font-bold uppercase tracking-wider hover:opacity-90 transition-opacity cursor-pointer"
+              >
+                Retry
+              </button>
+            )}
+          </div>
         ) : (
-          <APWActivityChart runs={athlete.runs} />
+          <APWActivityChart runs={athlete.runs} foundations={athlete.foundations} />
         ))}
 
       {/* Recorded Geography — Passport Stamps & Ranked Cities */}
