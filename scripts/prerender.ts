@@ -4,7 +4,14 @@ import { fileURLToPath } from "url";
 import { serializeDirectorySnapshot, serializeSnapshot } from "../src/lib/apw-utils.ts";
 import { computeAPWState, validateMinimumFeedIntegrity } from "../src/lib/apw-compute.ts";
 import { fetchAPWPayloads } from "../src/lib/apw-sheets.ts";
-import { buildAthleteJsonLd, describeAthlete, getStaticRouteTitle, injectMetaTags } from "../src/lib/apw-meta.ts";
+import {
+  buildAthleteJsonLd,
+  buildSpotJsonLd,
+  describeAthlete,
+  describeSpot,
+  getStaticRouteTitle,
+  injectMetaTags,
+} from "../src/lib/apw-meta.ts";
 import {
   buildAthleteOgSvg,
   buildGlobalOgSvg,
@@ -220,16 +227,15 @@ async function run() {
     await fs.writeFile(path.join(ogDir, ogFile), png);
 
     const trackLabel = spot.track === "speed" ? "Speed Course" : "Skill Challenge";
-    const loc = [spot.city, spot.state, spot.country].filter(Boolean).join(", ");
-    const setterStr = spot.leadNames.length > 0 ? ` Set by ${spot.leadNames.join(", ")}.` : "";
     const imageUrl = `${siteBaseUrl}/og/${ogFile}`;
     const canonicalUrl = `${siteBaseUrl}/map/${spot.slug}`;
     const html = injectMetaTags(baseHtml, {
       title: `${spot.name} (${trackLabel}) | APEX PARKOUR WORLD`,
-      description: `${spot.name} — verified ${trackLabel}${loc ? ` in ${loc}` : ""}.${setterStr}`,
+      description: describeSpot(spot),
       imageUrl,
       imageAlt: `${spot.name} — APEX PARKOUR WORLD Spot Map`,
       canonicalUrl,
+      jsonLd: buildSpotJsonLd(spot, canonicalUrl, imageUrl),
     });
 
     const routeDir = path.join(DIST_DIR, "map", spot.slug);

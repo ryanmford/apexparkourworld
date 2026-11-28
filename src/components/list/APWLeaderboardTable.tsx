@@ -22,6 +22,7 @@ import { useDataStore } from "../../store/useDataStore";
 import { APWEmptyState } from "../common/APWEmptyState";
 import {
   SortButton,
+  computeScopedSetterStatsMap,
   getSortMetric,
   type CoachSortColumn,
   type DivisionFilter,
@@ -62,6 +63,8 @@ export const APWLeaderboardTable: React.FC<APWLeaderboardTableProps> = ({
   const [searchParams, setSearchParams] = useSearchParams();
   const pinnedAthleteSlug = useAppStore((s) => s.pinnedAthleteSlug);
   const hasTicker = useDataStore((s) => s.recentEvents.length > 0);
+  const spots = useDataStore((s) => s.spots);
+  const unmappedCourses = useDataStore((s) => s.unmappedCourses);
   const urlQuery = searchParams.get("q") || "";
   const [searchInput, setSearchInput] = useState(urlQuery);
   const [deferredQuery, setDeferredQuery] = useState(urlQuery);
@@ -119,20 +122,30 @@ export const APWLeaderboardTable: React.FC<APWLeaderboardTableProps> = ({
   const certFilter = mode === "coaches" ? searchParams.get("cert") || "" : "";
   const countryFilter = searchParams.get("country") || "";
 
-  const setterSort: SetterSortColumn =
+  const resolvedRawSetterSort: SetterSortColumn | null =
     rawSort === "leads" ||
     rawSort === "speed" ||
     rawSort === "skill" ||
     rawSort === "countries" ||
     rawSort === "cities"
       ? rawSort
-      : !rawSort && setterTrackFilter === "speed"
+      : null;
+  const compatibleRawSetterSort: SetterSortColumn | null =
+    resolvedRawSetterSort === "speed" && setterTrackFilter === "skill"
+      ? "skill"
+      : resolvedRawSetterSort === "skill" && setterTrackFilter === "speed"
         ? "speed"
-        : !rawSort && setterTrackFilter === "skill"
-          ? "skill"
-          : !rawSort && setterRoleFilter === "lead"
-            ? "leads"
-            : "total";
+        : resolvedRawSetterSort;
+  const setterSort: SetterSortColumn =
+    compatibleRawSetterSort ??
+    (setterTrackFilter === "speed"
+      ? "speed"
+      : setterTrackFilter === "skill"
+        ? "skill"
+        : setterRoleFilter === "lead"
+          ? "leads"
+          : "total");
+  const isExplicitSetterSort = compatibleRawSetterSort !== null;
   const coachSort: CoachSortColumn =
     rawSort === "l1" || rawSort === "strength" || rawSort === "speed" || rawSort === "l2"
       ? rawSort
@@ -232,6 +245,63 @@ export const APWLeaderboardTable: React.FC<APWLeaderboardTableProps> = ({
       .map(([country]) => country);
   }, [mode, players, setters, coaches]);
 
+  const hasCompleteCourseIndex = Array.isArray(unmappedCourses);
+
+  const scopedSetterStatsMap = useMemo(
+    () =>
+      mode === "setters"
+        ? computeScopedSetterStatsMap(
+            spots,
+            countryFilter,
+            setterTrackFilter,
+            setterRoleFilter,
+            unmappedCourses || [],
+          )
+        : null,
+    [mode, spots, unmappedCourses, countryFilter, setterTrackFilter, setterRoleFilter],
+  );
+
+  const countryMappedSetterSlugs = useMemo(() => {
+    if (mode !== "setters" || !countryFilter || !spots.length || hasCompleteCourseIndex) return null;
+    const normCountry = normalizeForSearch(countryFilter);
+    const set = new Set<string>();
+    for (const spot of spots) {
+      if (normalizeForSearch(spot.country) !== normCountry) continue;
+      for (const slug of spot.leadSlugs) set.add(slug);
+      for (const slug of spot.assistSlugs) set.add(slug);
+    }
+    return set;
+  }, [mode, countryFilter, spots, hasCompleteCourseIndex]);
+
+  const getEffectiveSetterStats = useCallback(
+    (a: Athlete) => {
+      const base = a.setterStats;
+      if (!base || !scopedSetterStatsMap) return base;
+      const scoped = scopedSetterStatsMap.get(a.slug);
+      if (hasCompleteCourseIndex) {
+        return scoped;
+      }
+      if (countryFilter) {
+        if (scoped) return scoped;
+        if ((base.countries?.length ?? 0) <= 1) return base;
+        return {
+          ...base,
+          uniqueCountries: 1,
+          countries: [countryFilter],
+        };
+      }
+      if (!scoped) return base;
+      return {
+        ...base,
+        uniqueCountries: scoped.uniqueCountries,
+        uniqueCities: scoped.uniqueCities,
+        countries: scoped.countries,
+        cities: scoped.cities,
+      };
+    },
+    [scopedSetterStatsMap, hasCompleteCourseIndex, countryFilter],
+  );
+
   const filteredItems = useMemo(() => {
     const norm = normalizeForSearch(deferredQuery);
     const terms = norm ? norm.split(/\s+/).filter(Boolean) : [];
@@ -288,10 +358,26 @@ export const APWLeaderboardTable: React.FC<APWLeaderboardTableProps> = ({
     if (mode === "setters") {
       return setters
         .filter((a) => {
-          const s = a.setterStats;
-          if (!s || s.totalSets <= 0) return false;
+          const base = a.setterStats;
+          if (!base || base.totalSets <= 0) return false;
           const setterHay = a.setterSearchKey || a.searchKey;
           if (terms.length > 0 && !terms.every((t) => setterHay.includes(t))) return false;
+          if (countryFilter && !hasCompleteCourseIndex) {
+            const setterCountries =
+              base.countries && base.countries.length > 0 ? base.countries : a.countries;
+            if (!setterCountries.includes(countryFilter)) return false;
+            if (scopedSetterStatsMap) {
+              const scoped = scopedSetterStatsMap.get(a.slug);
+              if (scoped) {
+                if (scoped.totalSets <= 0) return false;
+              } else if (countryMappedSetterSlugs?.has(a.slug)) {
+                // Legacy snapshot fallback: setter has mapped spots in this country, none matching track/role
+                return false;
+              }
+            }
+          }
+          const s = getEffectiveSetterStats(a);
+          if (!s || s.totalSets <= 0) return false;
           if (setterTrackFilter === "speed" && setterRoleFilter === "lead") {
             if (s.speedLeadSets <= 0) return false;
           } else if (setterTrackFilter === "skill" && setterRoleFilter === "lead") {
@@ -301,16 +387,11 @@ export const APWLeaderboardTable: React.FC<APWLeaderboardTableProps> = ({
             if (setterTrackFilter === "skill" && s.skillSets <= 0) return false;
             if (setterRoleFilter === "lead" && s.leadSets <= 0) return false;
           }
-          if (countryFilter) {
-            const setterCountries =
-              s.countries && s.countries.length > 0 ? s.countries : a.countries;
-            if (!setterCountries.includes(countryFilter)) return false;
-          }
           return true;
         })
         .sort((a, b) => {
-          const sa = a.setterStats!;
-          const sb = b.setterStats!;
+          const sa = getEffectiveSetterStats(a)!;
+          const sb = getEffectiveSetterStats(b)!;
           if (setterSort === "leads") {
             if (setterTrackFilter === "speed") {
               return sb.speedLeadSets - sa.speedLeadSets || compareSettersByRecord(a, b);
@@ -336,11 +417,16 @@ export const APWLeaderboardTable: React.FC<APWLeaderboardTableProps> = ({
             return (
               sb.uniqueCountries - sa.uniqueCountries ||
               sb.uniqueCities - sa.uniqueCities ||
+              sb.totalSets - sa.totalSets ||
               compareSettersByRecord(a, b)
             );
           }
           if (setterSort === "cities") {
-            return sb.uniqueCities - sa.uniqueCities || compareSettersByRecord(a, b);
+            return (
+              sb.uniqueCities - sa.uniqueCities ||
+              sb.totalSets - sa.totalSets ||
+              compareSettersByRecord(a, b)
+            );
           }
           if (setterTrackFilter === "speed" && setterRoleFilter === "lead") {
             return sb.speedLeadSets - sa.speedLeadSets || sb.speedSets - sa.speedSets || compareSettersByRecord(a, b);
@@ -355,9 +441,15 @@ export const APWLeaderboardTable: React.FC<APWLeaderboardTableProps> = ({
             return sb.skillSets - sa.skillSets || sb.skillLeadSets - sa.skillLeadSets || compareSettersByRecord(a, b);
           }
           if (setterRoleFilter === "lead") {
-            return sb.leadSets - sa.leadSets || compareSettersByRecord(a, b);
+            return sb.leadSets - sa.leadSets || sb.totalSets - sa.totalSets || compareSettersByRecord(a, b);
           }
-          return compareSettersByRecord(a, b);
+          return (
+            sb.totalSets - sa.totalSets ||
+            sb.leadSets - sa.leadSets ||
+            sb.uniqueCountries - sa.uniqueCountries ||
+            sb.uniqueCities - sa.uniqueCities ||
+            compareSettersByRecord(a, b)
+          );
         });
     }
 
@@ -400,6 +492,10 @@ export const APWLeaderboardTable: React.FC<APWLeaderboardTableProps> = ({
     playerSort,
     setterSort,
     coachSort,
+    scopedSetterStatsMap,
+    hasCompleteCourseIndex,
+    countryMappedSetterSlugs,
+    getEffectiveSetterStats,
   ]);
 
   // Standard competition ranking (1, 2, 2, 4) based on the active sort column & setter filters
@@ -408,14 +504,16 @@ export const APWLeaderboardTable: React.FC<APWLeaderboardTableProps> = ({
     let prevVal = -1;
     let prevRank = 1;
     for (let i = 0; i < filteredItems.length; i++) {
+      const item = filteredItems[i];
       const val = getSortMetric(
-        filteredItems[i],
+        item,
         mode,
         playerSort,
         coachSort,
         setterSort,
         setterTrackFilter,
         setterRoleFilter,
+        mode === "setters" ? getEffectiveSetterStats(item) : undefined,
       );
       const rank = i === 0 ? 1 : val === prevVal ? prevRank : i + 1;
       ranks[i] = rank;
@@ -423,7 +521,16 @@ export const APWLeaderboardTable: React.FC<APWLeaderboardTableProps> = ({
       prevRank = rank;
     }
     return ranks;
-  }, [filteredItems, mode, playerSort, coachSort, setterSort, setterTrackFilter, setterRoleFilter]);
+  }, [
+    filteredItems,
+    mode,
+    playerSort,
+    coachSort,
+    setterSort,
+    setterTrackFilter,
+    setterRoleFilter,
+    getEffectiveSetterStats,
+  ]);
 
   const pinnedIndex = useMemo(() => {
     if (!pinnedAthleteSlug) return -1;
@@ -455,7 +562,7 @@ export const APWLeaderboardTable: React.FC<APWLeaderboardTableProps> = ({
   const isCompactMobileRow =
     isMobile &&
     ((mode === "players" && playerSort !== "total") ||
-      (mode === "setters" && setterSort !== "total") ||
+      (mode === "setters" && isExplicitSetterSort) ||
       (mode === "coaches" && coachSort !== "certs"));
 
   const getItemKey = useCallback(
@@ -613,7 +720,24 @@ export const APWLeaderboardTable: React.FC<APWLeaderboardTableProps> = ({
           startTransition(() => updateParam("belt", val || null))
         }
         onSetterTrackChange={(track) =>
-          startTransition(() => updateParam("track", track === "all" ? null : track))
+          startTransition(() => {
+            setSearchParams(
+              (prev) => {
+                const next = new URLSearchParams(prev);
+                if (track === "all") next.delete("track");
+                else next.set("track", track);
+                const curSort = next.get("sort");
+                if (
+                  (track === "speed" && curSort === "skill") ||
+                  (track === "skill" && curSort === "speed")
+                ) {
+                  next.delete("sort");
+                }
+                return next;
+              },
+              { replace: true },
+            );
+          })
         }
         onSetterRoleChange={(role) =>
           startTransition(() => updateParam("role", role === "all" ? null : role))
@@ -827,8 +951,12 @@ export const APWLeaderboardTable: React.FC<APWLeaderboardTableProps> = ({
                     mode={mode}
                     playerSort={playerSort}
                     setterSort={setterSort}
+                    isExplicitSetterSort={isExplicitSetterSort}
                     setterTrackFilter={setterTrackFilter}
                     setterRoleFilter={setterRoleFilter}
+                    scopedSetterStats={
+                      mode === "setters" ? getEffectiveSetterStats(athlete) : undefined
+                    }
                     coachSort={coachSort}
                     rank={rank}
                     isPinned={isPinned}

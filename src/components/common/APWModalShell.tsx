@@ -45,7 +45,7 @@ export const APWModalShell: React.FC<APWModalShellProps> = ({
         tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
         className={cn(
-          "apw-dialog-in relative w-full rounded-2xl border border-zinc-200 dark:border-white/12 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 shadow-2xl overflow-hidden outline-none",
+          "apw-dialog-in relative w-full max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain rounded-2xl border border-zinc-200 dark:border-white/12 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 shadow-2xl outline-none",
           maxWidthClass,
           panelClassName,
         )}

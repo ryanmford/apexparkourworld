@@ -1,9 +1,9 @@
 import React from "react";
-import { CheckCircle2, Globe, List, Map as MapIcon, MapPin, X } from "lucide-react";
+import { CheckCircle2, ChevronDown, Globe, List, LocateFixed, Map as MapIcon, MapPin, X } from "lucide-react";
 import { cn, resolveCountryFlag } from "../../../lib/apw-utils";
 import { APWSearchInput } from "../../common/APWSearchInput";
 import type { Athlete, ProfileSection } from "../../../types";
-import type { ClearedFilter, MapDisplayMode, TrackFilter } from "./map-utils";
+import type { ClearedFilter, GeoCoords, MapDisplayMode, TrackFilter } from "./map-utils";
 
 interface MapTopBarProps {
   topBarRef: React.RefObject<HTMLDivElement | null>;
@@ -13,6 +13,7 @@ interface MapTopBarProps {
   onTrackChange: (next: TrackFilter) => void;
   viewMode: MapDisplayMode;
   onViewModeChange: (next: MapDisplayMode) => void;
+  canUseInteractiveMap: boolean;
   counts: {
     all: number;
     speed: number;
@@ -25,8 +26,15 @@ interface MapTopBarProps {
   activeSetter: Athlete | null;
   onSelectAthlete: (athlete: Athlete, preferredSection?: ProfileSection) => void;
   onClearSetter: () => void;
+  availableCountries: Array<[string, number]>;
+  countryBaseTotal: number;
   countryFilter: string;
+  onCountryChange: (country: string) => void;
   onClearCountry: () => void;
+  cityFilter: string;
+  onClearCity: () => void;
+  userCoords: GeoCoords | null;
+  onClearNearMe: () => void;
   pinnedAthlete: Athlete | null;
   clearedFilter: ClearedFilter;
   onClearedFilterChange: (next: ClearedFilter) => void;
@@ -42,14 +50,22 @@ export const MapTopBar: React.FC<MapTopBarProps> = ({
   onTrackChange,
   viewMode,
   onViewModeChange,
+  canUseInteractiveMap,
   counts,
   filteredCount,
   setterParam,
   activeSetter,
   onSelectAthlete,
   onClearSetter,
+  availableCountries,
+  countryBaseTotal,
   countryFilter,
+  onCountryChange,
   onClearCountry,
+  cityFilter,
+  onClearCity,
+  userCoords,
+  onClearNearMe,
   pinnedAthlete,
   clearedFilter,
   onClearedFilterChange,
@@ -61,7 +77,7 @@ export const MapTopBar: React.FC<MapTopBarProps> = ({
   return (
     <div
       ref={topBarRef}
-      className="pointer-events-none absolute top-0 inset-x-0 z-[450] p-3 sm:p-4"
+      className="pointer-events-none absolute top-0 inset-x-0 z-30 p-3 sm:p-4"
     >
       <div className="max-w-5xl mx-auto space-y-2">
         <div className="pointer-events-auto flex flex-col sm:flex-row items-stretch sm:items-center gap-2 rounded-2xl border border-zinc-200/90 dark:border-white/12 bg-white/95 dark:bg-zinc-950/92 backdrop-blur-md p-2 shadow-lg shadow-black/5 dark:shadow-black/40">
@@ -74,10 +90,10 @@ export const MapTopBar: React.FC<MapTopBarProps> = ({
             className="h-11 bg-zinc-50 dark:bg-zinc-900 border-zinc-200/80 dark:border-white/10"
           />
 
-          <div className="flex items-center justify-between sm:justify-end gap-2">
+          <div className="flex items-center justify-between sm:justify-end gap-2 min-w-0">
             {/* Discipline segmented filter */}
             <div
-              className="inline-flex items-center p-1 rounded-xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200/80 dark:border-white/10"
+              className="inline-flex items-center p-1 rounded-xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200/80 dark:border-white/10 min-w-0 overflow-x-auto no-scrollbar"
               role="group"
               aria-label="Filter spots by discipline"
             >
@@ -96,7 +112,7 @@ export const MapTopBar: React.FC<MapTopBarProps> = ({
                     onClick={() => onTrackChange(item.id)}
                     aria-pressed={active}
                     className={cn(
-                      "inline-flex items-center gap-1.5 min-h-[44px] px-2.5 sm:px-3 rounded-lg font-display text-xs font-bold uppercase tracking-wider transition-colors cursor-pointer whitespace-nowrap",
+                      "inline-flex items-center gap-1.5 min-h-[44px] px-2 sm:px-3 rounded-lg font-display text-xs font-bold uppercase tracking-wider transition-colors cursor-pointer whitespace-nowrap shrink-0",
                       active
                         ? "bg-zinc-950 text-white dark:bg-white dark:text-zinc-950 shadow-sm"
                         : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white",
@@ -130,14 +146,22 @@ export const MapTopBar: React.FC<MapTopBarProps> = ({
             >
               <button
                 type="button"
+                disabled={!canUseInteractiveMap}
                 onClick={() => onViewModeChange("map")}
                 aria-pressed={viewMode === "map"}
-                aria-label="Map view"
+                aria-label={
+                  canUseInteractiveMap ? "Map view" : "Map view unavailable right now"
+                }
+                title={
+                  canUseInteractiveMap ? "Map view" : "Interactive map unavailable right now"
+                }
                 className={cn(
-                  "inline-flex items-center justify-center gap-1 min-w-[44px] min-h-[44px] px-2.5 rounded-lg font-display text-xs font-bold uppercase tracking-wider transition-colors cursor-pointer",
-                  viewMode === "map"
-                    ? "bg-zinc-950 text-white dark:bg-white dark:text-zinc-950"
-                    : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white",
+                  "inline-flex items-center justify-center gap-1 min-w-[44px] min-h-[44px] px-2.5 rounded-lg font-display text-xs font-bold uppercase tracking-wider transition-colors",
+                  !canUseInteractiveMap
+                    ? "opacity-40 cursor-not-allowed text-zinc-500 dark:text-zinc-500"
+                    : viewMode === "map"
+                      ? "bg-zinc-950 text-white dark:bg-white dark:text-zinc-950 cursor-pointer"
+                      : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white cursor-pointer",
                 )}
               >
                 <MapIcon className="w-3.5 h-3.5" aria-hidden="true" />
@@ -162,7 +186,7 @@ export const MapTopBar: React.FC<MapTopBarProps> = ({
           </div>
         </div>
 
-        {/* Secondary Status / Filter Row (Setter, Country, Pinned Athlete Cleared overlay, Count) */}
+        {/* Secondary Status / Filter Row (Setter, Country, City, Near Me, Pinned Athlete Cleared overlay, Count) */}
         <div className="flex flex-wrap items-center gap-2">
           {setterParam && (
             <div className="pointer-events-auto inline-flex items-center gap-1.5 min-h-[44px] pl-3 pr-1 rounded-xl border border-zinc-300 dark:border-white/15 bg-white/95 dark:bg-zinc-950/92 backdrop-blur-md shadow-sm text-xs">
@@ -203,29 +227,108 @@ export const MapTopBar: React.FC<MapTopBarProps> = ({
             </div>
           )}
 
-          {countryFilter !== "all" && (
-            <div className="pointer-events-auto inline-flex items-center gap-1.5 min-h-[44px] pl-3 pr-1 rounded-xl border border-zinc-300 dark:border-white/15 bg-white/95 dark:bg-zinc-950/92 backdrop-blur-md shadow-sm text-xs">
-              {countryFlag ? (
-                <span className="emoji-font text-sm leading-none" aria-hidden="true">
-                  {countryFlag}
-                </span>
-              ) : (
-                <Globe
-                  className="w-3.5 h-3.5 text-zinc-700 dark:text-zinc-300 shrink-0"
+          {availableCountries.length > 1 && (
+            <div className="pointer-events-auto inline-flex items-center rounded-xl border border-zinc-200/90 dark:border-white/12 bg-white/95 dark:bg-zinc-950/92 backdrop-blur-md shadow-sm overflow-hidden">
+              <div className="relative inline-flex items-center">
+                <select
+                  aria-label="Filter spots by country"
+                  value={
+                    countryFilter !== "all" &&
+                    availableCountries.some(([c]) => c === countryFilter)
+                      ? countryFilter
+                      : "all"
+                  }
+                  onChange={(e) => onCountryChange(e.target.value)}
+                  className="appearance-none min-h-[44px] max-w-[216px] pl-3.5 pr-9 bg-transparent text-base text-zinc-900 dark:text-zinc-100 font-medium cursor-pointer"
+                >
+                  <option value="all">All countries ({countryBaseTotal})</option>
+                  {availableCountries.map(([country, count]) => (
+                    <option key={country} value={country}>
+                      {country} ({count})
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown
+                  className="pointer-events-none absolute right-2.5 w-4 h-4 text-zinc-500 dark:text-zinc-400"
                   aria-hidden="true"
                 />
-              )}
-              <span className="font-semibold text-zinc-950 dark:text-white">
-                {countryFilter}
-              </span>
+              </div>
+              {countryFilter !== "all" &&
+                availableCountries.some(([c]) => c === countryFilter) && (
+                  <button
+                    type="button"
+                    onClick={onClearCountry}
+                    aria-label={`Clear ${countryFilter} country filter`}
+                    className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center border-l border-zinc-200/80 dark:border-white/10 text-zinc-500 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                )}
+            </div>
+          )}
+
+          {countryFilter !== "all" &&
+            (availableCountries.length <= 1 ||
+              !availableCountries.some(([c]) => c === countryFilter)) && (
+              <div className="pointer-events-auto inline-flex items-center gap-1.5 min-h-[44px] pl-3 pr-1 rounded-xl border border-zinc-300 dark:border-white/15 bg-white/95 dark:bg-zinc-950/92 backdrop-blur-md shadow-sm text-xs">
+                {countryFlag ? (
+                  <span className="emoji-font text-sm leading-none" aria-hidden="true">
+                    {countryFlag}
+                  </span>
+                ) : (
+                  <Globe
+                    className="w-3.5 h-3.5 text-zinc-700 dark:text-zinc-300 shrink-0"
+                    aria-hidden="true"
+                  />
+                )}
+                <span className="font-semibold text-zinc-950 dark:text-white">
+                  {countryFilter}
+                </span>
+                <span className="font-mono text-[11px] tabular-nums text-zinc-500 dark:text-zinc-400">
+                  ({filteredCount})
+                </span>
+                <button
+                  type="button"
+                  onClick={onClearCountry}
+                  aria-label={`Clear ${countryFilter} country filter`}
+                  className="min-w-[44px] min-h-[44px] -my-1 rounded-lg flex items-center justify-center text-zinc-500 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            )}
+
+          {cityFilter !== "all" && (
+            <div className="pointer-events-auto inline-flex items-center gap-1.5 min-h-[44px] pl-3 pr-1 rounded-xl border border-zinc-300 dark:border-white/15 bg-white/95 dark:bg-zinc-950/92 backdrop-blur-md shadow-sm text-xs">
+              <MapPin
+                className="w-3.5 h-3.5 text-zinc-700 dark:text-zinc-300 shrink-0"
+                aria-hidden="true"
+              />
+              <span className="text-zinc-500 dark:text-zinc-400">City:</span>
+              <span className="font-semibold text-zinc-950 dark:text-white">{cityFilter}</span>
               <span className="font-mono text-[11px] tabular-nums text-zinc-500 dark:text-zinc-400">
                 ({filteredCount})
               </span>
               <button
                 type="button"
-                onClick={onClearCountry}
-                aria-label={`Clear ${countryFilter} country filter`}
+                onClick={onClearCity}
+                aria-label={`Clear ${cityFilter} city filter`}
                 className="min-w-[44px] min-h-[44px] -my-1 rounded-lg flex items-center justify-center text-zinc-500 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          )}
+
+          {userCoords && (
+            <div className="pointer-events-auto inline-flex items-center gap-1.5 min-h-[44px] pl-3 pr-1 rounded-xl border border-sky-500/35 bg-white/95 dark:bg-zinc-950/92 backdrop-blur-md shadow-sm text-xs text-sky-700 dark:text-sky-300">
+              <LocateFixed className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span className="font-semibold">Near me</span>
+              <button
+                type="button"
+                onClick={onClearNearMe}
+                aria-label="Clear near me location"
+                className="min-w-[44px] min-h-[44px] -my-1 rounded-lg flex items-center justify-center text-sky-600 dark:text-sky-400 hover:text-sky-900 dark:hover:text-white hover:bg-sky-500/10 transition-colors cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>

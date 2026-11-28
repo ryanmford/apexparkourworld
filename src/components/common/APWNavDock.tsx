@@ -104,6 +104,7 @@ export const APWNavDock: React.FC<APWNavDockProps> = ({ activeKey, onSelect }) =
 
   return (
     <div
+      aria-hidden={hideDock}
       className={cn(
         "md:hidden fixed left-1/2 -translate-x-1/2 z-[75] px-4 w-full max-w-[392px] pointer-events-none flex justify-center items-center transition-[transform,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] will-change-transform",
         hideDock
@@ -116,7 +117,7 @@ export const APWNavDock: React.FC<APWNavDockProps> = ({ activeKey, onSelect }) =
         bottom: "max(12px, var(--safe-bottom))",
       }}
     >
-      <div className="relative pointer-events-auto w-full">
+      <div className={cn("relative w-full", hideDock ? "pointer-events-none" : "pointer-events-auto")}>
         <nav
           aria-label="Mobile Navigation"
           className="relative w-full rounded-full border backdrop-blur-2xl p-1 bg-white/80 border-black/[0.07] shadow-[0_20px_40px_rgba(0,0,0,0.12)] dark:bg-zinc-900/75 dark:border-white/10 dark:shadow-[0_20px_40px_rgba(0,0,0,0.55)]"
@@ -144,6 +145,7 @@ export const APWNavDock: React.FC<APWNavDockProps> = ({ activeKey, onSelect }) =
                   key={item.id}
                   type="button"
                   onClick={() => onSelect(item.id)}
+                  tabIndex={hideDock ? -1 : undefined}
                   aria-label={item.label}
                   title={item.label}
                   aria-current={active ? "page" : undefined}

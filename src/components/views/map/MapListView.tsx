@@ -1,6 +1,6 @@
 import React, { useRef } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { CheckCircle2, Compass, LocateFixed, WifiOff } from "lucide-react";
+import { CheckCircle2, ChevronDown, Compass, LocateFixed, WifiOff, X } from "lucide-react";
 import { cn } from "../../../lib/apw-utils";
 import { APWEmptyState } from "../../common/APWEmptyState";
 import type { Athlete, SpotRecord } from "../../../types";
@@ -13,20 +13,17 @@ import {
 
 interface MapListViewProps {
   topBarHeight: number;
-  spotsTotalCount: number;
   sortedListSpots: SpotRecord[];
   selectedSpotId: string | null;
   clearedSpotIdSet: Set<string>;
   pinnedAthlete: Athlete | null;
   distanceBySpotId: Map<string, number> | null;
-  availableCountries: Array<[string, number]>;
-  countryFilter: string;
-  onCountryChange: (country: string) => void;
   listSort: ListSortKey;
   onListSortChange: (sort: ListSortKey) => void;
   userCoords: GeoCoords | null;
   isLocating: boolean;
   onNearMe: () => void;
+  onClearNearMe: () => void;
   hasActiveFilters: boolean;
   onResetAllFilters: () => void;
   mapUnavailableReason: string | null;
@@ -40,20 +37,17 @@ interface MapListViewProps {
 
 export const MapListView: React.FC<MapListViewProps> = ({
   topBarHeight,
-  spotsTotalCount,
   sortedListSpots,
   selectedSpotId,
   clearedSpotIdSet,
   pinnedAthlete,
   distanceBySpotId,
-  availableCountries,
-  countryFilter,
-  onCountryChange,
   listSort,
   onListSortChange,
   userCoords,
   isLocating,
   onNearMe,
+  onClearNearMe,
   hasActiveFilters,
   onResetAllFilters,
   mapUnavailableReason,
@@ -76,7 +70,7 @@ export const MapListView: React.FC<MapListViewProps> = ({
   return (
     <div
       ref={listScrollRef}
-      className="absolute inset-0 z-[430] overflow-y-auto bg-[#f8fafc] dark:bg-[#030303] pb-[calc(6rem+var(--safe-bottom))] md:pb-12 px-3 sm:px-6"
+      className="absolute inset-0 z-10 overflow-y-auto bg-[#f8fafc] dark:bg-[#030303] pb-[calc(6rem+var(--safe-bottom))] md:pb-12 px-3 sm:px-6"
       style={{ paddingTop: topBarHeight + 12 }}
     >
       <div className="max-w-5xl mx-auto space-y-3">
@@ -99,54 +93,65 @@ export const MapListView: React.FC<MapListViewProps> = ({
           </div>
         )}
 
-        {/* List View Controls: Country Filter, Sort, Near Me */}
+        {/* List View Controls: Sort, Near Me */}
         <div className="flex flex-wrap items-center gap-2">
-          {availableCountries.length > 1 && (
+
+          <div className="relative inline-flex items-center">
             <select
-              aria-label="Filter spots by country"
-              value={countryFilter}
-              onChange={(e) => onCountryChange(e.target.value)}
-              className="min-h-[44px] px-3 rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-zinc-950 text-base text-zinc-900 dark:text-zinc-100 font-medium cursor-pointer"
+              aria-label="Sort spots"
+              value={listSort}
+              onChange={(e) => onListSortChange(e.target.value as ListSortKey)}
+              className="appearance-none min-h-[44px] pl-3.5 pr-9 rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-zinc-950 text-base text-zinc-900 dark:text-zinc-100 font-medium cursor-pointer"
             >
-              <option value="all">All countries ({spotsTotalCount})</option>
-              {availableCountries.map(([country, count]) => (
-                <option key={country} value={country}>
-                  {country} ({count})
-                </option>
-              ))}
+              <option value="newest">Sort: Newest set</option>
+              <option value="name">Sort: Name A–Z</option>
+              <option value="country">Sort: Country</option>
+              <option value="points">Sort: Points</option>
+              {userCoords && <option value="nearest">Sort: Nearest to me</option>}
             </select>
-          )}
-
-          <select
-            aria-label="Sort spots"
-            value={listSort}
-            onChange={(e) => onListSortChange(e.target.value as ListSortKey)}
-            className="min-h-[44px] px-3 rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-zinc-950 text-base text-zinc-900 dark:text-zinc-100 font-medium cursor-pointer"
-          >
-            <option value="newest">Sort: Newest set</option>
-            <option value="name">Sort: Name A–Z</option>
-            <option value="country">Sort: Country</option>
-            <option value="points">Sort: Points</option>
-            {userCoords && <option value="nearest">Sort: Nearest to me</option>}
-          </select>
-
-          <button
-            type="button"
-            onClick={onNearMe}
-            disabled={isLocating}
-            className={cn(
-              "inline-flex items-center gap-1.5 min-h-[44px] px-3.5 rounded-xl border font-display text-xs font-bold uppercase tracking-wider transition-colors cursor-pointer",
-              userCoords
-                ? "border-sky-500/40 bg-sky-500/10 text-sky-700 dark:text-sky-300"
-                : "border-zinc-200 dark:border-white/10 bg-white dark:bg-zinc-950 text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/10",
-            )}
-          >
-            <LocateFixed
-              className={cn("w-4 h-4", isLocating && "animate-pulse")}
+            <ChevronDown
+              className="pointer-events-none absolute right-2.5 w-4 h-4 text-zinc-500 dark:text-zinc-400"
               aria-hidden="true"
             />
-            <span>{isLocating ? "Locating..." : userCoords ? "Near me active" : "Near me"}</span>
-          </button>
+          </div>
+
+          {userCoords ? (
+            <div className="inline-flex items-center rounded-xl border border-sky-500/40 bg-sky-500/10 text-sky-700 dark:text-sky-300 overflow-hidden">
+              <button
+                type="button"
+                onClick={onNearMe}
+                disabled={isLocating}
+                className="inline-flex items-center gap-1.5 min-h-[44px] pl-3.5 pr-2 font-display text-xs font-bold uppercase tracking-wider hover:bg-sky-500/10 transition-colors cursor-pointer"
+              >
+                <LocateFixed
+                  className={cn("w-4 h-4", isLocating && "animate-pulse")}
+                  aria-hidden="true"
+                />
+                <span>{isLocating ? "Locating..." : "Near me"}</span>
+              </button>
+              <button
+                type="button"
+                onClick={onClearNearMe}
+                aria-label="Clear near me location"
+                className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center border-l border-sky-500/25 hover:bg-sky-500/15 transition-colors cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={onNearMe}
+              disabled={isLocating}
+              className="inline-flex items-center gap-1.5 min-h-[44px] px-3.5 rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-zinc-950 text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/10 font-display text-xs font-bold uppercase tracking-wider transition-colors cursor-pointer"
+            >
+              <LocateFixed
+                className={cn("w-4 h-4", isLocating && "animate-pulse")}
+                aria-hidden="true"
+              />
+              <span>{isLocating ? "Locating..." : "Near me"}</span>
+            </button>
+          )}
 
           {hasActiveFilters && (
             <button

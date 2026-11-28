@@ -1,8 +1,9 @@
-import type { Athlete } from "../types.ts";
+import type { Athlete, SpotRecord } from "../types.ts";
 import {
   formatCoachCredentials,
   formatSetterSummary,
   getAthleteTotalClips,
+  resolveCountryFromFlag,
 } from "./apw-utils.ts";
 
 export interface PageMeta {
@@ -12,6 +13,38 @@ export interface PageMeta {
   imageAlt: string;
   canonicalUrl?: string;
   jsonLd?: Record<string, unknown>;
+}
+
+/**
+ * Safely decodes a single URL path segment without throwing URIError on malformed percent-encoding.
+ */
+export function safeDecodeRouteSegment(raw: string): string | null {
+  try {
+    return decodeURIComponent(raw).trim();
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Resolves a spot from either a canonical spotId (`spot-...`), unprefixed id, or spot slug.
+ */
+export function resolveSpotLookup(
+  rawSpot: string,
+  spots: SpotRecord[],
+  bySpotId?: Map<string, SpotRecord>,
+): SpotRecord | null {
+  const key = (rawSpot || "").trim().toLowerCase();
+  if (!key || !/^[a-z0-9-]{1,200}$/.test(key)) return null;
+  if (bySpotId) {
+    const direct = bySpotId.get(key) || bySpotId.get(`spot-${key}`);
+    if (direct) return direct;
+  }
+  return (
+    spots.find(
+      (s) => s.id === key || s.id === `spot-${key}` || s.slug.toLowerCase() === key,
+    ) || null
+  );
 }
 
 export function getStaticRouteTitle(pathname: string): string {
@@ -31,6 +64,60 @@ export function escapeHtml(str: string): string {
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#39;");
+}
+
+export function describeSpot(spot: SpotRecord): string {
+  const trackLabel = spot.track === "speed" ? "Speed Course" : "Skill Challenge";
+  const loc = [spot.city, spot.state, spot.country].filter(Boolean).join(", ");
+  const details: string[] = [];
+  if (spot.lengthMeters) details.push(`${spot.lengthMeters}m`);
+  if (spot.points) details.push(`${spot.points} pts`);
+  if (spot.courseType) details.push(spot.courseType);
+  const detailStr = details.length > 0 ? ` (${details.join(" · ")})` : "";
+  const setterNames =
+    spot.leadNames.length > 0
+      ? spot.leadNames
+      : spot.assistNames.length > 0
+        ? spot.assistNames
+        : [];
+  const assistSuffix =
+    spot.leadNames.length > 0 && spot.assistNames.length > 0
+      ? ` with ${spot.assistNames.join(", ")}`
+      : "";
+  const setterStr =
+    setterNames.length > 0 ? ` Set by ${setterNames.join(", ")}${assistSuffix}.` : "";
+  return `${spot.name} — verified ${trackLabel}${detailStr}${loc ? ` in ${loc}` : ""}.${setterStr}`;
+}
+
+export function buildSpotJsonLd(
+  spot: SpotRecord,
+  canonicalUrl: string,
+  imageUrl: string,
+): Record<string, unknown> {
+  const hasAddress = Boolean(spot.city || spot.state || spot.country);
+  return {
+    "@context": "https://schema.org",
+    "@type": "SportsActivityLocation",
+    name: spot.name,
+    url: canonicalUrl,
+    image: imageUrl,
+    description: describeSpot(spot),
+    geo: {
+      "@type": "GeoCoordinates",
+      latitude: spot.lat,
+      longitude: spot.lng,
+    },
+    ...(hasAddress
+      ? {
+          address: {
+            "@type": "PostalAddress",
+            ...(spot.city ? { addressLocality: spot.city } : {}),
+            ...(spot.state ? { addressRegion: spot.state } : {}),
+            ...(spot.country ? { addressCountry: spot.country } : {}),
+          },
+        }
+      : {}),
+  };
 }
 
 export function describeAthlete(athlete: Athlete): string {
@@ -77,6 +164,8 @@ export function buildAthleteJsonLd(
       : section === "setter"
         ? "Parkour Course Setter"
         : "Parkour Athlete";
+  const verifiedNationality =
+    athlete.homeCountry || (athlete.flag ? resolveCountryFromFlag(athlete.flag) : "");
   return {
     "@context": "https://schema.org",
     "@type": "Person",
@@ -89,7 +178,7 @@ export function buildAthleteJsonLd(
       "@type": "SportsOrganization",
       name: "APEX PARKOUR WORLD",
     },
-    ...(athlete.countries.length > 0 ? { nationality: athlete.countries[0] } : {}),
+    ...(verifiedNationality ? { nationality: verifiedNationality } : {}),
   };
 }
 

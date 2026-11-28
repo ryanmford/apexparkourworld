@@ -13,8 +13,8 @@ import type { Athlete, ProfileSection } from "../../types";
 
 interface HomeViewProps {
   onSelectAthlete: (athlete: Athlete, section?: ProfileSection) => void;
-  onSelectSlug: (slug: string) => void;
-  onSelectSpot?: (spotId: string) => void;
+  onSelectSlug: (slug: string, preferredSection?: ProfileSection) => void;
+  onSelectSpot?: (spotId: string, options?: { setterSlug?: string; isMultiSpot?: boolean }) => void;
   onCompareAthlete?: (athlete: Athlete, section?: ProfileSection) => void;
 }
 

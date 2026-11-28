@@ -84,6 +84,16 @@ export interface SpotRecord {
   courseId?: number;
 }
 
+export interface SetterCourseMeta {
+  id: string;
+  track: "speed" | "skill";
+  name: string;
+  city: string;
+  country: string;
+  leadSlugs: string[];
+  assistSlugs: string[];
+}
+
 export interface CurriculumAssignment {
   number: number;
   title: string;
@@ -203,6 +213,7 @@ export interface ComputedAPWState {
   coaches: Athlete[];
   allAthletes: Athlete[];
   spots: SpotRecord[];
+  unmappedCourses?: SetterCourseMeta[];
   courseIndex?: string[];
   courseLabels?: string[];
   recentEvents: TickerEvent[];
@@ -222,6 +233,7 @@ export interface SerializedAPWSnapshot {
   courseIndex?: string[];
   courseLabels?: string[];
   spots?: SpotRecord[];
+  unmappedCourses?: SetterCourseMeta[];
   allAthletes: Athlete[];
   recentEvents: TickerEvent[];
   kpiStats: KpiStats;

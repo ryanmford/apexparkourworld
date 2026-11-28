@@ -80,7 +80,11 @@ export async function fetchAthleteDetail(
             const incomingMissingTracks =
               Boolean(existingSummary) &&
               ((existingSummary.speedRuns > 0 && payload.athlete.speedRuns === 0) ||
-                (existingSummary.skillRuns > 0 && payload.athlete.skillRuns === 0));
+                (existingSummary.skillRuns > 0 && payload.athlete.skillRuns === 0) ||
+                ((existingSummary.setterStats?.totalSets || 0) > 0 &&
+                  (!(payload.athlete.setterStats?.totalSets) ||
+                    !Array.isArray(payload.athlete.setterCourses) ||
+                    payload.athlete.setterCourses.length === 0)));
             if (!incomingMissingTracks) {
               useDataStore.getState().hydrateAthleteDetail(payload.athlete);
               void saveCachedAthleteDetail(normalized, payload.athlete);
@@ -104,7 +108,11 @@ export async function fetchAthleteDetail(
       const cachedLooksDegraded =
         Boolean(cached && existingSummary) &&
         ((existingSummary.speedRuns > 0 && (cached?.speedRuns || 0) === 0) ||
-          (existingSummary.skillRuns > 0 && (cached?.skillRuns || 0) === 0));
+          (existingSummary.skillRuns > 0 && (cached?.skillRuns || 0) === 0) ||
+          ((existingSummary.setterStats?.totalSets || 0) > 0 &&
+            (!(cached?.setterStats?.totalSets) ||
+              !Array.isArray(cached?.setterCourses) ||
+              cached.setterCourses.length === 0)));
       if (cached && cached.slug && !cachedLooksDegraded) {
         useDataStore.getState().hydrateAthleteDetail(cached);
         useDataStore.getState().setDetailLoading(normalized, false);

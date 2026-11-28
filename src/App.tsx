@@ -337,29 +337,42 @@ export default function App() {
   );
 
   const handleSelectSlug = useCallback(
-    (slug: string) => {
+    (slug: string, preferredSection?: ProfileSection) => {
       const target = bySlug[slug];
       if (target) {
-        handleSelectAthlete(target);
+        handleSelectAthlete(target, preferredSection);
       } else {
-        openProfile(slug, "players");
+        openProfile(slug, preferredSection || "players");
       }
     },
     [bySlug, handleSelectAthlete, openProfile],
   );
 
   const handleViewOnMap = useCallback(
-    (params: { setterSlug?: string; spotId?: string; country?: string; query?: string }) => {
+    (params: {
+      setterSlug?: string;
+      spotId?: string;
+      country?: string;
+      city?: string;
+      query?: string;
+    }) => {
       setModalNav({ items: [], index: -1 });
       setIsCompareOpen(false);
       openedInAppRef.current = false;
       const searchParams = new URLSearchParams();
       if (params.setterSlug) searchParams.set("setter", params.setterSlug);
       if (params.country) searchParams.set("country", params.country);
+      if (params.city) searchParams.set("city", params.city);
       if (params.query) searchParams.set("q", params.query);
       if (params.spotId) {
         const matchedSpot = spots.find((s) => s.id === params.spotId || s.slug === params.spotId);
-        if (matchedSpot && !params.setterSlug && !params.country && !params.query) {
+        if (
+          matchedSpot &&
+          !params.setterSlug &&
+          !params.country &&
+          !params.city &&
+          !params.query
+        ) {
           navigate(`/map/${encodeURIComponent(matchedSpot.slug)}`);
           return;
         }
@@ -372,7 +385,11 @@ export default function App() {
   );
 
   const handleSelectSpot = useCallback(
-    (spotId: string) => {
+    (spotId: string, options?: { setterSlug?: string; isMultiSpot?: boolean }) => {
+      if (options?.isMultiSpot && options?.setterSlug) {
+        navigate(`/map?setter=${encodeURIComponent(options.setterSlug)}`);
+        return;
+      }
       const matched = spots.find((s) => s.id === spotId || s.slug === spotId);
       if (matched) {
         navigate(`/map/${encodeURIComponent(matched.slug)}`);

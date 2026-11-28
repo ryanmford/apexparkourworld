@@ -41,6 +41,7 @@ interface SearchItem {
   athlete?: Athlete;
   section?: ProfileSection;
   matchedCourse?: string;
+  matchedSetCourse?: string;
   actionLabel?: string;
   actionMeta?: string;
   actionRun?: () => void;
@@ -59,6 +60,7 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({ onSelectAthlet
   const allAthletes = useDataStore((s) => s.allAthletes);
   const bySlug = useDataStore((s) => s.bySlug);
   const spots = useDataStore((s) => s.spots);
+  const unmappedCourses = useDataStore((s) => s.unmappedCourses);
   const courseIndex = useDataStore((s) => s.courseIndex);
   const courseLabels = useDataStore((s) => s.courseLabels);
   const navigate = useNavigate();
@@ -140,6 +142,25 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({ onSelectAthlet
         ),
       })),
     [spots],
+  );
+
+  const indexedUnmappedCourses = useMemo(
+    () =>
+      (unmappedCourses || []).map((course) => {
+        const setterNames = [...course.leadSlugs, ...course.assistSlugs]
+          .map((slug) => bySlug[slug]?.name || "")
+          .filter(Boolean)
+          .join(" ");
+        return {
+          course,
+          normName: normalizeForSearch(course.name),
+          normCity: normalizeForSearch(course.city),
+          hay: normalizeForSearch(
+            `${course.name} ${course.city} ${course.country} ${course.track} ${setterNames}`,
+          ),
+        };
+      }),
+    [unmappedCourses, bySlug],
   );
 
   const items = useMemo<SearchItem[]>(() => {
@@ -319,11 +340,34 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({ onSelectAthlet
 
       if (setterMatch && !seenSetterSlugs.has(athlete.slug) && (!seenPrimarySlugs.has(athlete.slug) || wantsSetterIntent)) {
         seenSetterSlugs.add(athlete.slug);
+        let matchedSetCourse: string | undefined;
+        if (!directMatch && norm.length >= 2) {
+          if (
+            athlete.setterCourseIds &&
+            athlete.setterCourseIds.length > 0 &&
+            courseIndex.length > 0
+          ) {
+            const hitId = athlete.setterCourseIds.find((id) => {
+              const cKey = courseIndex[id];
+              return Boolean(cKey && terms.every((t) => cKey.includes(t)));
+            });
+            if (hitId !== undefined) {
+              matchedSetCourse = courseLabels[hitId] || courseIndex[hitId];
+            }
+          } else if (athlete.setterCourses && athlete.setterCourses.length > 0) {
+            const hitSet = athlete.setterCourses.find((sc) => {
+              const cKey = normalizeForSearch(sc.name);
+              return terms.every((t) => cKey.includes(t));
+            });
+            if (hitSet) matchedSetCourse = hitSet.name;
+          }
+        }
         setterMatches.push({
           key: `setter-${athlete.slug}`,
           group: "Setters",
           athlete,
           section: "setters",
+          matchedSetCourse,
         });
       }
 
@@ -368,9 +412,11 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({ onSelectAthlet
       }
     }
 
-    if (norm.length >= 2 && indexedSpots.length > 0) {
+    let mappedSpotMatchCount = 0;
+    if (norm.length >= 2 && (indexedSpots.length > 0 || indexedUnmappedCourses.length > 0)) {
       for (const entry of indexedSpots) {
         if (terms.every((t) => entry.hay.includes(t))) {
+          mappedSpotMatchCount += 1;
           let score = 10;
           if (entry.normName === norm) score = 100;
           else if (entry.normName.startsWith(norm)) score = 70;
@@ -396,12 +442,61 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({ onSelectAthlet
           });
         }
       }
+
+      for (const entry of indexedUnmappedCourses) {
+        if (terms.every((t) => entry.hay.includes(t))) {
+          let score = 8;
+          if (entry.normName === norm) score = 95;
+          else if (entry.normName.startsWith(norm)) score = 65;
+          else if (terms.every((t) => entry.normName.includes(t))) score = 40;
+          else if (entry.normCity.startsWith(norm)) score = 20;
+
+          const { course } = entry;
+          const loc = [course.city, course.country].filter(Boolean).join(", ");
+          const trackLabel = course.track === "speed" ? "Speed" : "Skill";
+          const primarySlug = course.leadSlugs[0] || course.assistSlugs[0];
+          const primarySetter = primarySlug ? bySlug[primarySlug] : undefined;
+          scoredSpots.push({
+            score,
+            item: {
+              key: `unmapped-${course.id}`,
+              group: "Spots",
+              actionLabel: course.name,
+              actionMeta: `${trackLabel} · No GPS${loc ? ` · ${loc}` : ""}`,
+              actionIcon: MapPin,
+              actionRun: () => {
+                if (primarySetter) {
+                  selectAthlete(primarySetter, "setters");
+                } else {
+                  handleClose();
+                  navigate(`/setters?q=${encodeURIComponent(course.name)}`);
+                }
+              },
+            },
+          });
+        }
+      }
     }
 
     const spotMatches = scoredSpots
       .sort((a, b) => b.score - a.score || (a.item.actionLabel || "").localeCompare(b.item.actionLabel || ""))
       .slice(0, 5)
       .map((entry) => entry.item);
+
+    if (mappedSpotMatchCount > 5) {
+      const trimmedQuery = deferredQuery.trim();
+      spotMatches.push({
+        key: "spots-view-all-map",
+        group: "Spots",
+        actionLabel: `View all ${mappedSpotMatchCount} matching spots on map`,
+        actionMeta: `Open Global Spot Map filtered for "${trimmedQuery}"`,
+        actionIcon: MapIcon,
+        actionRun: () => {
+          handleClose();
+          navigate(`/map?q=${encodeURIComponent(trimmedQuery)}`);
+        },
+      });
+    }
 
     const rankSort = (a: SearchItem, b: SearchItem) => {
       const aa = a.athlete!;
@@ -447,8 +542,10 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({ onSelectAthlet
     navigate,
     pinnedAthleteSlug,
     recentSearchSlugs,
+    selectAthlete,
     setSubmitModalOpen,
     indexedSpots,
+    indexedUnmappedCourses,
   ]);
 
   useEffect(() => {
@@ -663,6 +760,10 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({ onSelectAthlet
                                     <span className="text-zinc-700 dark:text-zinc-300 font-medium truncate">
                                       Course: {item.matchedCourse}
                                     </span>
+                                  ) : item.matchedSetCourse ? (
+                                    <span className="text-zinc-700 dark:text-zinc-300 font-medium truncate">
+                                      Set: {item.matchedSetCourse}
+                                    </span>
                                   ) : (
                                     <>
                                       {athlete.totalRuns > 0 && (
@@ -687,14 +788,20 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({ onSelectAthlet
                                           {formatCoachCredentials(athlete.coaching, { compact: true })}
                                         </span>
                                       )}
-                                      {athlete.countries[0] && (
-                                        <span>
-                                          {athlete.totalRuns > 0 || setterTotal > 0 || athlete.coaching
-                                            ? "· "
-                                            : ""}
-                                          {athlete.countries[0]}
-                                        </span>
-                                      )}
+                                      {(() => {
+                                        const displayCountry = isSetterView
+                                          ? athlete.setterStats?.countries?.[0] || athlete.countries[0]
+                                          : athlete.countries[0];
+                                        if (!displayCountry) return null;
+                                        return (
+                                          <span>
+                                            {athlete.totalRuns > 0 || setterTotal > 0 || athlete.coaching
+                                              ? "· "
+                                              : ""}
+                                            {displayCountry}
+                                          </span>
+                                        );
+                                      })()}
                                     </>
                                   )}
                                 </div>

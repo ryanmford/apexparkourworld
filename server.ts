@@ -10,9 +10,13 @@ import { computeAPWState, validateMinimumFeedIntegrity } from "./src/lib/apw-com
 import { fetchAPWPayloads, type MemberTabCacheEntry } from "./src/lib/apw-sheets.ts";
 import {
   buildAthleteJsonLd,
+  buildSpotJsonLd,
   describeAthlete,
+  describeSpot,
   getStaticRouteTitle,
   injectMetaTags,
+  resolveSpotLookup,
+  safeDecodeRouteSegment,
 } from "./src/lib/apw-meta.ts";
 import {
   buildAthleteOgSvg,
@@ -655,6 +659,7 @@ interface DynamicMeta {
   notFound?: boolean;
   athlete?: Athlete;
   section?: "player" | "setter" | "coach";
+  spot?: SpotRecord;
 }
 
 function getDynamicMeta(
@@ -677,28 +682,43 @@ function getDynamicMeta(
   if (!match) {
     if (pathname.startsWith("/map")) {
       const mapSlugMatch = pathname.match(/^\/map\/([^/?#]+)\/?$/i);
-      const rawSpot =
-        typeof query?.spot === "string"
+      const decodedPathSpot = mapSlugMatch ? safeDecodeRouteSegment(mapSlugMatch[1]) : null;
+      if (mapSlugMatch && decodedPathSpot === null) {
+        return {
+          title: "Spot Not Found | APEX PARKOUR WORLD",
+          description: "This parkour spot could not be found on the APEX PARKOUR WORLD Global Spot Map.",
+          imagePath: "/api/og.png?view=map",
+          imageAlt: "APEX PARKOUR WORLD Global Spot Map",
+          canonicalPath: "/map",
+          notFound: true,
+        };
+      }
+      const rawSpot = decodedPathSpot
+        ? decodedPathSpot.toLowerCase()
+        : typeof query?.spot === "string"
           ? query.spot.trim().toLowerCase()
-          : mapSlugMatch
-            ? decodeURIComponent(mapSlugMatch[1]).trim().toLowerCase()
-            : "";
-      if (rawSpot && /^[a-z0-9-]{1,120}$/.test(rawSpot)) {
-        const spot =
-          cache.bySpotId.get(rawSpot) ||
-          cache.bySpotId.get(`spot-${rawSpot}`) ||
-          cache.data.spots.find((s) => s.slug === rawSpot);
+          : "";
+      if (rawSpot) {
+        const spot = resolveSpotLookup(rawSpot, cache.data.spots, cache.bySpotId);
         if (spot) {
           const trackLabel = spot.track === "speed" ? "Speed Course" : "Skill Challenge";
-          const loc = [spot.city, spot.state, spot.country].filter(Boolean).join(", ");
-          const setterStr =
-            spot.leadNames.length > 0 ? ` Set by ${spot.leadNames.join(", ")}.` : "";
           return {
             title: `${spot.name} (${trackLabel}) | APEX PARKOUR WORLD`,
-            description: `${spot.name} — verified ${trackLabel}${loc ? ` in ${loc}` : ""}.${setterStr}`,
+            description: describeSpot(spot),
             imagePath: `/api/og.png?spot=${encodeURIComponent(spot.id)}`,
             imageAlt: `${spot.name} — APEX PARKOUR WORLD Spot Map`,
             canonicalPath: `/map/${encodeURIComponent(spot.slug)}`,
+            spot,
+          };
+        }
+        if (mapSlugMatch) {
+          return {
+            title: "Spot Not Found | APEX PARKOUR WORLD",
+            description: "This parkour spot could not be found on the APEX PARKOUR WORLD Global Spot Map.",
+            imagePath: "/api/og.png?view=map",
+            imageAlt: "APEX PARKOUR WORLD Global Spot Map",
+            canonicalPath: "/map",
+            notFound: true,
           };
         }
       }
@@ -798,7 +818,9 @@ function renderHtmlWithMeta(template: string, meta: DynamicMeta, origin: string)
   const jsonLd =
     meta.athlete && meta.section
       ? buildAthleteJsonLd(meta.athlete, canonicalUrl, imageUrl, meta.section)
-      : undefined;
+      : meta.spot
+        ? buildSpotJsonLd(meta.spot, canonicalUrl, imageUrl)
+        : undefined;
 
   let html = injectMetaTags(template, {
     title: meta.title,
@@ -959,7 +981,7 @@ async function startServer() {
       const rawSlug = typeof req.query.slug === "string" ? req.query.slug.trim().toLowerCase() : "";
       const safeSlug = /^[a-z0-9-]{1,80}$/.test(rawSlug) ? rawSlug : "";
       const rawSpot = typeof req.query.spot === "string" ? req.query.spot.trim().toLowerCase() : "";
-      const safeSpot = /^[a-z0-9-]{1,120}$/.test(rawSpot) ? rawSpot : "";
+      const safeSpot = /^[a-z0-9-]{1,200}$/.test(rawSpot) ? rawSpot : "";
       const rawType = typeof req.query.type === "string" ? req.query.type.trim().toLowerCase() : "";
       const preferredType: "player" | "setter" | "coach" =
         rawType === "coach" ? "coach" : rawType === "setter" ? "setter" : "player";
@@ -985,7 +1007,7 @@ async function startServer() {
       }
 
       const currentEtag = cache.directory.etag;
-      const spot = safeSpot ? cache.bySpotId.get(safeSpot) || null : null;
+      const spot = safeSpot ? resolveSpotLookup(safeSpot, cache.data.spots, cache.bySpotId) : null;
       const athlete = !spot && safeSlug ? cache.bySlug.get(safeSlug) || null : null;
 
       const cacheKey = spot
@@ -1053,7 +1075,9 @@ async function startServer() {
         const isDeepProfile = /^\/(players|setters|coaches)\/[a-z0-9-]+\/?$/i.test(req.path);
         const spotQuery = typeof req.query.spot === "string" ? req.query.spot : undefined;
         const setterQuery = typeof req.query.setter === "string" ? req.query.setter : undefined;
-        const isDeepMap = req.path.startsWith("/map") && Boolean(spotQuery || setterQuery);
+        const isDeepMap =
+          /^\/map\/[^/]+\/?$/i.test(req.path) ||
+          (req.path.startsWith("/map") && Boolean(spotQuery || setterQuery));
         const cache = isDeepProfile || isDeepMap ? await getSnapshotWithShortWait(2000) : snapshotCache;
         const meta = getDynamicMeta(req.path, cache, { spot: spotQuery, setter: setterQuery });
         const html = renderHtmlWithMeta(template, meta, getRequestOrigin(req));
@@ -1088,15 +1112,21 @@ async function startServer() {
       }),
     );
 
-    app.get("*", async (req, res) => {
-      const isDeepProfile = /^\/(players|setters|coaches)\/[a-z0-9-]+\/?$/i.test(req.path);
-      const spotQuery = typeof req.query.spot === "string" ? req.query.spot : undefined;
-      const setterQuery = typeof req.query.setter === "string" ? req.query.setter : undefined;
-      const isDeepMap = req.path.startsWith("/map") && Boolean(spotQuery || setterQuery);
-      const cache = isDeepProfile || isDeepMap ? await getSnapshotWithShortWait(2000) : snapshotCache;
-      const meta = getDynamicMeta(req.path, cache, { spot: spotQuery, setter: setterQuery });
-      const html = renderHtmlWithMeta(prodIndexTemplate, meta, getRequestOrigin(req));
-      return await sendCompressedHtml(req, res, html, meta.notFound ? 404 : 200);
+    app.get("*", async (req, res, next) => {
+      try {
+        const isDeepProfile = /^\/(players|setters|coaches)\/[a-z0-9-]+\/?$/i.test(req.path);
+        const spotQuery = typeof req.query.spot === "string" ? req.query.spot : undefined;
+        const setterQuery = typeof req.query.setter === "string" ? req.query.setter : undefined;
+        const isDeepMap =
+          /^\/map\/[^/]+\/?$/i.test(req.path) ||
+          (req.path.startsWith("/map") && Boolean(spotQuery || setterQuery));
+        const cache = isDeepProfile || isDeepMap ? await getSnapshotWithShortWait(2000) : snapshotCache;
+        const meta = getDynamicMeta(req.path, cache, { spot: spotQuery, setter: setterQuery });
+        const html = renderHtmlWithMeta(prodIndexTemplate, meta, getRequestOrigin(req));
+        return await sendCompressedHtml(req, res, html, meta.notFound ? 404 : 200);
+      } catch (e) {
+        return next(e);
+      }
     });
   }
 

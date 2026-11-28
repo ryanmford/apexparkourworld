@@ -7,6 +7,7 @@ import type {
   RunLog,
   SerializedAPWSnapshot,
   SetterCourseLog,
+  SetterCourseMeta,
   SetterStats,
   SpotRecord,
   ThemeMode,
@@ -1315,6 +1316,7 @@ export function serializeSnapshot(state: ComputedAPWState): SerializedAPWSnapsho
     courseIndex: state.courseIndex,
     courseLabels: state.courseLabels,
     spots: state.spots,
+    unmappedCourses: state.unmappedCourses,
     allAthletes: state.allAthletes,
     recentEvents: state.recentEvents,
     kpiStats: state.kpiStats,
@@ -1453,11 +1455,55 @@ export function serializeDirectorySnapshot(state: ComputedAPWState): SerializedA
     courseIndex,
     courseLabels,
     spots: remappedSpots,
+    unmappedCourses: state.unmappedCourses,
     allAthletes: leanAthletes,
     recentEvents: state.recentEvents,
     kpiStats: state.kpiStats,
     generatedAt: state.generatedAt,
   };
+}
+
+/**
+ * Returns the set of `${track}:${normalizeSpotKey(name)}` keys that appear more than once
+ * in `spots` (same course name in different cities/countries) so run-to-spot matching can
+ * disambiguate by location instead of cross-crediting both spots.
+ */
+export function getCollidingSpotNameKeys(spots: SpotRecord[]): Set<string> {
+  const counts = new Map<string, number>();
+  for (const spot of spots) {
+    const key = `${spot.track}:${normalizeSpotKey(spot.name)}`;
+    counts.set(key, (counts.get(key) || 0) + 1);
+  }
+  const collisions = new Set<string>();
+  for (const [key, count] of counts.entries()) {
+    if (count > 1) collisions.add(key);
+  }
+  return collisions;
+}
+
+/**
+ * Canonical run-to-spot match helper used across MapView and SpotInspectorDrawer.
+ * Uses `normalizeSpotKey` (matching `apw-compute.ts` courseId construction 1:1) and
+ * disambiguates same-name courses across cities/countries whenever location metadata exists.
+ */
+export function doesRunMatchSpot(
+  run: { track: Track; course: string; city?: string; country?: string },
+  spot: SpotRecord,
+  collidingKeys?: Set<string>,
+): boolean {
+  if (run.track !== spot.track) return false;
+  const runNorm = normalizeSpotKey(run.course);
+  const spotNorm = normalizeSpotKey(spot.name);
+  if (!runNorm || runNorm !== spotNorm) return false;
+  if (collidingKeys?.has(`${spot.track}:${spotNorm}`)) {
+    const runCity = normalizeForSearch(run.city);
+    const spotCity = normalizeForSearch(spot.city);
+    if (spotCity && (!runCity || runCity !== spotCity)) return false;
+    const runCountry = normalizeForSearch(run.country);
+    const spotCountry = normalizeForSearch(spot.country);
+    if (spotCountry && (!runCountry || runCountry !== spotCountry)) return false;
+  }
+  return true;
 }
 
 export function hydrateSnapshot(
@@ -1470,13 +1516,24 @@ export function hydrateSnapshot(
     "courseLabels" in raw && Array.isArray(raw.courseLabels) ? raw.courseLabels : undefined;
   const spots: SpotRecord[] =
     "spots" in raw && Array.isArray(raw.spots) ? raw.spots : [];
+  const unmappedCourses: SetterCourseMeta[] | undefined =
+    "unmappedCourses" in raw && Array.isArray(raw.unmappedCourses)
+      ? raw.unmappedCourses
+      : undefined;
 
-  // Build fallback setter geography & course names from spots so older cached snapshots
+  // Build fallback setter geography & course names from spots + unmappedCourses so older cached snapshots
   // without setterStats.countries / setterCourseIds still filter & search accurately on /setters.
   const spotCountriesBySetter = new Map<string, Set<string>>();
   const spotCitiesBySetter = new Map<string, Set<string>>();
   const spotNamesBySetter = new Map<string, Set<string>>();
-  for (const spot of spots) {
+  const setterCourseSources: Array<{
+    name: string;
+    city: string;
+    country: string;
+    leadSlugs: string[];
+    assistSlugs: string[];
+  }> = [...spots, ...(unmappedCourses || [])];
+  for (const spot of setterCourseSources) {
     const slugs = [...(spot.leadSlugs || []), ...(spot.assistSlugs || [])];
     for (const slug of slugs) {
       if (spot.name) {
@@ -1579,6 +1636,7 @@ export function hydrateSnapshot(
     coaches,
     allAthletes,
     spots,
+    unmappedCourses,
     courseIndex,
     courseLabels,
     recentEvents: Array.isArray(raw.recentEvents) ? raw.recentEvents : [],

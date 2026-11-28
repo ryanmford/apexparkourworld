@@ -7,8 +7,7 @@ import type {
   PointLike,
   Popup as MapboxPopup,
 } from "mapbox-gl";
-import "mapbox-gl/dist/mapbox-gl.css";
-import { Layers, List, LocateFixed, Map as MapIcon, Minus, Plus, RotateCcw, WifiOff } from "lucide-react";
+import { Layers, LocateFixed, Minus, Plus, RotateCcw } from "lucide-react";
 import { cn } from "../../../lib/apw-utils";
 import type { SpotRecord, ThemeMode } from "../../../types";
 import {
@@ -23,6 +22,8 @@ import {
   SELECTED_HALO_LAYER_ID,
   SELECTED_SOURCE_ID,
   SPOTS_SOURCE_ID,
+  STACK_COUNT_LAYER_ID,
+  STACK_RING_LAYER_ID,
   USER_DOT_LAYER_ID,
   USER_HALO_LAYER_ID,
   USER_LOCATION_SOURCE_ID,
@@ -69,12 +70,9 @@ interface MapCanvasProps {
   onNearMe: () => void;
   onSelectSpot: (spot: SpotRecord | null) => void;
   onOpenStackedPicker: (spots: SpotRecord[]) => void;
-  showMapUnavailableOverlay: boolean;
-  mapUnavailableReason: string | null;
-  onSwitchToList: () => void;
 }
 
-const createHoverPopupNode = (spot: SpotRecord): HTMLDivElement => {
+const createHoverPopupNode = (spot: SpotRecord, stackCount = 1): HTMLDivElement => {
   const root = document.createElement("div");
   root.className = "apw-map-popup-inner";
 
@@ -99,6 +97,14 @@ const createHoverPopupNode = (spot: SpotRecord): HTMLDivElement => {
   const loc = [spot.city, spot.country].filter(Boolean).join(", ");
   sub.textContent = loc ? `${trackLabel} · ${loc}` : trackLabel;
   root.appendChild(sub);
+
+  if (stackCount > 1) {
+    const extra = stackCount - 1;
+    const stackRow = document.createElement("div");
+    stackRow.className = "apw-map-popup-stack";
+    stackRow.textContent = `+${extra} more ${extra === 1 ? "spot" : "spots"} here · click to pick`;
+    root.appendChild(stackRow);
+  }
 
   return root;
 };
@@ -132,9 +138,6 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
       onNearMe,
       onSelectSpot,
       onOpenStackedPicker,
-      showMapUnavailableOverlay,
-      mapUnavailableReason,
-      onSwitchToList,
     },
     ref,
   ) => {
@@ -144,8 +147,11 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
     const mapboxModuleRef = useRef<typeof import("mapbox-gl").default | null>(null);
     const currentStyleUrlRef = useRef<string>("");
     const lastFocusedSpotRef = useRef<string>("");
+    const hadSelectedSpotRef = useRef(false);
     const pendingFlySpotIdRef = useRef<string | null>(null);
     const lastFittedKeyRef = useRef<string>("");
+    const styleLoadTimeoutRef = useRef<number | null>(null);
+    const contextLostCleanupRef = useRef<(() => void) | null>(null);
 
     const getFlyToPadding = useCallback(
       (withInspector: boolean): PaddingOptions => {
@@ -155,14 +161,16 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
         }
         const isDesktop = window.innerWidth >= 768;
         if (withInspector) {
-          return isDesktop
-            ? { top, bottom: 48, left: 428, right: 72 }
-            : {
-                top,
-                bottom: Math.min(420, Math.round(window.innerHeight * 0.44)),
-                left: 24,
-                right: 24,
-              };
+          if (isDesktop) {
+            return { top, bottom: 48, left: 428, right: 72 };
+          }
+          const maxSafeBottom = Math.max(240, window.innerHeight - top - 140);
+          return {
+            top,
+            bottom: Math.min(Math.round(window.innerHeight * 0.62), maxSafeBottom),
+            left: 24,
+            right: 24,
+          };
         }
         return isDesktop
           ? { top, bottom: 64, left: 56, right: 72 }
@@ -172,6 +180,14 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
     );
 
     const teardownMap = useCallback(() => {
+      if (styleLoadTimeoutRef.current !== null) {
+        window.clearTimeout(styleLoadTimeoutRef.current);
+        styleLoadTimeoutRef.current = null;
+      }
+      if (contextLostCleanupRef.current) {
+        contextLostCleanupRef.current();
+        contextLostCleanupRef.current = null;
+      }
       if (popupRef.current) {
         popupRef.current.remove();
         popupRef.current = null;
@@ -344,6 +360,28 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
         });
       }
 
+      if (!map.getLayer(STACK_RING_LAYER_ID)) {
+        map.addLayer({
+          id: STACK_RING_LAYER_ID,
+          type: "circle",
+          source: SPOTS_SOURCE_ID,
+          filter: [
+            "all",
+            ["!", ["has", "point_count"]],
+            [">", ["get", "stackCount"], 1],
+            ["==", ["get", "isStackTop"], 1],
+          ],
+          paint: {
+            "circle-color": isDarkVisual ? "#ffffff" : "#09090b",
+            "circle-opacity": 0.14,
+            "circle-radius": 15,
+            "circle-stroke-width": 1.5,
+            "circle-stroke-color": isDarkVisual ? "#ffffff" : "#09090b",
+            "circle-stroke-opacity": 0.55,
+          },
+        });
+      }
+
       if (!map.getLayer(POINT_LAYER_ID)) {
         map.addLayer({
           id: POINT_LAYER_ID,
@@ -360,9 +398,38 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
               "#a855f7",
               "#3b82f6",
             ],
-            "circle-radius": ["interpolate", ["linear"], ["zoom"], 2, 5.5, 8, 7.5, 14, 9.5],
+            "circle-radius": [
+              "case",
+              [">", ["get", "stackCount"], 1],
+              11,
+              ["interpolate", ["linear"], ["zoom"], 2, 5.5, 8, 7.5, 14, 9.5],
+            ],
             "circle-stroke-width": ["case", ["==", ["get", "cleared"], 1], 3, 2],
             "circle-stroke-color": ["case", ["==", ["get", "cleared"], 1], "#10b981", pinStroke],
+          },
+        });
+      }
+
+      if (!map.getLayer(STACK_COUNT_LAYER_ID)) {
+        map.addLayer({
+          id: STACK_COUNT_LAYER_ID,
+          type: "symbol",
+          source: SPOTS_SOURCE_ID,
+          filter: [
+            "all",
+            ["!", ["has", "point_count"]],
+            [">", ["get", "stackCount"], 1],
+            ["==", ["get", "isStackTop"], 1],
+          ],
+          layout: {
+            "text-field": ["to-string", ["get", "stackCount"]],
+            "text-font": ["DIN Offc Pro Bold", "Arial Unicode MS Bold"],
+            "text-size": 11,
+            "text-allow-overlap": true,
+            "text-ignore-placement": true,
+          },
+          paint: {
+            "text-color": "#ffffff",
           },
         });
       }
@@ -454,7 +521,10 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
       const initMap = async () => {
         let mapboxgl: typeof import("mapbox-gl").default;
         try {
-          const mod = await import("mapbox-gl");
+          const [mod] = await Promise.all([
+            import("mapbox-gl"),
+            import("mapbox-gl/dist/mapbox-gl.css"),
+          ]);
           mapboxgl = mod.default;
           mapboxModuleRef.current = mapboxgl;
         } catch {
@@ -491,12 +561,42 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
             maxZoom: 19,
             attributionControl: false,
           });
+          mapInstance.addControl(
+            new mapboxgl.AttributionControl({ compact: true }),
+            "bottom-left",
+          );
         } catch {
           onMapInitError("Unable to initialize Mapbox WebGL canvas. Browse spots in List view.");
           return;
         }
 
-        mapInstance.addControl(new mapboxgl.AttributionControl({ compact: true }), "bottom-right");
+        // Handle WebGL context loss gracefully so users can recover or switch to List view
+        const canvasEl = mapInstance.getCanvas();
+        const handleContextLost = (event: Event) => {
+          event.preventDefault();
+          teardownMap();
+          onMapInitError(
+            "WebGL map context was interrupted. Tap Retry map or browse spots in List view.",
+          );
+        };
+        canvasEl.addEventListener("webglcontextlost", handleContextLost, false);
+        contextLostCleanupRef.current = () => {
+          canvasEl.removeEventListener("webglcontextlost", handleContextLost, false);
+        };
+
+        // Timeout guard if style tiles never finish loading (e.g., restricted network/firewall)
+        if (styleLoadTimeoutRef.current !== null) {
+          window.clearTimeout(styleLoadTimeoutRef.current);
+        }
+        styleLoadTimeoutRef.current = window.setTimeout(() => {
+          styleLoadTimeoutRef.current = null;
+          if (!cancelled && mapRef.current === mapInstance) {
+            teardownMap();
+            onMapInitError(
+              "Interactive map timed out while loading. Tap Retry map or browse spots in List view.",
+            );
+          }
+        }, 12000);
 
         // Lightweight desktop-only hover popup (XSS-safe DOM nodes, fine pointer only)
         const supportsFinePointer =
@@ -516,7 +616,14 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
         };
 
         mapInstance.on("style.load", () => {
-          if (mapInstance) syncMapLayers(mapInstance);
+          if (styleLoadTimeoutRef.current !== null) {
+            window.clearTimeout(styleLoadTimeoutRef.current);
+            styleLoadTimeoutRef.current = null;
+          }
+          if (mapInstance && !cancelled) {
+            syncMapLayers(mapInstance);
+            onMapReadyChange(true);
+          }
         });
 
         mapInstance.on("error", (ev) => {
@@ -529,58 +636,59 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
           }
         });
 
-        // Cluster click -> smooth expansion zoom
-        mapInstance.on("click", CLUSTER_LAYER_ID, (e) => {
-          hideHoverPopup();
-          if (!mapInstance) return;
-          const features = mapInstance.queryRenderedFeatures(e.point, {
-            layers: [CLUSTER_LAYER_ID],
-          });
-          const top = features[0];
-          const clusterId = top?.properties?.cluster_id;
-          if (typeof clusterId !== "number" || top.geometry.type !== "Point") return;
-          const center = top.geometry.coordinates as [number, number];
-          const source = mapInstance.getSource(SPOTS_SOURCE_ID) as GeoJSONSource | undefined;
-          source?.getClusterExpansionZoom(clusterId, (err, zoom) => {
-            if (err || zoom == null || !mapInstance) return;
-            mapInstance.easeTo({
-              center,
-              zoom: Math.min(zoom, 16.5),
-              duration: 450,
-            });
-          });
-        });
-
-        // Unified canvas click with touch-friendly hit box & co-located spot picker
+        // Unified canvas click with distance-aware hit testing between clusters & pins
         mapInstance.on("click", (e) => {
           hideHoverPopup();
           if (!mapInstance) return;
+          const isCoarse =
+            typeof window !== "undefined" &&
+            (window.matchMedia("(pointer: coarse)").matches || window.innerWidth < 768);
           const pointLayers = [SELECTED_DOT_LAYER_ID, POINT_LAYER_ID].filter((id) =>
             Boolean(mapInstance!.getLayer(id)),
           );
           const clusterLayers = mapInstance.getLayer(CLUSTER_LAYER_ID) ? [CLUSTER_LAYER_ID] : [];
 
+          const distSqToPoint = (coords: [number, number]): number => {
+            const projected = mapInstance!.project(coords);
+            const dx = projected.x - e.point.x;
+            const dy = projected.y - e.point.y;
+            return dx * dx + dy * dy;
+          };
+
+          let bestCluster: { clusterId: number; center: [number, number]; distSq: number } | null =
+            null;
           if (clusterLayers.length > 0) {
-            const clusterHit = mapInstance.queryRenderedFeatures(e.point, {
+            const rCluster = isCoarse ? 18 : 10;
+            const clusterBbox: [PointLike, PointLike] = [
+              [e.point.x - rCluster, e.point.y - rCluster],
+              [e.point.x + rCluster, e.point.y + rCluster],
+            ];
+            const clusterHits = mapInstance.queryRenderedFeatures(clusterBbox, {
               layers: clusterLayers,
             });
-            if (clusterHit.length > 0) return;
+            for (const hit of clusterHits) {
+              const clusterId = hit.properties?.cluster_id;
+              if (typeof clusterId !== "number" || hit.geometry.type !== "Point") continue;
+              const center = hit.geometry.coordinates as [number, number];
+              const dSq = distSqToPoint(center);
+              if (!bestCluster || dSq < bestCluster.distSq) {
+                bestCluster = { clusterId, center, distSq: dSq };
+              }
+            }
           }
 
+          let matchedSpots: SpotRecord[] = [];
+          let closestPinDistSq = Number.POSITIVE_INFINITY;
           if (pointLayers.length > 0) {
-            const isCoarse =
-              typeof window !== "undefined" &&
-              (window.matchMedia("(pointer: coarse)").matches || window.innerWidth < 768);
-            const r = isCoarse ? 18 : 12;
+            const rPin = isCoarse ? 18 : 12;
             const bbox: [PointLike, PointLike] = [
-              [e.point.x - r, e.point.y - r],
-              [e.point.x + r, e.point.y + r],
+              [e.point.x - rPin, e.point.y - rPin],
+              [e.point.x + rPin, e.point.y + rPin],
             ];
 
             const hits = mapInstance.queryRenderedFeatures(bbox, { layers: pointLayers });
             if (hits.length > 0) {
               const seen = new Set<string>();
-              const matched: SpotRecord[] = [];
               for (const f of hits) {
                 const sid = f.properties?.spotId;
                 if (typeof sid !== "string" || seen.has(sid)) continue;
@@ -589,20 +697,37 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
                   latestDataRef.current.spotById.get(sid);
                 if (spot) {
                   seen.add(sid);
-                  matched.push(spot);
+                  matchedSpots.push(spot);
+                  const dSq = distSqToPoint([spot.lng, spot.lat]);
+                  if (dSq < closestPinDistSq) closestPinDistSq = dSq;
                 }
               }
-
-              if (matched.length > 1) {
-                matched.sort((a, b) => a.name.localeCompare(b.name));
-                latestDataRef.current.onOpenStackedPicker(matched);
-                return;
-              }
-              if (matched.length === 1) {
-                latestDataRef.current.onSelectSpot(matched[0]);
-                return;
-              }
             }
+          }
+
+          // Prefer cluster only when strictly closer than any hit unclustered pin
+          if (bestCluster && bestCluster.distSq < closestPinDistSq) {
+            const { clusterId, center } = bestCluster;
+            const source = mapInstance.getSource(SPOTS_SOURCE_ID) as GeoJSONSource | undefined;
+            source?.getClusterExpansionZoom(clusterId, (err, zoom) => {
+              if (err || zoom == null || !mapInstance) return;
+              mapInstance.easeTo({
+                center,
+                zoom: Math.min(zoom, 16.5),
+                duration: 450,
+              });
+            });
+            return;
+          }
+
+          if (matchedSpots.length > 1) {
+            matchedSpots.sort((a, b) => a.name.localeCompare(b.name));
+            latestDataRef.current.onOpenStackedPicker(matchedSpots);
+            return;
+          }
+          if (matchedSpots.length === 1) {
+            latestDataRef.current.onSelectSpot(matchedSpots[0]);
+            return;
           }
 
           latestDataRef.current.onSelectSpot(null);
@@ -618,15 +743,17 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
         const handlePinHover = (e: MapLayerMouseEvent) => {
           setPointer();
           if (!hoverPopup || !mapInstance) return;
-          const sid = e.features?.[0]?.properties?.spotId;
+          const props = e.features?.[0]?.properties;
+          const sid = props?.spotId;
           if (typeof sid !== "string") return;
           const spot =
             latestDataRef.current.filteredSpotById.get(sid) ||
             latestDataRef.current.spotById.get(sid);
           if (!spot) return;
+          const stackCount = Number(props?.stackCount) || 1;
           hoverPopup
             .setLngLat([spot.lng, spot.lat])
-            .setDOMContent(createHoverPopupNode(spot))
+            .setDOMContent(createHoverPopupNode(spot, stackCount))
             .addTo(mapInstance);
         };
 
@@ -646,7 +773,6 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
         mapInstance.on("zoomstart", hideHoverPopup);
 
         mapRef.current = mapInstance;
-        onMapReadyChange(true);
       };
 
       void initMap();
@@ -741,13 +867,22 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
       return () => window.clearTimeout(timer);
     }, [filteredSpotById, getFlyToPadding, mapReady, spotById, viewMode]);
 
-    // Smooth flyTo when selectedSpot changes while Map view is visible
+    // Smooth flyTo when selectedSpot changes while Map view is visible, and reset camera padding on close
     useEffect(() => {
       const map = mapRef.current;
       if (!selectedSpot) {
+        const wasOpen = hadSelectedSpotRef.current;
+        hadSelectedSpotRef.current = false;
         lastFocusedSpotRef.current = "";
+        if (wasOpen && map && mapReady && viewMode === "map") {
+          map.easeTo({
+            padding: getFlyToPadding(false),
+            duration: 320,
+          });
+        }
         return;
       }
+      hadSelectedSpotRef.current = true;
       if (!map || !mapReady || viewMode !== "map") return;
       if (pendingFlySpotIdRef.current === selectedSpot.id) return;
       if (lastFocusedSpotRef.current === selectedSpot.id) return;
@@ -770,7 +905,12 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
         if (!activeFitKey) lastFittedKeyRef.current = "";
         return;
       }
-      if (viewMode !== "map" || selectedSpot || filteredSpots.length === 0) return;
+      if (selectedSpot) {
+        // Mark deep-linked filtered spots as already fitted so closing the drawer doesn't yank the camera
+        lastFittedKeyRef.current = activeFitKey;
+        return;
+      }
+      if (viewMode !== "map" || filteredSpots.length === 0) return;
       if (lastFittedKeyRef.current === activeFitKey) return;
       lastFittedKeyRef.current = activeFitKey;
 
@@ -841,55 +981,18 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
           aria-label="Global verified parkour spots map"
           className={cn(
             "apw-mapbox-map absolute inset-0 w-full h-full z-0",
-            (viewMode === "list" || showMapUnavailableOverlay) && "invisible pointer-events-none",
+            isAnyDrawerOpen && "apw-map-drawer-open",
+            basemap === "satellite" && "apw-map-satellite",
+            viewMode === "list" && "invisible pointer-events-none",
           )}
         />
 
-        {/* Mapbox Token / Offline / WebGL Unavailable Fallback */}
-        {showMapUnavailableOverlay && (
-          <div
-            className="absolute inset-0 z-[425] flex items-center justify-center p-4 bg-[#f8fafc] dark:bg-[#030303]"
-            style={{ paddingTop: topBarHeight + 16 }}
-          >
-            <div className="w-full max-w-md rounded-2xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-zinc-950 p-6 text-center space-y-4 shadow-lg">
-              <div className="w-11 h-11 rounded-2xl bg-zinc-100 dark:bg-white/[0.06] flex items-center justify-center mx-auto text-zinc-800 dark:text-zinc-200">
-                {!isOnline ? (
-                  <WifiOff className="w-5 h-5" aria-hidden="true" />
-                ) : (
-                  <MapIcon className="w-5 h-5" aria-hidden="true" />
-                )}
-              </div>
-              <div className="space-y-1.5">
-                <h2 className="font-display text-base font-bold text-zinc-950 dark:text-white">
-                  {!isOnline
-                    ? "Interactive map requires a connection"
-                    : mapInitError
-                      ? "Mapbox canvas unavailable"
-                      : "Mapbox access token required"}
-                </h2>
-                <p className="text-xs sm:text-sm text-zinc-600 dark:text-zinc-400 leading-relaxed">
-                  {mapUnavailableReason ||
-                    "All verified parkour spots remain browsable in List view."}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={onSwitchToList}
-                className="inline-flex items-center justify-center gap-2 min-h-[44px] px-5 rounded-xl bg-zinc-950 text-white dark:bg-white dark:text-zinc-950 font-display text-xs font-bold uppercase tracking-wider hover:opacity-90 transition-opacity cursor-pointer"
-              >
-                <List className="w-4 h-4" aria-hidden="true" />
-                <span>Browse {filteredSpots.length} spots in List view</span>
-              </button>
-            </div>
-          </div>
-        )}
-
         {/* Mapbox Controls: Near Me, Satellite Layer Toggle, Zoom +/-, Reset Globe */}
-        {viewMode === "map" && !showMapUnavailableOverlay && (
+        {viewMode === "map" && (
           <div
             className={cn(
-              "absolute right-3 sm:right-4 z-[440] flex flex-col gap-1.5 transition-opacity",
-              "bottom-[calc(6.75rem+var(--safe-bottom))] md:bottom-10",
+              "absolute right-3 sm:right-4 z-20 flex flex-col gap-1.5 transition-opacity",
+              "bottom-[calc(5.25rem+var(--safe-bottom))] md:bottom-5",
               isAnyDrawerOpen && "hidden md:flex",
             )}
           >

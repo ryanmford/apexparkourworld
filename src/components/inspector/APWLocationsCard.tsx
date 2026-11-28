@@ -178,7 +178,7 @@ export const APWLocationsCard: React.FC<APWLocationsCardProps> = ({
                     aria-selected={active}
                     onClick={() => handleSwitchMode(tab)}
                     className={cn(
-                      "min-h-[32px] px-2.5 rounded-md font-display text-[11px] font-bold uppercase tracking-wider transition-colors cursor-pointer",
+                      "min-h-[44px] px-3 rounded-md font-display text-[11px] font-bold uppercase tracking-wider transition-colors cursor-pointer",
                       active
                         ? "bg-zinc-950 text-white dark:bg-white dark:text-zinc-950"
                         : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white",

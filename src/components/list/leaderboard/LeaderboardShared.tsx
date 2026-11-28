@@ -5,8 +5,9 @@ import {
   cn,
   getEarnedCoachCertCount,
   getLevelConfig,
+  normalizeForSearch,
 } from "../../../lib/apw-utils";
-import type { Athlete } from "../../../types";
+import type { Athlete, SetterCourseMeta, SetterStats, SpotRecord } from "../../../types";
 
 export type LeaderboardMode = "players" | "setters" | "coaches";
 export type PlayerSortColumn = "speed" | "skill" | "style" | "total";
@@ -16,6 +17,111 @@ export type DivisionFilter = "all" | "men" | "women";
 export type SetterTrackFilter = "all" | "speed" | "skill";
 export type SetterRoleFilter = "all" | "lead";
 
+type ScopedSetterCourse = Pick<
+  SetterCourseMeta,
+  "track" | "city" | "country" | "leadSlugs" | "assistSlugs"
+>;
+
+/**
+ * Computes filter-scoped setter counts & geography from `spots` and `unmappedCourses`
+ * whenever country, track, or role filters are active so `/setters?country=USA` or
+ * `?track=speed&sort=cities` ranks and displays accurate totals across all courses.
+ */
+export function computeScopedSetterStatsMap(
+  spots: SpotRecord[],
+  countryFilter: string,
+  trackFilter: SetterTrackFilter,
+  roleFilter: SetterRoleFilter,
+  unmappedCourses: SetterCourseMeta[] = [],
+): Map<string, SetterStats> | null {
+  if (!countryFilter && trackFilter === "all" && roleFilter === "all") return null;
+  const allCourses: ScopedSetterCourse[] = unmappedCourses.length
+    ? [...spots, ...unmappedCourses]
+    : spots;
+  if (!allCourses.length) return null;
+
+  const normCountry = countryFilter ? normalizeForSearch(countryFilter) : "";
+  const acc = new Map<
+    string,
+    {
+      totalSets: number;
+      leadSets: number;
+      assistSets: number;
+      speedSets: number;
+      skillSets: number;
+      speedLeadSets: number;
+      skillLeadSets: number;
+      cities: Set<string>;
+      countries: Set<string>;
+    }
+  >();
+
+  const credit = (slug: string, course: ScopedSetterCourse, isLead: boolean) => {
+    let entry = acc.get(slug);
+    if (!entry) {
+      entry = {
+        totalSets: 0,
+        leadSets: 0,
+        assistSets: 0,
+        speedSets: 0,
+        skillSets: 0,
+        speedLeadSets: 0,
+        skillLeadSets: 0,
+        cities: new Set<string>(),
+        countries: new Set<string>(),
+      };
+      acc.set(slug, entry);
+    }
+    entry.totalSets += 1;
+    if (isLead) entry.leadSets += 1;
+    else entry.assistSets += 1;
+    if (course.track === "speed") {
+      entry.speedSets += 1;
+      if (isLead) entry.speedLeadSets += 1;
+    } else {
+      entry.skillSets += 1;
+      if (isLead) entry.skillLeadSets += 1;
+    }
+    if (course.city) entry.cities.add(course.city);
+    if (course.country) entry.countries.add(course.country);
+  };
+
+  for (const course of allCourses) {
+    if (normCountry && normalizeForSearch(course.country) !== normCountry) continue;
+    if (trackFilter !== "all" && course.track !== trackFilter) continue;
+    for (const slug of course.leadSlugs) {
+      credit(slug, course, true);
+    }
+    if (roleFilter !== "lead") {
+      for (const slug of course.assistSlugs) {
+        if (!course.leadSlugs.includes(slug)) {
+          credit(slug, course, false);
+        }
+      }
+    }
+  }
+
+  const out = new Map<string, SetterStats>();
+  for (const [slug, e] of acc.entries()) {
+    const cities = Array.from(e.cities).sort();
+    const countries = Array.from(e.countries).sort();
+    out.set(slug, {
+      totalSets: e.totalSets,
+      leadSets: e.leadSets,
+      assistSets: e.assistSets,
+      speedSets: e.speedSets,
+      skillSets: e.skillSets,
+      speedLeadSets: e.speedLeadSets,
+      skillLeadSets: e.skillLeadSets,
+      uniqueCities: cities.length,
+      uniqueCountries: countries.length,
+      cities,
+      countries,
+    });
+  }
+  return out;
+}
+
 export const getSortMetric = (
   athlete: Athlete,
   mode: LeaderboardMode,
@@ -24,6 +130,7 @@ export const getSortMetric = (
   setterSort: SetterSortColumn = "total",
   setterTrackFilter: SetterTrackFilter = "all",
   setterRoleFilter: SetterRoleFilter = "all",
+  scopedSetterStats?: SetterStats,
 ): number => {
   if (mode === "players") {
     if (playerSort === "speed") return athlete.speedRuns;
@@ -32,7 +139,7 @@ export const getSortMetric = (
     return athlete.totalRuns;
   }
   if (mode === "setters") {
-    const s = athlete.setterStats;
+    const s = scopedSetterStats ?? athlete.setterStats;
     if (!s) return 0;
     if (setterSort === "leads") {
       if (setterTrackFilter === "speed") return s.speedLeadSets;

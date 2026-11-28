@@ -181,19 +181,35 @@ export const PassportHeader: React.FC<PassportHeaderProps> = ({
       </span>,
     );
   }
-  if (athlete.latestActivityDate && athlete.latestActivityDate !== "?") {
+  const effectiveLatestDate = (() => {
+    const runDate = athlete.latestActivityDate && athlete.latestActivityDate !== "?" ? athlete.latestActivityDate : "";
+    const setDate = setterStats?.latestSetDate && setterStats.latestSetDate !== "?" ? setterStats.latestSetDate : "";
+    if (preferSetterReadout && setDate) return setDate;
+    if (runDate && setDate) return setDate > runDate ? setDate : runDate;
+    return runDate || setDate;
+  })();
+  if (effectiveLatestDate) {
     metaItems.push(
       <span key="latest" className="font-mono tabular-nums">
-        Last active {athlete.latestActivityDate}
+        {preferSetterReadout && setterStats?.latestSetDate === effectiveLatestDate
+          ? `Last set ${effectiveLatestDate}`
+          : `Last active ${effectiveLatestDate}`}
       </span>,
     );
   }
-  if (athlete.uniqueCountries > 0) {
+  const geoCities =
+    preferSetterReadout && setterStats && setterStats.uniqueCountries > 0
+      ? setterStats.uniqueCities
+      : athlete.uniqueCities;
+  const geoCountries =
+    preferSetterReadout && setterStats && setterStats.uniqueCountries > 0
+      ? setterStats.uniqueCountries
+      : athlete.uniqueCountries;
+  if (geoCountries > 0) {
     metaItems.push(
       <span key="geo">
-        {athlete.uniqueCities} {athlete.uniqueCities === 1 ? "city" : "cities"},{" "}
-        {athlete.uniqueCountries}{" "}
-        {athlete.uniqueCountries === 1 ? "country" : "countries"}
+        {geoCities} {geoCities === 1 ? "city" : "cities"},{" "}
+        {geoCountries} {geoCountries === 1 ? "country" : "countries"}
       </span>,
     );
   }

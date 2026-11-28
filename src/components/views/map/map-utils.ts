@@ -33,6 +33,8 @@ export const USER_LOCATION_SOURCE_ID = "apw-user-location";
 export const CLUSTER_LAYER_ID = "apw-clusters";
 export const CLUSTER_COUNT_LAYER_ID = "apw-cluster-count";
 export const POINT_LAYER_ID = "apw-unclustered-point";
+export const STACK_RING_LAYER_ID = "apw-unclustered-stack-ring";
+export const STACK_COUNT_LAYER_ID = "apw-unclustered-stack-count";
 export const SELECTED_HALO_LAYER_ID = "apw-selected-halo";
 export const SELECTED_DOT_LAYER_ID = "apw-selected-dot";
 export const USER_HALO_LAYER_ID = "apw-user-halo";
@@ -109,6 +111,8 @@ export type SpotFeatureCollection = GeoJSON.FeatureCollection<
     spotId: string;
     track: "speed" | "skill";
     cleared: number;
+    stackCount: number;
+    isStackTop: number;
   }
 >;
 
@@ -120,21 +124,42 @@ export type UserLocationGeoJson = GeoJSON.FeatureCollection<
 export const buildSpotsGeoJson = (
   spots: SpotRecord[],
   clearedSet: Set<string>,
-): SpotFeatureCollection => ({
-  type: "FeatureCollection",
-  features: spots.map((spot) => ({
-    type: "Feature",
-    properties: {
-      spotId: spot.id,
-      track: spot.track,
-      cleared: clearedSet.has(spot.id) ? 1 : 0,
-    },
-    geometry: {
-      type: "Point",
-      coordinates: [spot.lng, spot.lat],
-    },
-  })),
-});
+): SpotFeatureCollection => {
+  const coordGroups = new Map<string, { count: number; lastIdx: number }>();
+  const coordKeys: string[] = new Array(spots.length);
+  for (let i = 0; i < spots.length; i++) {
+    const key = `${spots[i].lat.toFixed(5)},${spots[i].lng.toFixed(5)}`;
+    coordKeys[i] = key;
+    const existing = coordGroups.get(key);
+    if (existing) {
+      existing.count += 1;
+      existing.lastIdx = i;
+    } else {
+      coordGroups.set(key, { count: 1, lastIdx: i });
+    }
+  }
+
+  return {
+    type: "FeatureCollection",
+    features: spots.map((spot, idx) => {
+      const group = coordGroups.get(coordKeys[idx])!;
+      return {
+        type: "Feature",
+        properties: {
+          spotId: spot.id,
+          track: spot.track,
+          cleared: clearedSet.has(spot.id) ? 1 : 0,
+          stackCount: group.count,
+          isStackTop: idx === group.lastIdx ? 1 : 0,
+        },
+        geometry: {
+          type: "Point",
+          coordinates: [spot.lng, spot.lat],
+        },
+      };
+    }),
+  };
+};
 
 export const buildSelectedGeoJson = (
   spot: SpotRecord | null,
@@ -149,6 +174,8 @@ export const buildSelectedGeoJson = (
             spotId: spot.id,
             track: spot.track,
             cleared: clearedSet.has(spot.id) ? 1 : 0,
+            stackCount: 1,
+            isStackTop: 1,
           },
           geometry: {
             type: "Point",

@@ -15,12 +15,14 @@ import {
   buildSisterAppUrl,
   compareCoachesByCredentials,
   createSlug,
+  doesRunMatchSpot,
   extractYouTubeId,
   formatCoachCredentials,
   getAllRounderFloor,
   getAthleteDefaultSection,
   getAthleteTotalClips,
   getCoachCertSummary,
+  getCollidingSpotNameKeys,
   getEarnedCoachCertCount,
   getEarnedPlayerBelts,
   getEventMilestoneLevel,
@@ -36,7 +38,15 @@ import {
   serializeDirectorySnapshot,
   serializeSnapshot,
 } from "../apw-utils";
-import { buildAthleteJsonLd, describeAthlete, escapeHtml, getStaticRouteTitle, injectMetaTags } from "../apw-meta";
+import {
+  buildAthleteJsonLd,
+  describeAthlete,
+  escapeHtml,
+  getStaticRouteTitle,
+  injectMetaTags,
+  resolveSpotLookup,
+  safeDecodeRouteSegment,
+} from "../apw-meta";
 import {
   buildAthleteOgSvg,
   buildGlobalOgSvg,
@@ -44,7 +54,11 @@ import {
   HAS_SPACE_GROTESK,
   renderSvgToPng,
 } from "../apw-og";
-import { getSortMetric } from "../../components/list/leaderboard/LeaderboardShared";
+import {
+  computeScopedSetterStatsMap,
+  getSortMetric,
+} from "../../components/list/leaderboard/LeaderboardShared";
+import { useDataStore } from "../../store/useDataStore";
 
 const emptyPayloads = (overrides: Partial<RawAPWPayloads> = {}): RawAPWPayloads => ({
   speedCoursesCsv: "",
@@ -1472,6 +1486,198 @@ describe("apw-compute CSV aggregation & scoring rules", () => {
     // Track = all, Role = lead: A has 2, B has 1
     expect(getSortMetric(setterA, "setters", "total", "certs", "total", "all", "lead")).toBe(2);
     expect(getSortMetric(setterB, "setters", "total", "certs", "total", "all", "lead")).toBe(1);
+  });
+
+  it("decodes route segments safely, resolves spots by id or slug, and renders canonical /map/:slug OG footers", () => {
+    expect(safeDecodeRouteSegment("%E0%A4%A")).toBeNull();
+    expect(safeDecodeRouteSegment("Boulder%20Rail")).toBe("Boulder Rail");
+
+    const spots = [
+      {
+        id: "speed-boulder-rail",
+        slug: "boulder-rail",
+        track: "speed" as const,
+        name: "Boulder Rail",
+        city: "Boulder",
+        country: "USA",
+        flag: "🇺🇸",
+        lat: 40.015,
+        lng: -105.2705,
+        leadNames: ["Alice"],
+        leadSlugs: ["alice"],
+        assistNames: [],
+        assistSlugs: [],
+      },
+    ];
+    const byId = new Map([["speed-boulder-rail", spots[0]]]);
+
+    expect(resolveSpotLookup("speed-boulder-rail", spots, byId)?.slug).toBe("boulder-rail");
+    expect(resolveSpotLookup("boulder-rail", spots, byId)?.id).toBe("speed-boulder-rail");
+    expect(resolveSpotLookup("BOULDER-RAIL", spots, byId)?.id).toBe("speed-boulder-rail");
+    expect(resolveSpotLookup("nonexistent", spots, byId)).toBeNull();
+
+    const svg = buildSpotOgSvg(spots[0], "apexparkourworld.com");
+    expect(svg).toContain("apexparkourworld.com/map/boulder-rail");
+    expect(svg).not.toContain("/map?spot=");
+  });
+
+  it("emits Schema.org nationality strictly from homeCountry or flag rather than arbitrary visited countries", () => {
+    const speedCoursesCsv = [
+      "Course,City,Country,Flag",
+      "Tokyo Rail,Tokyo,Japan,🇯🇵",
+    ].join("\n");
+    const speedLiveFeedCsv = [
+      "Course,Player,Time,Division,Date",
+      "Tokyo Rail,Traveler No Flag,11.0,M,2025-02-01",
+    ].join("\n");
+    const state = computeAPWState(emptyPayloads({ speedCoursesCsv, speedLiveFeedCsv }));
+    const athlete = state.players[0];
+    // Simulate a profile with visited countries but no homeCountry and no flag
+    const noHome = { ...athlete, flag: undefined, homeCountry: undefined, countries: ["Japan", "France"] };
+    const ldNoHome = buildAthleteJsonLd(
+      noHome,
+      "https://apexparkourworld.com/players/traveler",
+      "https://apexparkourworld.com/api/og.png",
+      "player",
+    );
+    expect(ldNoHome.nationality).toBeUndefined();
+
+    const withHome = { ...noHome, homeCountry: "USA" };
+    const ldWithHome = buildAthleteJsonLd(
+      withHome,
+      "https://apexparkourworld.com/players/traveler",
+      "https://apexparkourworld.com/api/og.png",
+      "player",
+    );
+    expect(ldWithHome.nationality).toBe("USA");
+  });
+
+  it("unifies cleared spot matching across punctuation drift and same-name courses in different cities", () => {
+    const speedCoursesCsv = [
+      "Course,City,Country,Coords,Date Set,Lead Setter",
+      'Park Loop,Denver,USA,"39.7392, -104.9903",2025-03-01,Alice Setter',
+      'Park Loop,Austin,USA,"30.2672, -97.7431",2025-03-05,Alice Setter',
+      'Skyline Vault!,Boulder,USA,"40.0150, -105.2705",2025-03-06,Alice Setter',
+    ].join("\n");
+    const speedLiveFeedCsv = [
+      "Course,Player,Time,Division,Date,City,Country",
+      "Park Loop,Denver Runner,10.5,M,2025-04-01,Denver,USA",
+      "Skyline Vault,Denver Runner,11.2,M,2025-04-02,Boulder,USA",
+    ].join("\n");
+
+    const state = computeAPWState(emptyPayloads({ speedCoursesCsv, speedLiveFeedCsv }));
+    const denverSpot = state.spots.find((s) => s.city === "Denver")!;
+    const austinSpot = state.spots.find((s) => s.city === "Austin")!;
+    const skylineSpot = state.spots.find((s) => s.city === "Boulder")!;
+    const runner = state.players.find((p) => p.slug === "denver-runner")!;
+
+    // Distinct courseIds for same-name courses in different cities
+    expect(denverSpot.courseId).not.toBe(austinSpot.courseId);
+    expect(runner.courseIds).toContain(denverSpot.courseId);
+    expect(runner.courseIds).not.toContain(austinSpot.courseId);
+    expect(runner.courseIds).toContain(skylineSpot.courseId);
+
+    // Unified doesRunMatchSpot matches punctuation-stripped name and disambiguates city collision
+    const colliding = getCollidingSpotNameKeys(state.spots);
+    expect(colliding.has("speed:park loop")).toBe(true);
+    expect(runner.runs.some((r) => doesRunMatchSpot(r, denverSpot, colliding))).toBe(true);
+    expect(runner.runs.some((r) => doesRunMatchSpot(r, austinSpot, colliding))).toBe(false);
+    expect(runner.runs.some((r) => doesRunMatchSpot(r, skylineSpot, colliding))).toBe(true);
+  });
+
+  it("preserves same-day spot + milestone lanes, summarizes multi-spot days with co-leads, and clamps future dates", () => {
+    const speedCoursesCsv = [
+      "Course,City,Country,Coords,Date Set,Lead Setter",
+      'Future Spot,Denver,USA,"39.73,-104.99",2029-05-01,Alice Setter',
+      'Spot One,Denver,USA,"39.74,-104.99",2025-05-10,"Alice Setter, Bob Setter"',
+      'Spot Two,Denver,USA,"39.75,-104.99",2025-05-10,Alice Setter',
+    ].join("\n");
+    const speedLiveFeedCsv = [
+      "Course,Player,Time,Division,Date",
+      "Spot One,Alice Setter,10.0,M,2025-05-10",
+    ].join("\n");
+
+    const state = computeAPWState(emptyPayloads({ speedCoursesCsv, speedLiveFeedCsv }));
+
+    // Future-dated spot is excluded from recentEvents
+    expect(state.recentEvents.some((e) => e.title === "Future Spot")).toBe(false);
+
+    // Both the spot event AND the run activity event on 2025-05-10 are preserved in separate lanes
+    const may10 = state.recentEvents.filter((e) => e.date === "2025-05-10");
+    const may10Spot = may10.find((e) => e.type === "spot");
+    const may10Run = may10.find((e) => e.type === "run");
+    expect(may10Spot).toBeDefined();
+    expect(may10Run).toBeDefined();
+    expect(may10Spot?.subtitle).toContain("(+1 more spot)");
+    expect(may10Spot?.subtitle).toContain("+1 co-lead");
+  });
+
+  it("strips arbitrary parentheticals in splitSetterNames to prevent ghost setter profiles", () => {
+    expect(
+      splitSetterNames("Ryan Ford (Denver), Jane Doe (co-designer) & @Alex (USA)"),
+    ).toEqual(["Ryan Ford", "Jane Doe", "Alex"]);
+  });
+
+  it("scopes setter stats and geography to active country, track, and role filters", () => {
+    const speedCoursesCsv = [
+      "Course,City,Country,Coords,Date Set,Lead Setter,Assistant Setter",
+      'US Speed 1,Denver,USA,"39.73,-104.99",2025-01-01,Global Setter,',
+      'JP Speed 1,Tokyo,Japan,"35.67,139.65",2025-01-02,Global Setter,',
+      'JP Speed 2,Osaka,Japan,"34.69,135.50",2025-01-03,,Global Setter',
+    ].join("\n");
+    const skillCoursesCsv = [
+      "Challenge,City,Country,Coords,Date Set,Lead Setter",
+      'US Skill 1,Boulder,USA,"40.01,-105.27",2025-01-04,Global Setter',
+    ].join("\n");
+
+    const state = computeAPWState(emptyPayloads({ speedCoursesCsv, skillCoursesCsv }));
+    const setter = state.allAthletes.find((a) => a.slug === "global-setter")!;
+
+    const usaMap = computeScopedSetterStatsMap(state.spots, "USA", "all", "all")!;
+    const usaStats = usaMap.get("global-setter")!;
+    expect(usaStats.totalSets).toBe(2);
+    expect(usaStats.speedSets).toBe(1);
+    expect(usaStats.skillSets).toBe(1);
+    expect(usaStats.uniqueCountries).toBe(1);
+    expect(usaStats.uniqueCities).toBe(2);
+    expect(
+      getSortMetric(setter, "setters", "total", "certs", "total", "all", "all", usaStats),
+    ).toBe(2);
+
+    const jpLeadMap = computeScopedSetterStatsMap(state.spots, "Japan", "speed", "lead")!;
+    const jpLeadStats = jpLeadMap.get("global-setter")!;
+    expect(jpLeadStats.totalSets).toBe(1);
+    expect(jpLeadStats.uniqueCities).toBe(1);
+  });
+
+  it("invalidates hydrated setterCourses in useDataStore when spot metadata changes without changing spot count", () => {
+    const initialCsv = [
+      "Course,City,Country,Coords,Date Set,Lead Setter,Rules",
+      'Rail Line,Denver,USA,"39.73,-104.99",2025-01-01,Cache Setter,https://youtu.be/oldrules001',
+    ].join("\n");
+    const updatedCsv = [
+      "Course,City,Country,Coords,Date Set,Lead Setter,Rules",
+      'Rail Line,Denver,USA,"39.73,-104.99",2025-01-01,Cache Setter,https://youtu.be/newrules002',
+    ].join("\n");
+
+    const fullInitial = computeAPWState(emptyPayloads({ speedCoursesCsv: initialCsv }));
+    const dirInitial = hydrateSnapshot(serializeDirectorySnapshot(fullInitial));
+    const dirUpdated = hydrateSnapshot(
+      serializeDirectorySnapshot(computeAPWState(emptyPayloads({ speedCoursesCsv: updatedCsv }))),
+    );
+
+    const store = useDataStore.getState();
+    store.hydrateState(dirInitial);
+    store.hydrateAthleteDetail(fullInitial.allAthletes.find((a) => a.slug === "cache-setter")!);
+    expect(
+      useDataStore.getState().bySlug["cache-setter"]?.setterCourses?.[0]?.rulesUrl,
+    ).toBe("https://youtu.be/oldrules001");
+
+    // Re-hydrate directory with updated spot rulesUrl (same spots.length = 1)
+    store.hydrateState(dirUpdated);
+    const refreshed = useDataStore.getState().bySlug["cache-setter"]!;
+    expect(refreshed.detailsLoaded).toBe(false);
+    expect(refreshed.setterCourses).toEqual([]);
   });
 });
 

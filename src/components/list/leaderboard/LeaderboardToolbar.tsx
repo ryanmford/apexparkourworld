@@ -279,6 +279,7 @@ export const LeaderboardToolbar: React.FC<LeaderboardToolbarProps> = ({
                 <button
                   key={opt.id}
                   type="button"
+                  aria-pressed={divisionFilter === opt.id}
                   onClick={() => onDivisionChange(opt.id)}
                   className={cn(
                     "min-h-[44px] px-3 rounded-lg text-xs font-display font-bold uppercase tracking-wider transition-colors cursor-pointer",
@@ -310,6 +311,7 @@ export const LeaderboardToolbar: React.FC<LeaderboardToolbarProps> = ({
                   <button
                     key={opt.id}
                     type="button"
+                    aria-pressed={setterTrackFilter === opt.id}
                     onClick={() => onSetterTrackChange(opt.id)}
                     className={cn(
                       "min-h-[44px] px-3 rounded-lg text-xs font-display font-bold uppercase tracking-wider transition-colors cursor-pointer",
@@ -337,6 +339,7 @@ export const LeaderboardToolbar: React.FC<LeaderboardToolbarProps> = ({
                   <button
                     key={opt.id}
                     type="button"
+                    aria-pressed={setterRoleFilter === opt.id}
                     onClick={() => onSetterRoleChange(opt.id)}
                     className={cn(
                       "min-h-[44px] px-3 rounded-lg text-xs font-display font-bold uppercase tracking-wider transition-colors cursor-pointer",
@@ -433,6 +436,7 @@ export const LeaderboardToolbar: React.FC<LeaderboardToolbarProps> = ({
                 <button
                   key={opt.id}
                   type="button"
+                  aria-pressed={playerSort === opt.id}
                   onClick={() => onPlayerSortChange(opt.id)}
                   className={cn(
                     "min-h-[44px] px-3 rounded-lg text-[11px] font-display font-bold uppercase tracking-wider transition-colors cursor-pointer shrink-0",
@@ -458,6 +462,7 @@ export const LeaderboardToolbar: React.FC<LeaderboardToolbarProps> = ({
                   <button
                     key={opt.id}
                     type="button"
+                    aria-pressed={setterSort === opt.id}
                     onClick={() => onSetterSortChange(opt.id)}
                     className={cn(
                       "min-h-[44px] px-3 rounded-lg text-[11px] font-display font-bold uppercase tracking-wider transition-colors cursor-pointer shrink-0",
@@ -481,6 +486,7 @@ export const LeaderboardToolbar: React.FC<LeaderboardToolbarProps> = ({
                   <button
                     key={opt.id}
                     type="button"
+                    aria-pressed={coachSort === opt.id}
                     onClick={() => onCoachSortChange(opt.id)}
                     className={cn(
                       "min-h-[44px] px-3 rounded-lg text-[11px] font-display font-bold uppercase tracking-wider transition-colors cursor-pointer shrink-0",

@@ -7,6 +7,7 @@ import type {
   CurriculumAssignment,
   KpiStats,
   SetterCourseLog,
+  SetterCourseMeta,
   SpotRecord,
   TickerEvent,
   Track,
@@ -73,14 +74,28 @@ export function validateMinimumFeedIntegrity(
     if (state.kpiStats.totalSpots === 0) {
       return { ok: false, reason: "0 spots parsed from non-empty course sheets" };
     }
-    const mentionsCoords = /coordinates|coords|lat/i.test(
-      `${payload.speedCoursesCsv.slice(0, 1500)}\n${payload.skillCoursesCsv.slice(0, 1500)}`,
+    const courseHeaders = [payload.speedCoursesCsv, payload.skillCoursesCsv]
+      .filter((csv) => csv.trim().length > 0)
+      .map((csv) =>
+        findHeaderRow(parseCsvRows(csv), [["course", "challenge"], ["city", "country"]]),
+      )
+      .filter((header): header is NonNullable<typeof header> => Boolean(header));
+    const mentionsCoords = courseHeaders.some(
+      (header) => header.getCol(["coordinates", "coords", "lat, lng", "lat/lng"]) >= 0,
     );
     if (mentionsCoords && state.spots.length === 0) {
       return { ok: false, reason: "0 mappable GPS spots parsed from course sheets" };
     }
-    const mentionsSetters = /leads|lead setter|assistants/i.test(
-      `${payload.speedCoursesCsv.slice(0, 1500)}\n${payload.skillCoursesCsv.slice(0, 1500)}`,
+    const mentionsSetters = courseHeaders.some(
+      (header) =>
+        header.getCol(["leads", "lead", "lead setter", "lead setters"]) >= 0 ||
+        header.getCol([
+          "assistants",
+          "assistant",
+          "assists",
+          "assistant setter",
+          "assistant setters",
+        ]) >= 0,
     );
     if (mentionsSetters && state.setters.length === 0) {
       return { ok: false, reason: "0 setters parsed from course sheets" };
@@ -296,7 +311,7 @@ export const splitSetterNames = (raw: string): string[] => {
   const seen = new Set<string>();
   for (const part of parts) {
     const clean = part
-      .replace(/\((?:lead|assist|assistant|setter|co-setter|co-lead|guest)\b[^)]*\)/gi, "")
+      .replace(/\s*\([^)]*\)/g, "")
       .replace(/^[@*\s]+|[*,.:;]+$/g, "")
       .replace(/\s+/g, " ")
       .trim();
@@ -490,10 +505,15 @@ const EVENT_PRIORITY: Record<TickerEvent["type"], number> = {
 };
 
 function deduplicateRecentEvents(candidates: TickerEvent[], limit = 40): TickerEvent[] {
+  const maxValidEventTs = Date.now() + 24 * 60 * 60 * 1000;
   const grouped = new Map<string, TickerEvent[]>();
 
   for (const ev of candidates) {
-    const dayKey = `${ev.athleteSlug}|${ev.date}`;
+    // Reject future-dated spreadsheet typos (e.g. 2029) from permanently hijacking the top of recentEvents
+    if (ev.timestamp > maxValidEventTs) continue;
+    // Keep newly set spots in their own daily lane so setting courses on the same day as logging a run/milestone never swallows spot releases
+    const lane = ev.type === "spot" ? "spot" : "activity";
+    const dayKey = `${ev.athleteSlug}|${ev.date}|${lane}`;
     const list = grouped.get(dayKey);
     if (list) {
       list.push(ev);
@@ -509,19 +529,34 @@ function deduplicateRecentEvents(candidates: TickerEvent[], limit = 40): TickerE
       if (pDiff !== 0) return pDiff;
       const mDiff = (b.milestoneLevel || 0) - (a.milestoneLevel || 0);
       if (mDiff !== 0) return mDiff;
+      // Prefer mapped spots (with spotId) when summarizing multi-spot days
+      const mappedDiff = Number(Boolean(b.spotId)) - Number(Boolean(a.spotId));
+      if (mappedDiff !== 0) return mappedDiff;
       return b.timestamp - a.timestamp;
     });
 
     const top = group[0];
-    const runCount = group.filter((e) => e.type === "run").length;
-    if (top.type === "run" && runCount > 1) {
-      deduped.push({
-        ...top,
-        subtitle: `${top.subtitle} (+${runCount - 1} more)`,
-      });
-    } else {
-      deduped.push(top);
+    if (top.type === "run") {
+      const runCount = group.filter((e) => e.type === "run").length;
+      if (runCount > 1) {
+        deduped.push({
+          ...top,
+          subtitle: `${top.subtitle} (+${runCount - 1} more)`,
+        });
+        continue;
+      }
+    } else if (top.type === "spot") {
+      const spotCount = group.filter((e) => e.type === "spot").length;
+      if (spotCount > 1) {
+        const extra = spotCount - 1;
+        deduped.push({
+          ...top,
+          subtitle: `${top.subtitle} (+${extra} more ${extra === 1 ? "spot" : "spots"})`,
+        });
+        continue;
+      }
     }
+    deduped.push(top);
   }
 
   return deduped.sort((a, b) => b.timestamp - a.timestamp).slice(0, limit);
@@ -733,8 +768,16 @@ export function computeAPWState(
       };
 
       const courseKey = courseName.trim().toLowerCase();
-      courseLocations.set(`${track}:${courseKey}`, meta);
-      if (normSpot) {
+      if (normSpot && locSuffix) {
+        courseLocations.set(`${track}:norm:${normSpot}${locSuffix}`, meta);
+      }
+      if (normSpot && normCity && !courseLocations.has(`${track}:norm:${normSpot}:city:${normCity}`)) {
+        courseLocations.set(`${track}:norm:${normSpot}:city:${normCity}`, meta);
+      }
+      if (!courseLocations.has(`${track}:${courseKey}`)) {
+        courseLocations.set(`${track}:${courseKey}`, meta);
+      }
+      if (normSpot && !courseLocations.has(`${track}:norm:${normSpot}`)) {
         courseLocations.set(`${track}:norm:${normSpot}`, meta);
       }
       if (!courseLocations.has(courseKey)) {
@@ -766,6 +809,16 @@ export function computeAPWState(
   parseCourses(speedCoursesRaw, "speed");
   parseCourses(skillCoursesRaw, "skill");
 
+  const courseNameCounts = new Map<string, number>();
+  for (const record of parsedCourseRecords) {
+    const baseKey = `${record.track}:${normalizeSpotKey(record.name)}`;
+    courseNameCounts.set(baseKey, (courseNameCounts.get(baseKey) || 0) + 1);
+  }
+  const collidingCourseKeys = new Set<string>();
+  for (const [key, count] of courseNameCounts.entries()) {
+    if (count > 1) collidingCourseKeys.add(key);
+  }
+
   const hasCanonicalSpeedCourses = speedCoursesRaw.length > 1;
   const hasCanonicalSkillCourses = skillCoursesRaw.length > 1;
 
@@ -783,6 +836,8 @@ export function computeAPWState(
     const dateCol = header.getCol(["date"]);
     const flagCol = header.getCol(["🏴", "flag"]);
     const videoCol = header.getCol(["video proof", "video", "video url", "proof", "clip", "link", "url"]);
+    const cityCol = header.getCol(["city"]);
+    const countryCol = header.getCol(["country"]);
 
     const seenExactRows = new Set<string>();
 
@@ -810,13 +865,30 @@ export function computeAPWState(
       const { formatted: formattedDate, ts } = parseSafeDate(rawDate);
       const rowFlag = getCell(row, flagCol).replace(/\s+/g, " ");
       const videoUrl = extractSafeHttpUrl(getCell(row, videoCol));
+      const rowCity = getCell(row, cityCol);
+      const rowCountry = getCell(row, countryCol);
 
       const courseKey = course.trim().toLowerCase();
       const normSpot = normalizeSpotKey(course);
+      const normRowCity = normalizeForSearch(rowCity);
+      const normRowCountry = normalizeForSearch(rowCountry);
+      const rowLocSuffix =
+        normRowCity || normRowCountry ? `:${normRowCity}:${normRowCountry}` : "";
+      const isCollidingCourse = Boolean(
+        normSpot && collidingCourseKeys.has(`${track}:${normSpot}`),
+      );
       const loc =
-        courseLocations.get(`${track}:${courseKey}`) ??
-        (normSpot ? courseLocations.get(`${track}:norm:${normSpot}`) : undefined) ??
-        courseLocations.get(courseKey);
+        (normSpot && rowLocSuffix
+          ? courseLocations.get(`${track}:norm:${normSpot}${rowLocSuffix}`)
+          : undefined) ??
+        (normSpot && normRowCity
+          ? courseLocations.get(`${track}:norm:${normSpot}:city:${normRowCity}`)
+          : undefined) ??
+        (isCollidingCourse
+          ? undefined
+          : courseLocations.get(`${track}:${courseKey}`) ??
+            (normSpot ? courseLocations.get(`${track}:norm:${normSpot}`) : undefined) ??
+            courseLocations.get(courseKey));
       const hasCanonicalList = track === "speed" ? hasCanonicalSpeedCourses : hasCanonicalSkillCourses;
       // Only add spots from live feeds when the canonical course directory isn't loaded
       if (normSpot && !hasCanonicalList) {
@@ -838,16 +910,23 @@ export function computeAPWState(
           athlete.flag = rowFlag;
         }
 
+        const resolvedCity = loc?.city || rowCity || "";
+        const resolvedCountry = loc?.country || rowCountry || "";
+        const resolvedFlag =
+          loc?.flag || (resolvedCountry ? resolveCountryFlag(resolvedCountry, "") : "");
+        const resolvedLocation =
+          loc?.full || [resolvedCity, resolvedCountry].filter(Boolean).join(", ") || "Unknown Location";
+
         athlete.runs.push({
           id: `run-${track}-${i}-${createSlug(course) || i}`,
           track,
           date: formattedDate,
           timestamp: ts,
           course,
-          location: loc?.full || "Unknown Location",
-          city: loc?.city || "",
-          country: loc?.country || "",
-          flag: loc?.flag || "",
+          location: resolvedLocation,
+          city: resolvedCity,
+          country: resolvedCountry,
+          flag: resolvedFlag,
           videoUrl,
         });
       }
@@ -1076,8 +1155,9 @@ export function computeAPWState(
     track: Track,
     normalizedCourse: string,
     displayLabel: string,
+    locSuffix = "",
   ): number => {
-    const dictKey = `${track}:${normalizedCourse}`;
+    const dictKey = `${track}:${normalizedCourse}${locSuffix}`;
     const existing = courseDict.get(dictKey);
     if (existing !== undefined) return existing;
     const id = courseIndex.length;
@@ -1097,12 +1177,8 @@ export function computeAPWState(
   // Pass 2: Link Setters & build mappable Spots AFTER Players/Coaches/Rankings so canonical casing
   // and flags from live feeds always win over course-sheet spelling differences.
   const spots: SpotRecord[] = [];
+  const unmappedCourses: SetterCourseMeta[] = [];
   const spotSlugCount = new Map<string, number>();
-  const courseNameCounts = new Map<string, number>();
-  for (const record of parsedCourseRecords) {
-    const baseKey = `${record.track}:${normalizeSpotKey(record.name)}`;
-    courseNameCounts.set(baseKey, (courseNameCounts.get(baseKey) || 0) + 1);
-  }
 
   for (const record of parsedCourseRecords) {
     const normCourse = normalizeSpotKey(record.name);
@@ -1135,7 +1211,7 @@ export function computeAPWState(
     const spotId = `spot-${spotSlug}`;
 
     const courseId = normCourse
-      ? getCourseId(record.track, normCourse, record.name.trim())
+      ? getCourseId(record.track, normCourse, record.name.trim(), hasNameCollision ? locSuffix : "")
       : undefined;
 
     const creditedOnCourse = new Set<string>();
@@ -1211,12 +1287,23 @@ export function computeAPWState(
         description: record.description,
         courseId,
       });
+    } else if (leadSlugs.length > 0 || assistSlugs.length > 0) {
+      unmappedCourses.push({
+        id: spotId,
+        track: record.track,
+        name: record.name,
+        city: record.city,
+        country: record.country,
+        leadSlugs,
+        assistSlugs,
+      });
     }
 
     // Surface newly set courses in the live ticker & recent activity feed
     if (record.dateSetTs > 0 && primarySetter) {
       const setterAthlete: Athlete = primarySetter;
       const locLabel = record.city || record.country || "Spot";
+      const coLeadExtra = leadNames.length > 1 ? ` · +${leadNames.length - 1} co-lead` : "";
       tickerCandidates.push({
         id: `spot-set-${spotId}`,
         type: "spot",
@@ -1226,7 +1313,7 @@ export function computeAPWState(
         track: record.track,
         spotId: record.coords ? spotId : undefined,
         title: `Set ${record.name}`,
-        subtitle: `${record.track.toUpperCase()} · ${locLabel}`,
+        subtitle: `${record.track.toUpperCase()} · ${locLabel}${coLeadExtra}`,
         date: record.dateSet,
         timestamp: record.dateSetTs + 500,
         videoUrl: record.rulesUrl,
@@ -1329,7 +1416,14 @@ export function computeAPWState(
         const normCourse = normalizeSpotKey(run.course);
         if (normCourse) {
           courseSearchSet.add(normCourse);
-          courseIdSet.add(getCourseId(run.track, normCourse, run.course.trim()));
+          const hasCollision = (courseNameCounts.get(`${run.track}:${normCourse}`) || 0) > 1;
+          const runCityNorm = normalizeForSearch(run.city);
+          const runCountryNorm = normalizeForSearch(run.country);
+          const runLocSuffix =
+            hasCollision && (runCityNorm || runCountryNorm)
+              ? `:${runCityNorm}:${runCountryNorm}`
+              : "";
+          courseIdSet.add(getCourseId(run.track, normCourse, run.course.trim(), runLocSuffix));
         }
         if (run.track === "speed" || run.track === "skill") {
           const repeatKey = `${run.track}:${run.course.trim().toLowerCase()}`;
@@ -1523,9 +1617,6 @@ export function computeAPWState(
           latestSetTs = sc.timestamp;
           latestSetDate = sc.dateSet;
         }
-        if (!athlete.flag && sc.flag) {
-          athlete.flag = sc.flag;
-        }
       }
 
       const sortedSetterCities = Array.from(setterCitySet).sort();
@@ -1578,7 +1669,14 @@ export function computeAPWState(
       for (const sc of athlete.setterCourses) {
         const normSc = normalizeSpotKey(sc.name);
         if (normSc) {
-          setterCourseIdSet.add(getCourseId(sc.track, normSc, sc.name.trim()));
+          const hasCollision = (courseNameCounts.get(`${sc.track}:${normSc}`) || 0) > 1;
+          const scCityNorm = normalizeForSearch(sc.city);
+          const scCountryNorm = normalizeForSearch(sc.country);
+          const scLocSuffix =
+            hasCollision && (scCityNorm || scCountryNorm)
+              ? `:${scCityNorm}:${scCountryNorm}`
+              : "";
+          setterCourseIdSet.add(getCourseId(sc.track, normSc, sc.name.trim(), scLocSuffix));
         }
       }
     }
@@ -1694,6 +1792,7 @@ export function computeAPWState(
     coaches,
     allAthletes,
     spots,
+    unmappedCourses,
     courseIndex,
     courseLabels,
     recentEvents,

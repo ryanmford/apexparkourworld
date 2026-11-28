@@ -9,14 +9,27 @@ import {
   getTrackBelt,
 } from "../../lib/apw-utils";
 import { BeltMark, FoundationsMark } from "./BeltMark";
-import type { TickerEvent } from "../../types";
+import type { ProfileSection, TickerEvent } from "../../types";
 
 interface APWLiveTickerProps {
-  onSelectSlug: (slug: string) => void;
-  onSelectSpot?: (spotId: string) => void;
+  onSelectSlug: (slug: string, preferredSection?: ProfileSection) => void;
+  onSelectSpot?: (spotId: string, options?: { setterSlug?: string; isMultiSpot?: boolean }) => void;
 }
 
 const MIN_ITEMS = 12;
+
+const getTickerExtraLabel = (subtitle: string): { badge: string | null; isMultiSpot: boolean } => {
+  const moreMatch = subtitle.match(/\(\+(\d+) more (spots?|runs?)\)/i);
+  const coLeadMatch = subtitle.match(/\+(\d+) co-lead/i);
+  const isMultiSpot = Boolean(moreMatch && /^spots?$/i.test(moreMatch[2]));
+  if (moreMatch) {
+    return { badge: `+${moreMatch[1]} more`, isMultiSpot };
+  }
+  if (coLeadMatch) {
+    return { badge: `+${coLeadMatch[1]} co-lead`, isMultiSpot: false };
+  }
+  return { badge: null, isMultiSpot: false };
+};
 
 export const APWLiveTicker: React.FC<APWLiveTickerProps> = ({
   onSelectSlug,
@@ -51,6 +64,7 @@ export const APWLiveTicker: React.FC<APWLiveTickerProps> = ({
         const milestoneLevel = getEventMilestoneLevel(ev);
         const milestoneCfg = milestoneLevel ? getLevelConfig(milestoneLevel) : null;
         const isSpotEvent = ev.type === "spot";
+        const { badge: extraBadge, isMultiSpot } = getTickerExtraLabel(ev.subtitle || "");
 
         return (
           <button
@@ -59,16 +73,16 @@ export const APWLiveTicker: React.FC<APWLiveTickerProps> = ({
             tabIndex={isFillerDuplicate ? -1 : 0}
             aria-hidden={isFillerDuplicate || undefined}
             onMouseEnter={() => {
-              if (!isSpotEvent) prefetchAthleteDetail(ev.athleteSlug);
+              if (!isSpotEvent || !ev.spotId) prefetchAthleteDetail(ev.athleteSlug);
             }}
             onMouseLeave={() => {
-              if (!isSpotEvent) cancelPrefetchAthleteDetail(ev.athleteSlug);
+              if (!isSpotEvent || !ev.spotId) cancelPrefetchAthleteDetail(ev.athleteSlug);
             }}
             onClick={() => {
               if (isSpotEvent && ev.spotId && onSelectSpot) {
-                onSelectSpot(ev.spotId);
+                onSelectSpot(ev.spotId, { setterSlug: ev.athleteSlug, isMultiSpot });
               } else {
-                onSelectSlug(ev.athleteSlug);
+                onSelectSlug(ev.athleteSlug, isSpotEvent ? "setters" : undefined);
               }
             }}
             className="inline-flex items-center gap-2 min-h-[44px] px-4 py-2 text-xs whitespace-nowrap text-zinc-600 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white transition-colors cursor-pointer"
@@ -119,6 +133,11 @@ export const APWLiveTicker: React.FC<APWLiveTickerProps> = ({
               </span>
             ) : (
               <span>{ev.title}</span>
+            )}
+            {extraBadge && (
+              <span className="font-mono text-[11px] text-zinc-500 dark:text-zinc-400">
+                {extraBadge}
+              </span>
             )}
             <span aria-hidden="true" className="ml-2 text-zinc-200 dark:text-zinc-700">
               /

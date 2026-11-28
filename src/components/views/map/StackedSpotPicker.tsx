@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect, useRef } from "react";
 import { CheckCircle2, X } from "lucide-react";
 import { cn } from "../../../lib/apw-utils";
 import type { SpotRecord } from "../../../types";
@@ -16,17 +16,33 @@ export const StackedSpotPicker: React.FC<StackedSpotPickerProps> = ({
   onSelectFromStack,
   onClose,
 }) => {
+  const panelRef = useRef<HTMLElement>(null);
+  const openerRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    openerRef.current =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    panelRef.current?.focus({ preventScroll: true });
+    return () => {
+      if (openerRef.current && openerRef.current.isConnected) {
+        openerRef.current.focus({ preventScroll: true });
+      }
+    };
+  }, []);
+
   if (stackedSpots.length <= 1) return null;
 
   return (
     <aside
+      ref={panelRef}
+      tabIndex={-1}
       aria-label="Multiple spots at this location"
       className={cn(
-        "apw-sheet-in fixed md:absolute inset-x-0 bottom-0 md:inset-x-auto md:left-4 md:bottom-4 z-[500]",
+        "apw-sheet-in fixed md:absolute inset-x-0 bottom-0 md:inset-x-auto md:left-4 md:bottom-4 z-50",
         "md:w-[384px] max-h-[70dvh] md:max-h-[calc(100%-8.5rem)]",
         "rounded-t-2xl md:rounded-2xl border-t md:border border-zinc-200 dark:border-white/12",
         "bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 shadow-2xl shadow-black/25 dark:shadow-black/70",
-        "flex flex-col overflow-hidden",
+        "flex flex-col overflow-hidden focus:outline-none",
       )}
     >
       <div className="md:hidden flex justify-center pt-2.5 pb-1 shrink-0" aria-hidden="true">

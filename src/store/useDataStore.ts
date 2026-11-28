@@ -5,6 +5,7 @@ import type {
   ComputedAPWState,
   KpiStats,
   SerializedAPWSnapshot,
+  SetterCourseMeta,
   SpotRecord,
   TickerEvent,
 } from "../types";
@@ -15,6 +16,7 @@ export interface APWDataStoreState {
   coaches: Athlete[];
   allAthletes: Athlete[];
   spots: SpotRecord[];
+  unmappedCourses?: SetterCourseMeta[];
   bySlug: Record<string, Athlete>;
   courseIndex: string[];
   courseLabels: string[];
@@ -43,12 +45,41 @@ export interface APWDataStoreState {
   triggerRefresh: () => void;
 }
 
+export const computeSpotsFingerprint = (
+  spots: SpotRecord[],
+  unmappedCourses?: SetterCourseMeta[],
+): string => {
+  const unmappedCount = unmappedCourses?.length || 0;
+  let hash = (spots.length * 2654435761 + unmappedCount * 40503) >>> 0;
+  const mix = (token: string) => {
+    for (let j = 0; j < token.length; j++) {
+      hash = Math.imul(hash ^ token.charCodeAt(j), 16777619) >>> 0;
+    }
+  };
+  for (let i = 0; i < spots.length; i++) {
+    const s = spots[i];
+    mix(
+      `${s.id}|${s.name}|${s.city}|${s.state || ""}|${s.country}|${s.dateSet || ""}|${s.rulesUrl || ""}|${s.googleMapsUrl || ""}|${s.lengthMeters ?? ""}|${s.courseType || ""}|${s.points ?? ""}|${s.description || ""}|${(s.leadSlugs || []).join(",")}|${(s.assistSlugs || []).join(",")}|${s.lat.toFixed(4)},${s.lng.toFixed(4)}`,
+    );
+  }
+  if (unmappedCourses) {
+    for (let i = 0; i < unmappedCourses.length; i++) {
+      const u = unmappedCourses[i];
+      mix(
+        `u:${u.id}|${u.track}|${u.name}|${u.city}|${u.country}|${(u.leadSlugs || []).join(",")}|${(u.assistSlugs || []).join(",")}`,
+      );
+    }
+  }
+  return `${spots.length}:${unmappedCount}:${hash.toString(36)}`;
+};
+
 export const useDataStore = create<APWDataStoreState>((set) => ({
   players: [],
   setters: [],
   coaches: [],
   allAthletes: [],
   spots: [],
+  unmappedCourses: undefined,
   bySlug: {},
   courseIndex: [],
   courseLabels: [],
@@ -66,9 +97,22 @@ export const useDataStore = create<APWDataStoreState>((set) => ({
   hydrateState: (raw) => {
     set((prev) => {
       const computed = hydrateSnapshot(raw);
+      const nextSpots = computed.spots.length > 0 ? computed.spots : prev.spots;
+      const nextUnmapped =
+        computed.unmappedCourses !== undefined
+          ? computed.unmappedCourses
+          : prev.unmappedCourses;
+      const spotsUnchanged =
+        computeSpotsFingerprint(prev.spots, prev.unmappedCourses) ===
+        computeSpotsFingerprint(nextSpots, nextUnmapped);
+
       const mergedAll: Athlete[] = computed.allAthletes.map((incoming) => {
         if (incoming.detailsLoaded) return incoming;
         const existing = prev.bySlug[incoming.slug];
+        const hasSets = Boolean(
+          (existing?.setterStats?.totalSets || 0) > 0 ||
+            (incoming.setterStats?.totalSets || 0) > 0,
+        );
         if (
           existing &&
           existing.detailsLoaded &&
@@ -88,7 +132,7 @@ export const useDataStore = create<APWDataStoreState>((set) => ({
           (existing.setterStats?.uniqueCities || 0) === (incoming.setterStats?.uniqueCities || 0) &&
           (existing.setterStats?.uniqueCountries || 0) === (incoming.setterStats?.uniqueCountries || 0) &&
           existing.setterStats?.latestSetDate === incoming.setterStats?.latestSetDate &&
-          prev.spots.length === computed.spots.length
+          (!hasSets || spotsUnchanged)
         ) {
           return {
             ...incoming,
@@ -114,7 +158,8 @@ export const useDataStore = create<APWDataStoreState>((set) => ({
         setters,
         coaches,
         allAthletes: mergedAll,
-        spots: computed.spots.length > 0 ? computed.spots : prev.spots,
+        spots: nextSpots,
+        unmappedCourses: nextUnmapped,
         bySlug,
         courseIndex: computed.courseIndex ?? prev.courseIndex,
         courseLabels: computed.courseLabels ?? prev.courseLabels,

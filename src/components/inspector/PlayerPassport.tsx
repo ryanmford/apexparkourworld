@@ -1,6 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useSearchParams } from "react-router-dom";
-import { cn, getAthleteTotalClips, getCoachCertSummary } from "../../lib/apw-utils";
+import {
+  cn,
+  getAthleteTotalClips,
+  getCoachCertSummary,
+  normalizeForSearch,
+} from "../../lib/apw-utils";
 import { useAppStore } from "../../store/useAppStore";
 import { useDataStore } from "../../store/useDataStore";
 import { APWCompareDrawer } from "./APWCompareDrawer";
@@ -35,6 +40,7 @@ interface PlayerPassportProps {
     setterSlug?: string;
     spotId?: string;
     country?: string;
+    city?: string;
     query?: string;
   }) => void;
   onSelectAthlete: (athlete: Athlete, preferredSection?: ProfileSection) => void;
@@ -126,6 +132,7 @@ export const PlayerPassport: React.FC<PlayerPassportProps> = ({
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
   const [runQuery, setRunQuery] = useState("");
+  const [setsLocationQuery, setSetsLocationQuery] = useState("");
   const [locationFilter, setLocationFilter] = useState<LocationFilter | null>(null);
   const [proofOnly, setProofOnly] = useState(false);
   const [visibleRunsCount, setVisibleRunsCount] = useState(RUNS_PAGE_SIZE);
@@ -144,6 +151,7 @@ export const PlayerPassport: React.FC<PlayerPassportProps> = ({
   // Reset run tab local filters when switching athletes
   useEffect(() => {
     setRunQuery("");
+    setSetsLocationQuery("");
     setLocationFilter(null);
     setProofOnly(false);
     setVisibleRunsCount(RUNS_PAGE_SIZE);
@@ -237,14 +245,29 @@ export const PlayerPassport: React.FC<PlayerPassportProps> = ({
 
   const handleInspectLocation = (filter: LocationFilter) => {
     if (filter.source === "sets" || !hasClips) {
-      if (hasSets && hasMappedSpots && onViewOnMap) {
-        onViewOnMap({
-          setterSlug: athlete.slug,
-          country: filter.country,
-          query: filter.city,
-        });
-      } else if (hasSets) {
-        setActiveTab("sets");
+      if (hasSets) {
+        const normCountry = filter.country ? normalizeForSearch(filter.country) : "";
+        const normCity = filter.city ? normalizeForSearch(filter.city) : "";
+        const hasMatchingMappedSpot =
+          hasMappedSpots &&
+          spots.some((s) => {
+            const isSetter =
+              s.leadSlugs.includes(athlete.slug) || s.assistSlugs.includes(athlete.slug);
+            if (!isSetter) return false;
+            if (normCountry && normalizeForSearch(s.country) !== normCountry) return false;
+            if (normCity && normalizeForSearch(s.city) !== normCity) return false;
+            return true;
+          });
+        if (hasMatchingMappedSpot && onViewOnMap) {
+          onViewOnMap({
+            setterSlug: athlete.slug,
+            country: filter.country,
+            city: filter.city,
+          });
+        } else {
+          setSetsLocationQuery(filter.city || filter.country || "");
+          setActiveTab("sets");
+        }
       }
       return;
     }
@@ -394,6 +417,7 @@ export const PlayerPassport: React.FC<PlayerPassportProps> = ({
         {currentTab === "sets" && hasSets && (
           <PassportSettersTab
             athlete={athlete}
+            initialQuery={setsLocationQuery}
             detailsPending={detailsPending}
             detailError={detailError}
             onRetryDetail={onRetryDetail}

@@ -10,7 +10,7 @@ import {
   prefetchAthleteDetail,
 } from "../../../hooks/useAPWData";
 import { FoundationsMark } from "../../common/BeltMark";
-import type { Athlete } from "../../../types";
+import type { Athlete, SetterStats } from "../../../types";
 import {
   MobileStatChip,
   StatCircle,
@@ -27,8 +27,10 @@ interface LeaderboardRowProps {
   mode: LeaderboardMode;
   playerSort: PlayerSortColumn;
   setterSort: SetterSortColumn;
+  isExplicitSetterSort?: boolean;
   setterTrackFilter?: SetterTrackFilter;
   setterRoleFilter?: SetterRoleFilter;
+  scopedSetterStats?: SetterStats;
   coachSort: CoachSortColumn;
   rank: number;
   isPinned: boolean;
@@ -44,8 +46,10 @@ export const LeaderboardRow: React.FC<LeaderboardRowProps> = React.memo(
     mode,
     playerSort,
     setterSort,
+    isExplicitSetterSort,
     setterTrackFilter = "all",
     setterRoleFilter = "all",
+    scopedSetterStats,
     coachSort,
     rank,
     isPinned,
@@ -56,7 +60,7 @@ export const LeaderboardRow: React.FC<LeaderboardRowProps> = React.memo(
   }) => {
     const coachSummary = mode === "coaches" ? getCoachCertSummary(athlete.coaching) : null;
     const earnedCertCount = coachSummary?.earnedCount || 0;
-    const setter = athlete.setterStats;
+    const setter = scopedSetterStats ?? athlete.setterStats;
     const displayedSpeedSets =
       setterRoleFilter === "lead" ? setter?.speedLeadSets || 0 : setter?.speedSets || 0;
     const displayedSkillSets =
@@ -89,7 +93,7 @@ export const LeaderboardRow: React.FC<LeaderboardRowProps> = React.memo(
                 : setter?.totalSets || 0;
     const isSingleTrackMobile =
       (mode === "players" && playerSort !== "total") ||
-      (mode === "setters" && setterSort !== "total") ||
+      (mode === "setters" && (isExplicitSetterSort ?? setterSort !== "total")) ||
       (mode === "coaches" && coachSort !== "certs");
     const singleTrackValue =
       mode === "players"

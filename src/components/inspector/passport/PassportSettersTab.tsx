@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { MapPin } from "lucide-react";
 import {
   cn,
@@ -11,8 +11,11 @@ import { APWSearchInput } from "../../common/APWSearchInput";
 import { ProofButton } from "./ProofButton";
 import type { Athlete, SetterCourseLog } from "../../../types";
 
+export const SETS_PAGE_SIZE = 20;
+
 interface PassportSettersTabProps {
   athlete: Athlete;
+  initialQuery?: string;
   detailsPending?: boolean;
   detailError?: string | null;
   onRetryDetail?: () => void;
@@ -27,6 +30,7 @@ interface PassportSettersTabProps {
 
 export const PassportSettersTab: React.FC<PassportSettersTabProps> = ({
   athlete,
+  initialQuery = "",
   detailsPending = false,
   detailError = null,
   onRetryDetail,
@@ -36,7 +40,15 @@ export const PassportSettersTab: React.FC<PassportSettersTabProps> = ({
   const spots = useDataStore((s) => s.spots);
   const [trackFilter, setTrackFilter] = useState<"all" | "speed" | "skill">("all");
   const [roleFilter, setRoleFilter] = useState<"all" | "lead" | "assist">("all");
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(initialQuery);
+  const [visibleCount, setVisibleCount] = useState(SETS_PAGE_SIZE);
+
+  useEffect(() => {
+    setTrackFilter("all");
+    setRoleFilter("all");
+    setQuery(initialQuery);
+    setVisibleCount(SETS_PAGE_SIZE);
+  }, [athlete.slug, initialQuery]);
 
   const stats = athlete.setterStats;
 
@@ -80,15 +92,19 @@ export const PassportSettersTab: React.FC<PassportSettersTabProps> = ({
     return derived;
   }, [athlete.setterCourses, athlete.slug, spots]);
 
-  const { speedCount, skillCount } = useMemo(() => {
+  const { roleScopedTotal, speedCount, skillCount } = useMemo(() => {
+    let total = 0;
     let spd = 0;
     let skl = 0;
     for (const c of courses) {
+      if (roleFilter === "lead" && c.role !== "lead") continue;
+      if (roleFilter === "assist" && c.role !== "assist") continue;
+      total += 1;
       if (c.track === "speed") spd += 1;
       else skl += 1;
     }
-    return { speedCount: spd, skillCount: skl };
-  }, [courses]);
+    return { roleScopedTotal: total, speedCount: spd, skillCount: skl };
+  }, [courses, roleFilter]);
 
   const filteredCourses = useMemo(() => {
     const norm = normalizeForSearch(query);
@@ -111,6 +127,8 @@ export const PassportSettersTab: React.FC<PassportSettersTabProps> = ({
 
   const hasUnmappedMissing = courses.length < stats.totalSets;
   const hasAnyMappedSpot = courses.some((c) => mappedSpotIds.has(c.spotId));
+  const visibleCourses = filteredCourses.slice(0, visibleCount);
+  const remainingCount = Math.max(0, filteredCourses.length - visibleCourses.length);
 
   return (
     <div className="space-y-4">
@@ -182,7 +200,8 @@ export const PassportSettersTab: React.FC<PassportSettersTabProps> = ({
       {/* Hydration Notice for unmapped sets */}
       {hasUnmappedMissing && detailsPending && !detailError && (
         <div className="rounded-xl border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-zinc-900/40 px-4 py-2.5 text-xs font-mono text-zinc-500 dark:text-zinc-400">
-          Loading {stats.totalSets - courses.length} additional unmapped{" "}
+          Showing {courses.length} mapped {courses.length === 1 ? "set" : "sets"} · loading{" "}
+          {stats.totalSets - courses.length} unmapped{" "}
           {stats.totalSets - courses.length === 1 ? "set" : "sets"}...
         </div>
       )}
@@ -205,10 +224,13 @@ export const PassportSettersTab: React.FC<PassportSettersTabProps> = ({
 
       {/* Search + Filters */}
       <div className="space-y-2.5">
-        {courses.length > 3 && (
+        {(courses.length > 3 || Boolean(query)) && (
           <APWSearchInput
             value={query}
-            onValueChange={setQuery}
+            onValueChange={(next) => {
+              setQuery(next);
+              setVisibleCount(SETS_PAGE_SIZE);
+            }}
             placeholder="search sets, cities, countries..."
             aria-label="Search set courses"
           />
@@ -222,7 +244,7 @@ export const PassportSettersTab: React.FC<PassportSettersTabProps> = ({
           >
             {(
               [
-                { id: "all", label: `All (${courses.length})` },
+                { id: "all", label: `All (${roleScopedTotal})` },
                 { id: "speed", label: `Speed (${speedCount})` },
                 { id: "skill", label: `Skill (${skillCount})` },
               ] as const
@@ -230,7 +252,11 @@ export const PassportSettersTab: React.FC<PassportSettersTabProps> = ({
               <button
                 key={opt.id}
                 type="button"
-                onClick={() => setTrackFilter(opt.id)}
+                aria-pressed={trackFilter === opt.id}
+                onClick={() => {
+                  setTrackFilter(opt.id);
+                  setVisibleCount(SETS_PAGE_SIZE);
+                }}
                 className={cn(
                   "min-h-[44px] px-3 rounded-lg text-[11px] font-display font-bold uppercase tracking-wider transition-colors cursor-pointer",
                   trackFilter === opt.id
@@ -259,7 +285,11 @@ export const PassportSettersTab: React.FC<PassportSettersTabProps> = ({
                 <button
                   key={opt.id}
                   type="button"
-                  onClick={() => setRoleFilter(opt.id)}
+                  aria-pressed={roleFilter === opt.id}
+                  onClick={() => {
+                    setRoleFilter(opt.id);
+                    setVisibleCount(SETS_PAGE_SIZE);
+                  }}
                   className={cn(
                     "min-h-[44px] px-3 rounded-lg text-[11px] font-display font-bold uppercase tracking-wider transition-colors cursor-pointer",
                     roleFilter === opt.id
@@ -287,105 +317,122 @@ export const PassportSettersTab: React.FC<PassportSettersTabProps> = ({
           No set courses match the current filter.
         </div>
       ) : (
-        <div className="rounded-2xl border border-zinc-200 dark:border-white/10 divide-y divide-zinc-100 dark:divide-white/[0.06] overflow-hidden bg-white dark:bg-zinc-950">
-          {filteredCourses.map((item) => {
-            const hasRulesVideo = Boolean(item.rulesUrl && isSafeHttpUrl(item.rulesUrl));
-            const isMapped = mappedSpotIds.has(item.spotId);
-            const locationParts = [item.city, item.state, item.country].filter(Boolean);
-            return (
-              <div
-                key={`${item.spotId}:${item.role}`}
-                className="px-4 py-3 flex items-center justify-between gap-3 hover:bg-zinc-50/70 dark:hover:bg-white/[0.02] transition-colors"
-              >
-                <div className="min-w-0 flex-1 space-y-1">
-                  <div className="flex items-center gap-2 min-w-0">
-                    {item.flag && (
-                      <span className="emoji-font text-base leading-none shrink-0">
-                        {item.flag.split(" ")[0]}
+        <div className="space-y-3">
+          <div className="rounded-2xl border border-zinc-200 dark:border-white/10 divide-y divide-zinc-100 dark:divide-white/[0.06] overflow-hidden bg-white dark:bg-zinc-950">
+            {visibleCourses.map((item) => {
+              const hasRulesVideo = Boolean(item.rulesUrl && isSafeHttpUrl(item.rulesUrl));
+              const isMapped = mappedSpotIds.has(item.spotId);
+              const locationParts = [item.city, item.state, item.country].filter(Boolean);
+              return (
+                <div
+                  key={`${item.spotId}:${item.role}`}
+                  className="px-4 py-3 flex items-center justify-between gap-3 hover:bg-zinc-50/70 dark:hover:bg-white/[0.02] transition-colors"
+                >
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <div className="flex items-center gap-2 min-w-0">
+                      {item.flag && (
+                        <span className="emoji-font text-base leading-none shrink-0">
+                          {item.flag.split(" ")[0]}
+                        </span>
+                      )}
+                      {onViewOnMap && isMapped ? (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onViewOnMap({ setterSlug: athlete.slug, spotId: item.spotId })
+                          }
+                          className="font-medium text-sm text-zinc-950 dark:text-white hover:underline truncate text-left cursor-pointer"
+                        >
+                          {item.name}
+                        </button>
+                      ) : (
+                        <span className="font-medium text-sm text-zinc-950 dark:text-white truncate">
+                          {item.name}
+                        </span>
+                      )}
+                      {!isMapped && (
+                        <span className="text-[10px] font-mono uppercase tracking-wider px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-white/[0.06] text-zinc-500 dark:text-zinc-400 shrink-0">
+                          No GPS
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] font-mono tabular-nums text-zinc-500 dark:text-zinc-400">
+                      <span
+                        className={cn(
+                          "font-semibold uppercase",
+                          item.track === "speed"
+                            ? "text-blue-600 dark:text-blue-400"
+                            : "text-purple-600 dark:text-purple-400",
+                        )}
+                      >
+                        {item.track}
                       </span>
-                    )}
-                    {onViewOnMap && isMapped ? (
+                      <span aria-hidden="true">·</span>
+                      <span className="text-zinc-700 dark:text-zinc-300 font-semibold">
+                        {item.role === "lead" ? "Lead" : "Assist"}
+                      </span>
+                      {item.lengthMeters && (
+                        <>
+                          <span aria-hidden="true">·</span>
+                          <span>{item.lengthMeters}m</span>
+                        </>
+                      )}
+                      {locationParts.length > 0 && (
+                        <>
+                          <span aria-hidden="true">·</span>
+                          <span className="truncate">{locationParts.join(", ")}</span>
+                        </>
+                      )}
+                      {item.dateSet && item.dateSet !== "?" && (
+                        <>
+                          <span aria-hidden="true">·</span>
+                          <span>{item.dateSet}</span>
+                        </>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2 shrink-0">
+                    {onViewOnMap && isMapped && (
                       <button
                         type="button"
                         onClick={() =>
                           onViewOnMap({ setterSlug: athlete.slug, spotId: item.spotId })
                         }
-                        className="font-medium text-sm text-zinc-950 dark:text-white hover:underline truncate text-left cursor-pointer"
+                        aria-label={`Locate ${item.name} on map`}
+                        title="Show spot on map"
+                        className="min-w-[44px] min-h-[44px] rounded-lg border border-zinc-200 dark:border-white/10 text-zinc-600 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/10 inline-flex items-center justify-center transition-colors cursor-pointer"
                       >
-                        {item.name}
+                        <MapPin className="w-4 h-4" aria-hidden="true" />
                       </button>
-                    ) : (
-                      <span className="font-medium text-sm text-zinc-950 dark:text-white truncate">
-                        {item.name}
-                      </span>
                     )}
-                    {!isMapped && (
-                      <span className="text-[10px] font-mono uppercase tracking-wider px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-white/[0.06] text-zinc-500 dark:text-zinc-400 shrink-0">
-                        No GPS
-                      </span>
-                    )}
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] font-mono tabular-nums text-zinc-500 dark:text-zinc-400">
-                    <span
-                      className={cn(
-                        "font-semibold uppercase",
-                        item.track === "speed"
-                          ? "text-blue-600 dark:text-blue-400"
-                          : "text-purple-600 dark:text-purple-400",
-                      )}
-                    >
-                      {item.track}
-                    </span>
-                    <span aria-hidden="true">·</span>
-                    <span className="text-zinc-700 dark:text-zinc-300 font-semibold">
-                      {item.role === "lead" ? "Lead" : "Assist"}
-                    </span>
-                    {item.lengthMeters && (
-                      <>
-                        <span aria-hidden="true">·</span>
-                        <span>{item.lengthMeters}m</span>
-                      </>
-                    )}
-                    {locationParts.length > 0 && (
-                      <>
-                        <span aria-hidden="true">·</span>
-                        <span className="truncate">{locationParts.join(", ")}</span>
-                      </>
-                    )}
-                    {item.dateSet && item.dateSet !== "?" && (
-                      <>
-                        <span aria-hidden="true">·</span>
-                        <span>{item.dateSet}</span>
-                      </>
+                    {hasRulesVideo && item.rulesUrl && (
+                      <ProofButton
+                        label="Rules"
+                        onClick={() => onOpenVideo(item.rulesUrl!, `${item.name} — Rules`)}
+                      />
                     )}
                   </div>
                 </div>
+              );
+            })}
+          </div>
 
-                <div className="flex items-center gap-2 shrink-0">
-                  {onViewOnMap && isMapped && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        onViewOnMap({ setterSlug: athlete.slug, spotId: item.spotId })
-                      }
-                      aria-label={`Locate ${item.name} on map`}
-                      title="Show spot on map"
-                      className="min-w-[44px] min-h-[44px] rounded-lg border border-zinc-200 dark:border-white/10 text-zinc-600 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/10 inline-flex items-center justify-center transition-colors cursor-pointer"
-                    >
-                      <MapPin className="w-4 h-4" aria-hidden="true" />
-                    </button>
-                  )}
-                  {hasRulesVideo && item.rulesUrl && (
-                    <ProofButton
-                      label="Rules"
-                      onClick={() => onOpenVideo(item.rulesUrl!, `${item.name} — Rules`)}
-                    />
-                  )}
-                </div>
-              </div>
-            );
-          })}
+          {remainingCount > 0 && (
+            <div className="flex items-center justify-between gap-3 px-1">
+              <span className="text-xs font-mono tabular-nums text-zinc-500 dark:text-zinc-400">
+                Showing {visibleCourses.length} of {filteredCourses.length} sets
+              </span>
+              <button
+                type="button"
+                onClick={() => setVisibleCount((prev) => prev + SETS_PAGE_SIZE)}
+                className="min-h-[44px] px-4 rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-zinc-950 text-xs font-display font-bold uppercase tracking-wider text-zinc-900 dark:text-white hover:bg-zinc-50 dark:hover:bg-white/10 transition-colors cursor-pointer"
+              >
+                Show {Math.min(SETS_PAGE_SIZE, remainingCount)} more
+              </button>
+            </div>
+          )}
         </div>
       )}
     </div>

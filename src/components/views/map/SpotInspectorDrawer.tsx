@@ -20,8 +20,8 @@ import {
   buildSisterAppUrl,
   cn,
   copyTextWithFallback,
+  doesRunMatchSpot,
   isSafeHttpUrl,
-  normalizeForSearch,
 } from "../../../lib/apw-utils";
 import { BeltMark } from "../../common/BeltMark";
 import type { Athlete, ProfileSection, SpotRecord, ThemeMode } from "../../../types";
@@ -29,6 +29,7 @@ import { buildSpotShareUrl, formatDistance } from "./map-utils";
 
 interface SpotInspectorDrawerProps {
   spot: SpotRecord;
+  collidingSpotKeys: Set<string>;
   theme: ThemeMode;
   bySlug: Record<string, Athlete>;
   allAthletes: Athlete[];
@@ -46,6 +47,7 @@ const DEFAULT_CLEARERS_LIMIT = 8;
 
 export const SpotInspectorDrawer: React.FC<SpotInspectorDrawerProps> = ({
   spot,
+  collidingSpotKeys,
   theme,
   bySlug,
   allAthletes,
@@ -63,14 +65,27 @@ export const SpotInspectorDrawer: React.FC<SpotInspectorDrawerProps> = ({
   const [showClearers, setShowClearers] = useState(false);
   const [showAllClearers, setShowAllClearers] = useState(false);
 
+  const panelRef = useRef<HTMLElement>(null);
+  const openerRef = useRef<HTMLElement | null>(null);
   const copyCoordsTimerRef = useRef<number | null>(null);
   const copyShareTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    openerRef.current =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    return () => {
+      if (openerRef.current && openerRef.current.isConnected) {
+        openerRef.current.focus({ preventScroll: true });
+      }
+    };
+  }, []);
 
   useEffect(() => {
     setCopiedCoords(false);
     setCopiedShare(false);
     setShowClearers(false);
     setShowAllClearers(false);
+    panelRef.current?.focus({ preventScroll: true });
   }, [spot.id]);
 
   useEffect(() => {
@@ -80,18 +95,16 @@ export const SpotInspectorDrawer: React.FC<SpotInspectorDrawerProps> = ({
     };
   }, []);
 
-  // Compute players who cleared this spot from the live directory
+  // Compute players who cleared this spot from the live directory (reading hydrated records from bySlug)
   const clearers = useMemo(() => {
-    const normSpotName = normalizeForSearch(spot.name);
     const hasCourseId = typeof spot.courseId === "number";
     const matched: Athlete[] = [];
 
-    for (const athlete of allAthletes) {
+    for (const baseAthlete of allAthletes) {
+      const athlete = bySlug[baseAthlete.slug] || baseAthlete;
       if (athlete.totalRuns <= 0) continue;
       if (athlete.runs.length > 0) {
-        const hit = athlete.runs.some(
-          (r) => r.track === spot.track && normalizeForSearch(r.course) === normSpotName,
-        );
+        const hit = athlete.runs.some((r) => doesRunMatchSpot(r, spot, collidingSpotKeys));
         if (hit) matched.push(athlete);
       } else if (hasCourseId && athlete.courseIds?.includes(spot.courseId!)) {
         matched.push(athlete);
@@ -107,7 +120,7 @@ export const SpotInspectorDrawer: React.FC<SpotInspectorDrawerProps> = ({
     });
 
     return matched;
-  }, [allAthletes, spot.courseId, spot.name, spot.track]);
+  }, [allAthletes, bySlug, collidingSpotKeys, spot]);
 
   const sisterUrl = buildSisterAppUrl(
     spot.track === "speed" ? CONFIG.LINKS.SPEED_RUN : CONFIG.LINKS.SKILL_RUN,
@@ -156,13 +169,15 @@ export const SpotInspectorDrawer: React.FC<SpotInspectorDrawerProps> = ({
 
   return (
     <aside
+      ref={panelRef}
+      tabIndex={-1}
       aria-label={`${spot.name} spot details`}
       className={cn(
-        "apw-sheet-in fixed md:absolute inset-x-0 bottom-0 md:inset-x-auto md:left-4 md:bottom-4 z-[500]",
-        "md:w-[392px] max-h-[72dvh] md:max-h-[calc(100%-8.5rem)]",
+        "apw-sheet-in fixed md:absolute inset-x-0 bottom-0 md:inset-x-auto md:left-4 md:bottom-4 z-50",
+        "md:w-[392px] max-h-[62dvh] md:max-h-[calc(100%-8.5rem)]",
         "rounded-t-2xl md:rounded-2xl border-t md:border border-zinc-200 dark:border-white/12",
         "bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 shadow-2xl shadow-black/25 dark:shadow-black/70",
-        "flex flex-col overflow-hidden",
+        "flex flex-col overflow-hidden focus:outline-none",
       )}
     >
       {/* Mobile sheet drag visual */}

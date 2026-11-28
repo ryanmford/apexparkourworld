@@ -123,10 +123,10 @@ export function buildAthleteOgSvg(
     );
   }
   const countryCount = isSetterFocus
-    ? athlete.setterStats?.uniqueCountries || athlete.uniqueCountries
+    ? athlete.setterStats?.uniqueCountries ?? 0
     : athlete.uniqueCountries;
   const cityCount = isSetterFocus
-    ? athlete.setterStats?.uniqueCities || athlete.uniqueCities
+    ? athlete.setterStats?.uniqueCities ?? 0
     : athlete.uniqueCities;
   if (countryCount > 0) {
     subParts.push(
@@ -142,20 +142,22 @@ export function buildAthleteOgSvg(
   if (athlete.coaching) {
     subParts.push(formatCoachCredentials(athlete.coaching, { compact: true }).toUpperCase());
   }
-  if (athlete.foundations?.earned) {
+  const showFoundationsPill =
+    Boolean(athlete.foundations?.earned) && !isCoachFocus && !isSetterFocus;
+  if (athlete.foundations?.earned && !showFoundationsPill) {
     subParts.push("FOUNDATIONS 26/26");
   }
   const subtitle = truncateText(subParts.join("  ·  ") || "PUBLIC PROGRESSION RECORD", 72);
 
-  const badgeLabel = athlete.foundations?.earned
-    ? "FOUNDATIONS 26/26"
-    : isCoachFocus
-      ? "COACH RECORD"
-      : isSetterFocus
-        ? "SETTER RECORD"
+  const badgeLabel = isCoachFocus
+    ? "COACH RECORD"
+    : isSetterFocus
+      ? "SETTER RECORD"
+      : showFoundationsPill
+        ? "FOUNDATIONS 26/26"
         : "PLAYER PASSPORT";
-  const badgeColor = athlete.foundations?.earned ? "#4ade80" : "#a1a1aa";
-  const badgeBorder = athlete.foundations?.earned ? "#166534" : "#27272a";
+  const badgeColor = showFoundationsPill ? "#4ade80" : "#a1a1aa";
+  const badgeBorder = showFoundationsPill ? "#166534" : "#27272a";
 
   let boxesSvg = "";
 
@@ -306,12 +308,20 @@ export function buildSpotOgSvg(
     [spot.city, spot.state, spot.country].filter(Boolean).join(", ").toUpperCase() || "GLOBAL SPOT MAP",
     64,
   );
-  const setterSummary =
-    spot.leadNames.length > 0
-      ? truncateText(spot.leadNames.join(", "), 24)
-      : spot.assistNames.length > 0
-        ? truncateText(spot.assistNames.join(", "), 24)
-        : "Community Set";
+  const hasLead = spot.leadNames.length > 0;
+  const hasAssist = spot.assistNames.length > 0;
+  const setterCardLabel = hasLead ? "LEAD SETTER" : hasAssist ? "ASSISTANT SETTER" : "SETTER";
+  const setterSummary = hasLead
+    ? truncateText(spot.leadNames.join(", "), 24)
+    : hasAssist
+      ? truncateText(spot.assistNames.join(", "), 24)
+      : "Community Set";
+  const setterCardSub =
+    hasLead && hasAssist
+      ? truncateText(`+ ${spot.assistNames.join(", ")}`, 28).toUpperCase()
+      : hasLead || hasAssist
+        ? "VERIFIED SETTER"
+        : "VERIFIED SPOT";
   const secondaryMetric = isSpeed
     ? spot.lengthMeters
       ? { label: "COURSE LENGTH", value: `${spot.lengthMeters}m`, sub: (spot.courseType || "APEX SPEED RUN").toUpperCase() }
@@ -321,32 +331,31 @@ export function buildSpotOgSvg(
         value: spot.points ? `${spot.points} PTS` : "SKILL",
         sub: (spot.courseType || "APEX SKILL RUN").toUpperCase(),
       };
+  const secondaryValue = truncateText(secondaryMetric.value, 14);
+  const dateValue = truncateText(spot.dateSet || "VERIFIED", 12);
 
   const cards = [
     {
-      label: "LEAD SETTER",
+      label: setterCardLabel,
       value: setterSummary,
-      sub:
-        spot.assistNames.length > 0
-          ? truncateText(`+ ${spot.assistNames.join(", ")}`, 28).toUpperCase()
-          : "VERIFIED SETTER",
+      sub: setterCardSub,
       fontSize: setterSummary.length > 16 ? 30 : 38,
       border: accentHex,
       bg: badgeBg,
     },
     {
       label: secondaryMetric.label,
-      value: secondaryMetric.value,
+      value: secondaryValue,
       sub: truncateText(secondaryMetric.sub, 26),
-      fontSize: 52,
+      fontSize: secondaryValue.length > 10 ? 36 : secondaryValue.length > 7 ? 44 : 52,
       border: "#27272a",
       bg: "#030303",
     },
     {
       label: "DATE SET",
-      value: spot.dateSet || "VERIFIED",
+      value: dateValue,
       sub: `${spot.lat.toFixed(4)}, ${spot.lng.toFixed(4)}`,
-      fontSize: 40,
+      fontSize: dateValue.length > 10 ? 34 : 40,
       border: "#27272a",
       bg: "#030303",
     },
@@ -371,7 +380,7 @@ export function buildSpotOgSvg(
     })
     .join("");
 
-  const routePath = `${cleanHost}/map?spot=${spot.id}`;
+  const routePath = `${cleanHost}/map/${spot.slug}`;
 
   return `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
   <rect width="1200" height="630" fill="#030303" />

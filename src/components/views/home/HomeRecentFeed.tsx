@@ -8,15 +8,28 @@ import {
   getTrackBelt,
 } from "../../../lib/apw-utils";
 import { BeltMark, FoundationsMark } from "../../common/BeltMark";
-import type { Athlete, TickerEvent } from "../../../types";
+import type { Athlete, ProfileSection, TickerEvent } from "../../../types";
 
 interface HomeRecentFeedProps {
   recentEvents: TickerEvent[];
   bySlug: Record<string, Athlete>;
-  onSelectSlug: (slug: string) => void;
-  onSelectSpot?: (spotId: string) => void;
+  onSelectSlug: (slug: string, preferredSection?: ProfileSection) => void;
+  onSelectSpot?: (spotId: string, options?: { setterSlug?: string; isMultiSpot?: boolean }) => void;
   onExploreLeaderboard: () => void;
 }
+
+const getEventExtraLabel = (subtitle: string): { badge: string | null; isMultiSpot: boolean } => {
+  const moreMatch = subtitle.match(/\(\+(\d+) more (spots?|runs?)\)/i);
+  const coLeadMatch = subtitle.match(/\+(\d+) co-lead/i);
+  const isMultiSpot = Boolean(moreMatch && /^spots?$/i.test(moreMatch[2]));
+  if (moreMatch) {
+    return { badge: `+${moreMatch[1]} more`, isMultiSpot };
+  }
+  if (coLeadMatch) {
+    return { badge: `+${coLeadMatch[1]} co-lead`, isMultiSpot: false };
+  }
+  return { badge: null, isMultiSpot: false };
+};
 
 export const HomeRecentFeed: React.FC<HomeRecentFeedProps> = ({
   recentEvents,
@@ -48,25 +61,26 @@ export const HomeRecentFeed: React.FC<HomeRecentFeedProps> = ({
           const milestoneLevel = getEventMilestoneLevel(ev);
           const milestoneCfg = milestoneLevel ? getLevelConfig(milestoneLevel) : null;
           const isSpotEvent = ev.type === "spot";
+          const { badge: extraBadge, isMultiSpot } = getEventExtraLabel(ev.subtitle || "");
 
           return (
             <button
               key={ev.id}
               type="button"
               onMouseEnter={() => {
-                if (!isSpotEvent) prefetchAthleteDetail(ev.athleteSlug);
+                if (!isSpotEvent || !ev.spotId) prefetchAthleteDetail(ev.athleteSlug);
               }}
               onMouseLeave={() => {
-                if (!isSpotEvent) cancelPrefetchAthleteDetail(ev.athleteSlug);
+                if (!isSpotEvent || !ev.spotId) cancelPrefetchAthleteDetail(ev.athleteSlug);
               }}
               onFocus={() => {
-                if (!isSpotEvent) prefetchAthleteDetail(ev.athleteSlug);
+                if (!isSpotEvent || !ev.spotId) prefetchAthleteDetail(ev.athleteSlug);
               }}
               onClick={() => {
                 if (isSpotEvent && ev.spotId && onSelectSpot) {
-                  onSelectSpot(ev.spotId);
+                  onSelectSpot(ev.spotId, { setterSlug: ev.athleteSlug, isMultiSpot });
                 } else {
-                  onSelectSlug(ev.athleteSlug);
+                  onSelectSlug(ev.athleteSlug, isSpotEvent ? "setters" : undefined);
                 }
               }}
               className="w-full min-h-[48px] px-4 sm:px-5 py-3 flex items-center justify-between gap-4 text-left hover:bg-zinc-50 dark:hover:bg-white/[0.03] transition-colors cursor-pointer"
@@ -120,6 +134,11 @@ export const HomeRecentFeed: React.FC<HomeRecentFeedProps> = ({
                 ) : (
                   <span className="font-normal text-zinc-600 dark:text-zinc-300 truncate">
                     {ev.title}
+                  </span>
+                )}
+                {extraBadge && (
+                  <span className="hidden sm:inline font-mono text-[11px] text-zinc-500 dark:text-zinc-400 shrink-0">
+                    {extraBadge}
                   </span>
                 )}
               </div>
