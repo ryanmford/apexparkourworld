@@ -358,6 +358,60 @@ export const buildSisterAppUrl = (
   return url;
 };
 
+const RESERVED_IG_SEGMENTS = new Set([
+  "p",
+  "reel",
+  "reels",
+  "tv",
+  "stories",
+  "explore",
+  "accounts",
+  "direct",
+  "about",
+]);
+
+export const normalizeInstagramHandle = (raw?: string | null): string | undefined => {
+  if (!raw) return undefined;
+  let candidate = raw.trim();
+  if (!candidate) return undefined;
+  const lower = candidate.toLowerCase();
+  if (
+    lower === "?" ||
+    lower === "-" ||
+    lower === "—" ||
+    lower === "n/a" ||
+    lower === "none" ||
+    lower === "tbd"
+  ) {
+    return undefined;
+  }
+
+  // Extract username when a full or bare instagram.com URL is provided
+  if (/instagram\.com\//i.test(candidate)) {
+    const withProto = /^https?:\/\//i.test(candidate) ? candidate : `https://${candidate}`;
+    try {
+      const parsed = new URL(withProto);
+      const firstSeg = parsed.pathname.split("/").filter(Boolean)[0] || "";
+      if (!firstSeg || RESERVED_IG_SEGMENTS.has(firstSeg.toLowerCase())) {
+        return undefined;
+      }
+      candidate = firstSeg;
+    } catch {
+      return undefined;
+    }
+  }
+
+  candidate = candidate.replace(/^@+/, "").replace(/\/+$/, "").trim();
+  if (!/^[A-Za-z0-9._]{1,30}$/.test(candidate)) return undefined;
+  if (RESERVED_IG_SEGMENTS.has(candidate.toLowerCase())) return undefined;
+  return candidate;
+};
+
+export const buildInstagramUrl = (handle?: string | null): string | null => {
+  const clean = normalizeInstagramHandle(handle);
+  return clean ? `https://www.instagram.com/${encodeURIComponent(clean)}/` : null;
+};
+
 export interface LocationCitySummary {
   city: string;
   country: string;
@@ -637,7 +691,16 @@ export const getAthleteTotalClips = (
 
 export const getAllRounderFloor = (
   athlete: Pick<Athlete, "speedLevel" | "skillLevel" | "styleLevel">,
-): number => Math.min(athlete.speedLevel, athlete.skillLevel, athlete.styleLevel);
+): number => {
+  const sorted = [athlete.speedLevel, athlete.skillLevel, athlete.styleLevel].sort(
+    (a, b) => b - a,
+  );
+  return sorted[1] ?? 0;
+};
+
+export const getExplorerScore = (
+  athlete: Pick<Athlete, "uniqueCities" | "uniqueCountries">,
+): number => athlete.uniqueCities + athlete.uniqueCountries;
 
 export const getGlobalTotalClips = (
   kpi: Pick<KpiStats, "totalRuns" | "totalClips" | "totalFoundationsProofs">,

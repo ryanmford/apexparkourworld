@@ -146,6 +146,8 @@ export interface Athlete {
   cities: string[];
   countries: string[];
   homeCountry?: string;
+  hometown?: string;
+  instagram?: string;
   latestActivityDate?: string;
   coaching?: CoachStats;
   setterStats?: SetterStats;

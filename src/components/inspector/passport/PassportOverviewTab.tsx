@@ -60,7 +60,7 @@ export const PassportOverviewTab: React.FC<PassportOverviewTabProps> = ({
       {/* Credentials & Milestones */}
       {(hasRuns || foundations || coaching || hasSets) && (
         <div className="rounded-2xl border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-zinc-900/40 p-4 sm:p-5 space-y-4">
-          <h3 className="font-display text-xs font-bold uppercase tracking-wider text-zinc-600 dark:text-zinc-400">
+          <h3 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-zinc-500 dark:text-zinc-400">
             {(coachSummary && coachSummary.earnedCount > 0) || hasSets
               ? "Credentials & Milestones"
               : "Next Milestones"}
@@ -208,7 +208,7 @@ export const PassportOverviewTab: React.FC<PassportOverviewTabProps> = ({
                   <button
                     type="button"
                     onClick={() => onSelectTab("sets")}
-                    className="min-h-[44px] px-2.5 rounded-lg text-xs font-mono text-zinc-600 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-200/60 dark:hover:bg-white/10 transition-colors cursor-pointer"
+                    className="min-h-[44px] px-2.5 rounded-lg text-xs font-medium text-zinc-600 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-200/60 dark:hover:bg-white/10 transition-colors cursor-pointer"
                   >
                     View sets →
                   </button>
@@ -216,7 +216,7 @@ export const PassportOverviewTab: React.FC<PassportOverviewTabProps> = ({
                     <button
                       type="button"
                       onClick={() => onViewOnMap({ setterSlug: athlete.slug })}
-                      className="min-h-[44px] px-2.5 rounded-lg text-xs font-mono font-semibold text-zinc-900 dark:text-white hover:bg-zinc-200/60 dark:hover:bg-white/10 transition-colors cursor-pointer"
+                      className="min-h-[44px] px-2.5 rounded-lg text-xs font-semibold text-zinc-900 dark:text-white hover:bg-zinc-200/60 dark:hover:bg-white/10 transition-colors cursor-pointer"
                     >
                       Map →
                     </button>
@@ -238,7 +238,7 @@ export const PassportOverviewTab: React.FC<PassportOverviewTabProps> = ({
                         <Medal className="w-3.5 h-3.5 text-sky-500 dark:text-sky-400" aria-hidden="true" />
                         <span>Coaching</span>
                       </span>
-                      <span className="font-mono text-[11px] text-zinc-500 dark:text-zinc-400 group-hover:text-zinc-900 dark:group-hover:text-white transition-colors">
+                      <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400 group-hover:text-zinc-900 dark:group-hover:text-white transition-colors">
                         Details →
                       </span>
                     </div>
@@ -249,7 +249,7 @@ export const PassportOverviewTab: React.FC<PassportOverviewTabProps> = ({
                           <span
                             key={track.id}
                             className={cn(
-                              "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs font-display font-bold tracking-wide",
+                              "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs font-semibold",
                               certCfg.color,
                             )}
                           >
@@ -302,7 +302,7 @@ export const PassportOverviewTab: React.FC<PassportOverviewTabProps> = ({
                       <Medal className="w-3.5 h-3.5" aria-hidden="true" />
                       <span>Coaching</span>
                     </span>
-                    <span className="font-mono">Not started →</span>
+                    <span className="font-medium">Not started →</span>
                   </button>
                 )}
               </div>
@@ -329,7 +329,7 @@ export const PassportOverviewTab: React.FC<PassportOverviewTabProps> = ({
               <button
                 type="button"
                 onClick={onRetryDetail}
-                className="min-h-[44px] px-4 rounded-xl bg-zinc-950 text-white dark:bg-white dark:text-zinc-950 font-display text-xs font-bold uppercase tracking-wider hover:opacity-90 transition-opacity cursor-pointer"
+                className="min-h-[44px] px-4 rounded-xl bg-zinc-950 text-white dark:bg-white dark:text-zinc-950 text-xs font-semibold hover:opacity-90 transition-opacity cursor-pointer"
               >
                 Retry
               </button>

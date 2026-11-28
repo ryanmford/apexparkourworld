@@ -51,7 +51,7 @@ export const StackedSpotPicker: React.FC<StackedSpotPickerProps> = ({
 
       <div className="flex items-center justify-between gap-3 px-4 sm:px-5 pt-2 md:pt-4 pb-2 border-b border-zinc-200/80 dark:border-white/10 shrink-0">
         <div>
-          <div className="font-display text-[11px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+          <div className="text-[11px] font-semibold uppercase tracking-[0.08em] text-zinc-500 dark:text-zinc-400">
             Co-located spots
           </div>
           <h2 className="font-display text-base font-bold text-zinc-950 dark:text-white">
@@ -62,7 +62,7 @@ export const StackedSpotPicker: React.FC<StackedSpotPickerProps> = ({
           type="button"
           onClick={onClose}
           aria-label="Close co-located spots list"
-          className="min-w-[44px] min-h-[44px] -mr-2 rounded-full flex items-center justify-center text-zinc-500 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors cursor-pointer"
+          className="min-w-[44px] min-h-[44px] -mr-2 rounded-xl flex items-center justify-center text-zinc-500 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors cursor-pointer"
         >
           <X className="w-4 h-4" />
         </button>
@@ -92,7 +92,7 @@ export const StackedSpotPicker: React.FC<StackedSpotPickerProps> = ({
                   </span>
                 </div>
                 <div className="flex items-center gap-2 text-xs text-zinc-500 dark:text-zinc-400 pl-[18px]">
-                  <span className="uppercase font-display font-bold text-[10px] tracking-wider">
+                  <span className="font-medium text-xs">
                     {spot.track === "speed" ? "Speed" : "Skill"}
                   </span>
                   {spot.dateSet && (

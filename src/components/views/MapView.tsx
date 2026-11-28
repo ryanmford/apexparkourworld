@@ -3,6 +3,7 @@ import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useDataStore } from "../../store/useDataStore";
 import { useAppStore } from "../../store/useAppStore";
 import { useOnlineStatus } from "../../hooks/useOnlineStatus";
+import { useUserLocation } from "../../hooks/useUserLocation";
 import {
   doesRunMatchSpot,
   getCollidingSpotNameKeys,
@@ -21,13 +22,14 @@ import {
   HAS_VALID_MAPBOX_TOKEN,
   buildSelectedGeoJson,
   buildSpotsGeoJson,
-  buildUserLocationGeoJson,
+  buildUserAccuracyGeoJson,
   haversineKm,
   readStoredBasemap,
   type BasemapStyle,
   type ClearedFilter,
   type GeoCoords,
   type ListSortKey,
+  type LocationFollowMode,
   type MapDisplayMode,
   type TrackFilter,
 } from "./map/map-utils";
@@ -102,11 +104,20 @@ export const MapView: React.FC<MapViewProps> = ({ onSelectAthlete }) => {
   const [stackedSpots, setStackedSpots] = useState<SpotRecord[]>([]);
   const [previousStackedSpots, setPreviousStackedSpots] = useState<SpotRecord[]>([]);
 
-  // User geolocation ("Near Me") state
-  const [userCoords, setUserCoords] = useState<GeoCoords | null>(null);
-  const [isLocating, setIsLocating] = useState(false);
-  const [geoError, setGeoError] = useState<string | null>(null);
-  const lastLocatedAtRef = useRef<number>(0);
+  // Live user geolocation + compass POV tracking ("Near Me")
+  const {
+    userLocation,
+    isLocating,
+    geoError,
+    dismissGeoError,
+    startTracking,
+    stopTracking,
+  } = useUserLocation();
+  const [followMode, setFollowMode] = useState<LocationFollowMode>("off");
+  const userCoords: GeoCoords | null = useMemo(
+    () => (userLocation ? { lat: userLocation.lat, lng: userLocation.lng } : null),
+    [userLocation],
+  );
 
   // Dynamic floating header measurement so mobile wrapping never obscures list/empty banners
   const topBarRef = useRef<HTMLDivElement>(null);
@@ -642,69 +653,48 @@ export const MapView: React.FC<MapViewProps> = ({ onSelectAthlete }) => {
     [clearedSpotIdSet, selectedSpot],
   );
 
-  const userLocationGeoJson = useMemo(
-    () => buildUserLocationGeoJson(userCoords),
-    [userCoords],
+  const userAccuracyGeoJson = useMemo(
+    () => buildUserAccuracyGeoJson(userCoords, userLocation?.accuracy ?? null),
+    [userCoords, userLocation?.accuracy],
   );
 
   const handleClearNearMe = useCallback(() => {
-    setUserCoords(null);
-    lastLocatedAtRef.current = 0;
-    setGeoError(null);
+    stopTracking();
+    setFollowMode("off");
     if (sortParam === "nearest") {
       updateUrlParam("sort", null);
     }
-  }, [sortParam, updateUrlParam]);
+  }, [sortParam, stopTracking, updateUrlParam]);
 
   const handleNearMe = useCallback(() => {
-    setGeoError(null);
-    if (
-      userCoords &&
-      viewMode === "map" &&
-      Date.now() - lastLocatedAtRef.current < 60_000
-    ) {
-      mapCanvasRef.current?.flyToCoords(userCoords, 9.5);
-      return;
-    }
-    if (typeof navigator === "undefined" || !("geolocation" in navigator)) {
-      setGeoError("Location access is unavailable on this browser.");
+    if (viewMode === "list") {
+      startTracking(() => {
+        updateUrlParam("sort", "nearest");
+      });
       return;
     }
 
-    setIsLocating(true);
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        const coords: GeoCoords = {
-          lat: pos.coords.latitude,
-          lng: pos.coords.longitude,
-        };
-        lastLocatedAtRef.current = Date.now();
-        setUserCoords(coords);
-        setIsLocating(false);
-        if (viewMode === "list") {
-          updateUrlParam("sort", "nearest");
-        } else {
-          mapCanvasRef.current?.flyToCoords(coords, 9.5);
-        }
-      },
-      (err) => {
-        setIsLocating(false);
-        if (err.code === err.PERMISSION_DENIED) {
-          const msg = (err.message || "").toLowerCase();
-          if (msg.includes("permissions policy") || msg.includes("feature policy")) {
-            setGeoError(
-              "Location is blocked in this embedded preview. Open the app in its own browser tab to use Near me.",
-            );
-          } else {
-            setGeoError("Location permission denied. Enable location access to find nearby spots.");
-          }
-        } else {
-          setGeoError("Unable to determine your location right now.");
-        }
-      },
-      { enableHighAccuracy: false, timeout: 10000, maximumAge: 60000 },
-    );
-  }, [updateUrlParam, userCoords, viewMode]);
+    if (userLocation) {
+      // Google Maps-style Locate tap cycle:
+      // passive -> follow (center & track) -> compass (heading-up POV, if heading available) -> follow (North-up)
+      let nextMode: LocationFollowMode = "follow";
+      if (followMode === "follow" && userLocation.heading !== null) {
+        nextMode = "compass";
+      } else if (followMode === "compass") {
+        nextMode = "follow";
+      }
+      setFollowMode(nextMode);
+      mapCanvasRef.current?.focusUserLocation(userLocation, nextMode);
+      // Also ensure compass permission/listeners are attached on tap gesture
+      startTracking();
+      return;
+    }
+
+    startTracking((firstFix) => {
+      setFollowMode("follow");
+      mapCanvasRef.current?.focusUserLocation(firstFix, "follow");
+    });
+  }, [followMode, startTracking, updateUrlParam, userLocation, viewMode]);
 
   // Precompute distances when user location is active
   const distanceBySpotId = useMemo(() => {
@@ -807,7 +797,7 @@ export const MapView: React.FC<MapViewProps> = ({ onSelectAthlete }) => {
         topBarHeight={topBarHeight}
         spotsGeoJson={spotsGeoJson}
         selectedGeoJson={selectedGeoJson}
-        userLocationGeoJson={userLocationGeoJson}
+        userAccuracyGeoJson={userAccuracyGeoJson}
         filteredSpots={filteredSpots}
         filteredSpotById={filteredSpotById}
         spotById={spotById}
@@ -815,7 +805,9 @@ export const MapView: React.FC<MapViewProps> = ({ onSelectAthlete }) => {
         activeFitKey={activeFitKey}
         hasFilterBounds={hasFilterBounds}
         isAnyDrawerOpen={isAnyDrawerOpen}
-        userCoords={userCoords}
+        userLocation={userLocation}
+        followMode={followMode}
+        onFollowModeChange={setFollowMode}
         isLocating={isLocating}
         onNearMe={handleNearMe}
         onSelectSpot={handleSelectSpot}
@@ -873,7 +865,7 @@ export const MapView: React.FC<MapViewProps> = ({ onSelectAthlete }) => {
         clearedFilter={clearedFilter}
         onClearedFilterChange={setClearedFilter}
         geoError={geoError}
-        onDismissGeoError={() => setGeoError(null)}
+        onDismissGeoError={dismissGeoError}
       />
 
       {viewMode === "list" && (
@@ -916,7 +908,7 @@ export const MapView: React.FC<MapViewProps> = ({ onSelectAthlete }) => {
               <button
                 type="button"
                 onClick={handleResetAllFilters}
-                className="min-h-[44px] px-2 font-display font-bold uppercase tracking-wider text-zinc-950 dark:text-white underline cursor-pointer"
+                className="min-h-[44px] px-2 font-semibold text-zinc-950 dark:text-white underline cursor-pointer"
               >
                 Reset
               </button>

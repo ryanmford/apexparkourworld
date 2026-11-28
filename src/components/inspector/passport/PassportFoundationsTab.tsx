@@ -92,11 +92,11 @@ export const PassportFoundationsTab: React.FC<PassportFoundationsTabProps> = ({
                       }
                     />
                   ) : item.checkedWithoutProof ? (
-                    <span className="font-mono text-[11px] text-zinc-600 dark:text-zinc-400">
+                    <span className="text-xs text-zinc-500 dark:text-zinc-400">
                       No link
                     </span>
                   ) : (
-                    <span className="font-mono text-[11px] text-zinc-500 dark:text-zinc-400">—</span>
+                    <span className="font-mono text-xs text-zinc-500 dark:text-zinc-400">—</span>
                   )}
                 </div>
               </div>

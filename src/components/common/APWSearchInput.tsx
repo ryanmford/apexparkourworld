@@ -13,7 +13,7 @@ export interface APWSearchInputProps
 
 /**
  * Unified APEX PARKOUR WORLD search input.
- * - Uses 16px (`text-base`) to prevent iOS Safari auto-zoom on focus.
+ * - Uses `.apw-input-text` (16px on touch/iOS to prevent Safari auto-zoom, 14px on pointer-fine desktop).
  * - Attaches a clean rounded `focus-within` ring to the full container (icon + input + clear button).
  * - Guarantees >=44px touch target height and clear button hit area.
  */
@@ -41,7 +41,7 @@ export const APWSearchInput = React.forwardRef<HTMLInputElement, APWSearchInputP
     return (
       <div
         className={cn(
-          "flex items-center w-full min-h-[44px] rounded-xl border border-zinc-200 dark:border-white/10 bg-zinc-100/80 dark:bg-zinc-900/90 transition-colors focus-within:border-zinc-400 dark:focus-within:border-white/25 focus-within:ring-2 focus-within:ring-zinc-950/15 dark:focus-within:ring-white/20",
+          "flex items-center w-full min-h-[44px] rounded-xl border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-zinc-900/80 transition-colors focus-within:border-zinc-400 dark:focus-within:border-white/25 focus-within:ring-2 focus-within:ring-zinc-950/15 dark:focus-within:ring-white/20",
           containerClassName,
         )}
       >
@@ -55,7 +55,7 @@ export const APWSearchInput = React.forwardRef<HTMLInputElement, APWSearchInputP
           value={value}
           onChange={(e) => onValueChange(e.target.value)}
           className={cn(
-            "w-full min-w-0 min-h-[44px] bg-transparent pl-2.5 py-2 text-base text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-500 dark:placeholder:text-zinc-400 outline-none focus-visible:outline-none",
+            "w-full min-w-0 min-h-[44px] bg-transparent pl-2.5 py-2 apw-input-text text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-500 dark:placeholder:text-zinc-400 outline-none focus-visible:outline-none",
             value ? "pr-1" : "pr-3.5",
             className,
           )}

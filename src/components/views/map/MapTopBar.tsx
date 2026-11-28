@@ -87,13 +87,12 @@ export const MapTopBar: React.FC<MapTopBarProps> = ({
             placeholder="search spots, cities, or setters..."
             aria-label="Search spots, cities, or setters"
             containerClassName="flex-1 min-w-0"
-            className="h-11 bg-zinc-50 dark:bg-zinc-900 border-zinc-200/80 dark:border-white/10"
           />
 
           <div className="flex items-center justify-between sm:justify-end gap-2 min-w-0">
             {/* Discipline segmented filter */}
             <div
-              className="inline-flex items-center p-1 rounded-xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200/80 dark:border-white/10 min-w-0 overflow-x-auto no-scrollbar"
+              className="inline-flex items-center p-0.5 rounded-xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200/80 dark:border-white/10 min-w-0 overflow-x-auto no-scrollbar"
               role="group"
               aria-label="Filter spots by discipline"
             >
@@ -112,9 +111,9 @@ export const MapTopBar: React.FC<MapTopBarProps> = ({
                     onClick={() => onTrackChange(item.id)}
                     aria-pressed={active}
                     className={cn(
-                      "inline-flex items-center gap-1.5 min-h-[44px] px-2 sm:px-3 rounded-lg font-display text-xs font-bold uppercase tracking-wider transition-colors cursor-pointer whitespace-nowrap shrink-0",
+                      "inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-[38px] px-2.5 sm:px-3 rounded-lg text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0",
                       active
-                        ? "bg-zinc-950 text-white dark:bg-white dark:text-zinc-950 shadow-sm"
+                        ? "bg-white dark:bg-zinc-800 text-zinc-950 dark:text-white font-semibold shadow-sm"
                         : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white",
                     )}
                   >
@@ -128,7 +127,7 @@ export const MapTopBar: React.FC<MapTopBarProps> = ({
                     <span
                       className={cn(
                         "font-mono text-[11px] tabular-nums",
-                        active ? "opacity-75" : "text-zinc-500 dark:text-zinc-500",
+                        active ? "text-zinc-500 dark:text-zinc-300" : "text-zinc-400 dark:text-zinc-500",
                       )}
                     >
                       {item.count}
@@ -140,7 +139,7 @@ export const MapTopBar: React.FC<MapTopBarProps> = ({
 
             {/* Map / List toggle for accessibility & offline resilience */}
             <div
-              className="inline-flex items-center p-1 rounded-xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200/80 dark:border-white/10 shrink-0"
+              className="inline-flex items-center p-0.5 rounded-xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200/80 dark:border-white/10 shrink-0"
               role="group"
               aria-label="Map display mode"
             >
@@ -156,11 +155,11 @@ export const MapTopBar: React.FC<MapTopBarProps> = ({
                   canUseInteractiveMap ? "Map view" : "Interactive map unavailable right now"
                 }
                 className={cn(
-                  "inline-flex items-center justify-center gap-1 min-w-[44px] min-h-[44px] px-2.5 rounded-lg font-display text-xs font-bold uppercase tracking-wider transition-colors",
+                  "inline-flex items-center justify-center gap-1.5 min-w-[44px] min-h-[44px] sm:min-h-[38px] px-2.5 rounded-lg text-xs font-medium transition-colors",
                   !canUseInteractiveMap
                     ? "opacity-40 cursor-not-allowed text-zinc-500 dark:text-zinc-500"
                     : viewMode === "map"
-                      ? "bg-zinc-950 text-white dark:bg-white dark:text-zinc-950 cursor-pointer"
+                      ? "bg-white dark:bg-zinc-800 text-zinc-950 dark:text-white font-semibold shadow-sm cursor-pointer"
                       : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white cursor-pointer",
                 )}
               >
@@ -173,9 +172,9 @@ export const MapTopBar: React.FC<MapTopBarProps> = ({
                 aria-pressed={viewMode === "list"}
                 aria-label="List view"
                 className={cn(
-                  "inline-flex items-center justify-center gap-1 min-w-[44px] min-h-[44px] px-2.5 rounded-lg font-display text-xs font-bold uppercase tracking-wider transition-colors cursor-pointer",
+                  "inline-flex items-center justify-center gap-1.5 min-w-[44px] min-h-[44px] sm:min-h-[38px] px-2.5 rounded-lg text-xs font-medium transition-colors cursor-pointer",
                   viewMode === "list"
-                    ? "bg-zinc-950 text-white dark:bg-white dark:text-zinc-950"
+                    ? "bg-white dark:bg-zinc-800 text-zinc-950 dark:text-white font-semibold shadow-sm"
                     : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white",
                 )}
               >
@@ -239,7 +238,7 @@ export const MapTopBar: React.FC<MapTopBarProps> = ({
                       : "all"
                   }
                   onChange={(e) => onCountryChange(e.target.value)}
-                  className="appearance-none min-h-[44px] max-w-[216px] pl-3.5 pr-9 bg-transparent text-base text-zinc-900 dark:text-zinc-100 font-medium cursor-pointer"
+                  className="appearance-none min-h-[44px] max-w-[216px] pl-3.5 pr-9 bg-transparent apw-input-text text-zinc-900 dark:text-zinc-100 font-medium cursor-pointer"
                 >
                   <option value="all">All countries ({countryBaseTotal})</option>
                   {availableCountries.map(([country, count]) => (
@@ -321,14 +320,17 @@ export const MapTopBar: React.FC<MapTopBarProps> = ({
           )}
 
           {userCoords && (
-            <div className="pointer-events-auto inline-flex items-center gap-1.5 min-h-[44px] pl-3 pr-1 rounded-xl border border-sky-500/35 bg-white/95 dark:bg-zinc-950/92 backdrop-blur-md shadow-sm text-xs text-sky-700 dark:text-sky-300">
-              <LocateFixed className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+            <div className="pointer-events-auto inline-flex items-center gap-1.5 min-h-[44px] pl-3 pr-1 rounded-xl border border-[#4285F4]/35 dark:border-[#4285F4]/40 bg-white/95 dark:bg-zinc-950/92 backdrop-blur-md shadow-sm text-xs text-zinc-950 dark:text-white">
+              <LocateFixed
+                className="w-3.5 h-3.5 text-[#1A73E8] dark:text-[#4285F4] shrink-0"
+                aria-hidden="true"
+              />
               <span className="font-semibold">Near me</span>
               <button
                 type="button"
                 onClick={onClearNearMe}
                 aria-label="Clear near me location"
-                className="min-w-[44px] min-h-[44px] -my-1 rounded-lg flex items-center justify-center text-sky-600 dark:text-sky-400 hover:text-sky-900 dark:hover:text-white hover:bg-sky-500/10 transition-colors cursor-pointer"
+                className="min-w-[44px] min-h-[44px] -my-1 rounded-lg flex items-center justify-center text-zinc-500 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -337,7 +339,7 @@ export const MapTopBar: React.FC<MapTopBarProps> = ({
 
           {pinnedAthlete && (
             <div
-              className="pointer-events-auto inline-flex items-center gap-1 p-1 rounded-xl border border-zinc-200/90 dark:border-white/12 bg-white/95 dark:bg-zinc-950/92 backdrop-blur-md shadow-sm"
+              className="pointer-events-auto inline-flex items-center gap-0.5 p-0.5 rounded-xl border border-zinc-200/90 dark:border-white/12 bg-zinc-100/95 dark:bg-zinc-900/95 backdrop-blur-md shadow-sm"
               role="group"
               aria-label="Filter by pinned athlete progress"
             >
@@ -356,11 +358,11 @@ export const MapTopBar: React.FC<MapTopBarProps> = ({
                     onClick={() => onClearedFilterChange(opt.id)}
                     aria-pressed={active}
                     className={cn(
-                      "inline-flex items-center gap-1 min-h-[44px] px-2.5 rounded-lg font-mono text-[11px] font-semibold tabular-nums transition-colors cursor-pointer",
+                      "inline-flex items-center gap-1 min-h-[44px] sm:min-h-[38px] px-2.5 rounded-lg text-xs font-medium tabular-nums transition-colors cursor-pointer",
                       active
                         ? opt.id === "cleared"
-                          ? "bg-emerald-600 text-white"
-                          : "bg-zinc-950 text-white dark:bg-white dark:text-zinc-950"
+                          ? "bg-white dark:bg-zinc-800 text-emerald-700 dark:text-emerald-400 font-semibold shadow-sm"
+                          : "bg-white dark:bg-zinc-800 text-zinc-950 dark:text-white font-semibold shadow-sm"
                         : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white",
                     )}
                   >
@@ -374,7 +376,7 @@ export const MapTopBar: React.FC<MapTopBarProps> = ({
             </div>
           )}
 
-          <div className="pointer-events-auto ml-auto hidden sm:inline-flex items-center gap-2 px-3 min-h-[44px] rounded-xl border border-zinc-200/80 dark:border-white/10 bg-white/90 dark:bg-zinc-950/88 backdrop-blur-md text-[11px] font-mono tabular-nums text-zinc-600 dark:text-zinc-400 shadow-sm">
+          <div className="pointer-events-auto ml-auto hidden sm:inline-flex items-center gap-2 px-3 min-h-[44px] rounded-xl border border-zinc-200/80 dark:border-white/10 bg-white/90 dark:bg-zinc-950/88 backdrop-blur-md text-xs tabular-nums text-zinc-600 dark:text-zinc-400 shadow-sm">
             <span>
               {filteredCount} {filteredCount === 1 ? "spot" : "spots"}
             </span>

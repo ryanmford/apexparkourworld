@@ -115,10 +115,10 @@ export const HomeKpiGrid: React.FC<HomeKpiGridProps> = ({
   return (
     <section aria-label="Network metrics" className="space-y-3.5">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1.5">
-        <h2 className="font-display text-xs font-bold uppercase tracking-[0.14em] text-zinc-600 dark:text-zinc-400">
+        <h2 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-zinc-500 dark:text-zinc-400">
           Global Network
         </h2>
-        <span className="font-mono text-[11px] text-zinc-500 dark:text-zinc-400 tabular-nums">
+        <span className="text-xs text-zinc-500 dark:text-zinc-400 tabular-nums">
           Mission · 100 countries · 1K players · 1K spots · 10K clips
         </span>
       </div>
@@ -133,144 +133,109 @@ export const HomeKpiGrid: React.FC<HomeKpiGridProps> = ({
       ) : isLoading || !kpiStats || !missionProgress ? (
         <HomeKpiSkeleton />
       ) : (
-        <div className="space-y-3 sm:space-y-4">
-          {/* Unified 4-card KPI Grid: Countries -> Players -> Spots -> Clips */}
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+          {[
+            {
+              key: "countries",
+              label: "Countries",
+              value: kpiStats.totalCountries,
+              goal: CONFIG.MISSION.COUNTRIES_GOAL,
+              pct: missionProgress.countriesPct,
+              pctLabel: missionProgress.countriesPctLabel,
+              trend: kpiStats.countriesTrend,
+              cacheKey: "kpi-countries",
+              path: "/hof#explorers",
+              sparkColor: "text-emerald-600/80 dark:text-emerald-400/80",
+              barColor: "bg-emerald-500/85 dark:bg-emerald-400/80",
+              hoverBorder: "hover:border-emerald-500/35 dark:hover:border-emerald-400/30",
+            },
+            {
+              key: "players",
+              label: "Players",
+              value: kpiStats.totalPlayers,
+              goal: CONFIG.MISSION.PLAYERS_GOAL,
+              pct: missionProgress.playersPct,
+              pctLabel: missionProgress.playersPctLabel,
+              trend: kpiStats.playersTrend,
+              cacheKey: "kpi-players",
+              path: "/players",
+              sparkColor: "text-violet-600/80 dark:text-violet-400/80",
+              barColor: "bg-violet-500/85 dark:bg-violet-400/80",
+              hoverBorder: "hover:border-violet-500/35 dark:hover:border-violet-400/30",
+            },
+            {
+              key: "spots",
+              label: "Spots",
+              value: missionProgress.spots,
+              goal: CONFIG.MISSION.SPOTS_GOAL,
+              pct: missionProgress.spotsPct,
+              pctLabel: missionProgress.spotsPctLabel,
+              trend: kpiStats.spotsTrend ?? kpiStats.countriesTrend,
+              cacheKey: "kpi-spots",
+              path: "/map",
+              sparkColor: "text-sky-600/80 dark:text-sky-400/80",
+              barColor: "bg-sky-500/85 dark:bg-sky-400/80",
+              hoverBorder: "hover:border-sky-500/35 dark:hover:border-sky-400/30",
+            },
+            {
+              key: "clips",
+              label: "Clips",
+              value: missionProgress.clips,
+              goal: CONFIG.MISSION.CLIPS_GOAL,
+              pct: missionProgress.clipsPct,
+              pctLabel: missionProgress.clipsPctLabel,
+              trend: kpiStats.runsTrend,
+              cacheKey: "kpi-clips",
+              path: "/hof#volume",
+              sparkColor: "text-orange-600/80 dark:text-orange-400/80",
+              barColor: "bg-orange-500/85 dark:bg-orange-400/80",
+              hoverBorder: "hover:border-orange-500/35 dark:hover:border-orange-400/30",
+            },
+          ].map((item) => (
             <button
+              key={item.key}
               type="button"
-              onClick={() => onNavigate("/hof#explorers")}
-              className="group text-left rounded-2xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-zinc-900/50 p-4 sm:p-5 hover:border-emerald-500/45 transition-colors flex flex-col justify-between gap-3 cursor-pointer"
+              onClick={() => onNavigate(item.path)}
+              title={`${item.label}: ${item.value.toLocaleString()} / ${item.goal.toLocaleString()} (${item.pctLabel})`}
+              className={cn(
+                "group text-left rounded-2xl border border-zinc-200 dark:border-white/[0.09] bg-white dark:bg-[#09090b] p-4 sm:p-5 transition-colors flex flex-col justify-between gap-3 cursor-pointer",
+                item.hoverBorder,
+              )}
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="font-display text-[11px] font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
-                  Countries
+                <span className="text-xs font-semibold text-zinc-600 dark:text-zinc-300 group-hover:text-zinc-950 dark:group-hover:text-white transition-colors">
+                  {item.label}
                 </span>
-                <ArrowUpRight className="w-3.5 h-3.5 text-zinc-400 group-hover:text-emerald-500 transition-colors" />
+                <ArrowUpRight className="w-3.5 h-3.5 text-zinc-400 dark:text-zinc-500 group-hover:text-zinc-950 dark:group-hover:text-white transition-colors" />
               </div>
-              <div className="font-mono text-2xl sm:text-3xl font-bold tabular-nums text-zinc-950 dark:text-white">
-                <CountUp value={kpiStats.totalCountries} cacheKey="kpi-countries" />
-              </div>
-              <MiniSparkline data={kpiStats.countriesTrend} colorClass="text-emerald-500" />
-            </button>
 
-            <button
-              type="button"
-              onClick={() => onNavigate("/players")}
-              className="group text-left rounded-2xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-zinc-900/50 p-4 sm:p-5 hover:border-zinc-900/40 dark:hover:border-white/35 transition-colors flex flex-col justify-between gap-3 cursor-pointer"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <span className="font-display text-[11px] font-bold uppercase tracking-wider text-zinc-900 dark:text-white">
-                  Players
-                </span>
-                <ArrowUpRight className="w-3.5 h-3.5 text-zinc-400 group-hover:text-zinc-950 dark:group-hover:text-white transition-colors" />
-              </div>
               <div className="font-mono text-2xl sm:text-3xl font-bold tabular-nums text-zinc-950 dark:text-white">
-                <CountUp value={kpiStats.totalPlayers} cacheKey="kpi-players" />
+                <CountUp value={item.value} cacheKey={item.cacheKey} />
               </div>
-              <MiniSparkline data={kpiStats.playersTrend} colorClass="text-zinc-900 dark:text-zinc-200" />
-            </button>
 
-            <button
-              type="button"
-              onClick={() => onNavigate("/map")}
-              className="group text-left rounded-2xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-zinc-900/50 p-4 sm:p-5 hover:border-sky-500/45 transition-colors flex flex-col justify-between gap-3 cursor-pointer"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <span className="font-display text-[11px] font-bold uppercase tracking-wider text-sky-600 dark:text-sky-400">
-                  Spots
-                </span>
-                <ArrowUpRight className="w-3.5 h-3.5 text-zinc-400 group-hover:text-sky-500 transition-colors" />
-              </div>
-              <div className="font-mono text-2xl sm:text-3xl font-bold tabular-nums text-zinc-950 dark:text-white">
-                <CountUp value={missionProgress.spots} cacheKey="kpi-spots" />
-              </div>
               <MiniSparkline
-                data={kpiStats.spotsTrend ?? kpiStats.countriesTrend}
-                colorClass="text-sky-500"
+                data={item.trend}
+                colorClass={item.sparkColor}
               />
-            </button>
 
-            <button
-              type="button"
-              onClick={() => onNavigate("/hof#volume")}
-              className="group text-left rounded-2xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-zinc-900/50 p-4 sm:p-5 hover:border-orange-500/45 transition-colors flex flex-col justify-between gap-3 cursor-pointer"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <span className="font-display text-[11px] font-bold uppercase tracking-wider text-orange-600 dark:text-orange-400">
-                  Clips
-                </span>
-                <ArrowUpRight className="w-3.5 h-3.5 text-zinc-400 group-hover:text-orange-500 transition-colors" />
-              </div>
-              <div className="font-mono text-2xl sm:text-3xl font-bold tabular-nums text-zinc-950 dark:text-white">
-                <CountUp value={missionProgress.clips} cacheKey="kpi-clips" />
-              </div>
-              <MiniSparkline data={kpiStats.runsTrend} colorClass="text-orange-500" />
-            </button>
-          </div>
-
-          {/* Dedicated Mission Progress Strip aligned 1:1 with KPI cards */}
-          <div className="rounded-2xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-zinc-900/40 px-4 py-3.5 sm:px-5 grid grid-cols-2 lg:grid-cols-4 gap-x-5 gap-y-3.5 sm:gap-5">
-            {[
-              {
-                label: "Countries",
-                current: kpiStats.totalCountries,
-                goal: CONFIG.MISSION.COUNTRIES_GOAL,
-                pct: missionProgress.countriesPct,
-                pctLabel: missionProgress.countriesPctLabel,
-                barClass: "bg-emerald-500",
-              },
-              {
-                label: "Players",
-                current: kpiStats.totalPlayers,
-                goal: CONFIG.MISSION.PLAYERS_GOAL,
-                pct: missionProgress.playersPct,
-                pctLabel: missionProgress.playersPctLabel,
-                barClass: "bg-zinc-900 dark:bg-white",
-              },
-              {
-                label: "Spots",
-                current: missionProgress.spots,
-                goal: CONFIG.MISSION.SPOTS_GOAL,
-                pct: missionProgress.spotsPct,
-                pctLabel: missionProgress.spotsPctLabel,
-                barClass: "bg-sky-500",
-              },
-              {
-                label: "Clips",
-                current: missionProgress.clips,
-                goal: CONFIG.MISSION.CLIPS_GOAL,
-                pct: missionProgress.clipsPct,
-                pctLabel: missionProgress.clipsPctLabel,
-                barClass: "bg-orange-500",
-              },
-            ].map((item) => (
-              <div
-                key={item.label}
-                title={`${item.label}: ${item.current.toLocaleString()} / ${item.goal.toLocaleString()} (${item.pctLabel})`}
-                className="min-w-0 flex flex-col justify-between gap-2"
-              >
-                <div className="flex items-baseline justify-between gap-2 min-w-0">
-                  <span className="font-display text-[11px] font-bold uppercase tracking-wider text-zinc-700 dark:text-zinc-300 whitespace-nowrap shrink-0">
-                    {item.label}
+              <div className="pt-2.5 border-t border-zinc-100 dark:border-white/[0.06] space-y-1.5">
+                <div className="flex items-center justify-between gap-2 font-mono text-[11px] tabular-nums">
+                  <span className="text-zinc-500 dark:text-zinc-400">
+                    {item.pctLabel}
                   </span>
-                  <span className="font-mono text-[11px] tabular-nums whitespace-nowrap shrink-0">
-                    <span className="font-semibold text-zinc-900 dark:text-zinc-100">
-                      {formatCompactCount(item.current)}
-                    </span>
-                    <span className="text-zinc-400 dark:text-zinc-500">
-                      /{formatCompactCount(item.goal)}
-                    </span>
+                  <span className="text-zinc-400 dark:text-zinc-500">
+                    /{formatCompactCount(item.goal)}
                   </span>
                 </div>
-                <div className="h-1.5 w-full rounded-full bg-zinc-200 dark:bg-zinc-800 overflow-hidden">
+                <div className="h-1 w-full rounded-full bg-zinc-200/80 dark:bg-zinc-800 overflow-hidden">
                   <div
-                    className={cn("h-full rounded-full transition-all duration-500", item.barClass)}
+                    className={cn("h-full rounded-full transition-all duration-500", item.barColor)}
                     style={{ width: `${item.pct}%` }}
                   />
                 </div>
               </div>
-            ))}
-          </div>
+            </button>
+          ))}
         </div>
       )}
     </section>

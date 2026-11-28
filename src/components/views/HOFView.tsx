@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { useLocation } from "react-router-dom";
-import { Compass, Crown, Flame, Layers, MapPin, Medal, Trophy, Video } from "lucide-react";
+import { Compass, Crown, Layers, MapPin, Medal, Trophy, Video } from "lucide-react";
 import { useDataStore } from "../../store/useDataStore";
 import { cancelPrefetchAthleteDetail, prefetchAthleteDetail } from "../../hooks/useAPWData";
 import {
@@ -14,6 +14,7 @@ import {
   getAthleteTotalClips,
   getCoachCertSummary,
   getEarnedPlayerBelts,
+  getExplorerScore,
   getLevelConfig,
 } from "../../lib/apw-utils";
 import { LeaderboardSkeleton } from "../common/Skeletons";
@@ -77,40 +78,57 @@ export const HOFView: React.FC<HOFViewProps> = ({ onSelectAthlete }) => {
         };
       });
 
-    // Balanced multi-discipline mastery: highest minimum across Speed, Skill, and Style
+    // Balanced multi-discipline mastery: highest level reached across at least 2 categories (Speed, Skill, Style)
     const mostComplete = [...players]
       .filter((p) => getAllRounderFloor(p) > 0)
-      .sort((a, b) => getAllRounderFloor(b) - getAllRounderFloor(a) || b.totalRuns - a.totalRuns)
+      .sort((a, b) => {
+        const floorDiff = getAllRounderFloor(b) - getAllRounderFloor(a);
+        if (floorDiff !== 0) return floorDiff;
+        const thirdDiff =
+          Math.min(b.speedLevel, b.skillLevel, b.styleLevel) -
+          Math.min(a.speedLevel, a.skillLevel, a.styleLevel);
+        if (thirdDiff !== 0) return thirdDiff;
+        return b.totalRuns - a.totalRuns;
+      })
       .slice(0, 10)
       .map((athlete) => {
         const floorLevel = getAllRounderFloor(athlete);
         const cfg = getLevelConfig(floorLevel);
+        const activeTracks = [
+          athlete.speedRuns > 0 ? `Spd ${athlete.speedRuns}` : null,
+          athlete.skillRuns > 0 ? `Skl ${athlete.skillRuns}` : null,
+          athlete.styleRuns > 0 ? `Stl ${athlete.styleRuns}` : null,
+        ].filter(Boolean);
         return {
           athlete,
           rankKey: floorLevel,
           metric: `${floorLevel}`,
           metricColor: cfg.textColor,
           metricLevel: floorLevel,
-          detail: `Spd ${athlete.speedRuns} · Skl ${athlete.skillRuns} · Stl ${athlete.styleRuns}`,
+          detail: activeTracks.join(" · "),
         };
       });
 
     const topExplorers = [...players]
-      .filter((p) => p.uniqueCountries > 0)
+      .filter((p) => getExplorerScore(p) > 0)
       .sort(
         (a, b) =>
+          getExplorerScore(b) - getExplorerScore(a) ||
           b.uniqueCountries - a.uniqueCountries ||
           b.uniqueCities - a.uniqueCities ||
           b.totalRuns - a.totalRuns,
       )
       .slice(0, 10)
-      .map((athlete) => ({
-        athlete,
-        rankKey: `${athlete.uniqueCountries}:${athlete.uniqueCities}`,
-        metric: `${athlete.uniqueCountries}c`,
-        metricColor: "text-emerald-600 dark:text-emerald-400",
-        detail: `${athlete.uniqueCities} cities`,
-      }));
+      .map((athlete) => {
+        const score = getExplorerScore(athlete);
+        return {
+          athlete,
+          rankKey: score,
+          metric: `${score}`,
+          metricColor: "text-zinc-950 dark:text-white",
+          detail: `${athlete.uniqueCities} ${athlete.uniqueCities === 1 ? "city" : "cities"} · ${athlete.uniqueCountries} ${athlete.uniqueCountries === 1 ? "country" : "countries"}`,
+        };
+      });
 
     const topSetters = [...setters]
       .filter((s) => (s.setterStats?.totalSets || 0) > 0)
@@ -153,22 +171,6 @@ export const HOFView: React.FC<HOFViewProps> = ({ onSelectAthlete }) => {
         };
       });
 
-    const styleLeaders = [...players]
-      .filter((p) => p.styleRuns > 0)
-      .sort((a, b) => b.styleRuns - a.styleRuns || b.totalRuns - a.totalRuns)
-      .slice(0, 10)
-      .map((athlete) => {
-        const cfg = getLevelConfig(athlete.styleLevel);
-        return {
-          athlete,
-          rankKey: athlete.styleRuns,
-          metric: `LVL ${athlete.styleLevel}`,
-          metricColor: cfg.textColor,
-          metricLevel: athlete.styleLevel,
-          detail: `${athlete.styleRuns} Style lines · ${getAthleteTotalClips(athlete)} total clips`,
-        };
-      });
-
     const topVideoProofs = [...allAthletes]
       .map((athlete) => {
         const foundationsProofs = athlete.foundations?.videoProofCount || 0;
@@ -191,7 +193,7 @@ export const HOFView: React.FC<HOFViewProps> = ({ onSelectAthlete }) => {
         athlete,
         rankKey: totalProofs,
         metric: `${totalProofs}`,
-        metricColor: "text-zinc-900 dark:text-white",
+        metricColor: "text-zinc-950 dark:text-white",
         detail:
           runProofs > 0 && foundationsProofs > 0
             ? `${runProofs} discipline · ${foundationsProofs} Foundations`
@@ -201,22 +203,28 @@ export const HOFView: React.FC<HOFViewProps> = ({ onSelectAthlete }) => {
       }));
 
     const etherClub = [...players]
-      .filter((p) => p.speedLevel >= 100 || p.skillLevel >= 100 || p.styleLevel >= 100)
+      .filter((p) => p.totalRuns >= 100)
       .sort(
         (a, b) =>
+          b.totalRuns - a.totalRuns ||
           Math.max(b.speedLevel, b.skillLevel, b.styleLevel) -
-            Math.max(a.speedLevel, a.skillLevel, a.styleLevel) || b.totalRuns - a.totalRuns,
+            Math.max(a.speedLevel, a.skillLevel, a.styleLevel),
       )
       .map((athlete) => {
-        const maxBand = Math.max(athlete.speedLevel, athlete.skillLevel, athlete.styleLevel);
-        const cfg = getLevelConfig(maxBand);
+        const totalLevel = athlete.totalRuns;
+        const cfg = getLevelConfig(totalLevel);
+        const activeTracks = [
+          athlete.speedLevel > 0 ? `Spd ${athlete.speedLevel}` : null,
+          athlete.skillLevel > 0 ? `Skl ${athlete.skillLevel}` : null,
+          athlete.styleLevel > 0 ? `Stl ${athlete.styleLevel}` : null,
+        ].filter(Boolean);
         return {
           athlete,
-          rankKey: maxBand,
-          metric: `LVL ${maxBand}`,
+          rankKey: totalLevel,
+          metric: `LVL ${totalLevel}`,
           metricColor: cfg.textColor,
-          metricLevel: maxBand,
-          detail: `Spd ${athlete.speedLevel} · Skl ${athlete.skillLevel}${athlete.styleLevel > 0 ? ` · Stl ${athlete.styleLevel}` : ""}`,
+          metricLevel: totalLevel,
+          detail: activeTracks.join(" · "),
         };
       });
 
@@ -241,10 +249,10 @@ export const HOFView: React.FC<HOFViewProps> = ({ onSelectAthlete }) => {
         ? [
             {
               id: "complete",
-              title: "All-Arounders",
-              subtitle: "Ranked by balanced floor across Speed, Skill, and Style.",
+              title: "Most Well-Rounded",
+              subtitle: "Highest balanced level across at least two categories (Speed, Skill, Style).",
               icon: Layers,
-              iconColor: "text-zinc-900 dark:text-white",
+              iconColor: "text-zinc-400 dark:text-zinc-500",
               section: "players" as const,
               badgeCategory: "players" as const,
               items: mostComplete,
@@ -253,10 +261,10 @@ export const HOFView: React.FC<HOFViewProps> = ({ onSelectAthlete }) => {
         : []),
       {
         id: "volume",
-        title: "All-Time Total Clips",
+        title: "Most Clips",
         subtitle: "Combined verified clips across Speed, Skill, Style, and Foundations.",
         icon: Trophy,
-        iconColor: "text-amber-500",
+        iconColor: "text-zinc-400 dark:text-zinc-500",
         section: "auto",
         badgeCategory: "players",
         items: mostTotal,
@@ -265,10 +273,10 @@ export const HOFView: React.FC<HOFViewProps> = ({ onSelectAthlete }) => {
         ? [
             {
               id: "setters",
-              title: "Master Setters",
+              title: "Most Sets",
               subtitle: "Most Speed and Skill courses set across the global network.",
               icon: MapPin,
-              iconColor: "text-violet-500 dark:text-violet-400",
+              iconColor: "text-zinc-400 dark:text-zinc-500",
               section: "setters" as const,
               badgeCategory: "auto" as const,
               items: topSetters,
@@ -277,38 +285,24 @@ export const HOFView: React.FC<HOFViewProps> = ({ onSelectAthlete }) => {
         : []),
       {
         id: "coaches",
-        title: "Top Certified Coaches",
+        title: "Top Coaches",
         subtitle: "Ranked by standalone certifications completed across LVL 1, Strength, Speed, and LVL 2.",
         icon: Medal,
-        iconColor: "text-sky-500",
+        iconColor: "text-sky-600/80 dark:text-sky-400/80",
         section: "coaches",
         badgeCategory: "coaches",
         items: topCoaches,
       },
       {
         id: "explorers",
-        title: "Global Explorers",
-        subtitle: "Most countries and cities logged on the public record.",
+        title: "Top Explorers",
+        subtitle: "Ranked by explorer score (unique cities + countries logged).",
         icon: Compass,
-        iconColor: "text-emerald-500",
+        iconColor: "text-zinc-400 dark:text-zinc-500",
         section: "players",
         badgeCategory: "players",
         items: topExplorers,
       },
-      ...(styleLeaders.length > 0
-        ? [
-            {
-              id: "style",
-              title: "Style Line Leaders",
-              subtitle: "Highest verified progression on the Style track.",
-              icon: Flame,
-              iconColor: "text-orange-500",
-              section: "players" as const,
-              badgeCategory: "players" as const,
-              items: styleLeaders,
-            },
-          ]
-        : []),
       ...(topVideoProofs.length > 0
         ? [
             {
@@ -316,7 +310,7 @@ export const HOFView: React.FC<HOFViewProps> = ({ onSelectAthlete }) => {
               title: "Most Video Proofs",
               subtitle: "Publicly linked video clips across Speed, Skill, Style, and Foundations.",
               icon: Video,
-              iconColor: "text-zinc-900 dark:text-white",
+              iconColor: "text-zinc-400 dark:text-zinc-500",
               section: "auto" as const,
               badgeCategory: "auto" as const,
               items: topVideoProofs,
@@ -327,10 +321,10 @@ export const HOFView: React.FC<HOFViewProps> = ({ onSelectAthlete }) => {
         ? [
             {
               id: "ether",
-              title: "Ether Tier (100+) Club",
-              subtitle: "Athletes who crossed the 100+ level threshold.",
+              title: "Ether Tier (100+)",
+              subtitle: "Athletes with 100+ runs in one discipline or combined across Speed, Skill, and Style.",
               icon: Crown,
-              iconColor: "text-sky-500 dark:text-sky-400",
+              iconColor: "text-zinc-400 dark:text-zinc-500",
               section: "players" as const,
               badgeCategory: "players" as const,
               items: etherClub,
@@ -341,7 +335,7 @@ export const HOFView: React.FC<HOFViewProps> = ({ onSelectAthlete }) => {
         ? [
             {
               id: "foundations",
-              title: "Foundations 26/26 Graduates",
+              title: "Foundations Club",
               subtitle: "Verified video proof on all 26 beginner curriculum assignments.",
               isFoundations: true,
               iconColor: "text-emerald-500",
@@ -414,9 +408,9 @@ export const HOFView: React.FC<HOFViewProps> = ({ onSelectAthlete }) => {
               <section
                 key={board.id}
                 id={board.id}
-                className="scroll-mt-24 rounded-2xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-zinc-900/60 overflow-hidden flex flex-col"
+                className="scroll-mt-24 rounded-2xl border border-zinc-200 dark:border-white/[0.09] bg-white dark:bg-[#09090b] overflow-hidden flex flex-col"
               >
-                <div className="px-5 py-4 border-b border-zinc-200 dark:border-white/10 flex items-start justify-between gap-3">
+                <div className="px-5 py-4 border-b border-zinc-200 dark:border-white/[0.08] flex items-start justify-between gap-3">
                   <div>
                     <h2 className="font-display text-base font-bold text-zinc-950 dark:text-white">
                       {board.title}
@@ -462,12 +456,10 @@ export const HOFView: React.FC<HOFViewProps> = ({ onSelectAthlete }) => {
                               className={cn(
                                 "font-mono text-xs font-bold tabular-nums w-5 text-right shrink-0",
                                 rank === 1
-                                  ? "text-amber-500 dark:text-amber-400"
-                                  : rank === 2
-                                    ? "text-slate-500 dark:text-slate-300"
-                                    : rank === 3
-                                      ? "text-orange-600 dark:text-orange-400"
-                                      : "text-zinc-500 dark:text-zinc-400",
+                                  ? "text-amber-600 dark:text-amber-400"
+                                  : rank === 2 || rank === 3
+                                    ? "text-zinc-700 dark:text-zinc-200"
+                                    : "text-zinc-400 dark:text-zinc-500",
                               )}
                             >
                               {rank}
@@ -497,7 +489,7 @@ export const HOFView: React.FC<HOFViewProps> = ({ onSelectAthlete }) => {
                                   </span>
                                 )}
                               </div>
-                              <div className="text-[11px] font-mono text-zinc-600 dark:text-zinc-400 truncate">
+                              <div className="text-xs text-zinc-500 dark:text-zinc-400 tabular-nums truncate">
                                 {entry.detail}
                               </div>
                             </div>
@@ -525,7 +517,7 @@ export const HOFView: React.FC<HOFViewProps> = ({ onSelectAthlete }) => {
                     onClick={() =>
                       setExpandedBoards((prev) => ({ ...prev, [board.id]: !prev[board.id] }))
                     }
-                    className="w-full min-h-[44px] px-5 border-t border-zinc-200 dark:border-white/10 bg-zinc-50/70 dark:bg-white/[0.02] hover:bg-zinc-100/80 dark:hover:bg-white/[0.05] font-display text-xs font-bold uppercase tracking-wider text-zinc-700 dark:text-zinc-300 transition-colors cursor-pointer"
+                    className="w-full min-h-[44px] px-5 border-t border-zinc-200 dark:border-white/[0.08] bg-zinc-50/70 dark:bg-zinc-900/50 hover:bg-zinc-100/80 dark:hover:bg-white/[0.05] text-xs font-medium text-zinc-700 dark:text-zinc-300 transition-colors cursor-pointer"
                   >
                     {isExpanded
                       ? `Show top ${DEFAULT_BOARD_LIMIT}`

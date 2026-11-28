@@ -143,12 +143,10 @@ export const LeaderboardRow: React.FC<LeaderboardRowProps> = React.memo(
         : "text-zinc-500 dark:text-zinc-400";
     const rankColor =
       rank === 1
-        ? "text-amber-500 dark:text-amber-400"
-        : rank === 2
-          ? "text-slate-500 dark:text-slate-300"
-          : rank === 3
-            ? "text-orange-600 dark:text-orange-400"
-            : "text-zinc-500 dark:text-zinc-400";
+        ? "text-amber-600 dark:text-amber-400"
+        : rank === 2 || rank === 3
+          ? "text-zinc-700 dark:text-zinc-200"
+          : "text-zinc-400 dark:text-zinc-500";
 
     const setterRoleSplit = setter ? `${displayedLeadSets} / ${displayedAssistSets}` : "—";
 
@@ -159,7 +157,7 @@ export const LeaderboardRow: React.FC<LeaderboardRowProps> = React.memo(
           isSingleTrackMobile ? "h-[52px] sm:h-[56px]" : "sm:h-[56px]",
           isPinned
             ? "bg-zinc-900/[0.05] dark:bg-white/[0.07] hover:bg-zinc-900/[0.08] dark:hover:bg-white/[0.11]"
-            : "hover:bg-zinc-50 dark:hover:bg-[#141418]",
+            : "hover:bg-zinc-50 dark:hover:bg-white/[0.035]",
           !isLastVisible && "border-b border-zinc-100 dark:border-white/[0.05]",
           showRoundedBottom && "rounded-b-2xl",
         )}
@@ -203,7 +201,7 @@ export const LeaderboardRow: React.FC<LeaderboardRowProps> = React.memo(
                   {athlete.name}
                 </span>
                 {isPinned && (
-                  <span className="font-display text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-zinc-900 text-white dark:bg-white dark:text-zinc-950 shrink-0">
+                  <span className="text-[10px] font-semibold uppercase tracking-[0.06em] px-1.5 py-0.5 rounded bg-zinc-950 text-white dark:bg-white dark:text-zinc-950 shrink-0">
                     You
                   </span>
                 )}
@@ -310,7 +308,7 @@ export const LeaderboardRow: React.FC<LeaderboardRowProps> = React.memo(
                     ))}
                   </>
                 ) : (
-                  <span className="text-[11px] font-mono text-zinc-500 dark:text-zinc-400">
+                  <span className="text-xs text-zinc-500 dark:text-zinc-400">
                     No certifications started
                   </span>
                 )}
@@ -339,9 +337,9 @@ export const LeaderboardRow: React.FC<LeaderboardRowProps> = React.memo(
                 {rank}
               </span>
 
-              <div className="flex items-center gap-[0.35em] min-w-0 text-[15px]">
+              <div className="flex items-center gap-[0.35em] min-w-0 text-sm">
                 {athlete.flag && (
-                  <span className="emoji-font text-lg leading-none shrink-0">
+                  <span className="emoji-font text-base leading-none shrink-0">
                     {athlete.flag.split(" ")[0]}
                   </span>
                 )}
@@ -349,7 +347,7 @@ export const LeaderboardRow: React.FC<LeaderboardRowProps> = React.memo(
                   {athlete.name}
                 </span>
                 {isPinned && (
-                  <span className="font-display text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-zinc-900 text-white dark:bg-white dark:text-zinc-950 shrink-0">
+                  <span className="text-[10px] font-semibold uppercase tracking-[0.06em] px-1.5 py-0.5 rounded bg-zinc-950 text-white dark:bg-white dark:text-zinc-950 shrink-0">
                     You
                   </span>
                 )}
@@ -372,7 +370,7 @@ export const LeaderboardRow: React.FC<LeaderboardRowProps> = React.memo(
                 </div>
                 <div
                   className={cn(
-                    "text-right pr-6 font-mono font-bold tabular-nums text-base",
+                    "text-right pr-6 font-mono font-bold tabular-nums text-sm",
                     totalColor,
                   )}
                 >
@@ -423,7 +421,7 @@ export const LeaderboardRow: React.FC<LeaderboardRowProps> = React.memo(
                 </div>
                 <div
                   className={cn(
-                    "text-right pr-6 font-mono font-bold tabular-nums text-base",
+                    "text-right pr-6 font-mono font-bold tabular-nums text-sm",
                     totalColor,
                   )}
                 >
@@ -447,7 +445,7 @@ export const LeaderboardRow: React.FC<LeaderboardRowProps> = React.memo(
                 <div
                   title={formatCoachCredentials(athlete.coaching, { includeInProgress: true })}
                   className={cn(
-                    "text-right pr-6 font-mono font-bold tabular-nums text-base inline-flex items-center justify-end gap-1",
+                    "text-right pr-6 font-mono font-bold tabular-nums text-sm inline-flex items-center justify-end gap-1",
                     totalColor,
                   )}
                 >
@@ -474,7 +472,7 @@ export const LeaderboardRow: React.FC<LeaderboardRowProps> = React.memo(
               onClick={() => onCompareAthlete(athlete, mode)}
               aria-label={`Compare ${athlete.name}`}
               title={`Compare ${athlete.name} head-to-head`}
-              className="w-8 h-8 rounded-full inline-flex items-center justify-center text-zinc-400 dark:text-zinc-500 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-200/70 dark:hover:bg-white/10 transition-all cursor-pointer"
+              className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-zinc-400 dark:text-zinc-500 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-200/70 dark:hover:bg-white/10 transition-all cursor-pointer"
             >
               <Swords className="w-3.5 h-3.5" aria-hidden="true" />
             </button>

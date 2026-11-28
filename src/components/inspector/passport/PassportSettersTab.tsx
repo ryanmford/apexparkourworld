@@ -136,10 +136,10 @@ export const PassportSettersTab: React.FC<PassportSettersTabProps> = ({
       <div className="rounded-2xl border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-zinc-900/40 p-4 sm:p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h3 className="font-display text-xs font-bold uppercase tracking-wider text-zinc-600 dark:text-zinc-400">
+            <h3 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-zinc-500 dark:text-zinc-400">
               Courses &amp; Challenges Set
             </h3>
-            <p className="text-xs font-mono tabular-nums text-zinc-600 dark:text-zinc-400 mt-0.5">
+            <p className="text-xs tabular-nums text-zinc-500 dark:text-zinc-400 mt-0.5">
               {stats.totalSets} total · {stats.leadSets} lead · {stats.assistSets} assist ·{" "}
               {stats.uniqueCities} {stats.uniqueCities === 1 ? "city" : "cities"} ·{" "}
               {stats.uniqueCountries} {stats.uniqueCountries === 1 ? "country" : "countries"}
@@ -150,41 +150,43 @@ export const PassportSettersTab: React.FC<PassportSettersTabProps> = ({
             <button
               type="button"
               onClick={() => onViewOnMap({ setterSlug: athlete.slug })}
-              className="inline-flex items-center gap-1.5 min-h-[44px] px-4 rounded-xl bg-zinc-950 text-white dark:bg-white dark:text-zinc-950 font-display text-xs font-bold uppercase tracking-wider hover:opacity-90 active:scale-[0.98] transition-all cursor-pointer shrink-0"
+              className="inline-flex items-center gap-1.5 min-h-[44px] px-4 rounded-xl bg-zinc-950 text-white dark:bg-white dark:text-zinc-950 text-xs font-semibold hover:opacity-90 active:scale-[0.98] transition-all cursor-pointer shrink-0"
             >
               <MapPin className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>View on Map</span>
+              <span>View on map</span>
             </button>
           )}
         </div>
 
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-          <div className="rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-zinc-950 px-3 py-2.5">
-            <div className="text-[10px] font-display font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+          <div className="rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#09090b] px-3 py-2.5">
+            <div className="text-[11px] font-semibold uppercase tracking-[0.08em] text-zinc-500 dark:text-zinc-400">
               Total Sets
             </div>
             <div className="font-mono text-xl font-bold tabular-nums text-zinc-950 dark:text-white mt-0.5">
               {stats.totalSets}
             </div>
           </div>
-          <div className="rounded-xl border border-blue-500/20 bg-blue-500/[0.04] dark:bg-blue-500/[0.08] px-3 py-2.5">
-            <div className="text-[10px] font-display font-bold uppercase tracking-wider text-blue-600 dark:text-blue-400">
-              Speed Sets
+          <div className="rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#09090b] px-3 py-2.5">
+            <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-zinc-500 dark:text-zinc-400">
+              <span className="w-1.5 h-1.5 rounded-full bg-blue-500 shrink-0" aria-hidden="true" />
+              <span>Speed Sets</span>
             </div>
-            <div className="font-mono text-xl font-bold tabular-nums text-blue-600 dark:text-blue-400 mt-0.5">
+            <div className="font-mono text-xl font-bold tabular-nums text-zinc-950 dark:text-white mt-0.5">
               {stats.speedSets}
             </div>
           </div>
-          <div className="rounded-xl border border-purple-500/20 bg-purple-500/[0.04] dark:bg-purple-500/[0.08] px-3 py-2.5">
-            <div className="text-[10px] font-display font-bold uppercase tracking-wider text-purple-600 dark:text-purple-400">
-              Skill Sets
+          <div className="rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#09090b] px-3 py-2.5">
+            <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-zinc-500 dark:text-zinc-400">
+              <span className="w-1.5 h-1.5 rounded-full bg-purple-500 shrink-0" aria-hidden="true" />
+              <span>Skill Sets</span>
             </div>
-            <div className="font-mono text-xl font-bold tabular-nums text-purple-600 dark:text-purple-400 mt-0.5">
+            <div className="font-mono text-xl font-bold tabular-nums text-zinc-950 dark:text-white mt-0.5">
               {stats.skillSets}
             </div>
           </div>
-          <div className="rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-zinc-950 px-3 py-2.5">
-            <div className="text-[10px] font-display font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+          <div className="rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#09090b] px-3 py-2.5">
+            <div className="text-[11px] font-semibold uppercase tracking-[0.08em] text-zinc-500 dark:text-zinc-400">
               Lead / Assist
             </div>
             <div className="font-mono text-xl font-bold tabular-nums text-zinc-950 dark:text-white mt-0.5">
@@ -199,7 +201,7 @@ export const PassportSettersTab: React.FC<PassportSettersTabProps> = ({
 
       {/* Hydration Notice for unmapped sets */}
       {hasUnmappedMissing && detailsPending && !detailError && (
-        <div className="rounded-xl border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-zinc-900/40 px-4 py-2.5 text-xs font-mono text-zinc-500 dark:text-zinc-400">
+        <div className="rounded-xl border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-zinc-900/40 px-4 py-2.5 text-xs tabular-nums text-zinc-500 dark:text-zinc-400">
           Showing {courses.length} mapped {courses.length === 1 ? "set" : "sets"} · loading{" "}
           {stats.totalSets - courses.length} unmapped{" "}
           {stats.totalSets - courses.length === 1 ? "set" : "sets"}...
@@ -214,7 +216,7 @@ export const PassportSettersTab: React.FC<PassportSettersTabProps> = ({
             <button
               type="button"
               onClick={onRetryDetail}
-              className="min-h-[44px] px-3.5 rounded-xl bg-zinc-950 text-white dark:bg-white dark:text-zinc-950 font-display text-xs font-bold uppercase tracking-wider hover:opacity-90 transition-opacity cursor-pointer"
+              className="min-h-[44px] px-3.5 rounded-xl bg-zinc-950 text-white dark:bg-white dark:text-zinc-950 text-xs font-semibold hover:opacity-90 transition-opacity cursor-pointer"
             >
               Retry
             </button>
@@ -238,7 +240,7 @@ export const PassportSettersTab: React.FC<PassportSettersTabProps> = ({
 
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div
-            className="inline-flex bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-white/10 rounded-xl p-0.5"
+            className="inline-flex bg-zinc-100 dark:bg-zinc-900/80 border border-zinc-200 dark:border-white/10 rounded-xl p-0.5"
             role="group"
             aria-label="Filter sets by discipline"
           >
@@ -258,7 +260,7 @@ export const PassportSettersTab: React.FC<PassportSettersTabProps> = ({
                   setVisibleCount(SETS_PAGE_SIZE);
                 }}
                 className={cn(
-                  "min-h-[44px] px-3 rounded-lg text-[11px] font-display font-bold uppercase tracking-wider transition-colors cursor-pointer",
+                  "min-h-[44px] sm:min-h-[38px] px-3 rounded-lg text-xs font-medium transition-colors cursor-pointer",
                   trackFilter === opt.id
                     ? "bg-white dark:bg-zinc-800 text-zinc-950 dark:text-white shadow-sm"
                     : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white",
@@ -271,7 +273,7 @@ export const PassportSettersTab: React.FC<PassportSettersTabProps> = ({
 
           {stats.assistSets > 0 && stats.leadSets > 0 && (
             <div
-              className="inline-flex bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-white/10 rounded-xl p-0.5"
+              className="inline-flex bg-zinc-100 dark:bg-zinc-900/80 border border-zinc-200 dark:border-white/10 rounded-xl p-0.5"
               role="group"
               aria-label="Filter sets by role"
             >
@@ -291,7 +293,7 @@ export const PassportSettersTab: React.FC<PassportSettersTabProps> = ({
                     setVisibleCount(SETS_PAGE_SIZE);
                   }}
                   className={cn(
-                    "min-h-[44px] px-3 rounded-lg text-[11px] font-display font-bold uppercase tracking-wider transition-colors cursor-pointer",
+                    "min-h-[44px] sm:min-h-[38px] px-3 rounded-lg text-xs font-medium transition-colors cursor-pointer",
                     roleFilter === opt.id
                       ? "bg-white dark:bg-zinc-800 text-zinc-950 dark:text-white shadow-sm"
                       : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white",
@@ -307,18 +309,18 @@ export const PassportSettersTab: React.FC<PassportSettersTabProps> = ({
 
       {/* Set Courses List */}
       {detailsPending && courses.length === 0 ? (
-        <div className="rounded-2xl border border-zinc-200 dark:border-white/10 p-4 space-y-2.5 animate-pulse bg-white dark:bg-zinc-950">
+        <div className="rounded-2xl border border-zinc-200 dark:border-white/10 p-4 space-y-2.5 animate-pulse bg-white dark:bg-[#09090b]">
           {[0, 1, 2].map((i) => (
             <div key={i} className="h-12 rounded-xl bg-zinc-100 dark:bg-zinc-900" />
           ))}
         </div>
       ) : filteredCourses.length === 0 ? (
-        <div className="rounded-xl border border-zinc-200 dark:border-white/10 p-6 text-center text-xs font-mono text-zinc-500 dark:text-zinc-400">
+        <div className="rounded-xl border border-zinc-200 dark:border-white/10 p-6 text-center text-xs text-zinc-500 dark:text-zinc-400">
           No set courses match the current filter.
         </div>
       ) : (
         <div className="space-y-3">
-          <div className="rounded-2xl border border-zinc-200 dark:border-white/10 divide-y divide-zinc-100 dark:divide-white/[0.06] overflow-hidden bg-white dark:bg-zinc-950">
+          <div className="rounded-2xl border border-zinc-200 dark:border-white/10 divide-y divide-zinc-200/70 dark:divide-white/[0.06] overflow-hidden bg-zinc-50/70 dark:bg-zinc-900/40">
             {visibleCourses.map((item) => {
               const hasRulesVideo = Boolean(item.rulesUrl && isSafeHttpUrl(item.rulesUrl));
               const isMapped = mappedSpotIds.has(item.spotId);
@@ -351,16 +353,16 @@ export const PassportSettersTab: React.FC<PassportSettersTabProps> = ({
                         </span>
                       )}
                       {!isMapped && (
-                        <span className="text-[10px] font-mono uppercase tracking-wider px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-white/[0.06] text-zinc-500 dark:text-zinc-400 shrink-0">
+                        <span className="text-[10px] font-semibold uppercase tracking-[0.06em] px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-white/[0.06] text-zinc-500 dark:text-zinc-400 shrink-0">
                           No GPS
                         </span>
                       )}
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] font-mono tabular-nums text-zinc-500 dark:text-zinc-400">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs tabular-nums text-zinc-500 dark:text-zinc-400">
                       <span
                         className={cn(
-                          "font-semibold uppercase",
+                          "font-semibold capitalize",
                           item.track === "speed"
                             ? "text-blue-600 dark:text-blue-400"
                             : "text-purple-600 dark:text-purple-400",
@@ -369,13 +371,13 @@ export const PassportSettersTab: React.FC<PassportSettersTabProps> = ({
                         {item.track}
                       </span>
                       <span aria-hidden="true">·</span>
-                      <span className="text-zinc-700 dark:text-zinc-300 font-semibold">
+                      <span className="text-zinc-700 dark:text-zinc-300 font-medium">
                         {item.role === "lead" ? "Lead" : "Assist"}
                       </span>
                       {item.lengthMeters && (
                         <>
                           <span aria-hidden="true">·</span>
-                          <span>{item.lengthMeters}m</span>
+                          <span className="font-mono">{item.lengthMeters}m</span>
                         </>
                       )}
                       {locationParts.length > 0 && (
@@ -387,7 +389,7 @@ export const PassportSettersTab: React.FC<PassportSettersTabProps> = ({
                       {item.dateSet && item.dateSet !== "?" && (
                         <>
                           <span aria-hidden="true">·</span>
-                          <span>{item.dateSet}</span>
+                          <span className="font-mono text-[11px]">{item.dateSet}</span>
                         </>
                       )}
                     </div>
@@ -421,13 +423,13 @@ export const PassportSettersTab: React.FC<PassportSettersTabProps> = ({
 
           {remainingCount > 0 && (
             <div className="flex items-center justify-between gap-3 px-1">
-              <span className="text-xs font-mono tabular-nums text-zinc-500 dark:text-zinc-400">
+              <span className="text-xs tabular-nums text-zinc-500 dark:text-zinc-400">
                 Showing {visibleCourses.length} of {filteredCourses.length} sets
               </span>
               <button
                 type="button"
                 onClick={() => setVisibleCount((prev) => prev + SETS_PAGE_SIZE)}
-                className="min-h-[44px] px-4 rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-zinc-950 text-xs font-display font-bold uppercase tracking-wider text-zinc-900 dark:text-white hover:bg-zinc-50 dark:hover:bg-white/10 transition-colors cursor-pointer"
+                className="min-h-[44px] px-4 rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#09090b] text-xs font-medium text-zinc-900 dark:text-white hover:bg-zinc-50 dark:hover:bg-white/10 transition-colors cursor-pointer"
               >
                 Show {Math.min(SETS_PAGE_SIZE, remainingCount)} more
               </button>

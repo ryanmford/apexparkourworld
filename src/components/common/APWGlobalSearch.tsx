@@ -662,7 +662,7 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({ onSelectAthlet
             groupedSections.map(({ group, entries }) => (
               <div key={group} className="mb-2 last:mb-0">
                 <div className="px-4 py-1.5 flex items-center justify-between">
-                  <span className="font-display text-[10px] font-bold uppercase tracking-[0.16em] text-zinc-500 dark:text-zinc-400 inline-flex items-center gap-1.5">
+                  <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-zinc-500 dark:text-zinc-400 inline-flex items-center gap-1.5">
                     {group === "Pinned" && <Pin className="w-3 h-3 text-zinc-900 dark:text-white" />}
                     {group === "Recent" && <Clock className="w-3 h-3" />}
                     {group}
@@ -671,7 +671,7 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({ onSelectAthlet
                     <button
                       type="button"
                       onClick={clearRecentSearches}
-                      className="text-[11px] font-medium text-zinc-500 hover:text-zinc-900 dark:hover:text-white transition-colors cursor-pointer px-1.5 py-0.5"
+                      className="min-h-[44px] -my-2.5 px-2 inline-flex items-center text-xs font-medium text-zinc-500 hover:text-zinc-900 dark:hover:text-white transition-colors cursor-pointer"
                     >
                       Clear
                     </button>
@@ -874,9 +874,9 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({ onSelectAthlet
         </div>
 
         {/* Keyboard Hint Footer */}
-        <div className="hidden sm:flex items-center justify-between px-4 py-2 border-t border-zinc-200 dark:border-white/10 bg-zinc-50/70 dark:bg-white/[0.02] text-[11px] font-mono text-zinc-500 dark:text-zinc-400">
+        <div className="hidden sm:flex items-center justify-between px-4 py-2 border-t border-zinc-200 dark:border-white/10 bg-zinc-50/70 dark:bg-white/[0.02] text-xs text-zinc-500 dark:text-zinc-400">
           <span>↑↓ Navigate · ↵ Open · Esc Close</span>
-          <span>{shortcutLabel} or /</span>
+          <span className="font-mono text-[11px]">{shortcutLabel} or /</span>
         </div>
       </div>
     </div>

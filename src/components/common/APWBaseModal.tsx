@@ -12,6 +12,7 @@ interface APWBaseModalProps {
   onBack?: () => void;
   onForward?: () => void;
   historyKey?: string;
+  headerActions?: React.ReactNode;
   children: React.ReactNode;
 }
 
@@ -24,6 +25,7 @@ export const APWBaseModal: React.FC<APWBaseModalProps> = ({
   onBack,
   onForward,
   historyKey,
+  headerActions,
   children,
 }) => {
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -208,7 +210,7 @@ export const APWBaseModal: React.FC<APWBaseModalProps> = ({
         ref={dialogRef}
         tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
-        className="apw-sheet-in relative w-full sm:max-w-3xl max-h-[92dvh] sm:max-h-[88dvh] rounded-t-3xl sm:rounded-3xl border border-zinc-200 dark:border-white/12 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 shadow-2xl flex flex-col overflow-hidden outline-none"
+        className="apw-sheet-in relative w-full sm:max-w-3xl max-h-[92dvh] sm:max-h-[88dvh] rounded-t-2xl sm:rounded-2xl border border-zinc-200 dark:border-white/12 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 shadow-2xl flex flex-col overflow-hidden outline-none"
       >
         {/* Mobile Bottom Sheet Swipe-to-Dismiss Handle + Header */}
         <div
@@ -235,7 +237,7 @@ export const APWBaseModal: React.FC<APWBaseModalProps> = ({
                     disabled={!canBack}
                     onClick={onBack}
                     aria-label="Previous profile"
-                    className="min-w-[44px] min-h-[44px] rounded-full flex items-center justify-center text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/10 disabled:opacity-30 disabled:pointer-events-none transition-colors cursor-pointer"
+                    className="min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/10 disabled:opacity-30 disabled:pointer-events-none transition-colors cursor-pointer"
                   >
                     <CornerUpLeft className="w-4 h-4" />
                   </button>
@@ -244,14 +246,14 @@ export const APWBaseModal: React.FC<APWBaseModalProps> = ({
                     disabled={!canForward}
                     onClick={onForward}
                     aria-label="Next profile"
-                    className="min-w-[44px] min-h-[44px] rounded-full flex items-center justify-center text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/10 disabled:opacity-30 disabled:pointer-events-none transition-colors cursor-pointer"
+                    className="min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/10 disabled:opacity-30 disabled:pointer-events-none transition-colors cursor-pointer"
                   >
                     <CornerUpRight className="w-4 h-4" />
                   </button>
                 </div>
               )}
               <span
-                className={`font-display text-xs font-bold uppercase tracking-wider text-zinc-600 dark:text-zinc-400 truncate transition-opacity duration-150 ${
+                className={`font-display text-sm font-bold tracking-tight text-zinc-900 dark:text-zinc-100 truncate transition-opacity duration-150 ${
                   isScrolled ? "opacity-100" : "opacity-0 pointer-events-none"
                 }`}
               >
@@ -260,11 +262,12 @@ export const APWBaseModal: React.FC<APWBaseModalProps> = ({
             </div>
 
             <div className="flex items-center gap-1.5 shrink-0">
+              {headerActions}
               <button
                 type="button"
                 onClick={handleShare}
                 aria-label="Share public profile link"
-                className="min-h-[44px] px-3.5 rounded-full inline-flex items-center gap-1.5 text-xs font-medium border border-zinc-200 dark:border-white/10 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors cursor-pointer"
+                className="min-h-[44px] px-3.5 rounded-xl inline-flex items-center gap-1.5 text-xs font-medium border border-zinc-200 dark:border-white/10 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors cursor-pointer"
               >
                 {shareState === "copied" ? (
                   <>
@@ -284,7 +287,7 @@ export const APWBaseModal: React.FC<APWBaseModalProps> = ({
                 type="button"
                 onClick={onClose}
                 aria-label="Close modal"
-                className="min-w-[44px] min-h-[44px] rounded-full flex items-center justify-center text-zinc-600 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors cursor-pointer"
+                className="min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center text-zinc-600 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>

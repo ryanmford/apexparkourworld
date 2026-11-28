@@ -17,7 +17,7 @@ export const PassportCoachingTab: React.FC<PassportCoachingTabProps> = ({
 
     {coachSummary.earned.length > 0 && (
       <div className="space-y-2.5">
-        <h4 className="font-display text-[11px] font-bold uppercase tracking-wider text-sky-600 dark:text-sky-400">
+        <h4 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-sky-600 dark:text-sky-400">
           Earned Certifications ({coachSummary.earned.length})
         </h4>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -35,7 +35,7 @@ export const PassportCoachingTab: React.FC<PassportCoachingTabProps> = ({
                   <span className="font-display text-sm font-bold">
                     {track.label}
                   </span>
-                  <span className="inline-flex items-center gap-1 font-display text-[11px] font-bold uppercase tracking-wider shrink-0">
+                  <span className="inline-flex items-center gap-1 text-xs font-semibold shrink-0">
                     <Check
                       className="w-3.5 h-3.5 stroke-[2.5] text-zinc-900 dark:text-white opacity-80 shrink-0"
                       aria-hidden="true"
@@ -55,7 +55,7 @@ export const PassportCoachingTab: React.FC<PassportCoachingTabProps> = ({
 
     {coachSummary.inProgress.length > 0 && (
       <div className="space-y-2.5">
-        <h4 className="font-display text-[11px] font-bold uppercase tracking-wider text-zinc-600 dark:text-zinc-400">
+        <h4 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-zinc-500 dark:text-zinc-400">
           In Progress ({coachSummary.inProgress.length})
         </h4>
         <div className="space-y-2.5">
@@ -94,7 +94,7 @@ export const PassportCoachingTab: React.FC<PassportCoachingTabProps> = ({
 
     {coachSummary.notStarted.length > 0 && (
       <div className="space-y-2">
-        <h4 className="font-display text-[11px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+        <h4 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-zinc-500 dark:text-zinc-400">
           Other Available Certifications
         </h4>
         <ul className="divide-y divide-zinc-200/70 dark:divide-white/[0.06] rounded-xl border border-zinc-200 dark:border-white/10 bg-zinc-50/50 dark:bg-zinc-900/20 overflow-hidden">
@@ -104,14 +104,14 @@ export const PassportCoachingTab: React.FC<PassportCoachingTabProps> = ({
               className="px-3.5 py-2.5 flex items-center justify-between gap-3"
             >
               <div className="min-w-0">
-                <div className="font-display text-xs sm:text-sm font-semibold text-zinc-700 dark:text-zinc-300">
+                <div className="text-sm font-semibold text-zinc-700 dark:text-zinc-300">
                   {track.label}
                 </div>
                 <div className="text-xs text-zinc-500 dark:text-zinc-400">
                   {track.description}
                 </div>
               </div>
-              <span className="font-mono text-[11px] text-zinc-500 dark:text-zinc-500 shrink-0">
+              <span className="text-xs text-zinc-500 dark:text-zinc-500 shrink-0">
                 Optional
               </span>
             </li>

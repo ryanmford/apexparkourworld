@@ -181,7 +181,7 @@ export const SortButton: React.FC<{
     onClick={onClick}
     aria-pressed={active}
     className={cn(
-      "group/sort inline-flex items-center gap-0.5 text-xs font-display font-bold uppercase tracking-wider transition-colors cursor-pointer whitespace-nowrap min-h-[44px] px-2 rounded-lg hover:bg-zinc-200/60 dark:hover:bg-white/[0.06]",
+      "group/sort inline-flex items-center gap-0.5 text-[11px] font-semibold uppercase tracking-[0.08em] transition-colors cursor-pointer whitespace-nowrap min-h-[44px] px-2 rounded-lg hover:bg-zinc-200/60 dark:hover:bg-white/[0.06]",
       align === "right" ? "justify-end" : "justify-center",
       active
         ? "text-zinc-950 dark:text-white"
@@ -217,7 +217,7 @@ export const StatCircle: React.FC<{ value: number; isPercent?: boolean }> = Reac
         }
         className={cn(
           "inline-flex items-center justify-center w-8 h-8 rounded-full border font-mono font-bold tabular-nums shrink-0",
-          isLarge ? "text-[10px]" : "text-xs",
+          isLarge ? "text-[11px]" : "text-xs",
           value === 0
             ? "border-transparent text-zinc-400 dark:text-zinc-600 bg-transparent"
             : cfg.color,
@@ -260,7 +260,7 @@ export const MobileStatChip: React.FC<{
           aria-hidden="true"
         />
       )}
-      <span className="font-display text-[9px] uppercase tracking-wider opacity-85">
+      <span className="font-sans text-[10px] font-semibold uppercase opacity-80">
         {label}
       </span>
       {!isCertified && (

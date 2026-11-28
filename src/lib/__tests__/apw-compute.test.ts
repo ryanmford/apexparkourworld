@@ -11,6 +11,7 @@ import {
 } from "../apw-compute";
 import {
   buildAthleteLocations,
+  buildInstagramUrl,
   buildSetterLocations,
   buildSisterAppUrl,
   compareCoachesByCredentials,
@@ -26,12 +27,14 @@ import {
   getEarnedCoachCertCount,
   getEarnedPlayerBelts,
   getEventMilestoneLevel,
+  getExplorerScore,
   getGlobalTotalClips,
   getLevelConfig,
   getNextBeltTarget,
   hydrateSnapshot,
   isSafeHttpUrl,
   normalizeForSearch,
+  normalizeInstagramHandle,
   resolveCountryFlag,
   resolveCountryFromFlag,
   resolveVideoEmbed,
@@ -251,9 +254,51 @@ describe("apw-utils belt progression & helpers", () => {
       ["Style", "🟡"],
     ]);
 
-    expect(getAllRounderFloor({ speedLevel: 82, skillLevel: 28, styleLevel: 0 })).toBe(0);
-    expect(getAllRounderFloor({ speedLevel: 145, skillLevel: 16, styleLevel: 12 })).toBe(12);
-    expect(getAllRounderFloor({ speedLevel: 41, skillLevel: 7, styleLevel: 4 })).toBe(4);
+    expect(getAllRounderFloor({ speedLevel: 82, skillLevel: 0, styleLevel: 0 })).toBe(0);
+    expect(getAllRounderFloor({ speedLevel: 82, skillLevel: 28, styleLevel: 0 })).toBe(28);
+    expect(getAllRounderFloor({ speedLevel: 0, skillLevel: 18, styleLevel: 9 })).toBe(9);
+    expect(getAllRounderFloor({ speedLevel: 145, skillLevel: 16, styleLevel: 12 })).toBe(16);
+    expect(getAllRounderFloor({ speedLevel: 41, skillLevel: 7, styleLevel: 4 })).toBe(7);
+
+    expect(getExplorerScore({ uniqueCities: 0, uniqueCountries: 0 })).toBe(0);
+    expect(getExplorerScore({ uniqueCities: 12, uniqueCountries: 1 })).toBe(13);
+    expect(getExplorerScore({ uniqueCities: 4, uniqueCountries: 3 })).toBe(7);
+  });
+
+  it("normalizes Instagram handles and parses IG + Home town / Hometown from rankings sheets", () => {
+    expect(normalizeInstagramHandle("tlynncarpenter")).toBe("tlynncarpenter");
+    expect(normalizeInstagramHandle(" @joeyjpk ")).toBe("joeyjpk");
+    expect(normalizeInstagramHandle("https://www.instagram.com/ella.bu.do/?hl=en")).toBe("ella.bu.do");
+    expect(normalizeInstagramHandle("instagram.com/p/ABC123/")).toBeUndefined();
+    expect(normalizeInstagramHandle("N/A")).toBeUndefined();
+    expect(normalizeInstagramHandle("bad handle!")).toBeUndefined();
+    expect(buildInstagramUrl("@tlynncarpenter")).toBe("https://www.instagram.com/tlynncarpenter/");
+
+    const state = computeAPWState({
+      speedCoursesCsv: "Course,City,Country,Flag\nCourse A,Denver,USA,🇺🇸",
+      speedRankingsMCsv: "Rank,Country,Flag,Name,IG,Home town\n1,USA,🇺🇸,Joey Jepsen,joeyjpk,\"Broomfield, Colorado, USA\"",
+      speedRankingsFCsv: "Rank,Country,Flag,Name,IG,Home town\n1,USA,🇺🇸,Taylor Carpenter,@tlynncarpenter,\"Kāneʻohe, Hawai'i, USA\"",
+      speedLiveFeedCsv:
+        "Course,Player,Time,Division,Date,Flag,Video proof\nCourse A,Joey Jepsen,12.3,M,2026-01-10,🇺🇸,https://youtu.be/abcdefghijk\nCourse A,Taylor Carpenter,13.1,F,2026-01-11,🇺🇸,https://youtu.be/abcdefghijk",
+      skillCoursesCsv: "Challenge,City,Country,Flag\nSkill A,Mexico City,Mexico,🇲🇽",
+      skillRankingsMCsv: "",
+      skillRankingsFCsv: "Rank,Country,Flag,Name,IG,Hometown\n1,Mexico,🇲🇽,Ella Bucio,https://instagram.com/ella.bu.do/,\"México City, México\"",
+      skillLiveFeedCsv:
+        "Challenge,Player,✅ / ❌,Division,Date,Flag,Video proof\nSkill A,Ella Bucio,✅,F,2026-02-01,🇲🇽,https://youtu.be/abcdefghijk",
+      coachesCsv: "",
+      memberTabs: [],
+    });
+
+    const joey = state.players.find((p) => p.name === "Joey Jepsen");
+    const taylor = state.players.find((p) => p.name === "Taylor Carpenter");
+    const ella = state.players.find((p) => p.name === "Ella Bucio");
+
+    expect(joey?.instagram).toBe("joeyjpk");
+    expect(joey?.hometown).toBe("Broomfield, Colorado, USA");
+    expect(taylor?.instagram).toBe("tlynncarpenter");
+    expect(taylor?.hometown).toBe("Kāneʻohe, Hawai'i, USA");
+    expect(ella?.instagram).toBe("ella.bu.do");
+    expect(ella?.hometown).toBe("México City, México");
   });
 
   it("extracts milestone levels from explicit metadata or event titles", () => {

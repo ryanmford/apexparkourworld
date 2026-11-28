@@ -178,7 +178,7 @@ export const APWNavDock: React.FC<APWNavDockProps> = ({ activeKey, onSelect }) =
                       {item.shortLabel && (
                         <span
                           className={cn(
-                            "text-[9px] font-display font-bold tracking-wide leading-none transition-colors",
+                            "text-[10px] font-medium leading-none transition-colors",
                             active
                               ? "text-zinc-950 dark:text-white"
                               : "text-zinc-500 dark:text-zinc-400",

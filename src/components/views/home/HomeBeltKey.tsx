@@ -42,7 +42,7 @@ export const HomeBeltKey: React.FC<HomeBeltKeyProps> = ({
   return (
     <section
       aria-label="Belt progression key"
-      className="rounded-2xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-zinc-900/50 overflow-hidden"
+      className="rounded-2xl border border-zinc-200 dark:border-white/[0.09] bg-white dark:bg-[#09090b] overflow-hidden"
     >
       <button
         type="button"
@@ -88,10 +88,10 @@ export const HomeBeltKey: React.FC<HomeBeltKeyProps> = ({
                     )}
                   >
                     <BeltMark level={level} size="sm" />
-                    <span className="font-display text-[10px] uppercase tracking-widest font-bold opacity-90 mt-1.5">
+                    <span className="text-[11px] font-semibold opacity-90 mt-1.5">
                       {cfg.label}
                     </span>
-                    <span className="font-mono text-sm sm:text-base font-bold tabular-nums leading-tight mt-0.5">
+                    <span className="font-mono text-xs sm:text-sm font-bold tabular-nums leading-tight mt-0.5">
                       {cfg.rangeLabel}
                     </span>
                   </div>
@@ -108,10 +108,10 @@ export const HomeBeltKey: React.FC<HomeBeltKeyProps> = ({
                   )}
                 >
                   <BeltMark level={level} size="sm" />
-                  <span className="font-display text-[10px] uppercase tracking-widest font-bold opacity-90 mt-1.5">
+                  <span className="text-[11px] font-semibold opacity-90 mt-1.5">
                     {cfg.label}
                   </span>
-                  <span className="font-mono text-sm sm:text-base font-bold tabular-nums leading-tight mt-0.5">
+                  <span className="font-mono text-xs sm:text-sm font-bold tabular-nums leading-tight mt-0.5">
                     {cfg.rangeLabel}
                   </span>
                 </button>
@@ -134,7 +134,7 @@ export const HomeBeltKey: React.FC<HomeBeltKeyProps> = ({
             <button
               type="button"
               onClick={onViewFoundationsGraduates}
-              className="min-h-[44px] inline-flex items-center font-medium text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer"
+              className="min-h-[44px] -my-2 inline-flex items-center font-medium text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer"
             >
               View graduates →
             </button>

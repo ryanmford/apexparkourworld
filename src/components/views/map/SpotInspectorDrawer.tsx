@@ -191,7 +191,7 @@ export const SpotInspectorDrawer: React.FC<SpotInspectorDrawerProps> = ({
           <button
             type="button"
             onClick={onBackToStack}
-            className="inline-flex items-center gap-1.5 min-h-[44px] -mt-2 -mb-2 text-xs font-display font-bold uppercase tracking-wider text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1.5 min-h-[44px] -mt-2 -mb-2 text-xs font-medium text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white transition-colors cursor-pointer"
           >
             <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
             <span>Back to {previousStackedSpots.length} nearby spots</span>
@@ -201,7 +201,7 @@ export const SpotInspectorDrawer: React.FC<SpotInspectorDrawerProps> = ({
         {/* Header Row */}
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0 space-y-1">
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] font-display font-bold uppercase tracking-wider">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] font-semibold uppercase tracking-[0.08em]">
               <span
                 className={cn(
                   "inline-flex items-center gap-1.5",
@@ -256,7 +256,7 @@ export const SpotInspectorDrawer: React.FC<SpotInspectorDrawerProps> = ({
               {typeof distanceKm === "number" && (
                 <>
                   <span aria-hidden="true">·</span>
-                  <span className="font-mono tabular-nums text-sky-600 dark:text-sky-400">
+                  <span className="font-mono tabular-nums text-zinc-700 dark:text-zinc-300">
                     {formatDistance(distanceKm)} away
                   </span>
                 </>
@@ -294,7 +294,7 @@ export const SpotInspectorDrawer: React.FC<SpotInspectorDrawerProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Close spot details"
-            className="min-w-[44px] min-h-[44px] -mr-2 -mt-1.5 rounded-full flex items-center justify-center text-zinc-500 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors shrink-0 cursor-pointer"
+            className="min-w-[44px] min-h-[44px] -mr-2 -mt-1.5 rounded-xl flex items-center justify-center text-zinc-500 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors shrink-0 cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -302,7 +302,7 @@ export const SpotInspectorDrawer: React.FC<SpotInspectorDrawerProps> = ({
 
         {/* Optional Skill Challenge Description */}
         {spot.description && (
-          <p className="text-xs sm:text-sm leading-relaxed text-zinc-600 dark:text-zinc-300 border-l-2 border-zinc-200 dark:border-white/15 pl-3">
+          <p className="text-xs sm:text-sm leading-relaxed text-zinc-600 dark:text-zinc-300">
             {spot.description}
           </p>
         )}
@@ -364,7 +364,7 @@ export const SpotInspectorDrawer: React.FC<SpotInspectorDrawerProps> = ({
                   <button
                     type="button"
                     onClick={() => setShowAllClearers((v) => !v)}
-                    className="min-h-[44px] text-xs font-display font-bold uppercase tracking-wider text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white cursor-pointer"
+                    className="min-h-[44px] text-xs font-medium text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white cursor-pointer"
                   >
                     {showAllClearers
                       ? `Show top ${DEFAULT_CLEARERS_LIMIT}`
@@ -379,7 +379,7 @@ export const SpotInspectorDrawer: React.FC<SpotInspectorDrawerProps> = ({
         {/* Setters Section — clickable chips open APW Passport over /map */}
         {(spot.leadSlugs.length > 0 || spot.assistSlugs.length > 0) && (
           <div className="space-y-2 pt-1 border-t border-zinc-200/80 dark:border-white/10">
-            <div className="font-display text-[11px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+            <div className="text-[11px] font-semibold uppercase tracking-[0.08em] text-zinc-500 dark:text-zinc-400">
               Course Setters
             </div>
             <div className="flex flex-wrap gap-1.5">
@@ -407,7 +407,7 @@ export const SpotInspectorDrawer: React.FC<SpotInspectorDrawerProps> = ({
                       <User className="w-3.5 h-3.5 text-zinc-400" aria-hidden="true" />
                     )}
                     <span className="font-medium">{displayName}</span>
-                    <span className="font-mono text-[10px] uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                    <span className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
                       Lead
                     </span>
                   </button>
@@ -438,7 +438,7 @@ export const SpotInspectorDrawer: React.FC<SpotInspectorDrawerProps> = ({
                       <User className="w-3.5 h-3.5 text-zinc-400" aria-hidden="true" />
                     )}
                     <span className="font-medium">{displayName}</span>
-                    <span className="font-mono text-[10px] uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                    <span className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
                       Assist
                     </span>
                   </button>
@@ -454,7 +454,7 @@ export const SpotInspectorDrawer: React.FC<SpotInspectorDrawerProps> = ({
             href={sisterUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="w-full min-h-[44px] px-4 rounded-xl bg-zinc-950 text-white dark:bg-white dark:text-zinc-950 font-display text-xs font-bold uppercase tracking-wider inline-flex items-center justify-center gap-2 hover:opacity-90 transition-opacity"
+            className="w-full min-h-[44px] px-4 rounded-xl bg-zinc-950 text-white dark:bg-white dark:text-zinc-950 text-xs font-semibold inline-flex items-center justify-center gap-2 hover:opacity-90 transition-opacity"
           >
             <span>
               {spot.track === "speed" ? "Open Apex Speed Run" : "Open Apex Skill Run"}
@@ -467,7 +467,7 @@ export const SpotInspectorDrawer: React.FC<SpotInspectorDrawerProps> = ({
               href={mapsUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="min-h-[44px] px-2.5 rounded-xl border border-zinc-200 dark:border-white/12 bg-zinc-50 dark:bg-zinc-900 hover:bg-zinc-100 dark:hover:bg-white/10 font-display text-[11px] font-bold uppercase tracking-wider text-zinc-800 dark:text-zinc-200 inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
+              className="min-h-[44px] px-2.5 rounded-xl border border-zinc-200 dark:border-white/12 bg-zinc-50 dark:bg-zinc-900 hover:bg-zinc-100 dark:hover:bg-white/10 text-xs font-medium text-zinc-800 dark:text-zinc-200 inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
             >
               <Navigation className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
               <span>Maps</span>
@@ -476,7 +476,7 @@ export const SpotInspectorDrawer: React.FC<SpotInspectorDrawerProps> = ({
             <button
               type="button"
               onClick={handleCopyCoords}
-              className="min-h-[44px] px-2.5 rounded-xl border border-zinc-200 dark:border-white/12 bg-zinc-50 dark:bg-zinc-900 hover:bg-zinc-100 dark:hover:bg-white/10 font-display text-[11px] font-bold uppercase tracking-wider text-zinc-800 dark:text-zinc-200 inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+              className="min-h-[44px] px-2.5 rounded-xl border border-zinc-200 dark:border-white/12 bg-zinc-50 dark:bg-zinc-900 hover:bg-zinc-100 dark:hover:bg-white/10 text-xs font-medium text-zinc-800 dark:text-zinc-200 inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
             >
               {copiedCoords ? (
                 <>
@@ -497,7 +497,7 @@ export const SpotInspectorDrawer: React.FC<SpotInspectorDrawerProps> = ({
             <button
               type="button"
               onClick={handleCopyShareLink}
-              className="min-h-[44px] px-2.5 rounded-xl border border-zinc-200 dark:border-white/12 bg-zinc-50 dark:bg-zinc-900 hover:bg-zinc-100 dark:hover:bg-white/10 font-display text-[11px] font-bold uppercase tracking-wider text-zinc-800 dark:text-zinc-200 inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+              className="min-h-[44px] px-2.5 rounded-xl border border-zinc-200 dark:border-white/12 bg-zinc-50 dark:bg-zinc-900 hover:bg-zinc-100 dark:hover:bg-white/10 text-xs font-medium text-zinc-800 dark:text-zinc-200 inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
             >
               {copiedShare ? (
                 <>
@@ -520,7 +520,7 @@ export const SpotInspectorDrawer: React.FC<SpotInspectorDrawerProps> = ({
             <button
               type="button"
               onClick={() => onOpenVideo(spot.rulesUrl!, `${spot.name} — Rules`)}
-              className="w-full min-h-[44px] px-3 rounded-xl border border-zinc-200 dark:border-white/12 bg-white dark:bg-zinc-950 hover:bg-zinc-50 dark:hover:bg-white/[0.06] font-display text-xs font-bold uppercase tracking-wider text-zinc-800 dark:text-zinc-200 inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+              className="w-full min-h-[44px] px-3 rounded-xl border border-zinc-200 dark:border-white/12 bg-white dark:bg-zinc-950 hover:bg-zinc-50 dark:hover:bg-white/[0.06] text-xs font-semibold text-zinc-800 dark:text-zinc-200 inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
             >
               <Play className="w-3.5 h-3.5 fill-current" aria-hidden="true" />
               <span>Watch rules video</span>

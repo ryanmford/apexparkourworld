@@ -38,7 +38,6 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const recentEvents = useDataStore((s) => s.recentEvents);
 
   const setOnboardingOpen = useAppStore((s) => s.setIsOnboardingOpen);
-  const setSearchOpen = useAppStore((s) => s.setIsSearchOpen);
   const pinnedAthleteSlug = useAppStore((s) => s.pinnedAthleteSlug);
   const theme = useAppStore((s) => s.theme);
 
@@ -96,7 +95,6 @@ export const HomeView: React.FC<HomeViewProps> = ({
         theme={theme}
         onExploreLeaderboards={() => navigate("/players")}
         onExploreMap={() => navigate("/map")}
-        onOpenSearch={() => setSearchOpen(true)}
         onOpenOnboarding={() => setOnboardingOpen(true)}
       />
 

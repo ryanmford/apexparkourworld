@@ -155,7 +155,7 @@ export const APWLocationsCard: React.FC<APWLocationsCardProps> = ({
       {/* Header */}
       <div className="flex items-center justify-between gap-2 flex-wrap">
         <div className="flex items-center gap-2 flex-wrap">
-          <h3 className="font-display text-xs font-bold uppercase tracking-wider text-zinc-600 dark:text-zinc-400">
+          <h3 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-zinc-600 dark:text-zinc-400">
             {isSetterView
               ? "Set Locations"
               : summary.isFallback
@@ -166,7 +166,7 @@ export const APWLocationsCard: React.FC<APWLocationsCardProps> = ({
             <div
               role="tablist"
               aria-label="Location ledger source"
-              className="inline-flex items-center p-0.5 rounded-lg border border-zinc-200 dark:border-white/10 bg-white dark:bg-zinc-900"
+              className="inline-flex items-center p-0.5 rounded-xl border border-zinc-200 dark:border-white/10 bg-zinc-100 dark:bg-zinc-900/80"
             >
               {(["runs", "sets"] as const).map((tab) => {
                 const active = activeMode === tab;
@@ -178,9 +178,9 @@ export const APWLocationsCard: React.FC<APWLocationsCardProps> = ({
                     aria-selected={active}
                     onClick={() => handleSwitchMode(tab)}
                     className={cn(
-                      "min-h-[44px] px-3 rounded-md font-display text-[11px] font-bold uppercase tracking-wider transition-colors cursor-pointer",
+                      "min-h-[44px] sm:min-h-[36px] px-3 rounded-lg text-xs font-medium transition-colors cursor-pointer",
                       active
-                        ? "bg-zinc-950 text-white dark:bg-white dark:text-zinc-950"
+                        ? "bg-white dark:bg-zinc-800 text-zinc-950 dark:text-white font-semibold shadow-sm"
                         : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white",
                     )}
                   >
@@ -191,12 +191,12 @@ export const APWLocationsCard: React.FC<APWLocationsCardProps> = ({
             </div>
           )}
           {showDistinctHomeCountry && homeCountry && (
-            <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-zinc-200/70 dark:bg-white/[0.07] text-[10px] font-medium text-zinc-700 dark:text-zinc-300">
+            <span className="inline-flex items-center px-2 py-0.5 rounded-lg bg-zinc-200/70 dark:bg-white/[0.07] text-[11px] font-medium text-zinc-700 dark:text-zinc-300">
               Home: {homeCountry}
             </span>
           )}
         </div>
-        <div className="flex items-center gap-1.5 text-[11px] font-mono tabular-nums text-zinc-500 dark:text-zinc-400">
+        <div className="flex items-center gap-1.5 text-xs tabular-nums text-zinc-500 dark:text-zinc-400">
           {singleCountry ? (
             <>
               {singleCountry.flag && (
@@ -435,7 +435,7 @@ export const APWLocationsCard: React.FC<APWLocationsCardProps> = ({
                     className="min-h-[44px] px-2 -mx-2 rounded-lg flex items-center justify-between gap-2 text-left min-w-0"
                   >
                     <span className="flex items-center gap-1.5 min-w-0">
-                      <span className="truncate text-xs sm:text-[13px] font-medium text-zinc-800 dark:text-zinc-200">
+                      <span className="truncate text-xs font-medium text-zinc-800 dark:text-zinc-200">
                         {entry.city}
                       </span>
                     </span>
@@ -466,7 +466,7 @@ export const APWLocationsCard: React.FC<APWLocationsCardProps> = ({
                         {entry.flag}
                       </span>
                     )}
-                    <span className="truncate text-xs sm:text-[13px] font-medium text-zinc-800 dark:text-zinc-200 group-hover:text-zinc-950 dark:group-hover:text-white transition-colors">
+                    <span className="truncate text-xs font-medium text-zinc-800 dark:text-zinc-200 group-hover:text-zinc-950 dark:group-hover:text-white transition-colors">
                       {entry.city}
                     </span>
                   </span>
@@ -486,7 +486,7 @@ export const APWLocationsCard: React.FC<APWLocationsCardProps> = ({
               type="button"
               onClick={() => setIsExpanded((v) => !v)}
               aria-expanded={isExpanded}
-              className="w-full min-h-[44px] mt-1 rounded-xl border border-zinc-200/80 dark:border-white/10 hover:bg-zinc-100 dark:hover:bg-white/[0.05] inline-flex items-center justify-center gap-1.5 font-display text-xs font-bold uppercase tracking-wider text-zinc-700 dark:text-zinc-300 transition-colors cursor-pointer"
+              className="w-full min-h-[44px] mt-1 rounded-xl border border-zinc-200/80 dark:border-white/10 hover:bg-zinc-100 dark:hover:bg-white/[0.05] inline-flex items-center justify-center gap-1.5 text-xs font-medium text-zinc-700 dark:text-zinc-300 transition-colors cursor-pointer"
             >
               {isExpanded ? (
                 <>

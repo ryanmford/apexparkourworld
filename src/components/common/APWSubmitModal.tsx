@@ -1,5 +1,5 @@
 import React, { useCallback } from "react";
-import { ExternalLink, Eye, Network, UploadCloud, X } from "lucide-react";
+import { ExternalLink, X } from "lucide-react";
 import { useAppStore } from "../../store/useAppStore";
 import { CONFIG } from "../../lib/apw-utils";
 import { APWModalShell } from "./APWModalShell";
@@ -24,7 +24,7 @@ export const APWSubmitModal: React.FC = () => {
           type="button"
           onClick={handleClose}
           aria-label="Close verification dialog"
-          className="min-w-[44px] min-h-[44px] rounded-full flex items-center justify-center text-zinc-500 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors cursor-pointer"
+          className="min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center text-zinc-500 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors cursor-pointer"
         >
           <X className="w-5 h-5" />
         </button>
@@ -37,12 +37,12 @@ export const APWSubmitModal: React.FC = () => {
 
         <div className="space-y-5">
           <div className="flex gap-3.5">
-            <div className="w-8 h-8 rounded-full bg-blue-500/10 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0 mt-0.5">
-              <Eye className="w-4 h-4" />
+            <div className="w-8 h-8 rounded-xl border border-zinc-200 dark:border-white/12 bg-zinc-50 dark:bg-white/[0.04] text-zinc-950 dark:text-white font-mono text-xs font-bold tabular-nums flex items-center justify-center shrink-0 mt-0.5">
+              01
             </div>
             <div>
-              <h3 className="font-display text-sm font-bold">
-                1. Film clear, uncut proof
+              <h3 className="font-display text-sm font-bold text-zinc-950 dark:text-white">
+                Film clear, uncut proof
               </h3>
               <p className="text-xs sm:text-sm text-zinc-600 dark:text-zinc-400 mt-1 leading-relaxed">
                 Show clean start/stop touches for Speed runs, full execution for Skill challenges and Style lines, or complete movement reps for Foundations assignments.
@@ -51,12 +51,12 @@ export const APWSubmitModal: React.FC = () => {
           </div>
 
           <div className="flex gap-3.5">
-            <div className="w-8 h-8 rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0 mt-0.5">
-              <UploadCloud className="w-4 h-4" />
+            <div className="w-8 h-8 rounded-xl border border-zinc-200 dark:border-white/12 bg-zinc-50 dark:bg-white/[0.04] text-zinc-950 dark:text-white font-mono text-xs font-bold tabular-nums flex items-center justify-center shrink-0 mt-0.5">
+              02
             </div>
             <div>
-              <h3 className="font-display text-sm font-bold">
-                2. Host your video publicly
+              <h3 className="font-display text-sm font-bold text-zinc-950 dark:text-white">
+                Host your video publicly
               </h3>
               <p className="text-xs sm:text-sm text-zinc-600 dark:text-zinc-400 mt-1 leading-relaxed">
                 Upload raw clips to YouTube, Instagram, or the{" "}
@@ -64,7 +64,7 @@ export const APWSubmitModal: React.FC = () => {
                   href={CONFIG.LINKS.GOOGLE_DRIVE}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-blue-600 dark:text-blue-400 font-medium hover:underline"
+                  className="text-zinc-950 dark:text-white font-medium underline underline-offset-2 decoration-zinc-400 dark:decoration-zinc-500 hover:decoration-current transition-colors"
                 >
                   public APW Google Drive
                 </a>
@@ -74,12 +74,12 @@ export const APWSubmitModal: React.FC = () => {
           </div>
 
           <div className="flex gap-3.5">
-            <div className="w-8 h-8 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0 mt-0.5">
-              <Network className="w-4 h-4" />
+            <div className="w-8 h-8 rounded-xl border border-zinc-200 dark:border-white/12 bg-zinc-50 dark:bg-white/[0.04] text-zinc-950 dark:text-white font-mono text-xs font-bold tabular-nums flex items-center justify-center shrink-0 mt-0.5">
+              03
             </div>
             <div>
-              <h3 className="font-display text-sm font-bold">
-                3. Post for public audit
+              <h3 className="font-display text-sm font-bold text-zinc-950 dark:text-white">
+                Post for public audit
               </h3>
               <p className="text-xs sm:text-sm text-zinc-600 dark:text-zinc-400 mt-1 leading-relaxed">
                 Share your clip or curriculum sheet in{" "}
@@ -87,7 +87,7 @@ export const APWSubmitModal: React.FC = () => {
                   href={CONFIG.LINKS.SKOOL}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-blue-600 dark:text-blue-400 font-medium hover:underline"
+                  className="text-zinc-950 dark:text-white font-medium underline underline-offset-2 decoration-zinc-400 dark:decoration-zinc-500 hover:decoration-current transition-colors"
                 >
                   Apex Parkour Skool
                 </a>{" "}
@@ -102,7 +102,7 @@ export const APWSubmitModal: React.FC = () => {
             href={CONFIG.LINKS.SKOOL_VERIFY}
             target="_blank"
             rel="noopener noreferrer"
-            className="w-full min-h-[46px] px-4 py-2.5 rounded-xl bg-zinc-950 text-white dark:bg-white dark:text-zinc-950 font-display text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-2 hover:opacity-90 active:scale-[0.99] transition-all"
+            className="w-full min-h-[46px] px-4 py-2.5 rounded-xl bg-zinc-950 text-white dark:bg-white dark:text-zinc-950 text-sm font-semibold flex items-center justify-center gap-2 hover:opacity-90 active:scale-[0.99] transition-all"
           >
             <span>Submit on Apex Parkour Skool</span>
             <ExternalLink className="w-4 h-4" />

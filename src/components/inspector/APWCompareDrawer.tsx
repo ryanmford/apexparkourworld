@@ -282,7 +282,7 @@ export const APWCompareDrawer: React.FC<APWCompareDrawerProps> = ({
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <Swords className="w-4 h-4 text-zinc-600 dark:text-zinc-400" />
-          <h3 className="font-display text-xs font-bold uppercase tracking-wider text-zinc-900 dark:text-white">
+          <h3 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-zinc-900 dark:text-white">
             Head-to-Head Comparison
           </h3>
         </div>
@@ -313,7 +313,7 @@ export const APWCompareDrawer: React.FC<APWCompareDrawerProps> = ({
             type="button"
             onClick={handleClose}
             aria-label="Close comparison"
-            className="min-w-[44px] min-h-[44px] -mr-2 rounded-full flex items-center justify-center text-zinc-500 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-200/60 dark:hover:bg-white/10 transition-colors cursor-pointer"
+            className="min-w-[44px] min-h-[44px] -mr-2 rounded-xl flex items-center justify-center text-zinc-500 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-200/60 dark:hover:bg-white/10 transition-colors cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -364,7 +364,7 @@ export const APWCompareDrawer: React.FC<APWCompareDrawerProps> = ({
                     updateCompareParam(cand.slug);
                     setQuery("");
                   }}
-                  className="flex items-center justify-between gap-2 min-h-[44px] px-3 py-2.5 rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-zinc-950 hover:border-zinc-400 dark:hover:border-white/25 text-left transition-colors cursor-pointer"
+                  className="flex items-center justify-between gap-2 min-h-[44px] px-3 py-2.5 rounded-xl border border-zinc-200 dark:border-white/[0.09] bg-white dark:bg-[#09090b] hover:border-zinc-400 dark:hover:border-white/25 text-left transition-colors cursor-pointer"
                 >
                   <span className="inline-flex items-center gap-[0.35em] text-xs sm:text-sm font-medium text-zinc-900 dark:text-zinc-100 truncate min-w-0">
                     {cand.flag && (
@@ -412,7 +412,7 @@ export const APWCompareDrawer: React.FC<APWCompareDrawerProps> = ({
                 </span>
               )}
             </span>
-            <span className="font-mono text-xs text-zinc-500 dark:text-zinc-400 uppercase shrink-0">
+            <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400 shrink-0">
               vs
             </span>
             <div className="flex items-center gap-1.5 min-w-0">
@@ -466,10 +466,10 @@ export const APWCompareDrawer: React.FC<APWCompareDrawerProps> = ({
                       className={cn(
                         "inline-flex items-center gap-[0.35em] font-mono text-sm tabular-nums",
                         aCfg
-                          ? cn(aCfg.textColor, aWins || aCertified ? "font-bold" : "font-medium opacity-85")
+                          ? cn(aCfg.textColor, aWins || aCertified ? "font-bold" : "font-medium opacity-80")
                           : aWins
-                            ? "font-bold text-emerald-600 dark:text-emerald-400"
-                            : "font-medium text-zinc-600 dark:text-zinc-400",
+                            ? "font-bold text-zinc-950 dark:text-white"
+                            : "font-medium text-zinc-500 dark:text-zinc-400",
                       )}
                     >
                       {r.isLevel && aCfg && (
@@ -491,17 +491,15 @@ export const APWCompareDrawer: React.FC<APWCompareDrawerProps> = ({
                     </span>
 
                     <div className="flex items-center gap-1.5 justify-center">
-                      <span className="font-display text-[11px] font-bold uppercase tracking-wider text-zinc-600 dark:text-zinc-400 text-center">
+                      <span className="text-xs font-medium text-zinc-600 dark:text-zinc-400 text-center">
                         {r.label}
                       </span>
                       <span
                         className={cn(
                           "font-mono text-[10px] font-bold tabular-nums px-1.5 py-0.5 rounded",
                           delta > 0
-                            ? "bg-emerald-500/12 text-emerald-700 dark:text-emerald-400"
-                            : delta < 0
-                              ? "bg-zinc-200/80 dark:bg-white/8 text-zinc-600 dark:text-zinc-400"
-                              : "bg-zinc-200/60 dark:bg-white/5 text-zinc-500 dark:text-zinc-400",
+                            ? "bg-zinc-900/10 dark:bg-white/12 text-zinc-950 dark:text-white"
+                            : "bg-zinc-200/70 dark:bg-white/[0.06] text-zinc-500 dark:text-zinc-400",
                         )}
                       >
                         {delta > 0 ? `+${delta}` : delta === 0 ? "=" : `${delta}`}
@@ -512,10 +510,10 @@ export const APWCompareDrawer: React.FC<APWCompareDrawerProps> = ({
                       className={cn(
                         "inline-flex items-center justify-end gap-[0.35em] font-mono text-sm tabular-nums text-right",
                         bCfg
-                          ? cn(bCfg.textColor, bWins || bCertified ? "font-bold" : "font-medium opacity-85")
+                          ? cn(bCfg.textColor, bWins || bCertified ? "font-bold" : "font-medium opacity-80")
                           : bWins
-                            ? "font-bold text-emerald-600 dark:text-emerald-400"
-                            : "font-medium text-zinc-600 dark:text-zinc-400",
+                            ? "font-bold text-zinc-950 dark:text-white"
+                            : "font-medium text-zinc-500 dark:text-zinc-400",
                       )}
                     >
                       <span>
@@ -543,7 +541,9 @@ export const APWCompareDrawer: React.FC<APWCompareDrawerProps> = ({
                       <div
                         className={cn(
                           "h-full rounded-full transition-all duration-300",
-                          aWins ? "bg-emerald-500" : "bg-zinc-400 dark:bg-zinc-600",
+                          aWins
+                            ? "bg-zinc-900 dark:bg-white"
+                            : "bg-zinc-300 dark:bg-zinc-700",
                         )}
                         style={{ width: `${aPct}%` }}
                       />
@@ -552,7 +552,9 @@ export const APWCompareDrawer: React.FC<APWCompareDrawerProps> = ({
                       <div
                         className={cn(
                           "h-full rounded-full transition-all duration-300",
-                          bWins ? "bg-emerald-500" : "bg-zinc-400 dark:bg-zinc-600",
+                          bWins
+                            ? "bg-zinc-900 dark:bg-white"
+                            : "bg-zinc-300 dark:bg-zinc-700",
                         )}
                         style={{ width: `${bPct}%` }}
                       />

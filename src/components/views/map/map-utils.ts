@@ -12,6 +12,14 @@ export interface GeoCoords {
   lng: number;
 }
 
+export interface UserLocationState extends GeoCoords {
+  accuracy: number | null;
+  heading: number | null;
+  headingSource: "compass" | "gps" | null;
+}
+
+export type LocationFollowMode = "off" | "passive" | "follow" | "compass";
+
 export const MAPBOX_TOKEN = (
   import.meta.env.VITE_MAPBOX_ACCESS_TOKEN ||
   import.meta.env.VITE_MAPBOX_TOKEN ||
@@ -30,6 +38,7 @@ export const MAPBOX_STYLES = {
 export const SPOTS_SOURCE_ID = "apw-spots";
 export const SELECTED_SOURCE_ID = "apw-selected-spot";
 export const USER_LOCATION_SOURCE_ID = "apw-user-location";
+export const CLUSTER_SHADOW_LAYER_ID = "apw-clusters-shadow";
 export const CLUSTER_LAYER_ID = "apw-clusters";
 export const CLUSTER_COUNT_LAYER_ID = "apw-cluster-count";
 export const POINT_LAYER_ID = "apw-unclustered-point";
@@ -37,10 +46,15 @@ export const STACK_RING_LAYER_ID = "apw-unclustered-stack-ring";
 export const STACK_COUNT_LAYER_ID = "apw-unclustered-stack-count";
 export const SELECTED_HALO_LAYER_ID = "apw-selected-halo";
 export const SELECTED_DOT_LAYER_ID = "apw-selected-dot";
-export const USER_HALO_LAYER_ID = "apw-user-halo";
-export const USER_DOT_LAYER_ID = "apw-user-dot";
+export const USER_ACCURACY_FILL_LAYER_ID = "apw-user-accuracy-fill";
+export const USER_ACCURACY_STROKE_LAYER_ID = "apw-user-accuracy-stroke";
 
-export const DEFAULT_CENTER: [number, number] = [0, 24]; // [lng, lat]
+export const CLUSTER_MAX_ZOOM = 14;
+export const CLUSTER_CLICK_MAX_ZOOM = 16.5;
+export const CLUSTER_UNCLUSTER_ZOOM = 15.5;
+export const CLUSTER_MIN_ZOOM_JUMP = 2.25;
+
+export const DEFAULT_CENTER: [number, number] = [-104.9903, 39.7392]; // [lng, lat] Denver, CO
 export const DEFAULT_ZOOM = 1.65;
 
 export const getStyleUrl = (theme: ThemeMode, basemap: BasemapStyle): string =>
@@ -116,8 +130,8 @@ export type SpotFeatureCollection = GeoJSON.FeatureCollection<
   }
 >;
 
-export type UserLocationGeoJson = GeoJSON.FeatureCollection<
-  GeoJSON.Point,
+export type UserAccuracyGeoJson = GeoJSON.FeatureCollection<
+  GeoJSON.Polygon,
   Record<string, never>
 >;
 
@@ -186,23 +200,58 @@ export const buildSelectedGeoJson = (
     : [],
 });
 
-export const buildUserLocationGeoJson = (
+export const normalizeHeading = (deg: number | null | undefined): number | null => {
+  if (typeof deg !== "number" || !Number.isFinite(deg)) return null;
+  return ((deg % 360) + 360) % 360;
+};
+
+export const shortestAngleDelta = (fromDeg: number, toDeg: number): number => {
+  return ((((toDeg - fromDeg) % 360) + 540) % 360) - 180;
+};
+
+export const buildUserAccuracyGeoJson = (
   coords: GeoCoords | null,
-): UserLocationGeoJson => ({
-  type: "FeatureCollection",
-  features: coords
-    ? [
-        {
-          type: "Feature",
-          properties: {},
-          geometry: {
-            type: "Point",
-            coordinates: [coords.lng, coords.lat],
-          },
+  accuracyMeters: number | null,
+  steps = 64,
+): UserAccuracyGeoJson => {
+  if (
+    !coords ||
+    !Number.isFinite(coords.lat) ||
+    !Number.isFinite(coords.lng) ||
+    typeof accuracyMeters !== "number" ||
+    !Number.isFinite(accuracyMeters) ||
+    accuracyMeters < 5 ||
+    accuracyMeters > 3000
+  ) {
+    return { type: "FeatureCollection", features: [] };
+  }
+
+  const earthRadiusMeters = 6378137;
+  const latRad = (coords.lat * Math.PI) / 180;
+  const cosLat = Math.max(0.01, Math.cos(latRad));
+  const dLat = (accuracyMeters / earthRadiusMeters) * (180 / Math.PI);
+  const dLng = (accuracyMeters / (earthRadiusMeters * cosLat)) * (180 / Math.PI);
+
+  const ring: Array<[number, number]> = [];
+  for (let i = 0; i <= steps; i++) {
+    const theta = (i / steps) * 2 * Math.PI;
+    ring.push([coords.lng + dLng * Math.cos(theta), coords.lat + dLat * Math.sin(theta)]);
+  }
+
+  return {
+    type: "FeatureCollection",
+    features: [
+      {
+        type: "Feature",
+        properties: {},
+        geometry: {
+          type: "Polygon",
+          coordinates: [ring],
         },
-      ]
-    : [],
-});
+      },
+    ],
+  };
+};
 
 export const buildSpotShareUrl = (spot: SpotRecord): string => {
   const path = `/map/${encodeURIComponent(spot.slug)}`;
@@ -211,3 +260,132 @@ export const buildSpotShareUrl = (spot: SpotRecord): string => {
   }
   return `https://apexparkourworld.com${path}`;
 };
+
+export type ClusterExtent =
+  | { type: "point"; center: [number, number] }
+  | { type: "bounds"; sw: [number, number]; ne: [number, number] }
+  | { type: "wide" };
+
+export const computeClusterExtent = (
+  coords: ReadonlyArray<readonly [number, number]>,
+): ClusterExtent | null => {
+  let minLng = Number.POSITIVE_INFINITY;
+  let maxLng = Number.NEGATIVE_INFINITY;
+  let minLat = Number.POSITIVE_INFINITY;
+  let maxLat = Number.NEGATIVE_INFINITY;
+  let count = 0;
+
+  for (const [lng, lat] of coords) {
+    if (!Number.isFinite(lng) || !Number.isFinite(lat)) continue;
+    if (lng < minLng) minLng = lng;
+    if (lng > maxLng) maxLng = lng;
+    if (lat < minLat) minLat = lat;
+    if (lat > maxLat) maxLat = lat;
+    count += 1;
+  }
+
+  if (count === 0) return null;
+
+  if (maxLng - minLng < 1e-5 && maxLat - minLat < 1e-5) {
+    return {
+      type: "point",
+      center: [(minLng + maxLng) / 2, (minLat + maxLat) / 2],
+    };
+  }
+
+  if (maxLng - minLng <= 180) {
+    return {
+      type: "bounds",
+      sw: [minLng, minLat],
+      ne: [maxLng, maxLat],
+    };
+  }
+
+  // Handle clusters straddling the antimeridian by shifting negative longitudes into [0, 360)
+  let shiftedMinLng = Number.POSITIVE_INFINITY;
+  let shiftedMaxLng = Number.NEGATIVE_INFINITY;
+  for (const [lng, lat] of coords) {
+    if (!Number.isFinite(lng) || !Number.isFinite(lat)) continue;
+    const sLng = lng < 0 ? lng + 360 : lng;
+    if (sLng < shiftedMinLng) shiftedMinLng = sLng;
+    if (sLng > shiftedMaxLng) shiftedMaxLng = sLng;
+  }
+
+  if (shiftedMaxLng - shiftedMinLng <= 180) {
+    return {
+      type: "bounds",
+      sw: [shiftedMinLng, minLat],
+      ne: [shiftedMaxLng, maxLat],
+    };
+  }
+
+  return { type: "wide" };
+};
+
+export interface ClusterClickCameraTarget {
+  center: [number, number];
+  zoom: number;
+}
+
+export const resolveClusterClickCamera = (params: {
+  currentZoom: number;
+  clusterCenter: [number, number];
+  extent: ClusterExtent | null;
+  boundsCamera: { center: [number, number]; zoom: number } | null;
+  expansionZoom: number | null;
+}): ClusterClickCameraTarget => {
+  const { currentZoom, clusterCenter, extent, boundsCamera, expansionZoom } = params;
+  const safeExpansion =
+    expansionZoom !== null && Number.isFinite(expansionZoom) ? expansionZoom : null;
+
+  if (extent?.type === "point") {
+    return {
+      center: extent.center,
+      zoom: Math.min(CLUSTER_CLICK_MAX_ZOOM, Math.max(currentZoom + 2, CLUSTER_UNCLUSTER_ZOOM)),
+    };
+  }
+
+  if (
+    extent?.type === "bounds" &&
+    boundsCamera &&
+    Number.isFinite(boundsCamera.zoom) &&
+    Number.isFinite(boundsCamera.center[0]) &&
+    Number.isFinite(boundsCamera.center[1])
+  ) {
+    const fittedZoom = Math.min(CLUSTER_CLICK_MAX_ZOOM, boundsCamera.zoom);
+    if (fittedZoom >= currentZoom + 1.5) {
+      const targetZoom = Math.min(
+        CLUSTER_CLICK_MAX_ZOOM,
+        Math.max(fittedZoom, safeExpansion !== null ? safeExpansion + 0.35 : 0),
+      );
+      return {
+        center: targetZoom > fittedZoom + 0.5 ? clusterCenter : boundsCamera.center,
+        zoom: targetZoom,
+      };
+    }
+
+    return {
+      center: clusterCenter,
+      zoom: Math.min(
+        CLUSTER_CLICK_MAX_ZOOM,
+        Math.max(
+          fittedZoom,
+          safeExpansion !== null ? safeExpansion + 0.75 : 0,
+          currentZoom + CLUSTER_MIN_ZOOM_JUMP,
+        ),
+      ),
+    };
+  }
+
+  return {
+    center: clusterCenter,
+    zoom: Math.min(
+      CLUSTER_CLICK_MAX_ZOOM,
+      Math.max(
+        safeExpansion !== null ? safeExpansion + 0.75 : 0,
+        currentZoom + CLUSTER_MIN_ZOOM_JUMP,
+      ),
+    ),
+  };
+};
+

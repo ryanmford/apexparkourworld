@@ -116,6 +116,11 @@ export const APWHeader: React.FC<APWHeaderProps> = ({ activeAthlete }) => {
         <div ref={switcherRef} className="relative flex items-center gap-0.5 shrink-0">
           <Link
             to="/home"
+            onClick={() => {
+              if (location.pathname === "/" || location.pathname === "/home") {
+                window.scrollTo({ top: 0, behavior: "smooth" });
+              }
+            }}
             className="font-display font-bold tracking-tight text-sm sm:text-base uppercase text-zinc-950 dark:text-white whitespace-nowrap shrink-0 hover:opacity-80 transition-opacity py-2"
           >
             APEX PARKOUR WORLD
@@ -127,7 +132,7 @@ export const APWHeader: React.FC<APWHeaderProps> = ({ activeAthlete }) => {
             aria-label="Switch Apex app"
             aria-expanded={switcherOpen}
             aria-haspopup="menu"
-            className="min-w-[44px] min-h-[44px] rounded-full inline-flex items-center justify-center text-zinc-500 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors cursor-pointer"
+            className="min-w-[44px] min-h-[44px] rounded-xl inline-flex items-center justify-center text-zinc-500 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors cursor-pointer"
           >
             <ChevronDown
               className={cn(
@@ -144,7 +149,7 @@ export const APWHeader: React.FC<APWHeaderProps> = ({ activeAthlete }) => {
               aria-label="Apex Ecosystem"
               className="apw-dialog-in absolute left-0 top-full mt-2 w-72 rounded-2xl border border-zinc-200 dark:border-white/12 bg-white dark:bg-zinc-950 shadow-2xl p-2 z-[90]"
             >
-              <div className="px-2.5 pt-1 pb-2 font-display text-[10px] font-bold uppercase tracking-[0.16em] text-zinc-500 dark:text-zinc-400">
+              <div className="px-2.5 pt-1 pb-2 text-[11px] font-semibold uppercase tracking-[0.08em] text-zinc-500 dark:text-zinc-400">
                 Apex Network
               </div>
 
@@ -160,7 +165,7 @@ export const APWHeader: React.FC<APWHeaderProps> = ({ activeAthlete }) => {
                     <div className="font-display text-xs font-bold uppercase tracking-tight text-zinc-950 dark:text-white truncate">
                       APEX PARKOUR WORLD
                     </div>
-                    <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
+                    <div className="text-xs text-zinc-500 dark:text-zinc-400 truncate">
                       Global Career &amp; Belt Ledger
                     </div>
                   </div>
@@ -182,7 +187,7 @@ export const APWHeader: React.FC<APWHeaderProps> = ({ activeAthlete }) => {
                     <div className="font-display text-xs font-bold uppercase tracking-tight text-zinc-950 dark:text-white truncate">
                       APEX SPEED RUN
                     </div>
-                    <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
+                    <div className="text-xs text-zinc-500 dark:text-zinc-400 truncate">
                       {hasSpeedProfile ? "View on Speed Run" : "Timed Courses & Speed Map"}
                     </div>
                   </div>
@@ -204,7 +209,7 @@ export const APWHeader: React.FC<APWHeaderProps> = ({ activeAthlete }) => {
                     <div className="font-display text-xs font-bold uppercase tracking-tight text-zinc-950 dark:text-white truncate">
                       APEX SKILL RUN
                     </div>
-                    <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
+                    <div className="text-xs text-zinc-500 dark:text-zinc-400 truncate">
                       {hasSkillProfile ? "View on Skill Run" : "Skill Challenges & Send Map"}
                     </div>
                   </div>
@@ -223,6 +228,11 @@ export const APWHeader: React.FC<APWHeaderProps> = ({ activeAthlete }) => {
               <Link
                 key={link.key}
                 to={link.to}
+                onClick={() => {
+                  if (active) {
+                    window.scrollTo({ top: 0, behavior: "smooth" });
+                  }
+                }}
                 aria-current={active ? "page" : undefined}
                 className={`text-sm whitespace-nowrap shrink-0 transition-colors ${
                   active
@@ -242,7 +252,7 @@ export const APWHeader: React.FC<APWHeaderProps> = ({ activeAthlete }) => {
             type="button"
             onClick={() => setSearchOpen(true)}
             aria-label={`Search APEX PARKOUR WORLD (${shortcutLabel})`}
-            className="hidden md:inline-flex items-center justify-between gap-2.5 w-40 lg:w-64 min-h-[44px] px-4 rounded-full bg-zinc-100/80 dark:bg-zinc-900/90 border border-zinc-200 dark:border-white/10 text-zinc-500 dark:text-zinc-400 hover:border-zinc-300 dark:hover:border-white/20 hover:text-zinc-900 dark:hover:text-zinc-200 transition-colors cursor-pointer"
+            className="hidden md:inline-flex items-center justify-between gap-2.5 w-40 lg:w-64 min-h-[44px] px-3.5 rounded-xl bg-zinc-50 dark:bg-zinc-900/80 border border-zinc-200 dark:border-white/10 text-zinc-500 dark:text-zinc-400 hover:border-zinc-300 dark:hover:border-white/20 hover:text-zinc-900 dark:hover:text-zinc-200 transition-colors cursor-pointer"
           >
             <span className="inline-flex items-center gap-2 text-xs font-medium truncate">
               <Search className="w-4 h-4 shrink-0" />
@@ -251,7 +261,7 @@ export const APWHeader: React.FC<APWHeaderProps> = ({ activeAthlete }) => {
             </span>
             <kbd
               aria-hidden="true"
-              className="hidden lg:inline-flex items-center px-1.5 py-0.5 rounded-full border border-zinc-300 dark:border-white/15 bg-white/80 dark:bg-zinc-800/80 font-mono text-[10px] font-semibold text-zinc-500 dark:text-zinc-400 shrink-0"
+              className="hidden lg:inline-flex items-center px-1.5 py-0.5 rounded-md border border-zinc-300 dark:border-white/15 bg-white/80 dark:bg-zinc-800/80 font-mono text-[10px] font-semibold text-zinc-500 dark:text-zinc-400 shrink-0"
             >
               {shortcutLabel}
             </kbd>
@@ -260,7 +270,7 @@ export const APWHeader: React.FC<APWHeaderProps> = ({ activeAthlete }) => {
           <button
             type="button"
             onClick={() => setSubmitModalOpen(true)}
-            className="hidden md:inline-flex items-center gap-1.5 min-h-[44px] px-4 rounded-full bg-zinc-950 text-white dark:bg-white dark:text-zinc-950 text-xs font-display font-bold uppercase tracking-wider hover:opacity-90 active:scale-95 transition-all whitespace-nowrap shrink-0 cursor-pointer"
+            className="hidden md:inline-flex items-center gap-1.5 min-h-[44px] px-4 rounded-xl bg-zinc-950 text-white dark:bg-white dark:text-zinc-950 text-xs font-semibold hover:opacity-90 active:scale-95 transition-all whitespace-nowrap shrink-0 cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>Verify</span>
@@ -270,7 +280,7 @@ export const APWHeader: React.FC<APWHeaderProps> = ({ activeAthlete }) => {
             type="button"
             onClick={() => setSearchOpen(true)}
             aria-label="Search public record"
-            className="md:hidden min-w-[44px] min-h-[44px] rounded-full border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-zinc-900 text-zinc-700 dark:text-zinc-200 flex items-center justify-center transition-colors active:scale-95 cursor-pointer"
+            className="md:hidden min-w-[44px] min-h-[44px] rounded-xl border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-zinc-900/80 text-zinc-700 dark:text-zinc-200 flex items-center justify-center transition-colors active:scale-95 cursor-pointer"
           >
             <Search className="w-4 h-4" />
           </button>
@@ -283,7 +293,7 @@ export const APWHeader: React.FC<APWHeaderProps> = ({ activeAthlete }) => {
             type="button"
             onClick={toggleTheme}
             aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} theme`}
-            className="min-w-[44px] min-h-[44px] rounded-full border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-zinc-900 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 flex items-center justify-center transition-colors active:scale-95 cursor-pointer"
+            className="min-w-[44px] min-h-[44px] rounded-xl border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-zinc-900/80 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 flex items-center justify-center transition-colors active:scale-95 cursor-pointer"
           >
             {theme === "dark" ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
           </button>

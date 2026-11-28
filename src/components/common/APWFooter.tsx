@@ -1,5 +1,5 @@
 import React, { useCallback, useState } from "react";
-import { CheckCircle2, ExternalLink, RefreshCw, X } from "lucide-react";
+import { ExternalLink, RefreshCw, X } from "lucide-react";
 import { CONFIG, buildSisterAppUrl } from "../../lib/apw-utils";
 import { useAppStore } from "../../store/useAppStore";
 import { useDataStore } from "../../store/useDataStore";
@@ -143,7 +143,7 @@ export const APWFooter: React.FC = () => {
               disabled={isSyncing}
               title="Refresh live sheet data"
               aria-label="Refresh live sheet data"
-              className="group inline-flex items-center gap-1.5 min-h-[44px] font-mono text-[11px] text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white disabled:opacity-60 disabled:cursor-wait transition-colors cursor-pointer"
+              className="group inline-flex items-center gap-1.5 min-h-[44px] text-xs tabular-nums text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white disabled:opacity-60 disabled:cursor-wait transition-colors cursor-pointer"
             >
               {isSyncing ? (
                 <>
@@ -152,7 +152,7 @@ export const APWFooter: React.FC = () => {
                 </>
               ) : lastUpdated ? (
                 <>
-                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
+                  <RefreshCw className="w-3.5 h-3.5 text-zinc-400 dark:text-zinc-500 group-hover:text-zinc-900 dark:group-hover:text-white transition-colors" />
                   <span>
                     Updated{" "}
                     {new Date(lastUpdated).toLocaleTimeString([], {
@@ -160,7 +160,6 @@ export const APWFooter: React.FC = () => {
                       minute: "2-digit",
                     })}
                   </span>
-                  <RefreshCw className="w-3 h-3 ml-0.5 text-zinc-400 group-hover:text-zinc-900 dark:group-hover:text-white transition-colors" />
                 </>
               ) : (
                 <>
@@ -191,7 +190,7 @@ export const APWFooter: React.FC = () => {
                 type="button"
                 onClick={handleClose}
                 aria-label="Close modal"
-                className="min-w-[44px] min-h-[44px] rounded-full flex items-center justify-center text-zinc-500 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/10 cursor-pointer"
+                className="min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center text-zinc-500 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/10 cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>

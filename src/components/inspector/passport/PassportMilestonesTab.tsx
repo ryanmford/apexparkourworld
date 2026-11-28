@@ -78,7 +78,7 @@ export const PassportMilestonesTab: React.FC<PassportMilestonesTabProps> = ({
                   <span className={cn("font-bold tabular-nums w-[4.25rem] shrink-0", cfg.textColor)}>
                     LVL {audit.level}
                   </span>
-                  <span className={cn("font-bold w-9 shrink-0", getTrackTextColor(audit.track))}>
+                  <span className={cn("font-sans font-semibold capitalize w-11 shrink-0", getTrackTextColor(audit.track))}>
                     {audit.track}
                   </span>
                   <span className="text-zinc-700 dark:text-zinc-300 tabular-nums">

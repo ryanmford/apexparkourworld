@@ -169,17 +169,17 @@ export const PassportRunsTab: React.FC<PassportRunsTabProps> = ({
         <>
           <div className="flex flex-wrap items-center justify-between gap-2">
             {activeClipTracks.length > 1 ? (
-              <div className="inline-flex flex-wrap bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-white/10 rounded-lg p-0.5">
+              <div className="inline-flex flex-wrap bg-zinc-100 dark:bg-zinc-900/80 border border-zinc-200 dark:border-white/10 rounded-xl p-0.5">
                 {(["all", ...activeClipTracks] as const).map((t) => (
                   <button
                     key={t}
                     type="button"
                     onClick={() => onTrackFilterChange(t)}
                     className={cn(
-                      "min-h-[44px] px-3 py-1.5 rounded-md text-xs font-display font-bold uppercase tracking-wider transition-colors cursor-pointer",
+                      "min-h-[44px] sm:min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer",
                       runTrackFilter === t
                         ? "bg-white dark:bg-zinc-800 text-zinc-950 dark:text-white shadow-sm"
-                        : "text-zinc-600 dark:text-zinc-400",
+                        : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white",
                     )}
                   >
                     {TRACK_LABELS[t]}
@@ -187,7 +187,7 @@ export const PassportRunsTab: React.FC<PassportRunsTabProps> = ({
                 ))}
               </div>
             ) : (
-              <span className="font-display text-xs font-bold uppercase tracking-wider text-zinc-600 dark:text-zinc-400">
+              <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-zinc-500 dark:text-zinc-400">
                 {activeClipTracks[0] ? `${TRACK_LABELS[activeClipTracks[0]]} clips` : "Clips"}
               </span>
             )}
@@ -199,9 +199,9 @@ export const PassportRunsTab: React.FC<PassportRunsTabProps> = ({
                   onClick={onToggleProofOnly}
                   aria-pressed={proofOnly}
                   className={cn(
-                    "inline-flex items-center gap-1.5 min-h-[44px] px-3 rounded-lg border text-xs font-display font-bold uppercase tracking-wider transition-colors cursor-pointer",
+                    "inline-flex items-center gap-1.5 min-h-[44px] px-3 rounded-xl border text-xs font-medium transition-colors cursor-pointer",
                     proofOnly
-                      ? "border-zinc-900 dark:border-white bg-zinc-900 text-white dark:bg-white dark:text-zinc-950"
+                      ? "border-zinc-950 dark:border-white bg-zinc-950 text-white dark:bg-white dark:text-zinc-950"
                       : "border-zinc-200 dark:border-white/10 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/5",
                   )}
                 >
@@ -209,7 +209,7 @@ export const PassportRunsTab: React.FC<PassportRunsTabProps> = ({
                   <span>Proof only ({clipsWithProofCount})</span>
                 </button>
               )}
-              <span className="font-mono text-xs text-zinc-600 dark:text-zinc-400 tabular-nums">
+              <span className="text-xs text-zinc-500 dark:text-zinc-400 tabular-nums">
                 {filteredClips.length} logged
               </span>
             </div>
@@ -217,7 +217,7 @@ export const PassportRunsTab: React.FC<PassportRunsTabProps> = ({
 
           {locationLabel && (
             <div className="flex items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 pl-3 pr-1.5 py-1 rounded-full border border-zinc-300 dark:border-white/15 bg-zinc-100 dark:bg-white/[0.06] text-xs font-medium text-zinc-800 dark:text-zinc-200">
+              <span className="inline-flex items-center gap-1.5 pl-3 pr-1.5 py-1 rounded-xl border border-zinc-300 dark:border-white/15 bg-zinc-100 dark:bg-white/[0.06] text-xs font-medium text-zinc-800 dark:text-zinc-200">
                 <MapPin className="w-3.5 h-3.5 text-zinc-500 dark:text-zinc-400" aria-hidden="true" />
                 <span>{locationLabel}</span>
                 {onClearLocationFilter && (
@@ -225,7 +225,7 @@ export const PassportRunsTab: React.FC<PassportRunsTabProps> = ({
                     type="button"
                     onClick={onClearLocationFilter}
                     aria-label="Clear location filter"
-                    className="min-w-[44px] min-h-[44px] -my-2 -mr-1.5 rounded-full inline-flex items-center justify-center text-zinc-500 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-200 dark:hover:bg-white/10 transition-colors cursor-pointer"
+                    className="min-w-[44px] min-h-[44px] -my-2 -mr-1.5 rounded-lg inline-flex items-center justify-center text-zinc-500 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-200 dark:hover:bg-white/10 transition-colors cursor-pointer"
                   >
                     <X className="w-3.5 h-3.5" />
                   </button>
@@ -269,15 +269,15 @@ export const PassportRunsTab: React.FC<PassportRunsTabProps> = ({
                       {clip.repeatIndex && clip.repeatIndex > 1 && (
                         <span
                           title={`Updated submission #${clip.repeatIndex} on this course`}
-                          className="font-mono text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-zinc-200/80 dark:bg-white/10 text-zinc-700 dark:text-zinc-300 shrink-0"
+                          className="font-mono text-[10px] font-semibold uppercase tracking-[0.04em] px-1.5 py-0.5 rounded bg-zinc-200/80 dark:bg-white/10 text-zinc-700 dark:text-zinc-300 shrink-0"
                         >
                           PR #{clip.repeatIndex}
                         </span>
                       )}
                     </div>
-                    <div className="text-[11px] text-zinc-600 dark:text-zinc-400 truncate">
+                    <div className="text-xs text-zinc-500 dark:text-zinc-400 truncate">
                       <span className={cn("font-semibold", getTrackTextColor(clip.track))}>
-                        {clip.track === "foundations" ? "FOUNDATIONS" : clip.track.toUpperCase()}
+                        {TRACK_LABELS[clip.track]}
                       </span>
                       {clip.location && clip.location !== "Unknown Location"
                         ? ` · ${clip.location}`
@@ -307,7 +307,7 @@ export const PassportRunsTab: React.FC<PassportRunsTabProps> = ({
             <button
               type="button"
               onClick={onShowMore}
-              className="w-full min-h-[44px] rounded-xl border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-zinc-900/50 hover:bg-zinc-100 dark:hover:bg-zinc-900 font-display text-xs font-bold uppercase tracking-wider text-zinc-800 dark:text-zinc-200 transition-colors cursor-pointer"
+              className="w-full min-h-[44px] rounded-xl border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-zinc-900/50 hover:bg-zinc-100 dark:hover:bg-zinc-900 text-xs font-medium text-zinc-800 dark:text-zinc-200 transition-colors cursor-pointer"
             >
               Show more ({filteredClips.length - visibleClips.length} remaining)
             </button>

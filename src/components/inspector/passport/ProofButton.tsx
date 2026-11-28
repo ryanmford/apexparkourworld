@@ -19,7 +19,7 @@ export const ProofButton: React.FC<ProofButtonProps> = ({
     type="button"
     onClick={onClick}
     className={cn(
-      "inline-flex items-center justify-center gap-1 w-[86px] min-h-[44px] px-3 rounded-lg bg-zinc-900 text-white dark:bg-white dark:text-zinc-950 text-[11px] font-display font-bold uppercase tracking-wider hover:opacity-90 transition-opacity cursor-pointer shrink-0",
+      "inline-flex items-center justify-center gap-1 w-[86px] min-h-[44px] px-3 rounded-lg bg-zinc-950 text-white dark:bg-white dark:text-zinc-950 text-xs font-semibold hover:opacity-90 transition-opacity cursor-pointer shrink-0",
       className,
     )}
   >

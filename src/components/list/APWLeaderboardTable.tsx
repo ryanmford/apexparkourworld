@@ -680,7 +680,7 @@ export const APWLeaderboardTable: React.FC<APWLeaderboardTableProps> = ({
   ]);
 
   return (
-    <div className="w-full max-w-5xl mx-auto rounded-2xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#0c0c0f] shadow-sm overflow-x-clip">
+    <div className="w-full max-w-5xl mx-auto rounded-2xl border border-zinc-200 dark:border-white/[0.09] bg-white dark:bg-[#09090b] shadow-sm overflow-x-clip">
       <LeaderboardToolbar
         toolbarRef={toolbarRef}
         mode={mode}
@@ -754,15 +754,15 @@ export const APWLeaderboardTable: React.FC<APWLeaderboardTableProps> = ({
       />
 
       {/* Sticky Desktop Column Header Row (safe-area aware offset) */}
-      <div className="hidden sm:block sticky top-[calc(3.5rem+var(--safe-top))] sm:top-[calc(4rem+var(--safe-top))] z-30 bg-zinc-50 dark:bg-[#09090b] border-b border-zinc-200 dark:border-white/10">
+      <div className="hidden sm:block sticky top-[calc(3.5rem+var(--safe-top))] sm:top-[calc(4rem+var(--safe-top))] z-30 bg-zinc-50/95 dark:bg-zinc-900/95 backdrop-blur-md border-b border-zinc-200 dark:border-white/[0.08]">
         <div className="flex items-center">
           {mode === "players" ? (
             <div className="flex-1 grid grid-cols-[1fr_80px_80px_80px_84px] items-center">
               <div className="flex items-center gap-3 pl-6 pr-2 py-1.5">
-                <span className="w-8 text-xs font-display font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 text-center shrink-0">
+                <span className="w-8 text-[11px] font-semibold uppercase tracking-[0.08em] text-zinc-500 dark:text-zinc-400 text-center shrink-0">
                   #
                 </span>
-                <span className="text-xs font-display font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-zinc-500 dark:text-zinc-400">
                   Player
                 </span>
               </div>
@@ -799,10 +799,10 @@ export const APWLeaderboardTable: React.FC<APWLeaderboardTableProps> = ({
           ) : mode === "setters" ? (
             <div className="flex-1 grid grid-cols-[1fr_64px_64px_108px_96px_68px_72px] items-center">
               <div className="flex items-center gap-3 pl-6 pr-2 py-1.5">
-                <span className="w-8 text-xs font-display font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 text-center shrink-0">
+                <span className="w-8 text-[11px] font-semibold uppercase tracking-[0.08em] text-zinc-500 dark:text-zinc-400 text-center shrink-0">
                   #
                 </span>
-                <span className="text-xs font-display font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-zinc-500 dark:text-zinc-400">
                   Setter
                 </span>
               </div>
@@ -853,10 +853,10 @@ export const APWLeaderboardTable: React.FC<APWLeaderboardTableProps> = ({
           ) : (
             <div className="flex-1 grid grid-cols-[1fr_76px_84px_76px_76px_84px] items-center">
               <div className="flex items-center gap-3 pl-6 pr-2 py-1.5">
-                <span className="w-8 text-xs font-display font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 text-center shrink-0">
+                <span className="w-8 text-[11px] font-semibold uppercase tracking-[0.08em] text-zinc-500 dark:text-zinc-400 text-center shrink-0">
                   #
                 </span>
-                <span className="text-xs font-display font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-zinc-500 dark:text-zinc-400">
                   Coach
                 </span>
               </div>
@@ -974,14 +974,14 @@ export const APWLeaderboardTable: React.FC<APWLeaderboardTableProps> = ({
 
       {/* Footer summary + Back to Top */}
       {filteredItems.length > 25 && (
-        <div className="px-4 sm:px-6 py-3.5 border-t border-zinc-200 dark:border-white/10 bg-zinc-50/70 dark:bg-[#09090b] rounded-b-2xl flex items-center justify-between gap-3">
-          <div className="text-xs font-mono tabular-nums text-zinc-600 dark:text-zinc-400">
+        <div className="px-4 sm:px-6 py-3.5 border-t border-zinc-200 dark:border-white/[0.08] bg-zinc-50/70 dark:bg-zinc-900/50 rounded-b-2xl flex items-center justify-between gap-3">
+          <div className="text-xs tabular-nums text-zinc-500 dark:text-zinc-400">
             All {filteredItems.length.toLocaleString()} {mode} loaded
           </div>
           <button
             type="button"
             onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
-            className="min-h-[44px] px-3.5 rounded-xl text-zinc-600 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/5 font-display font-bold text-xs uppercase tracking-wider inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+            className="min-h-[44px] px-3.5 rounded-xl text-zinc-600 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/5 font-medium text-xs inline-flex items-center gap-1.5 transition-colors cursor-pointer"
           >
             <ArrowUp className="w-3.5 h-3.5" aria-hidden="true" />
             <span>Top</span>

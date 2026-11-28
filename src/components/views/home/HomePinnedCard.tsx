@@ -58,8 +58,8 @@ export const HomePinnedCard: React.FC<HomePinnedCardProps> = ({
           onClick={() => onSelectAthlete(athlete, defaultSection)}
           className="group flex-1 text-left space-y-1 min-w-0 cursor-pointer"
         >
-          <div className="inline-flex items-center gap-1.5 font-display text-[11px] font-bold uppercase tracking-[0.14em] text-zinc-900 dark:text-white">
-            <Pin className="w-3 h-3" aria-hidden="true" />
+          <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-zinc-600 dark:text-zinc-400">
+            <Pin className="w-3 h-3 text-zinc-900 dark:text-white" aria-hidden="true" />
             <span>Your Pinned Record</span>
           </div>
           <div className="flex items-center gap-[0.35em] flex-wrap text-lg sm:text-xl">
@@ -138,7 +138,7 @@ export const HomePinnedCard: React.FC<HomePinnedCardProps> = ({
             <button
               type="button"
               onClick={() => onCompareAthlete(athlete, defaultSection)}
-              className="inline-flex items-center gap-1.5 min-h-[44px] px-3.5 rounded-full border border-zinc-300 dark:border-white/15 bg-white/80 dark:bg-white/[0.04] hover:bg-zinc-100 dark:hover:bg-white/10 font-display text-xs font-bold uppercase tracking-wider text-zinc-800 dark:text-zinc-200 transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 min-h-[44px] px-3.5 rounded-xl border border-zinc-300 dark:border-white/15 bg-white/80 dark:bg-white/[0.04] hover:bg-zinc-100 dark:hover:bg-white/10 text-xs font-medium text-zinc-800 dark:text-zinc-200 transition-colors cursor-pointer"
             >
               <Swords className="w-3.5 h-3.5" aria-hidden="true" />
               <span>Compare</span>
@@ -149,7 +149,7 @@ export const HomePinnedCard: React.FC<HomePinnedCardProps> = ({
             onMouseEnter={() => prefetchAthleteDetail(athlete.slug)}
             onMouseLeave={() => cancelPrefetchAthleteDetail(athlete.slug)}
             onClick={() => onSelectAthlete(athlete, defaultSection)}
-            className="group inline-flex items-center gap-1.5 min-h-[44px] px-4 rounded-full bg-zinc-950 text-white dark:bg-white dark:text-zinc-950 font-display text-xs font-bold uppercase tracking-wider hover:opacity-90 transition-opacity cursor-pointer"
+            className="group inline-flex items-center gap-1.5 min-h-[44px] px-4 rounded-xl bg-zinc-950 text-white dark:bg-white dark:text-zinc-950 text-xs font-semibold hover:opacity-90 transition-opacity cursor-pointer"
           >
             <span>Passport</span>
             <ArrowUpRight

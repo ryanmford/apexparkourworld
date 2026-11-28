@@ -43,18 +43,18 @@ export const HomeRecentFeed: React.FC<HomeRecentFeedProps> = ({
   return (
     <section aria-label="Recent public record activity" className="space-y-3.5">
       <div className="flex items-center justify-between gap-4">
-        <h2 className="font-display text-xs font-bold uppercase tracking-[0.14em] text-zinc-600 dark:text-zinc-400">
+        <h2 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-zinc-500 dark:text-zinc-400">
           Latest Public Record
         </h2>
         <button
           type="button"
           onClick={onExploreLeaderboard}
-          className="min-h-[44px] inline-flex items-center text-xs font-medium text-zinc-900 dark:text-white hover:opacity-80 transition-opacity cursor-pointer"
+          className="min-h-[44px] -my-2.5 inline-flex items-center text-xs font-medium text-zinc-900 dark:text-white hover:opacity-80 transition-opacity cursor-pointer"
         >
           Leaderboard →
         </button>
       </div>
-      <div className="rounded-2xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-zinc-900/50 divide-y divide-zinc-100 dark:divide-white/[0.05] overflow-hidden">
+      <div className="rounded-2xl border border-zinc-200 dark:border-white/[0.09] bg-white dark:bg-[#09090b] divide-y divide-zinc-100 dark:divide-white/[0.05] overflow-hidden">
         {recentEvents.slice(0, 6).map((ev) => {
           const athlete = bySlug[ev.athleteSlug];
           const trackBadge = athlete ? getTrackBelt(athlete, ev.track) : null;
@@ -94,7 +94,7 @@ export const HomeRecentFeed: React.FC<HomeRecentFeedProps> = ({
                 <span className="font-medium text-zinc-900 dark:text-zinc-100 max-w-[52%] sm:max-w-none truncate shrink-0">
                   {ev.athleteName}
                 </span>
-                {!isSpotEvent && trackBadge && (
+                {!isSpotEvent && !milestoneCfg && trackBadge && (
                   <BeltMark
                     level={trackBadge.level}
                     size="xs"
@@ -137,7 +137,7 @@ export const HomeRecentFeed: React.FC<HomeRecentFeedProps> = ({
                   </span>
                 )}
                 {extraBadge && (
-                  <span className="hidden sm:inline font-mono text-[11px] text-zinc-500 dark:text-zinc-400 shrink-0">
+                  <span className="hidden sm:inline text-xs tabular-nums text-zinc-500 dark:text-zinc-400 shrink-0">
                     {extraBadge}
                   </span>
                 )}

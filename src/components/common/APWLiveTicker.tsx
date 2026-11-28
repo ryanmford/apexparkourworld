@@ -87,7 +87,7 @@ export const APWLiveTicker: React.FC<APWLiveTickerProps> = ({
             }}
             className="inline-flex items-center gap-2 min-h-[44px] px-4 py-2 text-xs whitespace-nowrap text-zinc-600 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white transition-colors cursor-pointer"
           >
-            <span className="font-mono text-[11px] text-zinc-500 dark:text-zinc-400">
+            <span className="font-mono text-xs tabular-nums text-zinc-500 dark:text-zinc-400">
               {ev.date}
             </span>
             <span className="font-medium text-zinc-900 dark:text-zinc-100 inline-flex items-center gap-[0.35em]">
@@ -97,7 +97,7 @@ export const APWLiveTicker: React.FC<APWLiveTickerProps> = ({
                 </span>
               )}
               <span>{ev.athleteName}</span>
-              {!isSpotEvent && trackBadge && (
+              {!isSpotEvent && !milestoneCfg && trackBadge && (
                 <span
                   className="inline-flex items-center"
                   title={`${trackBadge.trackLabel}: ${trackBadge.config.label} (LVL ${trackBadge.level})`}
@@ -135,7 +135,7 @@ export const APWLiveTicker: React.FC<APWLiveTickerProps> = ({
               <span>{ev.title}</span>
             )}
             {extraBadge && (
-              <span className="font-mono text-[11px] text-zinc-500 dark:text-zinc-400">
+              <span className="text-xs tabular-nums text-zinc-500 dark:text-zinc-400">
                 {extraBadge}
               </span>
             )}

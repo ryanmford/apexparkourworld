@@ -141,15 +141,15 @@ export const APWActivityChart: React.FC<APWActivityChartProps> = ({ runs, founda
     <div className="rounded-2xl border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-zinc-900/40 p-4 sm:p-5 space-y-3">
       <div className="space-y-1.5">
         <div className="flex items-center justify-between gap-2">
-          <h3 className="font-display text-xs font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+          <h3 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-zinc-500 dark:text-zinc-400">
             Monthly Activity
           </h3>
-          <span className="text-[11px] font-mono tabular-nums text-zinc-500 dark:text-zinc-400 shrink-0">
+          <span className="text-xs tabular-nums text-zinc-500 dark:text-zinc-400 shrink-0">
             {buckets.length === 1 ? "1 active mo" : `Last ${buckets.length} mo`}
           </span>
         </div>
 
-        <div className="h-5 flex items-center text-[11px] font-mono tabular-nums whitespace-nowrap overflow-x-auto no-scrollbar">
+        <div className="h-5 flex items-center text-xs tabular-nums whitespace-nowrap overflow-x-auto no-scrollbar">
           {activeBucket ? (
             <div className="flex items-center gap-2 text-zinc-700 dark:text-zinc-200">
               <span className="font-bold">{activeBucket.label}:</span>
@@ -277,7 +277,7 @@ export const APWActivityChart: React.FC<APWActivityChartProps> = ({ runs, founda
                 )}
               </div>
 
-              <span className="shrink-0 flex flex-col items-center font-mono text-[9px] leading-tight text-zinc-600 dark:text-zinc-400">
+              <span className="shrink-0 flex flex-col items-center font-mono text-[10px] leading-tight text-zinc-600 dark:text-zinc-400">
                 {buckets.length >= 10 ? (
                   <>
                     <span className="sm:hidden">{b.monthShort.slice(0, 1)}</span>
@@ -286,7 +286,7 @@ export const APWActivityChart: React.FC<APWActivityChartProps> = ({ runs, founda
                 ) : (
                   <span>{b.monthShort}</span>
                 )}
-                <span className="h-[10px] leading-[10px] text-[8px] text-zinc-400 dark:text-zinc-500">
+                <span className="h-[11px] leading-[11px] text-[10px] text-zinc-400 dark:text-zinc-500">
                   {showYear ? b.yearShort : ""}
                 </span>
               </span>

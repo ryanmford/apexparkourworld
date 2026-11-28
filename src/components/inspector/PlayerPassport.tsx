@@ -59,8 +59,6 @@ export const PlayerPassport: React.FC<PlayerPassportProps> = ({
   const isCompareOpen = useAppStore((s) => s.isCompareOpen);
   const setIsCompareOpen = useAppStore((s) => s.setIsCompareOpen);
   const setCompareOpponentSlug = useAppStore((s) => s.setCompareOpponentSlug);
-  const pinnedAthleteSlug = useAppStore((s) => s.pinnedAthleteSlug);
-  const setPinnedAthleteSlug = useAppStore((s) => s.setPinnedAthleteSlug);
 
   const spots = useDataStore((s) => s.spots);
   const hasRuns = athlete.totalRuns > 0;
@@ -78,7 +76,6 @@ export const PlayerPassport: React.FC<PlayerPassportProps> = ({
   const coachSummary = useMemo(() => getCoachCertSummary(coaching), [coaching]);
   const foundations = athlete.foundations;
   const detailsPending = Boolean(isDetailLoading || (athlete.detailsLoaded === false && !detailError));
-  const isPinned = pinnedAthleteSlug === athlete.slug;
   const preferCoachReadout = section === "coaches" && Boolean(coaching);
   const preferSetterReadout = section === "setters" && hasSets;
 
@@ -312,9 +309,8 @@ export const PlayerPassport: React.FC<PlayerPassportProps> = ({
         preferCoachReadout={preferCoachReadout}
         preferSetterReadout={preferSetterReadout}
         isCompareOpen={isCompareOpen}
-        isPinned={isPinned}
         onToggleCompare={toggleCompare}
-        onTogglePin={() => setPinnedAthleteSlug(isPinned ? null : athlete.slug)}
+        onSelectTab={(tab) => setActiveTab(tab)}
         onViewOnMap={onViewOnMap}
       />
 
@@ -340,7 +336,7 @@ export const PlayerPassport: React.FC<PlayerPassportProps> = ({
         <div
           role="tablist"
           aria-label="Profile sections"
-          className="flex items-center gap-1 overflow-x-auto no-scrollbar pb-1 border-b border-zinc-200 dark:border-white/10"
+          className="flex items-center gap-1 overflow-x-auto no-scrollbar border-b border-zinc-200 dark:border-white/10"
         >
           {availableTabs.map((tab, idx) => {
             const isSelected = currentTab === tab.id;
@@ -359,10 +355,10 @@ export const PlayerPassport: React.FC<PlayerPassportProps> = ({
                 onClick={() => setActiveTab(tab.id)}
                 onKeyDown={(e) => handleTabKeyDown(e, idx)}
                 className={cn(
-                  "min-h-[44px] px-3 py-1.5 rounded-lg text-xs font-display font-bold uppercase tracking-wider whitespace-nowrap shrink-0 transition-colors cursor-pointer",
+                  "min-h-[44px] px-3.5 py-2 border-b-2 -mb-px text-xs font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer",
                   isSelected
-                    ? "bg-zinc-900 text-white dark:bg-white dark:text-zinc-950"
-                    : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white",
+                    ? "border-zinc-950 dark:border-white text-zinc-950 dark:text-white"
+                    : "border-transparent text-zinc-500 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white",
                 )}
               >
                 {tab.label}

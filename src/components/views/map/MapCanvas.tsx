@@ -1,18 +1,22 @@
-import React, { useCallback, useEffect, useImperativeHandle, useRef } from "react";
+import React, { useCallback, useEffect, useImperativeHandle, useRef, useState } from "react";
 import type {
   GeoJSONSource,
   Map as MapboxMap,
   MapLayerMouseEvent,
+  Marker as MapboxMarker,
   PaddingOptions,
   PointLike,
   Popup as MapboxPopup,
 } from "mapbox-gl";
-import { Layers, LocateFixed, Minus, Plus, RotateCcw } from "lucide-react";
+import { Layers, LocateFixed, Minus, Navigation, Plus, RotateCcw } from "lucide-react";
 import { cn } from "../../../lib/apw-utils";
 import type { SpotRecord, ThemeMode } from "../../../types";
 import {
+  CLUSTER_CLICK_MAX_ZOOM,
   CLUSTER_COUNT_LAYER_ID,
   CLUSTER_LAYER_ID,
+  CLUSTER_MAX_ZOOM,
+  CLUSTER_SHADOW_LAYER_ID,
   DEFAULT_CENTER,
   DEFAULT_ZOOM,
   HAS_VALID_MAPBOX_TOKEN,
@@ -24,20 +28,31 @@ import {
   SPOTS_SOURCE_ID,
   STACK_COUNT_LAYER_ID,
   STACK_RING_LAYER_ID,
-  USER_DOT_LAYER_ID,
-  USER_HALO_LAYER_ID,
+  USER_ACCURACY_FILL_LAYER_ID,
+  USER_ACCURACY_STROKE_LAYER_ID,
   USER_LOCATION_SOURCE_ID,
+  computeClusterExtent,
   getAtmosphereFog,
   getStyleUrl,
+  haversineKm,
+  resolveClusterClickCamera,
+  shortestAngleDelta,
   type BasemapStyle,
   type GeoCoords,
+  type LocationFollowMode,
   type MapDisplayMode,
   type SpotFeatureCollection,
-  type UserLocationGeoJson,
+  type UserAccuracyGeoJson,
+  type UserLocationState,
 } from "./map-utils";
 
 export interface MapCanvasHandle {
-  flyToCoords: (coords: GeoCoords, zoom?: number) => void;
+  flyToCoords: (
+    coords: GeoCoords,
+    zoom?: number,
+    options?: { bearing?: number; pitch?: number },
+  ) => void;
+  focusUserLocation: (loc: UserLocationState, mode: LocationFollowMode) => void;
   scheduleFlyToSpot: (spotId: string) => void;
   clearFitTracking: () => void;
   teardownMap: () => void;
@@ -57,7 +72,7 @@ interface MapCanvasProps {
   topBarHeight: number;
   spotsGeoJson: SpotFeatureCollection;
   selectedGeoJson: SpotFeatureCollection;
-  userLocationGeoJson: UserLocationGeoJson;
+  userAccuracyGeoJson: UserAccuracyGeoJson;
   filteredSpots: SpotRecord[];
   filteredSpotById: Map<string, SpotRecord>;
   spotById: Map<string, SpotRecord>;
@@ -65,7 +80,9 @@ interface MapCanvasProps {
   activeFitKey: string;
   hasFilterBounds: boolean;
   isAnyDrawerOpen: boolean;
-  userCoords: GeoCoords | null;
+  userLocation: UserLocationState | null;
+  followMode: LocationFollowMode;
+  onFollowModeChange: (mode: LocationFollowMode) => void;
   isLocating: boolean;
   onNearMe: () => void;
   onSelectSpot: (spot: SpotRecord | null) => void;
@@ -109,6 +126,72 @@ const createHoverPopupNode = (spot: SpotRecord, stackCount = 1): HTMLDivElement 
   return root;
 };
 
+const createUserLocationMarkerDom = (): {
+  root: HTMLDivElement;
+  povEl: HTMLDivElement;
+} => {
+  const root = document.createElement("div");
+  root.className = "apw-user-marker";
+  root.setAttribute("aria-hidden", "true");
+
+  // Translucent Google Maps POV viewing direction cone
+  const povEl = document.createElement("div");
+  povEl.className = "apw-user-pov";
+
+  const svgNs = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(svgNs, "svg");
+  svg.setAttribute("viewBox", "0 0 84 84");
+  svg.setAttribute("width", "84");
+  svg.setAttribute("height", "84");
+
+  const defs = document.createElementNS(svgNs, "defs");
+  const grad = document.createElementNS(svgNs, "radialGradient");
+  grad.setAttribute("id", "apw-user-pov-gradient");
+  grad.setAttribute("cx", "42");
+  grad.setAttribute("cy", "42");
+  grad.setAttribute("r", "40");
+  grad.setAttribute("gradientUnits", "userSpaceOnUse");
+
+  const stops: Array<[string, string]> = [
+    ["0%", "0.62"],
+    ["42%", "0.28"],
+    ["78%", "0.09"],
+    ["100%", "0"],
+  ];
+  for (const [offset, opacity] of stops) {
+    const stop = document.createElementNS(svgNs, "stop");
+    stop.setAttribute("offset", offset);
+    stop.setAttribute("stop-color", "#4285F4");
+    stop.setAttribute("stop-opacity", opacity);
+    grad.appendChild(stop);
+  }
+  defs.appendChild(grad);
+  svg.appendChild(defs);
+
+  // Symmetric 72-degree FOV cone pointing straight up (North at 0 deg)
+  const beam = document.createElementNS(svgNs, "path");
+  beam.setAttribute("d", "M 42 42 L 17.9 8.83 A 41 41 0 0 1 66.1 8.83 Z");
+  beam.setAttribute("fill", "url(#apw-user-pov-gradient)");
+  svg.appendChild(beam);
+
+  povEl.appendChild(svg);
+  root.appendChild(povEl);
+
+  const pulseA = document.createElement("div");
+  pulseA.className = "apw-user-pulse";
+  root.appendChild(pulseA);
+
+  const pulseB = document.createElement("div");
+  pulseB.className = "apw-user-pulse apw-user-pulse-delay";
+  root.appendChild(pulseB);
+
+  const dot = document.createElement("div");
+  dot.className = "apw-user-dot-core";
+  root.appendChild(dot);
+
+  return { root, povEl };
+};
+
 export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
   (
     {
@@ -125,7 +208,7 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
       topBarHeight,
       spotsGeoJson,
       selectedGeoJson,
-      userLocationGeoJson,
+      userAccuracyGeoJson,
       filteredSpots,
       filteredSpotById,
       spotById,
@@ -133,7 +216,9 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
       activeFitKey,
       hasFilterBounds,
       isAnyDrawerOpen,
-      userCoords,
+      userLocation,
+      followMode,
+      onFollowModeChange,
       isLocating,
       onNearMe,
       onSelectSpot,
@@ -144,6 +229,10 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
     const mapContainerRef = useRef<HTMLDivElement>(null);
     const mapRef = useRef<MapboxMap | null>(null);
     const popupRef = useRef<MapboxPopup | null>(null);
+    const userMarkerRef = useRef<MapboxMarker | null>(null);
+    const userPovElRef = useRef<HTMLDivElement | null>(null);
+    const povAngleUnwrappedRef = useRef<number | null>(null);
+    const lastFollowedCoordsRef = useRef<GeoCoords | null>(null);
     const mapboxModuleRef = useRef<typeof import("mapbox-gl").default | null>(null);
     const currentStyleUrlRef = useRef<string>("");
     const lastFocusedSpotRef = useRef<string>("");
@@ -152,6 +241,11 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
     const lastFittedKeyRef = useRef<string>("");
     const styleLoadTimeoutRef = useRef<number | null>(null);
     const contextLostCleanupRef = useRef<(() => void) | null>(null);
+    const clusterClickSeqRef = useRef(0);
+    const [cameraPose, setCameraPose] = useState<{ bearing: number; pitch: number }>({
+      bearing: 0,
+      pitch: 0,
+    });
 
     const getFlyToPadding = useCallback(
       (withInspector: boolean): PaddingOptions => {
@@ -192,6 +286,13 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
         popupRef.current.remove();
         popupRef.current = null;
       }
+      if (userMarkerRef.current) {
+        userMarkerRef.current.remove();
+        userMarkerRef.current = null;
+      }
+      userPovElRef.current = null;
+      povAngleUnwrappedRef.current = null;
+      lastFollowedCoordsRef.current = null;
       if (mapRef.current) {
         try {
           mapRef.current.remove();
@@ -200,6 +301,7 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
         }
         mapRef.current = null;
       }
+      clusterClickSeqRef.current += 1;
       currentStyleUrlRef.current = "";
       onMapReadyChange(false);
     }, [onMapReadyChange]);
@@ -207,12 +309,46 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
     useImperativeHandle(
       ref,
       () => ({
-        flyToCoords: (coords, zoom = 9.5) => {
+        flyToCoords: (coords, zoom = 14.5, options) => {
           mapRef.current?.flyTo({
             center: [coords.lng, coords.lat],
             zoom,
+            bearing: options?.bearing,
+            pitch: options?.pitch,
             padding: getFlyToPadding(Boolean(selectedSpot)),
             duration: 750,
+            essential: true,
+          });
+        },
+        focusUserLocation: (loc, mode) => {
+          const map = mapRef.current;
+          if (!map) return;
+          const currentZoom = map.getZoom();
+          const padding = getFlyToPadding(Boolean(selectedSpot));
+          lastFollowedCoordsRef.current = { lat: loc.lat, lng: loc.lng };
+
+          if (mode === "compass" && loc.heading !== null) {
+            map.easeTo({
+              center: [loc.lng, loc.lat],
+              zoom: Math.max(currentZoom, 15.5),
+              bearing: loc.heading,
+              pitch: 35,
+              padding,
+              duration: 550,
+              essential: true,
+            });
+            return;
+          }
+
+          // Smooth Google Maps-style snap: zoom into neighborhood/street level or zoom closer if already centered
+          const targetZoom = currentZoom < 14 ? 14.5 : currentZoom;
+          map.easeTo({
+            center: [loc.lng, loc.lat],
+            zoom: targetZoom,
+            bearing: 0,
+            pitch: 0,
+            padding,
+            duration: 650,
             essential: true,
           });
         },
@@ -232,39 +368,70 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
     const latestDataRef = useRef({
       spotsGeoJson,
       selectedGeoJson,
-      userLocationGeoJson,
+      userAccuracyGeoJson,
+      userLocation,
+      followMode,
+      onFollowModeChange,
       theme,
       basemap,
       filteredSpotById,
       spotById,
+      isAnyDrawerOpen,
+      getFlyToPadding,
       onSelectSpot,
       onOpenStackedPicker,
     });
     latestDataRef.current = {
       spotsGeoJson,
       selectedGeoJson,
-      userLocationGeoJson,
+      userAccuracyGeoJson,
+      userLocation,
+      followMode,
+      onFollowModeChange,
       theme,
       basemap,
       filteredSpotById,
       spotById,
+      isAnyDrawerOpen,
+      getFlyToPadding,
       onSelectSpot,
       onOpenStackedPicker,
     };
+
+    const syncPovConeTransform = useCallback((map: MapboxMap, heading: number | null) => {
+      const povEl = userPovElRef.current;
+      if (!povEl) return;
+      if (heading === null) {
+        povEl.classList.remove("is-visible");
+        povAngleUnwrappedRef.current = null;
+        return;
+      }
+      const relative = heading - map.getBearing();
+      const prev = povAngleUnwrappedRef.current;
+      const nextAngle = prev === null ? relative : prev + shortestAngleDelta(prev, relative);
+      povAngleUnwrappedRef.current = nextAngle;
+      povEl.style.transform = `rotate(${nextAngle.toFixed(1)}deg)`;
+      povEl.classList.add("is-visible");
+    }, []);
 
     const syncMapLayers = useCallback((map: MapboxMap) => {
       const {
         spotsGeoJson: data,
         selectedGeoJson: selectedData,
-        userLocationGeoJson: userData,
+        userAccuracyGeoJson: userAccuracyData,
         theme: activeTheme,
         basemap: activeBasemap,
       } = latestDataRef.current;
 
       const isDarkVisual = activeTheme === "dark" || activeBasemap === "satellite";
-      const clusterFill = isDarkVisual ? "#ffffff" : "#09090b";
-      const clusterText = isDarkVisual ? "#09090b" : "#ffffff";
-      const clusterMixedStroke = isDarkVisual ? "#27272a" : "#e4e4e7";
+      // Tone-on-tone clusters: black on dark/satellite, white on light
+      const clusterFill = isDarkVisual ? "#09090b" : "#ffffff";
+      const clusterText = isDarkVisual ? "#ffffff" : "#09090b";
+      const clusterMixedStroke = isDarkVisual
+        ? "rgba(255, 255, 255, 0.36)"
+        : "rgba(9, 9, 11, 0.28)";
+      const clusterShadowColor = isDarkVisual ? "#000000" : "#09090b";
+      const clusterShadowOpacity = isDarkVisual ? 0.55 : 0.16;
       const pinStroke = isDarkVisual ? "#09090b" : "#ffffff";
 
       try {
@@ -287,7 +454,7 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
           type: "geojson",
           data,
           cluster: true,
-          clusterMaxZoom: 14,
+          clusterMaxZoom: CLUSTER_MAX_ZOOM,
           clusterRadius: 48,
           clusterProperties: {
             speedCount: ["+", ["case", ["==", ["get", "track"], "speed"], 1, 0]],
@@ -312,11 +479,52 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
         | GeoJSONSource
         | undefined;
       if (existingUserSource) {
-        existingUserSource.setData(userData);
+        existingUserSource.setData(userAccuracyData);
       } else {
         map.addSource(USER_LOCATION_SOURCE_ID, {
           type: "geojson",
-          data: userData,
+          data: userAccuracyData,
+        });
+      }
+
+      if (!map.getLayer(USER_ACCURACY_FILL_LAYER_ID)) {
+        map.addLayer({
+          id: USER_ACCURACY_FILL_LAYER_ID,
+          type: "fill",
+          source: USER_LOCATION_SOURCE_ID,
+          paint: {
+            "fill-color": "#4285F4",
+            "fill-opacity": 0.13,
+          },
+        });
+      }
+
+      if (!map.getLayer(USER_ACCURACY_STROKE_LAYER_ID)) {
+        map.addLayer({
+          id: USER_ACCURACY_STROKE_LAYER_ID,
+          type: "line",
+          source: USER_LOCATION_SOURCE_ID,
+          paint: {
+            "line-color": "#4285F4",
+            "line-opacity": 0.34,
+            "line-width": 1.25,
+          },
+        });
+      }
+
+      if (!map.getLayer(CLUSTER_SHADOW_LAYER_ID)) {
+        map.addLayer({
+          id: CLUSTER_SHADOW_LAYER_ID,
+          type: "circle",
+          source: SPOTS_SOURCE_ID,
+          filter: ["has", "point_count"],
+          paint: {
+            "circle-color": clusterShadowColor,
+            "circle-opacity": clusterShadowOpacity,
+            "circle-radius": ["step", ["get", "point_count"], 21, 10, 25, 50, 29],
+            "circle-blur": 0.75,
+            "circle-translate": [0, 2],
+          },
         });
       }
 
@@ -329,7 +537,7 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
           paint: {
             "circle-color": clusterFill,
             "circle-radius": ["step", ["get", "point_count"], 17, 10, 21, 50, 25],
-            "circle-stroke-width": 2.5,
+            "circle-stroke-width": 2,
             "circle-stroke-color": [
               "case",
               ["all", [">", ["get", "speedCount"], 0], ["==", ["get", "skillCount"], 0]],
@@ -399,10 +607,17 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
               "#3b82f6",
             ],
             "circle-radius": [
-              "case",
-              [">", ["get", "stackCount"], 1],
-              11,
-              ["interpolate", ["linear"], ["zoom"], 2, 5.5, 8, 7.5, 14, 9.5],
+              "interpolate",
+              ["linear"],
+              ["zoom"],
+              2,
+              ["case", [">", ["get", "stackCount"], 1], 11, 5.5],
+              8,
+              ["case", [">", ["get", "stackCount"], 1], 11, 7.5],
+              14,
+              ["case", [">", ["get", "stackCount"], 1], 11, 9.5],
+              17,
+              ["case", [">", ["get", "stackCount"], 1], 12, 10.5],
             ],
             "circle-stroke-width": ["case", ["==", ["get", "cleared"], 1], 3, 2],
             "circle-stroke-color": ["case", ["==", ["get", "cleared"], 1], "#10b981", pinStroke],
@@ -430,35 +645,6 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
           },
           paint: {
             "text-color": "#ffffff",
-          },
-        });
-      }
-
-      if (!map.getLayer(USER_HALO_LAYER_ID)) {
-        map.addLayer({
-          id: USER_HALO_LAYER_ID,
-          type: "circle",
-          source: USER_LOCATION_SOURCE_ID,
-          paint: {
-            "circle-radius": 15,
-            "circle-color": "#0ea5e9",
-            "circle-opacity": 0.22,
-            "circle-stroke-width": 1.5,
-            "circle-stroke-color": "#38bdf8",
-          },
-        });
-      }
-
-      if (!map.getLayer(USER_DOT_LAYER_ID)) {
-        map.addLayer({
-          id: USER_DOT_LAYER_ID,
-          type: "circle",
-          source: USER_LOCATION_SOURCE_ID,
-          paint: {
-            "circle-radius": 6,
-            "circle-color": "#0ea5e9",
-            "circle-stroke-width": 2.5,
-            "circle-stroke-color": "#ffffff",
           },
         });
       }
@@ -655,8 +841,12 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
             return dx * dx + dy * dy;
           };
 
-          let bestCluster: { clusterId: number; center: [number, number]; distSq: number } | null =
-            null;
+          let bestCluster: {
+            clusterId: number;
+            pointCount: number;
+            center: [number, number];
+            distSq: number;
+          } | null = null;
           if (clusterLayers.length > 0) {
             const rCluster = isCoarse ? 18 : 10;
             const clusterBbox: [PointLike, PointLike] = [
@@ -670,9 +860,13 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
               const clusterId = hit.properties?.cluster_id;
               if (typeof clusterId !== "number" || hit.geometry.type !== "Point") continue;
               const center = hit.geometry.coordinates as [number, number];
+              const pointCount =
+                typeof hit.properties?.point_count === "number"
+                  ? hit.properties.point_count
+                  : 0;
               const dSq = distSqToPoint(center);
               if (!bestCluster || dSq < bestCluster.distSq) {
-                bestCluster = { clusterId, center, distSq: dSq };
+                bestCluster = { clusterId, pointCount, center, distSq: dSq };
               }
             }
           }
@@ -707,15 +901,100 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
 
           // Prefer cluster only when strictly closer than any hit unclustered pin
           if (bestCluster && bestCluster.distSq < closestPinDistSq) {
-            const { clusterId, center } = bestCluster;
+            const { clusterId, pointCount, center } = bestCluster;
             const source = mapInstance.getSource(SPOTS_SOURCE_ID) as GeoJSONSource | undefined;
-            source?.getClusterExpansionZoom(clusterId, (err, zoom) => {
-              if (err || zoom == null || !mapInstance) return;
-              mapInstance.easeTo({
-                center,
-                zoom: Math.min(zoom, 16.5),
-                duration: 450,
+            if (!source) return;
+
+            const clickSeq = ++clusterClickSeqRef.current;
+            const leafLimit = Math.min(Math.max(pointCount, 100), 5000);
+            let leavesDone = false;
+            let zoomDone = false;
+            let leafCoords: Array<[number, number]> = [];
+            let expansionZoom: number | null = null;
+
+            const applyClusterCamera = () => {
+              if (!leavesDone || !zoomDone) return;
+              const activeMap = mapInstance;
+              if (!activeMap || clickSeq !== clusterClickSeqRef.current || mapRef.current !== activeMap) {
+                return;
+              }
+              const currentZoom = activeMap.getZoom();
+              const extent = computeClusterExtent(leafCoords);
+              const basePadding = latestDataRef.current.getFlyToPadding(
+                latestDataRef.current.isAnyDrawerOpen,
+              );
+
+              let boundsCamera: { center: [number, number]; zoom: number } | null = null;
+              if (extent?.type === "bounds") {
+                const rect = activeMap.getCanvas().getBoundingClientRect();
+                const margin = rect.width >= 768 ? 28 : 18;
+                const bTop = (basePadding.top ?? 0) + margin;
+                const bBottom = (basePadding.bottom ?? 0) + margin;
+                const bLeft = (basePadding.left ?? 0) + margin;
+                const bRight = (basePadding.right ?? 0) + margin;
+                const fitsMargin =
+                  rect.width > 0 &&
+                  rect.height > 0 &&
+                  bLeft + bRight < rect.width * 0.72 &&
+                  bTop + bBottom < rect.height * 0.72;
+                const boundsPadding: PaddingOptions = fitsMargin
+                  ? { top: bTop, bottom: bBottom, left: bLeft, right: bRight }
+                  : basePadding;
+
+                try {
+                  const cam = activeMap.cameraForBounds([extent.sw, extent.ne], {
+                    padding: boundsPadding,
+                    maxZoom: CLUSTER_CLICK_MAX_ZOOM,
+                  });
+                  if (cam?.center && typeof cam.zoom === "number" && Number.isFinite(cam.zoom)) {
+                    const lngLat = mapboxgl.LngLat.convert(cam.center);
+                    boundsCamera = {
+                      center: [lngLat.lng, lngLat.lat],
+                      zoom: cam.zoom,
+                    };
+                  }
+                } catch {
+                  // Fall back to expansionZoom + centroid step if bounds projection fails
+                }
+              }
+
+              const target = resolveClusterClickCamera({
+                currentZoom,
+                clusterCenter: center,
+                extent,
+                boundsCamera,
+                expansionZoom,
               });
+              const zoomDelta = Math.max(0, target.zoom - currentZoom);
+              const duration = Math.round(Math.min(700, Math.max(380, 340 + zoomDelta * 55)));
+
+              activeMap.easeTo({
+                center: target.center,
+                zoom: target.zoom,
+                padding: basePadding,
+                duration,
+                essential: true,
+              });
+            };
+
+            source.getClusterLeaves(clusterId, leafLimit, 0, (err, features) => {
+              if (!err && Array.isArray(features)) {
+                leafCoords = features.flatMap((f) =>
+                  f.geometry?.type === "Point"
+                    ? [[f.geometry.coordinates[0], f.geometry.coordinates[1]] as [number, number]]
+                    : [],
+                );
+              }
+              leavesDone = true;
+              applyClusterCamera();
+            });
+
+            source.getClusterExpansionZoom(clusterId, (err, zoom) => {
+              if (!err && typeof zoom === "number" && Number.isFinite(zoom)) {
+                expansionZoom = zoom;
+              }
+              zoomDone = true;
+              applyClusterCamera();
             });
             return;
           }
@@ -762,14 +1041,49 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
           hideHoverPopup();
         };
 
+        const cancelPendingClusterClick = (ev?: { originalEvent?: unknown }) => {
+          clusterClickSeqRef.current += 1;
+          hideHoverPopup();
+          if (ev?.originalEvent) {
+            const currentFollow = latestDataRef.current.followMode;
+            if (currentFollow === "follow" || currentFollow === "compass") {
+              latestDataRef.current.onFollowModeChange("passive");
+            }
+          }
+        };
+
+        const syncCameraCompass = () => {
+          if (!mapInstance) return;
+          const bearing = mapInstance.getBearing();
+          const pitch = mapInstance.getPitch();
+          syncPovConeTransform(mapInstance, latestDataRef.current.userLocation?.heading ?? null);
+          setCameraPose((prev) =>
+            Math.abs(prev.bearing - bearing) < 0.4 && Math.abs(prev.pitch - pitch) < 0.4
+              ? prev
+              : { bearing, pitch },
+          );
+        };
+
+        const handleRotateStart = (ev?: { originalEvent?: unknown }) => {
+          if (ev?.originalEvent && latestDataRef.current.followMode === "compass") {
+            latestDataRef.current.onFollowModeChange("passive");
+          }
+        };
+
         mapInstance.on("mouseenter", CLUSTER_LAYER_ID, setPointer);
         mapInstance.on("mouseleave", CLUSTER_LAYER_ID, clearPointer);
+        mapInstance.on("dblclick", CLUSTER_LAYER_ID, (e) => {
+          e.preventDefault();
+        });
         mapInstance.on("mouseenter", POINT_LAYER_ID, handlePinHover);
         mapInstance.on("mousemove", POINT_LAYER_ID, handlePinHover);
         mapInstance.on("mouseleave", POINT_LAYER_ID, handlePinLeave);
         mapInstance.on("mouseenter", SELECTED_DOT_LAYER_ID, handlePinHover);
         mapInstance.on("mouseleave", SELECTED_DOT_LAYER_ID, handlePinLeave);
-        mapInstance.on("dragstart", hideHoverPopup);
+        mapInstance.on("dragstart", cancelPendingClusterClick);
+        mapInstance.on("rotatestart", handleRotateStart);
+        mapInstance.on("rotate", syncCameraCompass);
+        mapInstance.on("pitch", syncCameraCompass);
         mapInstance.on("zoomstart", hideHoverPopup);
 
         mapRef.current = mapInstance;
@@ -787,6 +1101,7 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
       onMapReadyChange,
       retryEpoch,
       syncMapLayers,
+      syncPovConeTransform,
       teardownMap,
       viewMode,
     ]);
@@ -836,9 +1151,70 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
       if (!map) return;
       const source = map.getSource(USER_LOCATION_SOURCE_ID) as GeoJSONSource | undefined;
       if (source) {
-        source.setData(userLocationGeoJson);
+        source.setData(userAccuracyGeoJson);
       }
-    }, [userLocationGeoJson]);
+    }, [userAccuracyGeoJson]);
+
+    // Sync Google Maps-style pulsing blue dot + POV viewing cone marker & live camera follow
+    useEffect(() => {
+      const map = mapRef.current;
+      const mapboxgl = mapboxModuleRef.current;
+      if (!map || !mapboxgl || !mapReady) return;
+
+      if (!userLocation) {
+        if (userMarkerRef.current) {
+          userMarkerRef.current.remove();
+          userMarkerRef.current = null;
+        }
+        userPovElRef.current = null;
+        povAngleUnwrappedRef.current = null;
+        lastFollowedCoordsRef.current = null;
+        return;
+      }
+
+      if (!userMarkerRef.current) {
+        const { root, povEl } = createUserLocationMarkerDom();
+        userPovElRef.current = povEl;
+        userMarkerRef.current = new mapboxgl.Marker({
+          element: root,
+          anchor: "center",
+        })
+          .setLngLat([userLocation.lng, userLocation.lat])
+          .addTo(map);
+      } else {
+        userMarkerRef.current.setLngLat([userLocation.lng, userLocation.lat]);
+      }
+
+      syncPovConeTransform(map, userLocation.heading);
+
+      if (viewMode !== "map") return;
+
+      if (followMode === "compass" && userLocation.heading !== null) {
+        const prev = lastFollowedCoordsRef.current;
+        const movedMeters = prev ? haversineKm(prev, userLocation) * 1000 : 999;
+        const bearingDiff = Math.abs(shortestAngleDelta(map.getBearing(), userLocation.heading));
+        if (movedMeters >= 2 || bearingDiff >= 3) {
+          lastFollowedCoordsRef.current = { lat: userLocation.lat, lng: userLocation.lng };
+          map.easeTo({
+            center: [userLocation.lng, userLocation.lat],
+            bearing: userLocation.heading,
+            duration: 280,
+            essential: true,
+          });
+        }
+      } else if (followMode === "follow") {
+        const prev = lastFollowedCoordsRef.current;
+        const movedMeters = prev ? haversineKm(prev, userLocation) * 1000 : 999;
+        if (movedMeters >= 3) {
+          lastFollowedCoordsRef.current = { lat: userLocation.lat, lng: userLocation.lng };
+          map.easeTo({
+            center: [userLocation.lng, userLocation.lat],
+            duration: 400,
+            essential: true,
+          });
+        }
+      }
+    }, [followMode, mapReady, syncPovConeTransform, userLocation, viewMode]);
 
     // Resize cleanly when returning to Map view, and execute any pending List -> Pin flyTo
     useEffect(() => {
@@ -965,6 +1341,20 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
       });
     }, [filteredSpots, getFlyToPadding, hasFilterBounds, selectedSpot]);
 
+    const handleResetNorth = useCallback(() => {
+      const map = mapRef.current;
+      if (!map) return;
+      if (followMode === "compass") {
+        onFollowModeChange("follow");
+      }
+      map.easeTo({
+        bearing: 0,
+        pitch: 0,
+        duration: 420,
+        essential: true,
+      });
+    }, [followMode, onFollowModeChange]);
+
     const handleZoomIn = useCallback(() => {
       mapRef.current?.zoomIn({ duration: 220 });
     }, []);
@@ -972,6 +1362,17 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
     const handleZoomOut = useCallback(() => {
       mapRef.current?.zoomOut({ duration: 220 });
     }, []);
+
+    const showCompassReset = Math.abs(cameraPose.bearing) > 1 || cameraPose.pitch > 1;
+    const isFollowActive = followMode === "follow" || followMode === "compass";
+    const locateLabel =
+      followMode === "compass"
+        ? "Exit compass heading mode"
+        : followMode === "follow" && userLocation?.heading !== null
+          ? "Enable compass heading view"
+          : userLocation
+            ? "Re-center on my location"
+            : "Show my location";
 
     return (
       <>
@@ -987,7 +1388,7 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
           )}
         />
 
-        {/* Mapbox Controls: Near Me, Satellite Layer Toggle, Zoom +/-, Reset Globe */}
+        {/* Mapbox Controls: Compass Reset, Google Maps-style Locate, Satellite Toggle, Zoom +/-, Reset Globe */}
         {viewMode === "map" && (
           <div
             className={cn(
@@ -996,20 +1397,51 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
               isAnyDrawerOpen && "hidden md:flex",
             )}
           >
+            {showCompassReset && (
+              <button
+                type="button"
+                onClick={handleResetNorth}
+                aria-label="Reset map orientation to North"
+                title="Reset North"
+                className="w-11 h-11 rounded-xl border border-zinc-200/90 dark:border-white/12 bg-white/95 dark:bg-zinc-950/92 backdrop-blur-md shadow-md flex items-center justify-center hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors cursor-pointer"
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  className="w-5 h-5 transition-transform duration-75"
+                  style={{ transform: `rotate(${-cameraPose.bearing}deg)` }}
+                  aria-hidden="true"
+                >
+                  <path d="M12 3L15.2 12H8.8L12 3Z" fill="#EA4335" />
+                  <path
+                    d="M12 21L8.8 12H15.2L12 21Z"
+                    className="fill-zinc-400 dark:fill-zinc-500"
+                  />
+                  <circle cx="12" cy="12" r="1.4" className="fill-white dark:fill-zinc-950" />
+                </svg>
+              </button>
+            )}
+
             <button
               type="button"
               onClick={onNearMe}
               disabled={isLocating}
-              aria-label="Center map near my location"
-              title="Near me"
+              aria-label={locateLabel}
+              aria-pressed={isFollowActive}
+              title={locateLabel}
               className={cn(
                 "w-11 h-11 rounded-xl border backdrop-blur-md shadow-md flex items-center justify-center transition-colors cursor-pointer",
-                userCoords
-                  ? "border-sky-500 bg-sky-500 text-white"
-                  : "border-zinc-200/90 dark:border-white/12 bg-white/95 dark:bg-zinc-950/92 text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/10",
+                isFollowActive
+                  ? "border-[#4285F4]/50 bg-white/95 dark:bg-zinc-950/92 text-[#1A73E8] dark:text-[#4285F4] ring-1 ring-[#4285F4]/30 hover:bg-zinc-50 dark:hover:bg-zinc-900"
+                  : userLocation || isLocating
+                    ? "border-[#4285F4]/35 bg-white/95 dark:bg-zinc-950/92 text-[#1A73E8] dark:text-[#669DF6] hover:bg-zinc-100 dark:hover:bg-white/10"
+                    : "border-zinc-200/90 dark:border-white/12 bg-white/95 dark:bg-zinc-950/92 text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/10",
               )}
             >
-              <LocateFixed className={cn("w-4 h-4", isLocating && "animate-pulse")} />
+              {followMode === "compass" ? (
+                <Navigation className="w-4 h-4 fill-current" />
+              ) : (
+                <LocateFixed className={cn("w-4 h-4", isLocating && "animate-pulse")} />
+              )}
             </button>
 
             <button

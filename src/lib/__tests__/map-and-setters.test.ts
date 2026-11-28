@@ -19,10 +19,18 @@ import {
 import { buildAthleteOgSvg, buildSpotOgSvg } from "../apw-og";
 import { computeScopedSetterStatsMap } from "../../components/list/leaderboard/LeaderboardShared";
 import {
+  CLUSTER_CLICK_MAX_ZOOM,
+  CLUSTER_MAX_ZOOM,
+  CLUSTER_UNCLUSTER_ZOOM,
   buildSpotShareUrl,
   buildSpotsGeoJson,
+  buildUserAccuracyGeoJson,
+  computeClusterExtent,
   formatDistance,
   haversineKm,
+  normalizeHeading,
+  resolveClusterClickCamera,
+  shortestAngleDelta,
 } from "../../components/views/map/map-utils";
 import { computeSpotsFingerprint } from "../../store/useDataStore";
 import type { Athlete, SetterCourseMeta, SpotRecord } from "../../types";
@@ -311,6 +319,124 @@ describe("Map utilities (#7, #11)", () => {
   it("builds canonical share URLs for spot slugs", () => {
     const url = buildSpotShareUrl(makeSpot({ slug: "central-plaza-boulder" }));
     expect(url).toMatch(/\/map\/central-plaza-boulder$/);
+  });
+
+  it("computes cluster extents for regional bounds, co-located points, antimeridian spans, and global spreads", () => {
+    expect(computeClusterExtent([])).toBeNull();
+
+    // Identical/co-located points collapse to point extent
+    expect(
+      computeClusterExtent([
+        [-105.2705, 40.015],
+        [-105.270502, 40.015001],
+      ]),
+    ).toEqual({
+      type: "point",
+      center: [-105.270501, 40.0150005],
+    });
+
+    // Regional Denver/Boulder cluster produces tight SW/NE bounds
+    expect(
+      computeClusterExtent([
+        [-105.2705, 40.015],
+        [-104.9903, 39.7392],
+      ]),
+    ).toEqual({
+      type: "bounds",
+      sw: [-105.2705, 39.7392],
+      ne: [-104.9903, 40.015],
+    });
+
+    // Antimeridian cluster (Japan + Hawaii) shifts negative lng into [0, 360)
+    const pacific = computeClusterExtent([
+      [139.7, 35.68],
+      [-157.85, 21.31],
+    ]);
+    expect(pacific).toEqual({
+      type: "bounds",
+      sw: [139.7, 21.31],
+      ne: [202.15, 35.68],
+    });
+
+    // Truly worldwide cluster (>180° in both hemispheres) falls back to wide
+    expect(
+      computeClusterExtent([
+        [-120, 35],
+        [0, 51],
+        [140, 35],
+      ]),
+    ).toEqual({ type: "wide" });
+  });
+
+  it("resolves fast cluster click camera jumps instead of tiny single-zoom increments", () => {
+    // 1) Compact Colorado cluster clicked from US view jumps straight to boundsCamera (z=4 -> z=9.8)
+    const coloradoJump = resolveClusterClickCamera({
+      currentZoom: 4,
+      clusterCenter: [-105.1, 39.8],
+      extent: { type: "bounds", sw: [-105.3, 39.7], ne: [-104.9, 40.05] },
+      boundsCamera: { center: [-105.1, 39.87], zoom: 9.8 },
+      expansionZoom: 5,
+    });
+    expect(coloradoJump.zoom).toBe(9.8);
+    expect(coloradoJump.center).toEqual([-105.1, 39.87]);
+
+    // 2) Co-located spots cluster jumps straight past clusterMaxZoom to reveal stacked pin
+    const stackedJump = resolveClusterClickCamera({
+      currentZoom: 9.5,
+      clusterCenter: [-104.99, 39.74],
+      extent: { type: "point", center: [-104.99, 39.74] },
+      boundsCamera: null,
+      expansionZoom: 15,
+    });
+    expect(stackedJump.zoom).toBeGreaterThan(CLUSTER_MAX_ZOOM);
+    expect(stackedJump.zoom).toBe(CLUSTER_UNCLUSTER_ZOOM);
+
+    // 3) Wide outlier-skewed cluster where bounds fit barely advances jumps decisively toward dense centroid
+    const wideJump = resolveClusterClickCamera({
+      currentZoom: 2,
+      clusterCenter: [-105.0, 39.74],
+      extent: { type: "bounds", sw: [-150, 25], ne: [-70, 61] },
+      boundsCamera: { center: [-110, 43], zoom: 2.5 },
+      expansionZoom: 3,
+    });
+    expect(wideJump.center).toEqual([-105.0, 39.74]);
+    expect(wideJump.zoom).toBeGreaterThanOrEqual(4.25);
+
+    // 4) Never exceeds CLUSTER_CLICK_MAX_ZOOM
+    const capped = resolveClusterClickCamera({
+      currentZoom: 14,
+      clusterCenter: [-104.99, 39.74],
+      extent: { type: "bounds", sw: [-104.991, 39.74], ne: [-104.99, 39.741] },
+      boundsCamera: { center: [-104.9905, 39.7405], zoom: 18 },
+      expansionZoom: 15,
+    });
+    expect(capped.zoom).toBe(CLUSTER_CLICK_MAX_ZOOM);
+  });
+
+  it("normalizes compass headings, computes wrap-safe shortest angle deltas, and builds geodesic accuracy circles", () => {
+    expect(normalizeHeading(-10)).toBe(350);
+    expect(normalizeHeading(370)).toBe(10);
+    expect(normalizeHeading(null)).toBeNull();
+    expect(normalizeHeading(Number.NaN)).toBeNull();
+
+    // Crossing North 355 -> 5 rotates +10 deg, never -350 deg
+    expect(shortestAngleDelta(355, 5)).toBe(10);
+    expect(shortestAngleDelta(5, 355)).toBe(-10);
+
+    // Valid GPS accuracy produces a closed 65-point polygon around Boulder
+    const circle = buildUserAccuracyGeoJson({ lat: 40.015, lng: -105.2705 }, 50);
+    expect(circle.features).toHaveLength(1);
+    const ring = circle.features[0].geometry.coordinates[0];
+    expect(ring).toHaveLength(65);
+    expect(ring[0][0]).toBeCloseTo(ring[ring.length - 1][0], 6);
+    expect(ring[0][1]).toBeCloseTo(ring[ring.length - 1][1], 6);
+
+    // Out-of-range or missing accuracy returns empty FeatureCollection
+    expect(buildUserAccuracyGeoJson({ lat: 40.015, lng: -105.2705 }, 2).features).toHaveLength(0);
+    expect(buildUserAccuracyGeoJson({ lat: 40.015, lng: -105.2705 }, 10000).features).toHaveLength(
+      0,
+    );
+    expect(buildUserAccuracyGeoJson(null, 30).features).toHaveLength(0);
   });
 });
 

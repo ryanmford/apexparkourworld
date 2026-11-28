@@ -21,6 +21,7 @@ import {
   derivePlayerAndCoachLists,
   isSafeHttpUrl,
   normalizeForSearch,
+  normalizeInstagramHandle,
   normalizeSpotKey,
   resolveCountryFlag,
   resolveCountryFromFlag,
@@ -1112,13 +1113,15 @@ export function computeAPWState(
     }
   }
 
-  // Rankings (flags + divisions)
+  // Rankings (flags, divisions, Instagram handles, and explicit hometowns)
   const processRankings = (rankings: string[][], division: string) => {
     const header = findHeaderRow(rankings, [["name", "player"], ["flag", "🏴"]]);
     if (!header) return;
 
     const nameCol = header.getCol(["name", "player"]);
     const flagCol = header.getCol(["flag", "🏴"]);
+    const igCol = header.getCol(["ig", "instagram", "instagram handle", "ig handle"]);
+    const hometownCol = header.getCol(["home town", "hometown", "home city"]);
 
     for (let i = header.headerIdx + 1; i < rankings.length; i++) {
       const row = rankings[i];
@@ -1136,6 +1139,18 @@ export function computeAPWState(
       const flag = getCell(row, flagCol).replace(/\s+/g, " ");
       if (flag && !athlete.flag) {
         athlete.flag = flag;
+      }
+
+      if (igCol >= 0 && !athlete.instagram) {
+        const ig = normalizeInstagramHandle(getCell(row, igCol));
+        if (ig) athlete.instagram = ig;
+      }
+
+      if (hometownCol >= 0 && !athlete.hometown) {
+        const rawHometown = getCell(row, hometownCol).replace(/\s+/g, " ").trim();
+        if (rawHometown && rawHometown !== "?" && !isPlaceholderValue(rawHometown)) {
+          athlete.hometown = rawHometown;
+        }
       }
     }
   };
@@ -1346,11 +1361,7 @@ export function computeAPWState(
     totalSkillRuns += athlete.skillRuns;
     totalStyleRuns += athlete.styleRuns;
 
-    if (
-      athlete.speedLevel >= 100 ||
-      athlete.skillLevel >= 100 ||
-      athlete.styleLevel >= 100
-    ) {
+    if (athlete.totalRuns >= 100) {
       totalEtherAthletes += 1;
     }
 

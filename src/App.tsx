@@ -1,9 +1,10 @@
-import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
+import { Pin } from "lucide-react";
 import { syncThemeDom, useAppStore } from "./store/useAppStore";
 import { useDataStore } from "./store/useDataStore";
 import { fetchAthleteDetail, useAPWData } from "./hooks/useAPWData";
-import { getAthleteDefaultSection } from "./lib/apw-utils";
+import { cn, getAthleteDefaultSection } from "./lib/apw-utils";
 import { getStaticRouteTitle } from "./lib/apw-meta";
 import { APWHeader } from "./components/common/APWHeader";
 import { APWGlobalSearch } from "./components/common/APWGlobalSearch";
@@ -108,6 +109,8 @@ export default function App() {
   const setCompareOpponentSlug = useAppStore((s) => s.setCompareOpponentSlug);
   const lastRankingsMode = useAppStore((s) => s.lastRankingsMode);
   const setLastRankingsMode = useAppStore((s) => s.setLastRankingsMode);
+  const pinnedAthleteSlug = useAppStore((s) => s.pinnedAthleteSlug);
+  const setPinnedAthleteSlug = useAppStore((s) => s.setPinnedAthleteSlug);
   const setIsMapInspectorOpen = useAppStore((s) => s.setIsMapInspectorOpen);
   const isSubmitModalOpen = useAppStore((s) => s.isSubmitModalOpen);
   const isOnboardingOpen = useAppStore((s) => s.isOnboardingOpen);
@@ -124,6 +127,13 @@ export default function App() {
   useEffect(() => {
     syncThemeDom(theme);
   }, [theme]);
+
+  // Prevent browser heuristic scroll restoration from dropping SPA route changes mid-page
+  useEffect(() => {
+    if (typeof window !== "undefined" && "scrollRestoration" in window.history) {
+      window.history.scrollRestoration = "manual";
+    }
+  }, []);
 
   // Atomic modal history state (StrictMode-safe — never calls setState inside another updater)
   const [modalNav, setModalNav] = useState<ProfileModalState>({ items: [], index: -1 });
@@ -501,19 +511,53 @@ export default function App() {
     }
   }, [activeNavKey, setIsMapInspectorOpen]);
 
+  // Canonical page key: changes on real page navigations, stays stable across
+  // profile modal open/close (/players -> /players/:slug) and map spot selection (/map -> /map/:slug).
+  const pageScrollKey = useMemo(() => {
+    const p = resolvedBackground.pathname;
+    if (p === "/" || p === "/home" || p.startsWith("/home/")) return "/home";
+    if (p === "/map" || p.startsWith("/map/")) return "/map";
+    if (p.startsWith("/players")) return "/players";
+    if (p.startsWith("/setters")) return "/setters";
+    if (p.startsWith("/coaches")) return "/coaches";
+    if (p === "/hof" || p.startsWith("/hof/")) return "/hof";
+    return p;
+  }, [resolvedBackground.pathname]);
+
+  const prevPageScrollKeyRef = useRef(pageScrollKey);
+  useLayoutEffect(() => {
+    if (prevPageScrollKeyRef.current === pageScrollKey) return;
+    prevPageScrollKeyRef.current = pageScrollKey;
+
+    const resetScrollToTop = () => {
+      window.scrollTo({ top: 0, left: 0, behavior: "auto" });
+      if (document.documentElement) document.documentElement.scrollTop = 0;
+      if (document.body) document.body.scrollTop = 0;
+    };
+
+    resetScrollToTop();
+    if (!location.hash) {
+      const rafId = window.requestAnimationFrame(resetScrollToTop);
+      return () => window.cancelAnimationFrame(rafId);
+    }
+  }, [pageScrollKey, location.hash]);
+
   const handleNavDockSelect = useCallback(
     (key: APWNavKey) => {
       if (key === "submit") {
         setSubmitModalOpen(true);
         return;
       }
+      const isSameTab = key === activeNavKey;
       if (key === "home") navigate("/home");
       else if (key === "map") navigate("/map");
       else if (key === "rankings") navigate(`/${lastRankingsMode}`);
       else if (key === "hof") navigate("/hof");
-      window.scrollTo({ top: 0, behavior: "smooth" });
+      if (isSameTab) {
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      }
     },
-    [lastRankingsMode, navigate, setSubmitModalOpen],
+    [activeNavKey, lastRankingsMode, navigate, setSubmitModalOpen],
   );
 
   const hasAnyModalOpen = Boolean(
@@ -530,7 +574,7 @@ export default function App() {
       >
         <a
           href="#main-content"
-          className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[200] focus:px-4 focus:py-2.5 focus:rounded-xl focus:bg-zinc-900 focus:text-white dark:focus:bg-white dark:focus:text-black focus:text-xs focus:font-display focus:font-bold focus:uppercase focus:tracking-wider focus:shadow-lg"
+          className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[200] focus:px-4 focus:py-2.5 focus:rounded-xl focus:bg-zinc-950 focus:text-white dark:focus:bg-white dark:focus:text-black focus:text-xs focus:font-semibold focus:shadow-lg"
         >
           Skip to content
         </a>
@@ -627,6 +671,40 @@ export default function App() {
         onBack={handleModalBack}
         onForward={handleModalForward}
         historyKey={profileMatch?.slug}
+        headerActions={
+          activeAthlete ? (
+            <button
+              type="button"
+              onClick={() =>
+                setPinnedAthleteSlug(
+                  pinnedAthleteSlug === activeAthlete.slug ? null : activeAthlete.slug,
+                )
+              }
+              aria-pressed={pinnedAthleteSlug === activeAthlete.slug}
+              aria-label={
+                pinnedAthleteSlug === activeAthlete.slug
+                  ? "Unpin profile"
+                  : "Pin as my profile"
+              }
+              title={
+                pinnedAthleteSlug === activeAthlete.slug
+                  ? "Pinned as your profile"
+                  : "Pin as your profile"
+              }
+              className={cn(
+                "min-h-[44px] min-w-[44px] sm:min-w-0 px-3 sm:px-3.5 rounded-xl inline-flex items-center justify-center gap-1.5 text-xs font-medium border transition-colors cursor-pointer",
+                pinnedAthleteSlug === activeAthlete.slug
+                  ? "border-zinc-900/40 dark:border-white/30 bg-zinc-900/10 dark:bg-white/10 text-zinc-950 dark:text-white"
+                  : "border-zinc-200 dark:border-white/10 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/10",
+              )}
+            >
+              <Pin className="w-3.5 h-3.5" aria-hidden="true" />
+              <span className="hidden sm:inline">
+                {pinnedAthleteSlug === activeAthlete.slug ? "Pinned" : "Pin"}
+              </span>
+            </button>
+          ) : undefined
+        }
       >
         <ErrorBoundary resetKey={profileMatch?.slug}>
           {activeAthlete ? (
