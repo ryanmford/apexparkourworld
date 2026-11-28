@@ -1,30 +1,38 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { ChevronLeft, ChevronRight, Medal, Shield, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, MapPin, Medal, Shield, X } from "lucide-react";
 import { useAppStore } from "../../store/useAppStore";
 import { PROGRESSION_LEVELS, getLevelConfig } from "../../lib/apw-utils";
 import { APWModalShell } from "./APWModalShell";
+import { BeltMark, FoundationsMark } from "./BeltMark";
 
 const STEPS: Array<{
   icon?: React.ComponentType<{ className?: string }>;
-  emoji?: string;
+  useFoundationsMark?: boolean;
   iconTint: string;
   title: string;
   body: string;
   showBelts: boolean;
 }> = [
   {
-    emoji: "✅",
-    iconTint: "bg-green-500/12 text-green-600 dark:text-green-400",
-    title: "Foundations Badge (26 Proofs)",
-    body: "Start here. Complete all 26 core parkour training assignments with public video proof to build your general movement base and earn your verified Foundations badge.",
+    useFoundationsMark: true,
+    iconTint: "bg-emerald-500/12 text-emerald-600 dark:text-emerald-400",
+    title: "Foundations (26 Proofs)",
+    body: "Start here. Complete all 26 core parkour training assignments with public video proof to build your general movement base and earn verified Foundations.",
     showBelts: false,
   },
   {
     icon: Shield,
     iconTint: "bg-zinc-900/10 text-zinc-900 dark:bg-white/10 dark:text-white",
     title: "Belt Progression (0–100+)",
-    body: "With your foundation in place, branch into Speed, Skill, and Style independently. Every verified clip in a discipline adds +1 level across 12 belt tiers from White (1–9) to Ether (100+).",
+    body: "With your foundation in place, branch into Speed, Skill, and Style independently. Every verified run in a discipline adds +1 level across 12 belt tiers from White (1–9) to Ether (100+).",
     showBelts: true,
+  },
+  {
+    icon: MapPin,
+    iconTint: "bg-blue-500/12 text-blue-600 dark:text-blue-400",
+    title: "Course Setters & Global Map",
+    body: "Find verified Speed courses and Skill challenges near you on the Global Spot Map, track cleared spots against your pinned profile, and credit the Setters who built each line.",
+    showBelts: false,
   },
   {
     icon: Medal,
@@ -75,10 +83,8 @@ export const APWOnboarding: React.FC = () => {
 
       <div className="space-y-3 py-2">
         <div className={`w-11 h-11 rounded-2xl flex items-center justify-center ${current.iconTint}`}>
-          {current.emoji ? (
-            <span className="emoji-font text-xl leading-none" aria-hidden="true">
-              {current.emoji}
-            </span>
+          {current.useFoundationsMark ? (
+            <FoundationsMark size="lg" />
           ) : (
             Icon && <Icon className="w-5 h-5" />
           )}
@@ -97,9 +103,9 @@ export const APWOnboarding: React.FC = () => {
                 <span
                   key={lvl}
                   title={`${cfg.label} (${cfg.rangeLabel})`}
-                  className="emoji-font text-base leading-none"
+                  className="inline-flex items-center justify-center"
                 >
-                  {cfg.emoji}
+                  <BeltMark level={lvl} size="md" />
                 </span>
               );
             })}

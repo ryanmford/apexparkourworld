@@ -225,7 +225,7 @@ export const PassportRunsTab: React.FC<PassportRunsTabProps> = ({
                     type="button"
                     onClick={onClearLocationFilter}
                     aria-label="Clear location filter"
-                    className="w-7 h-7 rounded-full inline-flex items-center justify-center text-zinc-500 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-200 dark:hover:bg-white/10 transition-colors cursor-pointer"
+                    className="min-w-[44px] min-h-[44px] -my-2 -mr-1.5 rounded-full inline-flex items-center justify-center text-zinc-500 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-200 dark:hover:bg-white/10 transition-colors cursor-pointer"
                   >
                     <X className="w-3.5 h-3.5" />
                   </button>

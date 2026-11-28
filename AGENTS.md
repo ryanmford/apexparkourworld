@@ -11,7 +11,7 @@ This file (`AGENTS.md`) serves as permanent memory for APEX PARKOUR WORLD (APW) 
 * **Tone & Perspective:** Direct. Declarative. Minimalist. Treat the user as smart. Use "you" heavily. Avoid "I" or "we".
 * **Structure:** Short sentences (1–3 sentences max). Clear contrasts. Zero marketing fluff or jargon.
 * **Search Placeholders Exception:** Always keep search input placeholders strictly lowercase (e.g., `"search players..."`, `"search coaches..."`, `"search runs..."`, `"search Apex Parkour World..."`, `"search an athlete or coach to compare..."`). Never capitalize search placeholder text.
-* **Mission:** Grow the grassroots network to 100 countries, 1,000 spots, and 10,000 players. Always read live totals from `kpiStats` in `useDataStore`.
+* **Mission:** Grow the grassroots network to 100 countries, 1,000 players, 1,000 spots, and 10,000 clips. Always read live totals from `kpiStats` in `useDataStore`.
 
 ## Game Logic & Progression Rules
 All data aggregation and math live in `src/lib/apw-compute.ts` and `src/lib/apw-utils.ts`. Never invent ad-hoc calculations in UI components.

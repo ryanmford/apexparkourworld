@@ -11,7 +11,7 @@
     "start": "node server.ts",
     "build": "tsc && vite build",
     "prerender": "tsx scripts/prerender.ts",
-    "build:pages": "npm run build && npm run prerender && cp dist/index.html dist/404.html",
+    "build:pages": "npm run build && npm run prerender",
     "lint": "tsc --noEmit",
     "test": "vitest run",
     "preview": "vite preview"
@@ -22,6 +22,7 @@
     "express": "4.22.3",
     "localforage": "^1.10.0",
     "lucide-react": "^0.546.0",
+    "mapbox-gl": "^3.36.0",
     "papaparse": "^5.6.0",
     "react": "^19.0.1",
     "react-dom": "^19.0.1",
@@ -31,6 +32,7 @@
   "devDependencies": {
     "@tailwindcss/vite": "^4.1.14",
     "@types/express": "^4.17.21",
+    "@types/geojson": "^7946.0.16",
     "@types/node": "^22.14.0",
     "@types/papaparse": "^5.5.2",
     "@types/react": "^19.0.10",

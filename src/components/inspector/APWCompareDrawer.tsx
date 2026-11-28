@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useLocation, useSearchParams } from "react-router-dom";
 import { ArrowRight, Check, Link2, Swords, X } from "lucide-react";
 import { useDataStore } from "../../store/useDataStore";
 import { useAppStore } from "../../store/useAppStore";
@@ -14,15 +14,18 @@ import {
   normalizeForSearch,
 } from "../../lib/apw-utils";
 import { APWSearchInput } from "../common/APWSearchInput";
-import type { Athlete } from "../../types";
+import { BeltMark } from "../common/BeltMark";
+import type { Athlete, ProfileSection } from "../../types";
 
 interface APWCompareDrawerProps {
   athlete: Athlete;
+  section?: ProfileSection;
   onSelectOpponentProfile: (opponent: Athlete) => void;
 }
 
 export const APWCompareDrawer: React.FC<APWCompareDrawerProps> = ({
   athlete,
+  section,
   onSelectOpponentProfile,
 }) => {
   const allAthletes = useDataStore((s) => s.allAthletes);
@@ -31,6 +34,7 @@ export const APWCompareDrawer: React.FC<APWCompareDrawerProps> = ({
   const setIsOpen = useAppStore((s) => s.setIsCompareOpen);
   const opponentSlug = useAppStore((s) => s.compareOpponentSlug);
   const setOpponentSlug = useAppStore((s) => s.setCompareOpponentSlug);
+  const location = useLocation();
   const [, setSearchParams] = useSearchParams();
   const [query, setQuery] = useState("");
   const [copyState, setCopyState] = useState<"idle" | "copied" | "failed">("idle");
@@ -60,7 +64,7 @@ export const APWCompareDrawer: React.FC<APWCompareDrawerProps> = ({
         }
         return next;
       },
-      { replace: true },
+      { replace: true, state: location.state },
     );
   };
 
@@ -72,7 +76,7 @@ export const APWCompareDrawer: React.FC<APWCompareDrawerProps> = ({
         next.delete("compare");
         return next;
       },
-      { replace: true },
+      { replace: true, state: location.state },
     );
   };
 
@@ -85,56 +89,153 @@ export const APWCompareDrawer: React.FC<APWCompareDrawerProps> = ({
     copyTimerRef.current = window.setTimeout(() => setCopyState("idle"), 2000);
   };
 
+  const isSetterContext =
+    (section === "setters" && Boolean(athlete.setterStats && athlete.setterStats.totalSets > 0)) ||
+    (athlete.totalRuns === 0 && Boolean(athlete.setterStats && athlete.setterStats.totalSets > 0));
+
   const candidates = useMemo(() => {
     const norm = normalizeForSearch(query);
     const pool = allAthletes.filter((a) => a.slug !== athlete.slug);
     if (!norm) {
-      // Suggest closest peers in total clips or coaching points
-      const selfScore = getAthleteTotalClips(athlete) + (athlete.coaching?.total || 0);
+      if (isSetterContext) {
+        const setterPool = pool.filter((a) => a.setterStats && a.setterStats.totalSets > 0);
+        const selfSets = athlete.setterStats?.totalSets || 0;
+        return [...setterPool]
+          .sort(
+            (a, b) =>
+              Math.abs((a.setterStats?.totalSets || 0) - selfSets) -
+                Math.abs((b.setterStats?.totalSets || 0) - selfSets) ||
+              (b.setterStats?.totalSets || 0) - (a.setterStats?.totalSets || 0),
+          )
+          .slice(0, 6);
+      }
+      // Suggest closest peers in total clips, coaching points, or courses set
+      const selfScore =
+        getAthleteTotalClips(athlete) +
+        (athlete.coaching?.total || 0) +
+        (athlete.setterStats?.totalSets || 0) * 5;
       return [...pool]
         .sort((a, b) => {
-          const diffA = Math.abs(getAthleteTotalClips(a) + (a.coaching?.total || 0) - selfScore);
-          const diffB = Math.abs(getAthleteTotalClips(b) + (b.coaching?.total || 0) - selfScore);
-          return diffA - diffB;
+          const scoreA =
+            getAthleteTotalClips(a) +
+            (a.coaching?.total || 0) +
+            (a.setterStats?.totalSets || 0) * 5;
+          const scoreB =
+            getAthleteTotalClips(b) +
+            (b.coaching?.total || 0) +
+            (b.setterStats?.totalSets || 0) * 5;
+          return Math.abs(scoreA - selfScore) - Math.abs(scoreB - selfScore);
         })
         .slice(0, 6);
     }
     const terms = norm.split(/\s+/).filter(Boolean);
-    return pool.filter((a) => terms.every((t) => a.searchKey.includes(t))).slice(0, 8);
-  }, [allAthletes, athlete, query]);
+    return pool
+      .filter(
+        (a) =>
+          terms.every((t) => a.searchKey.includes(t)) ||
+          Boolean(a.setterSearchKey && terms.every((t) => a.setterSearchKey!.includes(t))) ||
+          Boolean(a.coachSearchKey && terms.every((t) => a.coachSearchKey!.includes(t))),
+      )
+      .slice(0, 8);
+  }, [allAthletes, athlete, isSetterContext, query]);
 
   if (!isOpen) return null;
 
   const athleteBelts = getEarnedPlayerBelts(athlete);
   const opponentBelts = opponent ? getEarnedPlayerBelts(opponent) : [];
 
-  const rows: Array<{
+  const foundationsDenom = Math.max(
+    athlete.foundations?.totalCount || 0,
+    opponent?.foundations?.totalCount || 0,
+    26,
+  );
+
+  type CompareRow = {
     label: string;
     aVal: number;
     bVal: number;
     suffix?: string;
+    scaleMax?: number;
     isLevel?: boolean;
     isCert?: boolean;
-  }> = opponent
+  };
+
+  const hasAnyRuns = Boolean(opponent && (athlete.totalRuns > 0 || opponent.totalRuns > 0));
+  const hasAnySets = Boolean(
+    opponent &&
+      ((athlete.setterStats?.totalSets || 0) > 0 || (opponent.setterStats?.totalSets || 0) > 0),
+  );
+
+  const playerRows: CompareRow[] =
+    opponent && hasAnyRuns
+      ? [
+          { label: "Speed Level", aVal: athlete.speedLevel, bVal: opponent.speedLevel, isLevel: true },
+          { label: "Skill Level", aVal: athlete.skillLevel, bVal: opponent.skillLevel, isLevel: true },
+          ...(athlete.styleLevel > 0 || opponent.styleLevel > 0
+            ? [{ label: "Style Level", aVal: athlete.styleLevel, bVal: opponent.styleLevel, isLevel: true }]
+            : []),
+          { label: "Total Runs", aVal: athlete.totalRuns, bVal: opponent.totalRuns },
+          ...((athlete.foundations?.completedCount || 0) > 0 ||
+          (opponent.foundations?.completedCount || 0) > 0
+            ? [
+                {
+                  label: "Total Clips",
+                  aVal: getAthleteTotalClips(athlete),
+                  bVal: getAthleteTotalClips(opponent),
+                },
+              ]
+            : []),
+          { label: "Countries", aVal: athlete.uniqueCountries, bVal: opponent.uniqueCountries },
+          { label: "Cities", aVal: athlete.uniqueCities, bVal: opponent.uniqueCities },
+        ]
+      : [];
+
+  const setterRows: CompareRow[] =
+    opponent && hasAnySets
+      ? [
+          {
+            label: "Courses Set",
+            aVal: athlete.setterStats?.totalSets || 0,
+            bVal: opponent.setterStats?.totalSets || 0,
+          },
+          {
+            label: "Lead Sets",
+            aVal: athlete.setterStats?.leadSets || 0,
+            bVal: opponent.setterStats?.leadSets || 0,
+          },
+          {
+            label: "Speed Sets",
+            aVal: athlete.setterStats?.speedSets || 0,
+            bVal: opponent.setterStats?.speedSets || 0,
+          },
+          {
+            label: "Skill Sets",
+            aVal: athlete.setterStats?.skillSets || 0,
+            bVal: opponent.setterStats?.skillSets || 0,
+          },
+          {
+            label: "Cities Set",
+            aVal: athlete.setterStats?.uniqueCities || 0,
+            bVal: opponent.setterStats?.uniqueCities || 0,
+          },
+          {
+            label: "Countries Set",
+            aVal: athlete.setterStats?.uniqueCountries || 0,
+            bVal: opponent.setterStats?.uniqueCountries || 0,
+          },
+        ]
+      : [];
+
+  const rows: CompareRow[] = opponent
     ? [
-        { label: "Speed Level", aVal: athlete.speedLevel, bVal: opponent.speedLevel, isLevel: true },
-        { label: "Skill Level", aVal: athlete.skillLevel, bVal: opponent.skillLevel, isLevel: true },
-        ...(athlete.styleLevel > 0 || opponent.styleLevel > 0
-          ? [{ label: "Style Level", aVal: athlete.styleLevel, bVal: opponent.styleLevel, isLevel: true }]
-          : []),
-        {
-          label: "Total Clips",
-          aVal: getAthleteTotalClips(athlete),
-          bVal: getAthleteTotalClips(opponent),
-        },
-        { label: "Countries", aVal: athlete.uniqueCountries, bVal: opponent.uniqueCountries },
-        { label: "Cities", aVal: athlete.uniqueCities, bVal: opponent.uniqueCities },
+        ...(isSetterContext ? [...setterRows, ...playerRows] : [...playerRows, ...setterRows]),
         ...(athlete.coaching || opponent.coaching
           ? [
               {
                 label: "Certs Earned",
                 aVal: getEarnedCoachCertCount(athlete.coaching),
                 bVal: getEarnedCoachCertCount(opponent.coaching),
+                scaleMax: 4,
               },
               ...[
                 {
@@ -159,7 +260,7 @@ export const APWCompareDrawer: React.FC<APWCompareDrawerProps> = ({
                 },
               ]
                 .filter((row) => row.aVal > 0 || row.bVal > 0)
-                .map((row) => ({ ...row, suffix: "%", isCert: true })),
+                .map((row) => ({ ...row, suffix: "%", scaleMax: 100, isCert: true })),
             ]
           : []),
         ...(athlete.foundations || opponent.foundations
@@ -168,7 +269,8 @@ export const APWCompareDrawer: React.FC<APWCompareDrawerProps> = ({
                 label: "Foundations Proofs",
                 aVal: athlete.foundations?.completedCount || 0,
                 bVal: opponent.foundations?.completedCount || 0,
-                suffix: "/26",
+                suffix: `/${foundationsDenom}`,
+                scaleMax: foundationsDenom,
               },
             ]
           : []),
@@ -223,7 +325,7 @@ export const APWCompareDrawer: React.FC<APWCompareDrawerProps> = ({
           <APWSearchInput
             value={query}
             onValueChange={setQuery}
-            placeholder="search an athlete or coach to compare..."
+            placeholder="search an athlete, setter, or coach to compare..."
             aria-label="Search opponent to compare"
           />
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -235,6 +337,25 @@ export const APWCompareDrawer: React.FC<APWCompareDrawerProps> = ({
                 (best, cur) => (cur.value > best.value ? cur : best),
                 candCoachSummary.inProgress[0],
               );
+              const candClips = getAthleteTotalClips(cand);
+              const candSets = cand.setterStats?.totalSets || 0;
+              const candMetricLabel =
+                isSetterContext && candSets > 0
+                  ? `${candSets} ${candSets === 1 ? "set" : "sets"}`
+                  : cand.totalRuns > 0
+                    ? `${cand.totalRuns} ${cand.totalRuns === 1 ? "run" : "runs"}`
+                    : candClips > 0
+                      ? `${candClips} ${candClips === 1 ? "clip" : "clips"}`
+                      : candSets > 0 && !cand.coaching
+                        ? `${candSets} ${candSets === 1 ? "set" : "sets"}`
+                        : candCertCount > 0
+                          ? `${candCertCount} ${candCertCount === 1 ? "cert" : "certs"}`
+                          : candHighestActive
+                            ? `${candHighestActive.value}%`
+                            : candSets > 0
+                              ? `${candSets} ${candSets === 1 ? "set" : "sets"}`
+                              : "Coach";
+
               return (
                 <button
                   key={cand.id}
@@ -253,30 +374,20 @@ export const APWCompareDrawer: React.FC<APWCompareDrawerProps> = ({
                     )}
                     <span className="truncate">{cand.name}</span>
                     {candBelts.length > 0 && (
-                      <span className="inline-flex items-center gap-[0.35em] shrink-0">
+                      <span className="inline-flex items-center gap-1 shrink-0">
                         {candBelts.map((b) => (
-                          <span
+                          <BeltMark
                             key={b.trackLabel}
-                            className="emoji-font text-xs leading-none"
+                            level={b.level}
+                            size="xs"
                             title={`${b.trackLabel}: ${b.config.label} (LVL ${b.level})`}
-                          >
-                            {b.config.emoji}
-                          </span>
+                          />
                         ))}
                       </span>
                     )}
                   </span>
                   <span className="font-mono text-xs text-zinc-600 dark:text-zinc-400 tabular-nums shrink-0">
-                    {(() => {
-                      const candClips = getAthleteTotalClips(cand);
-                      return candClips > 0
-                        ? `${candClips} ${candClips === 1 ? "clip" : "clips"}`
-                        : candCertCount > 0
-                          ? `${candCertCount} ${candCertCount === 1 ? "cert" : "certs"}`
-                          : candHighestActive
-                            ? `${candHighestActive.value}%`
-                            : "Coach";
-                    })()}
+                    {candMetricLabel}
                   </span>
                 </button>
               );
@@ -289,15 +400,14 @@ export const APWCompareDrawer: React.FC<APWCompareDrawerProps> = ({
             <span className="inline-flex items-center gap-[0.35em] font-bold text-zinc-950 dark:text-white truncate min-w-0">
               <span className="truncate">{athlete.name}</span>
               {athleteBelts.length > 0 && (
-                <span className="inline-flex items-center gap-[0.35em] shrink-0">
+                <span className="inline-flex items-center gap-1 shrink-0">
                   {athleteBelts.map((b) => (
-                    <span
+                    <BeltMark
                       key={b.trackLabel}
-                      className="emoji-font text-xs leading-none"
+                      level={b.level}
+                      size="xs"
                       title={`${b.trackLabel}: ${b.config.label} (LVL ${b.level})`}
-                    >
-                      {b.config.emoji}
-                    </span>
+                    />
                   ))}
                 </span>
               )}
@@ -313,15 +423,14 @@ export const APWCompareDrawer: React.FC<APWCompareDrawerProps> = ({
               >
                 <span className="truncate">{opponent.name}</span>
                 {opponentBelts.length > 0 && (
-                  <span className="inline-flex items-center gap-[0.35em] shrink-0">
+                  <span className="inline-flex items-center gap-1 shrink-0">
                     {opponentBelts.map((b) => (
-                      <span
+                      <BeltMark
                         key={b.trackLabel}
-                        className="emoji-font text-xs leading-none"
+                        level={b.level}
+                        size="xs"
                         title={`${b.trackLabel}: ${b.config.label} (LVL ${b.level})`}
-                      >
-                        {b.config.emoji}
-                      </span>
+                      />
                     ))}
                   </span>
                 )}
@@ -342,9 +451,9 @@ export const APWCompareDrawer: React.FC<APWCompareDrawerProps> = ({
               const aWins = r.aVal > r.bVal;
               const bWins = r.bVal > r.aVal;
               const delta = r.aVal - r.bVal;
-              const maxVal = Math.max(1, r.aVal, r.bVal);
-              const aPct = Math.round((r.aVal / maxVal) * 100);
-              const bPct = Math.round((r.bVal / maxVal) * 100);
+              const maxVal = r.scaleMax ? Math.max(r.scaleMax, r.aVal, r.bVal) : Math.max(1, r.aVal, r.bVal);
+              const aPct = Math.min(100, Math.round((r.aVal / maxVal) * 100));
+              const bPct = Math.min(100, Math.round((r.bVal / maxVal) * 100));
               const aCfg = r.isLevel || r.isCert ? getLevelConfig(r.aVal) : null;
               const bCfg = r.isLevel || r.isCert ? getLevelConfig(r.bVal) : null;
               const aCertified = Boolean(r.isCert && r.aVal >= 100);
@@ -364,7 +473,7 @@ export const APWCompareDrawer: React.FC<APWCompareDrawerProps> = ({
                       )}
                     >
                       {r.isLevel && aCfg && (
-                        <span className="emoji-font text-xs leading-none">{aCfg.emoji}</span>
+                        <BeltMark level={r.aVal} size="xs" title={aCfg.label} />
                       )}
                       {aCertified && (
                         <Check
@@ -423,7 +532,7 @@ export const APWCompareDrawer: React.FC<APWCompareDrawerProps> = ({
                         />
                       )}
                       {r.isLevel && bCfg && (
-                        <span className="emoji-font text-xs leading-none">{bCfg.emoji}</span>
+                        <BeltMark level={r.bVal} size="xs" title={bCfg.label} />
                       )}
                     </span>
                   </div>
@@ -443,7 +552,7 @@ export const APWCompareDrawer: React.FC<APWCompareDrawerProps> = ({
                       <div
                         className={cn(
                           "h-full rounded-full transition-all duration-300",
-                          bWins ? "bg-blue-500" : "bg-zinc-400 dark:bg-zinc-600",
+                          bWins ? "bg-emerald-500" : "bg-zinc-400 dark:bg-zinc-600",
                         )}
                         style={{ width: `${bPct}%` }}
                       />

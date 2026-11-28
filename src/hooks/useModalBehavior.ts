@@ -4,21 +4,26 @@ import { useEffect, useId, useRef } from "react";
  * Global LIFO stack so only the top-most open modal responds to Escape
  * and document.body scroll lock is cleanly reference-counted.
  */
-const modalStack: string[] = [];
+interface ModalEntry {
+  id: string;
+  allowGlobalSearch: boolean;
+}
+
+const modalStack: ModalEntry[] = [];
 let savedBodyOverflow: string | null = null;
 
-function pushModal(id: string) {
-  const existingIdx = modalStack.indexOf(id);
+function pushModal(id: string, allowGlobalSearch: boolean) {
+  const existingIdx = modalStack.findIndex((m) => m.id === id);
   if (existingIdx !== -1) modalStack.splice(existingIdx, 1);
   if (modalStack.length === 0 && typeof document !== "undefined") {
     savedBodyOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
   }
-  modalStack.push(id);
+  modalStack.push({ id, allowGlobalSearch });
 }
 
 function popModal(id: string) {
-  const idx = modalStack.indexOf(id);
+  const idx = modalStack.findIndex((m) => m.id === id);
   if (idx !== -1) modalStack.splice(idx, 1);
   if (modalStack.length === 0 && typeof document !== "undefined") {
     document.body.style.overflow = savedBodyOverflow ?? "";
@@ -27,11 +32,15 @@ function popModal(id: string) {
 }
 
 function isTopModal(id: string): boolean {
-  return modalStack.length > 0 && modalStack[modalStack.length - 1] === id;
+  return modalStack.length > 0 && modalStack[modalStack.length - 1].id === id;
 }
 
 export function hasOpenModal(): boolean {
   return modalStack.length > 0;
+}
+
+export function hasBlockingModalForSearch(): boolean {
+  return modalStack.some((m) => !m.allowGlobalSearch);
 }
 
 const FOCUSABLE_SELECTOR =
@@ -41,10 +50,12 @@ export function useModalBehavior(
   isOpen: boolean,
   onClose: () => void,
   containerRef?: React.RefObject<HTMLElement | null>,
+  options?: { allowGlobalSearch?: boolean },
 ) {
   const id = useId();
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
+  const allowGlobalSearch = Boolean(options?.allowGlobalSearch);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -52,7 +63,7 @@ export function useModalBehavior(
     const previouslyFocused =
       typeof document !== "undefined" ? (document.activeElement as HTMLElement | null) : null;
 
-    pushModal(id);
+    pushModal(id, allowGlobalSearch);
 
     // Move initial focus inside dialog if focus is still outside
     const focusTimer = window.setTimeout(() => {
@@ -118,5 +129,5 @@ export function useModalBehavior(
         }
       }
     };
-  }, [isOpen, id, containerRef]);
+  }, [isOpen, id, containerRef, allowGlobalSearch]);
 }

@@ -1,7 +1,7 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import path from 'path';
-import { defineConfig, type Plugin } from 'vite';
+import { defineConfig, loadEnv, type Plugin } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
 function disableHmrClientWsPlugin(): Plugin {
@@ -23,13 +23,32 @@ function disableHmrClientWsPlugin(): Plugin {
   };
 }
 
-export default defineConfig(() => {
-  const disableHmr = process.env.DISABLE_HMR === 'true';
-  const rawBase = (process.env.VITE_BASE_PATH || '/').trim();
+export default defineConfig(({ mode }) => {
+  const env = loadEnv(mode, process.cwd(), '');
+  const disableHmr = (env.DISABLE_HMR || process.env.DISABLE_HMR) === 'true';
+  const rawBase = (env.VITE_BASE_PATH || process.env.VITE_BASE_PATH || '/').trim();
   const basePath = `/${rawBase.replace(/^\/+|\/+$/g, '')}/`.replace(/^\/\/+$/, '/');
+  const rawMapboxToken = (
+    env.VITE_MAPBOX_ACCESS_TOKEN ||
+    env.VITE_MAPBOX_TOKEN ||
+    env.MAPBOX_ACCESS_TOKEN ||
+    process.env.VITE_MAPBOX_ACCESS_TOKEN ||
+    process.env.VITE_MAPBOX_TOKEN ||
+    process.env.MAPBOX_ACCESS_TOKEN ||
+    ''
+  ).trim();
+  // Only expose public Mapbox tokens (pk.*) to the browser bundle — never secret sk.* keys
+  const publicMapboxToken = rawMapboxToken.startsWith('pk.') ? rawMapboxToken : '';
 
   return {
     base: basePath,
+    ...(publicMapboxToken
+      ? {
+          define: {
+            'import.meta.env.VITE_MAPBOX_ACCESS_TOKEN': JSON.stringify(publicMapboxToken),
+          },
+        }
+      : {}),
     plugins: [
       ...(disableHmr ? [disableHmrClientWsPlugin()] : []),
       react(),
@@ -74,45 +93,18 @@ export default defineConfig(() => {
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
           globIgnores: [
             '**/og/**',
-            '**/assets/aistudio/**',
             '**/404.html',
             '**/home/**',
+            '**/map/**',
             '**/players/**',
+            '**/setters/**',
             '**/coaches/**',
             '**/hof/**',
+            '**/mapbox-vendor-*.js',
           ],
           navigateFallback: `${basePath}index.html`,
-          navigateFallbackDenylist: [/^\/api\//, /^\/og\//, /\.[a-z0-9]+$/i],
+          navigateFallbackDenylist: [/^\/api\//, /(?:^|\/)og\//, /\.[a-z0-9]+$/i],
           runtimeCaching: [
-            {
-              urlPattern: /\/(api\/snapshot|snapshot(-directory)?\.json)(\?.*)?$/i,
-              handler: 'NetworkFirst',
-              options: {
-                cacheName: 'apw-snapshot-cache',
-                networkTimeoutSeconds: 5,
-                expiration: {
-                  maxEntries: 4,
-                  maxAgeSeconds: 60 * 60 * 24 * 7,
-                },
-                cacheableResponse: {
-                  statuses: [0, 200],
-                },
-              },
-            },
-            {
-              urlPattern: /\/api\/athletes\/[a-z0-9-]+$/i,
-              handler: 'StaleWhileRevalidate',
-              options: {
-                cacheName: 'apw-athlete-detail-cache',
-                expiration: {
-                  maxEntries: 60,
-                  maxAgeSeconds: 60 * 60 * 24 * 7,
-                },
-                cacheableResponse: {
-                  statuses: [0, 200],
-                },
-              },
-            },
             {
               urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
               handler: 'CacheFirst',
@@ -157,10 +149,26 @@ export default defineConfig(() => {
     build: {
       rollupOptions: {
         output: {
-          manualChunks: {
-            'react-vendor': ['react', 'react-dom', 'react-router-dom'],
-            'ui-vendor': ['lucide-react', '@tanstack/react-virtual'],
-            'state-vendor': ['zustand', 'localforage', 'papaparse'],
+          manualChunks(id) {
+            if (!id.includes('node_modules')) return undefined;
+            const normalized = id.replace(/\\/g, '/');
+            if (
+              /\/node_modules\/(react|react-dom|scheduler|react-router|react-router-dom)\//.test(
+                normalized,
+              )
+            ) {
+              return 'react-vendor';
+            }
+            if (/\/node_modules\/(lucide-react|@tanstack\/react-virtual)\//.test(normalized)) {
+              return 'ui-vendor';
+            }
+            if (/\/node_modules\/(zustand|localforage|papaparse)\//.test(normalized)) {
+              return 'state-vendor';
+            }
+            if (/\/node_modules\/mapbox-gl\//.test(normalized)) {
+              return 'mapbox-vendor';
+            }
+            return undefined;
           },
         },
       },

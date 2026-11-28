@@ -67,7 +67,7 @@ export async function fetchAthleteDetail(
     try {
       const endpoint = IS_STATIC_DEPLOY
         ? `${import.meta.env.BASE_URL}athletes/${encodeURIComponent(normalized)}.json`
-        : `/api/athletes/${encodeURIComponent(normalized)}`;
+        : `/api/athletes/${encodeURIComponent(normalized)}${force ? "?refresh=1" : ""}`;
       const res = await fetch(endpoint, {
         cache: force ? "no-store" : "no-cache",
       });
@@ -290,7 +290,7 @@ export const useAPWData = (initialProfileSlug?: string | null) => {
       }
 
       setFetchStatus({
-        isLoading: !restoredFromCache && useDataStore.getState().allAthletes.length === 0,
+        isLoading: !restoredFromCache && !useDataStore.getState().hasDirectoryHydrated,
         isSyncing: true,
         hasError: false,
       });
@@ -341,16 +341,17 @@ export const useAPWData = (initialProfileSlug?: string | null) => {
           } catch {
             // Fall through to direct Google Sheets worker path
           }
-        } else if (!forceRefresh) {
+        } else {
           // Static deploy fast path: prefer lean snapshot-directory.json (with per-athlete lazy JSON),
           // falling back to full snapshot.json if directory artifact is unavailable.
           try {
+            const fetchMode: RequestCache = forceRefresh ? "no-store" : "no-cache";
             let staticRes = await fetch(`${import.meta.env.BASE_URL}snapshot-directory.json`, {
-              cache: "no-cache",
+              cache: fetchMode,
             });
             if (!staticRes.ok) {
               staticRes = await fetch(`${import.meta.env.BASE_URL}snapshot.json`, {
-                cache: "no-cache",
+                cache: fetchMode,
               });
             }
             if (staticRes.ok) {
@@ -368,7 +369,7 @@ export const useAPWData = (initialProfileSlug?: string | null) => {
                   const prebuiltTs = prebuilt.generatedAt || 0;
                   const isFresh =
                     prebuiltTs > 0 && Date.now() - prebuiltTs < STATIC_SNAPSHOT_FRESH_MS;
-                  if (!restoredFromCache || prebuiltTs > currentUpdated) {
+                  if (forceRefresh || !restoredFromCache || prebuiltTs > currentUpdated) {
                     hydrateState(prebuilt);
                     await localforage
                       .setItem(CONFIG.SNAPSHOT_KEY, prebuilt)
@@ -398,33 +399,44 @@ export const useAPWData = (initialProfileSlug?: string | null) => {
             batchSize: 6,
           });
           const failedCore = (rawPayloads.failedFeeds || []).filter(
-            (f) => f === "speedLiveFeed" || f === "skillLiveFeed" || f === "coaches",
+            (f) =>
+              f === "speedLiveFeed" ||
+              f === "skillLiveFeed" ||
+              f === "styleLiveFeed" ||
+              f === "speedCourses" ||
+              f === "skillCourses" ||
+              f === "coaches",
           );
           const prevStore = useDataStore.getState();
           const previousAthletes = Object.values(prevStore.bySlug);
           const computed = await computeStateWithFallback(rawPayloads, previousAthletes);
           const prevSpeed = prevStore.kpiStats?.totalSpeedRuns || 0;
           const prevSkill = prevStore.kpiStats?.totalSkillRuns || 0;
+          const prevSpots = prevStore.spots.length;
+          const prevSetters = prevStore.setters.length;
           const isDegradedFallback =
             failedCore.length > 0 ||
             (computed.kpiStats.totalSpeedRuns === 0 && computed.kpiStats.totalSkillRuns > 0) ||
             (prevSpeed >= 20 && computed.kpiStats.totalSpeedRuns < Math.floor(prevSpeed * 0.5)) ||
-            (prevSkill >= 10 && computed.kpiStats.totalSkillRuns < Math.floor(prevSkill * 0.5));
+            (prevSkill >= 10 && computed.kpiStats.totalSkillRuns < Math.floor(prevSkill * 0.5)) ||
+            (prevSpots >= 20 && computed.spots.length < Math.floor(prevSpots * 0.5)) ||
+            (prevSetters >= 10 && computed.setters.length < Math.floor(prevSetters * 0.5));
           if (
             !isDegradedFallback &&
-            (computed.allAthletes.length > 0 || prevStore.allAthletes.length === 0)
+            (computed.allAthletes.length > 0 || !prevStore.hasDirectoryHydrated)
           ) {
             hydrateState(computed);
-            await localforage
-              .setItem(CONFIG.SNAPSHOT_KEY, serializeSnapshot(computed))
-              .catch(() => {});
+            await Promise.all([
+              localforage.setItem(CONFIG.SNAPSHOT_KEY, serializeSnapshot(computed)).catch(() => {}),
+              localforage.removeItem(CONFIG.ETAG_KEY).catch(() => {}),
+            ]);
           } else {
             setFetchStatus({ isLoading: false, isSyncing: false, hasError: false });
           }
         }
       } catch (err: unknown) {
         const message = err instanceof Error ? err.message : "Failed to sync data";
-        const hasCachedData = useDataStore.getState().allAthletes.length > 0;
+        const hasCachedData = useDataStore.getState().hasDirectoryHydrated;
         setFetchStatus({
           isLoading: false,
           isSyncing: false,

@@ -1,7 +1,7 @@
 export type ThemeMode = "dark" | "light";
-export type AthleteType = "standard" | "premium";
 export type Track = "speed" | "skill" | "style";
 export type Gender = "men" | "women" | "open";
+export type ProfileSection = "players" | "setters" | "coaches";
 
 export interface RunLog {
   id: string;
@@ -13,7 +13,6 @@ export interface RunLog {
   city?: string;
   country?: string;
   flag?: string;
-  points?: number;
   videoUrl?: string;
   repeatIndex?: number;
 }
@@ -24,6 +23,65 @@ export interface CoachStats {
   speed: number;
   l2: number;
   total: number;
+}
+
+export interface SetterStats {
+  totalSets: number;
+  leadSets: number;
+  assistSets: number;
+  speedSets: number;
+  skillSets: number;
+  speedLeadSets: number;
+  skillLeadSets: number;
+  uniqueCities: number;
+  uniqueCountries: number;
+  cities?: string[];
+  countries?: string[];
+  latestSetDate?: string;
+}
+
+export interface SetterCourseLog {
+  spotId: string;
+  track: "speed" | "skill";
+  name: string;
+  role: "lead" | "assist";
+  dateSet: string;
+  timestamp?: number;
+  city: string;
+  state?: string;
+  country: string;
+  flag: string;
+  lat?: number;
+  lng?: number;
+  rulesUrl?: string;
+  googleMapsUrl?: string;
+  lengthMeters?: number;
+  courseType?: string;
+}
+
+export interface SpotRecord {
+  id: string;
+  slug: string;
+  track: "speed" | "skill";
+  name: string;
+  city: string;
+  state?: string;
+  country: string;
+  flag: string;
+  lat: number;
+  lng: number;
+  dateSet?: string;
+  leadSlugs: string[];
+  assistSlugs: string[];
+  leadNames: string[];
+  assistNames: string[];
+  rulesUrl?: string;
+  googleMapsUrl?: string;
+  lengthMeters?: number;
+  courseType?: string;
+  points?: number;
+  description?: string;
+  courseId?: number;
 }
 
 export interface CurriculumAssignment {
@@ -56,7 +114,6 @@ export interface AuditMilestone {
   timestamp?: number;
   track: "SPD" | "SKL" | "STL";
   courses: AuditCourseEntry[];
-  verifiedCount: number;
 }
 
 export interface Athlete {
@@ -64,7 +121,6 @@ export interface Athlete {
   slug: string;
   name: string;
   searchKey: string;
-  type: AthleteType;
   gender: Gender;
   flag?: string;
   totalRuns: number;
@@ -79,25 +135,32 @@ export interface Athlete {
   uniqueCountries: number;
   cities: string[];
   countries: string[];
+  homeCountry?: string;
   latestActivityDate?: string;
   coaching?: CoachStats;
+  setterStats?: SetterStats;
   foundations?: BeginnerCurriculum;
   videoProofCount?: number;
   courseSearchKey?: string;
+  coachSearchKey?: string;
+  setterSearchKey?: string;
   courseIds?: number[];
+  setterCourseIds?: number[];
   detailsLoaded?: boolean;
   runs: RunLog[];
   audits: AuditMilestone[];
+  setterCourses?: SetterCourseLog[];
 }
 
 export interface TickerEvent {
   id: string;
-  type: "run" | "milestone" | "foundations";
+  type: "run" | "milestone" | "foundations" | "spot";
   athleteSlug: string;
   athleteName: string;
   athleteFlag: string;
   track?: Track;
   milestoneLevel?: number;
+  spotId?: string;
   title: string;
   subtitle: string;
   date: string;
@@ -113,6 +176,7 @@ export interface TrendPoint {
 export interface KpiStats {
   totalPlayers: number;
   totalCoaches: number;
+  totalSetters?: number;
   totalRuns: number;
   totalClips?: number;
   totalSpeedRuns: number;
@@ -122,19 +186,23 @@ export interface KpiStats {
   totalCountries: number;
   totalCities: number;
   totalSpots: number;
+  mappedSpots?: number;
   totalFoundationsEarned: number;
   totalEtherAthletes: number;
   totalVideoProofs: number;
   runsTrend: TrendPoint[];
   playersTrend: TrendPoint[];
   countriesTrend: TrendPoint[];
+  spotsTrend?: TrendPoint[];
   coachesTrend: TrendPoint[];
 }
 
 export interface ComputedAPWState {
   players: Athlete[];
+  setters: Athlete[];
   coaches: Athlete[];
   allAthletes: Athlete[];
+  spots: SpotRecord[];
   courseIndex?: string[];
   courseLabels?: string[];
   recentEvents: TickerEvent[];
@@ -144,15 +212,16 @@ export interface ComputedAPWState {
 
 /**
  * Compact deduplicated wire format for /api/snapshot, snapshot.json, and IndexedDB.
- * Omits redundant `players` and `coaches` arrays (derived client-side from `allAthletes`).
+ * Omits redundant `players`, `setters`, and `coaches` arrays (derived client-side from `allAthletes`).
  * Version 4 supports lean directory snapshots (`isDirectory: true`) where per-athlete
- * `runs`, `audits`, and `foundations.assignments` are hydrated on demand via `/api/athletes/:slug`.
+ * `runs`, `audits`, `setterCourses`, and `foundations.assignments` are hydrated on demand via `/api/athletes/:slug`.
  */
 export interface SerializedAPWSnapshot {
   version: 3 | 4;
   isDirectory?: boolean;
   courseIndex?: string[];
   courseLabels?: string[];
+  spots?: SpotRecord[];
   allAthletes: Athlete[];
   recentEvents: TickerEvent[];
   kpiStats: KpiStats;

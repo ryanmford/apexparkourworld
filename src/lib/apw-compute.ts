@@ -6,29 +6,88 @@ import type {
   ComputedAPWState,
   CurriculumAssignment,
   KpiStats,
+  SetterCourseLog,
+  SpotRecord,
   TickerEvent,
   Track,
   TrendPoint,
 } from "../types.ts";
 import {
+  buildCoachSearchKey,
+  buildSetterSearchKey,
   calculateLevel,
   createSlug,
   derivePlayerAndCoachLists,
-  hydrateSnapshot,
   isSafeHttpUrl,
   normalizeForSearch,
+  normalizeSpotKey,
   resolveCountryFlag,
   resolveCountryFromFlag,
-  serializeDirectorySnapshot,
-  serializeSnapshot,
 } from "./apw-utils.ts";
 
-export {
-  derivePlayerAndCoachLists,
-  hydrateSnapshot,
-  serializeDirectorySnapshot,
-  serializeSnapshot,
-};
+export interface FeedIntegrityResult {
+  ok: boolean;
+  reason?: string;
+}
+
+/**
+ * Verifies that critical upstream Google Sheets feeds produced a non-degraded dataset
+ * before accepting a cold-boot server snapshot or publishing a static prerender build.
+ */
+export function validateMinimumFeedIntegrity(
+  payload: RawAPWPayloads,
+  state: ComputedAPWState,
+): FeedIntegrityResult {
+  const failed = new Set(payload.failedFeeds || []);
+  const criticalFailed = [
+    "speedCourses",
+    "skillCourses",
+    "speedLiveFeed",
+    "skillLiveFeed",
+    "styleLiveFeed",
+    "coaches",
+  ].filter((feed) => failed.has(feed));
+
+  if (criticalFailed.length > 0) {
+    return {
+      ok: false,
+      reason: `critical feeds failed (${criticalFailed.join(", ")})`,
+    };
+  }
+  if (state.allAthletes.length === 0) {
+    return { ok: false, reason: "0 athletes parsed" };
+  }
+  if (state.kpiStats.totalSpeedRuns === 0) {
+    return { ok: false, reason: "0 speed runs parsed" };
+  }
+  if (state.kpiStats.totalSkillRuns === 0) {
+    return { ok: false, reason: "0 skill runs parsed" };
+  }
+  if (state.coaches.length === 0) {
+    return { ok: false, reason: "0 coaches parsed" };
+  }
+  const hasCourseSheetData = Boolean(
+    payload.speedCoursesCsv.trim() || payload.skillCoursesCsv.trim(),
+  );
+  if (hasCourseSheetData) {
+    if (state.kpiStats.totalSpots === 0) {
+      return { ok: false, reason: "0 spots parsed from non-empty course sheets" };
+    }
+    const mentionsCoords = /coordinates|coords|lat/i.test(
+      `${payload.speedCoursesCsv.slice(0, 1500)}\n${payload.skillCoursesCsv.slice(0, 1500)}`,
+    );
+    if (mentionsCoords && state.spots.length === 0) {
+      return { ok: false, reason: "0 mappable GPS spots parsed from course sheets" };
+    }
+    const mentionsSetters = /leads|lead setter|assistants/i.test(
+      `${payload.speedCoursesCsv.slice(0, 1500)}\n${payload.skillCoursesCsv.slice(0, 1500)}`,
+    );
+    if (mentionsSetters && state.setters.length === 0) {
+      return { ok: false, reason: "0 setters parsed from course sheets" };
+    }
+  }
+  return { ok: true };
+}
 
 export interface RawAPWPayloads {
   speedCoursesCsv: string;
@@ -118,6 +177,143 @@ const extractSafeHttpUrl = (raw: string): string | undefined => {
     }
   }
   return isSafeHttpUrl(candidate) ? candidate : undefined;
+};
+
+const isValidLatLng = (lat: number, lng: number): boolean =>
+  Number.isFinite(lat) &&
+  Number.isFinite(lng) &&
+  lat >= -90 &&
+  lat <= 90 &&
+  lng >= -180 &&
+  lng <= 180 &&
+  !(lat === 0 && lng === 0);
+
+const parseDmsComponent = (
+  deg: string,
+  min: string,
+  sec: string,
+  hemi: string,
+): number | null => {
+  const d = Number(deg);
+  const m = Number(min || 0);
+  const s = Number(sec || 0);
+  if (!Number.isFinite(d) || !Number.isFinite(m) || !Number.isFinite(s) || m >= 60 || s >= 60) {
+    return null;
+  }
+  const abs = Math.abs(d) + m / 60 + s / 3600;
+  const dir = hemi.toUpperCase();
+  const sign = dir === "S" || dir === "W" || d < 0 ? -1 : 1;
+  return sign * abs;
+};
+
+export const parseCoordinates = (raw: string): { lat: number; lng: number } | null => {
+  const trimmed = (raw || "").trim().replace(/^\(\s*|\s*\)$/g, "").trim();
+  if (!trimmed || isPlaceholderValue(trimmed)) return null;
+
+  // 1. Standard decimal or hemisphere-annotated decimal: "39.7392, -104.9903" or "39.7392° N, 104.9903° W"
+  const decMatch = trimmed.match(
+    /^([+-]?\d+(?:\.\d+)?)\s*°?\s*([NS])?\s*[,;\s]\s*([+-]?\d+(?:\.\d+)?)\s*°?\s*([EW])?$/i,
+  );
+  if (decMatch) {
+    let lat = Number(decMatch[1]);
+    let lng = Number(decMatch[3]);
+    if (decMatch[2]) {
+      lat = decMatch[2].toUpperCase() === "S" ? -Math.abs(lat) : Math.abs(lat);
+    }
+    if (decMatch[4]) {
+      lng = decMatch[4].toUpperCase() === "W" ? -Math.abs(lng) : Math.abs(lng);
+    }
+    if (isValidLatLng(lat, lng)) {
+      return { lat, lng };
+    }
+  }
+
+  // 2. Degrees-Minutes-Seconds (DMS): 39°44'21.1"N 104°59'25.1"W
+  const dmsMatch = trimmed.match(
+    /^(\d{1,2})\s*°\s*(\d{1,2})\s*['′]\s*(\d{1,2}(?:\.\d+)?)\s*(?:["″]|'')?\s*([NS])\s*[,;\s]+\s*(\d{1,3})\s*°\s*(\d{1,2})\s*['′]\s*(\d{1,2}(?:\.\d+)?)\s*(?:["″]|'')?\s*([EW])$/i,
+  );
+  if (dmsMatch) {
+    const lat = parseDmsComponent(dmsMatch[1], dmsMatch[2], dmsMatch[3], dmsMatch[4]);
+    const lng = parseDmsComponent(dmsMatch[5], dmsMatch[6], dmsMatch[7], dmsMatch[8]);
+    if (lat !== null && lng !== null && isValidLatLng(lat, lng)) {
+      return { lat, lng };
+    }
+  }
+
+  return null;
+};
+
+export const extractCoordinatesFromMapsUrl = (
+  url: string | undefined,
+): { lat: number; lng: number } | null => {
+  if (!url) return null;
+  let decoded = url;
+  try {
+    decoded = decodeURIComponent(url);
+  } catch {
+    decoded = url;
+  }
+
+  // Prefer explicit pin coordinates (!3d<lat>!4d<lng>) over viewport center (@lat,lng)
+  const pinMatch = decoded.match(/!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)/);
+  if (pinMatch) {
+    const lat = Number(pinMatch[1]);
+    const lng = Number(pinMatch[2]);
+    if (isValidLatLng(lat, lng)) return { lat, lng };
+  }
+
+  const atMatch = decoded.match(/@(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)(?:,|\/|$)/);
+  if (atMatch) {
+    const lat = Number(atMatch[1]);
+    const lng = Number(atMatch[2]);
+    if (isValidLatLng(lat, lng)) return { lat, lng };
+  }
+
+  try {
+    const parsed = new URL(url);
+    for (const key of ["q", "query", "ll", "destination", "center"]) {
+      const val = parsed.searchParams.get(key);
+      if (val) {
+        const coords = parseCoordinates(val);
+        if (coords) return coords;
+      }
+    }
+  } catch {
+    // Ignore malformed URLs
+  }
+
+  return null;
+};
+
+const SETTER_PLACEHOLDER_RE = /^(?:tbd|unknown|none|n\/a|\?|-+|—+)$/i;
+
+export const splitSetterNames = (raw: string): string[] => {
+  const trimmed = (raw || "").trim();
+  if (!trimmed || isPlaceholderValue(trimmed)) return [];
+  const sanitized = trimmed.replace(/\bn\s*\/\s*a\b/gi, "");
+  const parts = sanitized.split(/[,&/;+|]+|\s+\band\b\s+/i);
+  const results: string[] = [];
+  const seen = new Set<string>();
+  for (const part of parts) {
+    const clean = part
+      .replace(/\((?:lead|assist|assistant|setter|co-setter|co-lead|guest)\b[^)]*\)/gi, "")
+      .replace(/^[@*\s]+|[*,.:;]+$/g, "")
+      .replace(/\s+/g, " ")
+      .trim();
+    if (
+      !clean ||
+      isPlaceholderValue(clean) ||
+      SETTER_PLACEHOLDER_RE.test(clean) ||
+      clean.toUpperCase() === "INTERIM TOP TIME"
+    ) {
+      continue;
+    }
+    const key = normalizeForSearch(clean);
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    results.push(clean);
+  }
+  return results;
 };
 
 const buildUtcDateResult = (
@@ -289,6 +485,7 @@ const parseFoundationsTab = (rows: string[][]): BeginnerCurriculum | null => {
 const EVENT_PRIORITY: Record<TickerEvent["type"], number> = {
   foundations: 3,
   milestone: 2,
+  spot: 1.5,
   run: 1,
 };
 
@@ -396,7 +593,6 @@ export function computeAPWState(
         slug,
         name: cleanName,
         searchKey: normKey,
-        type: "standard",
         gender: resolvedGender,
         totalRuns: 0,
         level: 0,
@@ -415,6 +611,7 @@ export function computeAPWState(
         detailsLoaded: true,
         runs: [],
         audits: [],
+        setterCourses: [],
       };
       athleteMap.set(cleanName, athlete);
       athleteNameLookup.set(lookupKey, cleanName);
@@ -432,20 +629,35 @@ export function computeAPWState(
     city: string;
     country: string;
     flag: string;
-    points?: number;
   };
 
+  interface ParsedCourseRecord {
+    track: "speed" | "skill";
+    name: string;
+    city: string;
+    state: string;
+    country: string;
+    flag: string;
+    coords: { lat: number; lng: number } | null;
+    dateSet: string;
+    dateSetTs: number;
+    rawLeads: string[];
+    rawAssists: string[];
+    rulesUrl?: string;
+    googleMapsUrl?: string;
+    lengthMeters?: number;
+    courseType?: string;
+    points?: number;
+    description?: string;
+  }
+
   const courseLocations = new Map<string, CourseMeta>();
+  const parsedCourseRecords: ParsedCourseRecord[] = [];
   const uniqueSpots = new Set<string>();
+  const seenCourseRows = new Set<string>();
   const countryFlags = new Map<string, string>();
 
-  const normalizeSpotKey = (raw: string): string =>
-    normalizeForSearch(raw)
-      .replace(/[.,;:!?]+$/g, "")
-      .replace(/\s+/g, " ")
-      .trim();
-
-  const parseCourses = (rows: string[][], track: Track) => {
+  const parseCourses = (rows: string[][], track: "speed" | "skill") => {
     const header = findHeaderRow(rows, [["course", "challenge"], ["city", "country"]]);
     if (!header) return;
 
@@ -454,7 +666,16 @@ export function computeAPWState(
     const stateCol = header.getCol(["state/province", "state", "province"]);
     const countryCol = header.getCol(["country"]);
     const flagCol = header.getCol(["flag", "🏴"]);
-    const pointsCol = header.getCol(["points"]);
+    const coordsCol = header.getCol(["coordinates", "coords", "lat, lng", "lat/lng"]);
+    const googleMapsCol = header.getCol(["google maps", "maps", "map link", "google maps link"]);
+    const lengthCol = header.getCol(["length (m)", "length", "distance (m)"]);
+    const typeCol = header.getCol(["type", "course type", "spot type"]);
+    const dateSetCol = header.getCol(["date set", "set date"]);
+    const leadsCol = header.getCol(["leads", "lead", "lead setter", "lead setters"]);
+    const assistsCol = header.getCol(["assistants", "assistant", "assists", "assistant setter", "assistant setters"]);
+    const rulesCol = header.getCol(["course rules", "rules", "rules video"]);
+    const pointsCol = header.getCol(["points", "pts"]);
+    const descCol = header.getCol(["description", "desc"]);
 
     for (let i = header.headerIdx + 1; i < rows.length; i++) {
       const row = rows[i];
@@ -464,13 +685,38 @@ export function computeAPWState(
       const city = getCell(row, cityCol);
       const state = getCell(row, stateCol);
       const country = getCell(row, countryCol);
+      const normSpot = normalizeSpotKey(courseName);
+      const normCity = normalizeForSearch(city);
+      const normCountry = normalizeForSearch(country);
+      const locSuffix = normCity || normCountry ? `:${normCity}:${normCountry}` : "";
+      const dedupeKey = normSpot ? `${track}:${normSpot}${locSuffix}` : "";
+      if (dedupeKey && seenCourseRows.has(dedupeKey)) {
+        continue;
+      }
+      if (dedupeKey) {
+        seenCourseRows.add(dedupeKey);
+        uniqueSpots.add(dedupeKey);
+      }
+
       const rawFlag = getCell(row, flagCol);
       const flag = resolveCountryFlag(country, rawFlag);
-      const rawPoints = getCell(row, pointsCol);
-      const parsedPoints = rawPoints ? Number(rawPoints) : NaN;
-
-      const normSpot = normalizeSpotKey(courseName);
-      if (normSpot) uniqueSpots.add(`${track}:${normSpot}`);
+      const googleMapsUrl = extractSafeHttpUrl(getCell(row, googleMapsCol));
+      const coords =
+        parseCoordinates(getCell(row, coordsCol)) ||
+        extractCoordinatesFromMapsUrl(googleMapsUrl);
+      const { formatted: dateSet, ts: dateSetTs } = parseSafeDate(getCell(row, dateSetCol));
+      const rawLeads = splitSetterNames(getCell(row, leadsCol));
+      const rawAssists = splitSetterNames(getCell(row, assistsCol));
+      const rulesUrl = extractSafeHttpUrl(getCell(row, rulesCol));
+      const rawLength = Number(getCell(row, lengthCol).replace(/[^0-9.]/g, ""));
+      const lengthMeters =
+        Number.isFinite(rawLength) && rawLength > 0 ? Math.round(rawLength) : undefined;
+      const rawType = getCell(row, typeCol);
+      const courseType = rawType && !isPlaceholderValue(rawType) ? rawType : undefined;
+      const rawPoints = Number(getCell(row, pointsCol));
+      const points = Number.isFinite(rawPoints) && rawPoints > 0 ? Math.round(rawPoints) : undefined;
+      const rawDesc = getCell(row, descCol);
+      const description = rawDesc && !isPlaceholderValue(rawDesc) ? rawDesc : undefined;
 
       if (country && flag) {
         const key = normalizeForSearch(country);
@@ -484,19 +730,44 @@ export function computeAPWState(
         city,
         country,
         flag,
-        points: Number.isFinite(parsedPoints) ? parsedPoints : undefined,
       };
 
       const courseKey = courseName.trim().toLowerCase();
       courseLocations.set(`${track}:${courseKey}`, meta);
+      if (normSpot) {
+        courseLocations.set(`${track}:norm:${normSpot}`, meta);
+      }
       if (!courseLocations.has(courseKey)) {
         courseLocations.set(courseKey, meta);
       }
+
+      parsedCourseRecords.push({
+        track,
+        name: courseName,
+        city,
+        state,
+        country,
+        flag,
+        coords,
+        dateSet,
+        dateSetTs,
+        rawLeads,
+        rawAssists,
+        rulesUrl,
+        googleMapsUrl,
+        lengthMeters,
+        courseType,
+        points,
+        description,
+      });
     }
   };
 
   parseCourses(speedCoursesRaw, "speed");
   parseCourses(skillCoursesRaw, "skill");
+
+  const hasCanonicalSpeedCourses = speedCoursesRaw.length > 1;
+  const hasCanonicalSkillCourses = skillCoursesRaw.length > 1;
 
   const processFeed = (feed: string[][], track: "speed" | "skill") => {
     const header = findHeaderRow(feed, [["player"], ["course", "challenge"]]);
@@ -510,7 +781,6 @@ export function computeAPWState(
         : header.getCol(["time", "status"]);
     const divisionCol = header.getCol(["division"]);
     const dateCol = header.getCol(["date"]);
-    const pointsCol = header.getCol(["points"]);
     const flagCol = header.getCol(["🏴", "flag"]);
     const videoCol = header.getCol(["video proof", "video", "video url", "proof", "clip", "link", "url"]);
 
@@ -538,14 +808,20 @@ export function computeAPWState(
       const division = getCell(row, divisionCol).toUpperCase();
       const rawDate = getCell(row, dateCol) || "?";
       const { formatted: formattedDate, ts } = parseSafeDate(rawDate);
-      const rawPoints = getCell(row, pointsCol);
-      const parsedPoints = rawPoints ? Number(rawPoints) : NaN;
       const rowFlag = getCell(row, flagCol).replace(/\s+/g, " ");
       const videoUrl = extractSafeHttpUrl(getCell(row, videoCol));
 
       const courseKey = course.trim().toLowerCase();
       const normSpot = normalizeSpotKey(course);
-      if (normSpot) uniqueSpots.add(`${track}:${normSpot}`);
+      const loc =
+        courseLocations.get(`${track}:${courseKey}`) ??
+        (normSpot ? courseLocations.get(`${track}:norm:${normSpot}`) : undefined) ??
+        courseLocations.get(courseKey);
+      const hasCanonicalList = track === "speed" ? hasCanonicalSpeedCourses : hasCanonicalSkillCourses;
+      // Only add spots from live feeds when the canonical course directory isn't loaded
+      if (normSpot && !hasCanonicalList) {
+        uniqueSpots.add(`${track}:${normSpot}`);
+      }
 
       const athlete = getOrCreateAthlete(player, division);
       if (athlete) {
@@ -562,9 +838,6 @@ export function computeAPWState(
           athlete.flag = rowFlag;
         }
 
-        const loc =
-          courseLocations.get(`${track}:${courseKey}`) ?? courseLocations.get(courseKey);
-
         athlete.runs.push({
           id: `run-${track}-${i}-${createSlug(course) || i}`,
           track,
@@ -575,7 +848,6 @@ export function computeAPWState(
           city: loc?.city || "",
           country: loc?.country || "",
           flag: loc?.flag || "",
-          points: Number.isFinite(parsedPoints) ? parsedPoints : loc?.points,
           videoUrl,
         });
       }
@@ -711,8 +983,14 @@ export function computeAPWState(
           const inferredFlag = resolveCountryFlag(rawCountry);
           if (inferredFlag) athlete.flag = inferredFlag;
         }
-        if (rawCountry && !athlete.countries.includes(rawCountry)) {
-          athlete.countries.push(rawCountry);
+        if (rawCountry) {
+          athlete.homeCountry = rawCountry;
+          if (!athlete.countries.includes(rawCountry)) {
+            athlete.countries.push(rawCountry);
+          }
+        } else if (athlete.flag && !athlete.homeCountry) {
+          const inferred = resolveCountryFromFlag(athlete.flag);
+          if (inferred) athlete.homeCountry = inferred;
         }
       }
     }
@@ -757,11 +1035,11 @@ export function computeAPWState(
 
   // Rankings (flags + divisions)
   const processRankings = (rankings: string[][], division: string) => {
-    const header = findHeaderRow(rankings, [["name"], ["flag"]]);
+    const header = findHeaderRow(rankings, [["name", "player"], ["flag", "🏴"]]);
     if (!header) return;
 
-    const nameCol = header.getCol(["name"]);
-    const flagCol = header.getCol(["flag"]);
+    const nameCol = header.getCol(["name", "player"]);
+    const flagCol = header.getCol(["flag", "🏴"]);
 
     for (let i = header.headerIdx + 1; i < rankings.length; i++) {
       const row = rankings[i];
@@ -794,13 +1072,18 @@ export function computeAPWState(
   const courseDict = new Map<string, number>();
   const courseIndex: string[] = [];
   const courseLabels: string[] = [];
-  const getCourseId = (normalizedCourse: string, displayLabel: string): number => {
-    const existing = courseDict.get(normalizedCourse);
+  const getCourseId = (
+    track: Track,
+    normalizedCourse: string,
+    displayLabel: string,
+  ): number => {
+    const dictKey = `${track}:${normalizedCourse}`;
+    const existing = courseDict.get(dictKey);
     if (existing !== undefined) return existing;
     const id = courseIndex.length;
     courseIndex.push(normalizedCourse);
     courseLabels.push(displayLabel || normalizedCourse);
-    courseDict.set(normalizedCourse, id);
+    courseDict.set(dictKey, id);
     return id;
   };
 
@@ -808,6 +1091,148 @@ export function computeAPWState(
   const runsByMonth = new Map<string, number>();
   const playersFirstMonth = new Map<string, string>();
   const countriesFirstMonth = new Map<string, string>();
+  const spotsFirstMonth = new Map<string, string>();
+  const spotKeyByName = new Map<string, string>();
+
+  // Pass 2: Link Setters & build mappable Spots AFTER Players/Coaches/Rankings so canonical casing
+  // and flags from live feeds always win over course-sheet spelling differences.
+  const spots: SpotRecord[] = [];
+  const spotSlugCount = new Map<string, number>();
+  const courseNameCounts = new Map<string, number>();
+  for (const record of parsedCourseRecords) {
+    const baseKey = `${record.track}:${normalizeSpotKey(record.name)}`;
+    courseNameCounts.set(baseKey, (courseNameCounts.get(baseKey) || 0) + 1);
+  }
+
+  for (const record of parsedCourseRecords) {
+    const normCourse = normalizeSpotKey(record.name);
+    const normCity = normalizeForSearch(record.city);
+    const normCountry = normalizeForSearch(record.country);
+    const locSuffix = normCity || normCountry ? `:${normCity}:${normCountry}` : "";
+    const uniqueSpotKey = normCourse ? `${record.track}:${normCourse}${locSuffix}` : "";
+    if (normCourse && uniqueSpotKey && !spotKeyByName.has(`${record.track}:${normCourse}`)) {
+      spotKeyByName.set(`${record.track}:${normCourse}`, uniqueSpotKey);
+    }
+
+    if (uniqueSpotKey && record.dateSetTs > 0 && /^\d{4}-\d{2}-\d{2}$/.test(record.dateSet)) {
+      const setMonth = record.dateSet.slice(0, 7);
+      if (!spotsFirstMonth.has(uniqueSpotKey) || setMonth < spotsFirstMonth.get(uniqueSpotKey)!) {
+        spotsFirstMonth.set(uniqueSpotKey, setMonth);
+      }
+    }
+
+    const hasNameCollision = (courseNameCounts.get(`${record.track}:${normCourse}`) || 0) > 1;
+    const baseSpotSlug =
+      createSlug(
+        hasNameCollision && record.city
+          ? `${record.track}-${record.name}-${record.city}`
+          : `${record.track}-${record.name}`,
+      ) || `${record.track}-spot-${spots.length + 1}`;
+    const existingSpotCount = spotSlugCount.get(baseSpotSlug) || 0;
+    const spotSlug =
+      existingSpotCount === 0 ? baseSpotSlug : `${baseSpotSlug}-${existingSpotCount + 1}`;
+    spotSlugCount.set(baseSpotSlug, existingSpotCount + 1);
+    const spotId = `spot-${spotSlug}`;
+
+    const courseId = normCourse
+      ? getCourseId(record.track, normCourse, record.name.trim())
+      : undefined;
+
+    const creditedOnCourse = new Set<string>();
+    const leadSlugs: string[] = [];
+    const leadNames: string[] = [];
+    const assistSlugs: string[] = [];
+    const assistNames: string[] = [];
+    let primarySetter: Athlete | null = null;
+
+    const creditSetter = (rawName: string, role: "lead" | "assist") => {
+      const athlete = getOrCreateAthlete(rawName, "");
+      if (!athlete || creditedOnCourse.has(athlete.slug)) return;
+      creditedOnCourse.add(athlete.slug);
+      if (!primarySetter) primarySetter = athlete;
+      if (role === "lead") {
+        leadSlugs.push(athlete.slug);
+        leadNames.push(athlete.name);
+      } else {
+        assistSlugs.push(athlete.slug);
+        assistNames.push(athlete.name);
+      }
+      if (!athlete.setterCourses) athlete.setterCourses = [];
+      const logEntry: SetterCourseLog = {
+        spotId,
+        track: record.track,
+        name: record.name,
+        role,
+        dateSet: record.dateSet,
+        timestamp: record.dateSetTs || undefined,
+        city: record.city,
+        state: record.state || undefined,
+        country: record.country,
+        flag: record.flag,
+        lat: record.coords?.lat,
+        lng: record.coords?.lng,
+        rulesUrl: record.rulesUrl,
+        googleMapsUrl: record.googleMapsUrl,
+        lengthMeters: record.lengthMeters,
+        courseType: record.courseType,
+      };
+      athlete.setterCourses.push(logEntry);
+    };
+
+    for (const leadName of record.rawLeads) {
+      creditSetter(leadName, "lead");
+    }
+    for (const assistName of record.rawAssists) {
+      creditSetter(assistName, "assist");
+    }
+
+    if (record.coords) {
+      spots.push({
+        id: spotId,
+        slug: spotSlug,
+        track: record.track,
+        name: record.name,
+        city: record.city,
+        state: record.state || undefined,
+        country: record.country,
+        flag: record.flag,
+        lat: record.coords.lat,
+        lng: record.coords.lng,
+        dateSet: record.dateSet !== "?" ? record.dateSet : undefined,
+        leadSlugs,
+        assistSlugs,
+        leadNames,
+        assistNames,
+        rulesUrl: record.rulesUrl,
+        googleMapsUrl: record.googleMapsUrl,
+        lengthMeters: record.lengthMeters,
+        courseType: record.courseType,
+        points: record.points,
+        description: record.description,
+        courseId,
+      });
+    }
+
+    // Surface newly set courses in the live ticker & recent activity feed
+    if (record.dateSetTs > 0 && primarySetter) {
+      const setterAthlete: Athlete = primarySetter;
+      const locLabel = record.city || record.country || "Spot";
+      tickerCandidates.push({
+        id: `spot-set-${spotId}`,
+        type: "spot",
+        athleteSlug: setterAthlete.slug,
+        athleteName: setterAthlete.name,
+        athleteFlag: setterAthlete.flag || record.flag || "",
+        track: record.track,
+        spotId: record.coords ? spotId : undefined,
+        title: `Set ${record.name}`,
+        subtitle: `${record.track.toUpperCase()} · ${locLabel}`,
+        date: record.dateSet,
+        timestamp: record.dateSetTs + 500,
+        videoUrl: record.rulesUrl,
+      });
+    }
+  }
 
   let totalSpeedRuns = 0;
   let totalSkillRuns = 0;
@@ -839,7 +1264,6 @@ export function computeAPWState(
       athlete.skillLevel >= 100 ||
       athlete.styleLevel >= 100
     ) {
-      athlete.type = "premium";
       totalEtherAthletes += 1;
     }
 
@@ -860,7 +1284,7 @@ export function computeAPWState(
     }
 
     const citySet = new Set<string>();
-    const countrySet = new Set<string>();
+    const countrySet = new Set<string>(athlete.countries);
     const courseSearchSet = new Set<string>();
     const courseIdSet = new Set<number>();
 
@@ -902,10 +1326,10 @@ export function computeAPWState(
     for (const { run, ts } of sortedRuns) {
       const formatted = run.date;
       if (run.course) {
-        const normCourse = normalizeForSearch(run.course);
+        const normCourse = normalizeSpotKey(run.course);
         if (normCourse) {
           courseSearchSet.add(normCourse);
-          courseIdSet.add(getCourseId(normCourse, run.course.trim()));
+          courseIdSet.add(getCourseId(run.track, normCourse, run.course.trim()));
         }
         if (run.track === "speed" || run.track === "skill") {
           const repeatKey = `${run.track}:${run.course.trim().toLowerCase()}`;
@@ -938,6 +1362,20 @@ export function computeAPWState(
         if (run.country) {
           if (!countriesFirstMonth.has(run.country) || monthKey < countriesFirstMonth.get(run.country)!) {
             countriesFirstMonth.set(run.country, monthKey);
+          }
+        }
+        if (run.course) {
+          const normSpot = normalizeSpotKey(run.course);
+          const rawSpotKey = normSpot ? `${run.track}:${normSpot}` : "";
+          const resolvedSpotKey = rawSpotKey
+            ? uniqueSpots.has(rawSpotKey)
+              ? rawSpotKey
+              : spotKeyByName.get(rawSpotKey) || ""
+            : "";
+          if (resolvedSpotKey && uniqueSpots.has(resolvedSpotKey)) {
+            if (!spotsFirstMonth.has(resolvedSpotKey) || monthKey < spotsFirstMonth.get(resolvedSpotKey)!) {
+              spotsFirstMonth.set(resolvedSpotKey, monthKey);
+            }
           }
         }
         if (ts > latestTs) {
@@ -984,17 +1422,12 @@ export function computeAPWState(
             videoUrl: item.videoUrl,
           };
         });
-        const verifiedCount = coursesForAudit.filter(
-          (c) => Boolean(c.videoUrl) || (c.date && c.date !== "?"),
-        ).length;
-
         audits.push({
           level: trackLevelAfter,
           date: formatted,
           timestamp: ts,
           track: trackAbbr,
           courses: coursesForAudit,
-          verifiedCount,
         });
 
         if (ts > 0 && trackLevelAfter >= 10) {
@@ -1047,7 +1480,7 @@ export function computeAPWState(
         athleteSlug: athlete.slug,
         athleteName: athlete.name,
         athleteFlag: athlete.flag || "",
-        title: "Earned Foundations Badge (26/26)",
+        title: "Earned Foundations (26/26)",
         subtitle: "Verified Beginner Curriculum",
         date: latestProof?.parsed.formatted || "Verified",
         timestamp: fTs || 1,
@@ -1055,11 +1488,98 @@ export function computeAPWState(
       });
     }
 
-    // Derive fallback country from nationality flag for coach-only profiles with 0 runs
-    if (countrySet.size === 0 && athlete.flag) {
+    // Finalize Setter stats & chronological setter course log (newest first)
+    const setterCourses = athlete.setterCourses || [];
+    if (setterCourses.length > 0) {
+      setterCourses.sort((a, b) => {
+        const tsDiff = (b.timestamp || 0) - (a.timestamp || 0);
+        if (tsDiff !== 0) return tsDiff;
+        return a.name.localeCompare(b.name);
+      });
+      const setterCitySet = new Set<string>();
+      const setterCountrySet = new Set<string>();
+      let leadSets = 0;
+      let assistSets = 0;
+      let speedSets = 0;
+      let skillSets = 0;
+      let speedLeadSets = 0;
+      let skillLeadSets = 0;
+      let latestSetTs = 0;
+      let latestSetDate: string | undefined;
+
+      for (const sc of setterCourses) {
+        if (sc.role === "lead") {
+          leadSets += 1;
+          if (sc.track === "speed") speedLeadSets += 1;
+          else skillLeadSets += 1;
+        } else {
+          assistSets += 1;
+        }
+        if (sc.track === "speed") speedSets += 1;
+        else skillSets += 1;
+        if (sc.city) setterCitySet.add(sc.city);
+        if (sc.country) setterCountrySet.add(sc.country);
+        if (sc.timestamp && sc.timestamp > latestSetTs) {
+          latestSetTs = sc.timestamp;
+          latestSetDate = sc.dateSet;
+        }
+        if (!athlete.flag && sc.flag) {
+          athlete.flag = sc.flag;
+        }
+      }
+
+      const sortedSetterCities = Array.from(setterCitySet).sort();
+      const sortedSetterCountries = Array.from(setterCountrySet).sort();
+
+      athlete.setterStats = {
+        totalSets: leadSets + assistSets,
+        leadSets,
+        assistSets,
+        speedSets,
+        skillSets,
+        speedLeadSets,
+        skillLeadSets,
+        uniqueCities: sortedSetterCities.length,
+        uniqueCountries: sortedSetterCountries.length,
+        cities: sortedSetterCities,
+        countries: sortedSetterCountries,
+        latestSetDate,
+      };
+      athlete.setterCourses = setterCourses;
+
+      // Seed geography for setter-only profiles so country filters and passport headers work cleanly
+      if (athlete.totalRuns === 0) {
+        setterCitySet.forEach((c) => citySet.add(c));
+        setterCountrySet.forEach((c) => countrySet.add(c));
+        if (latestSetTs > latestTs && latestSetDate) {
+          latestTs = latestSetTs;
+          latestDateStr = latestSetDate;
+        }
+      }
+    } else {
+      athlete.setterCourses = undefined;
+    }
+
+    // Derive homeCountry from nationality flag when absent so coaches who logged runs abroad keep their home region
+    if (!athlete.homeCountry && athlete.flag) {
       const inferredCountry = resolveCountryFromFlag(athlete.flag);
       if (inferredCountry) {
-        countrySet.add(inferredCountry);
+        athlete.homeCountry = inferredCountry;
+      }
+    }
+    if (athlete.coaching && athlete.homeCountry) {
+      countrySet.add(athlete.homeCountry);
+    } else if (countrySet.size === 0 && athlete.homeCountry) {
+      countrySet.add(athlete.homeCountry);
+    }
+
+    const setterCourseIdSet = new Set<number>();
+    if (athlete.setterCourses && athlete.setterCourses.length > 0) {
+      for (const sc of athlete.setterCourses) {
+        const normSc = normalizeSpotKey(sc.name);
+        if (normSc) {
+          setterCourseIdSet.add(getCourseId(sc.track, normSc, sc.name.trim()));
+        }
       }
     }
 
@@ -1071,7 +1591,21 @@ export function computeAPWState(
     athlete.audits = audits;
     athlete.videoProofCount = athleteVideoProofs;
     athlete.courseSearchKey = Array.from(courseSearchSet).join(" ");
+    athlete.coachSearchKey = athlete.coaching
+      ? buildCoachSearchKey(athlete.name, athlete.coaching, athlete.cities, athlete.countries)
+      : "";
+    athlete.setterSearchKey = athlete.setterStats
+      ? buildSetterSearchKey(
+          athlete.name,
+          athlete.setterStats,
+          (athlete.setterCourses || []).map((c) => c.name),
+          athlete.setterStats.cities || athlete.cities,
+          athlete.setterStats.countries || athlete.countries,
+        )
+      : "";
     athlete.courseIds = courseIdSet.size > 0 ? Array.from(courseIdSet) : undefined;
+    athlete.setterCourseIds =
+      setterCourseIdSet.size > 0 ? Array.from(setterCourseIdSet) : undefined;
     athlete.detailsLoaded = true;
     athlete.searchKey = normalizeForSearch(
       [athlete.name, ...athlete.cities, ...athlete.countries].join(" "),
@@ -1079,7 +1613,7 @@ export function computeAPWState(
   });
 
   const allAthletes = Array.from(athleteMap.values());
-  const { players, coaches } = derivePlayerAndCoachLists(allAthletes);
+  const { players, setters, coaches } = derivePlayerAndCoachLists(allAthletes);
   const recentEvents = deduplicateRecentEvents(tickerCandidates, 40);
 
   // Build cumulative trend points across the last 8 active months for sparklines.
@@ -1115,6 +1649,11 @@ export function computeAPWState(
     countriesByFirstMonth.set(m, (countriesByFirstMonth.get(m) || 0) + 1);
   });
 
+  const spotsByFirstMonth = new Map<string, number>();
+  spotsFirstMonth.forEach((m) => {
+    spotsByFirstMonth.set(m, (spotsByFirstMonth.get(m) || 0) + 1);
+  });
+
   const coachesTrend: TrendPoint[] = [
     { label: "LVL 1", value: coaches.filter((c) => (c.coaching?.l1 || 0) >= 100).length },
     { label: "STR", value: coaches.filter((c) => (c.coaching?.strength || 0) >= 100).length },
@@ -1128,6 +1667,7 @@ export function computeAPWState(
   const kpiStats: KpiStats = {
     totalPlayers: players.length,
     totalCoaches: coaches.length,
+    totalSetters: setters.length,
     totalRuns,
     totalClips,
     totalSpeedRuns,
@@ -1137,19 +1677,23 @@ export function computeAPWState(
     totalCountries: globalCountries.size,
     totalCities: globalCities.size,
     totalSpots: uniqueSpots.size,
+    mappedSpots: spots.length,
     totalFoundationsEarned,
     totalEtherAthletes,
     totalVideoProofs,
     runsTrend: buildCumulativeTrend(runsByMonth, totalClips),
     playersTrend: buildCumulativeTrend(playersByFirstMonth, players.length),
     countriesTrend: buildCumulativeTrend(countriesByFirstMonth, globalCountries.size),
+    spotsTrend: buildCumulativeTrend(spotsByFirstMonth, uniqueSpots.size),
     coachesTrend,
   };
 
   return {
     players,
+    setters,
     coaches,
     allAthletes,
+    spots,
     courseIndex,
     courseLabels,
     recentEvents,

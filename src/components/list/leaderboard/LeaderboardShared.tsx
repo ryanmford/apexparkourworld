@@ -8,22 +8,51 @@ import {
 } from "../../../lib/apw-utils";
 import type { Athlete } from "../../../types";
 
-export type LeaderboardMode = "players" | "coaches";
+export type LeaderboardMode = "players" | "setters" | "coaches";
 export type PlayerSortColumn = "speed" | "skill" | "style" | "total";
+export type SetterSortColumn = "total" | "leads" | "speed" | "skill" | "countries" | "cities";
 export type CoachSortColumn = "certs" | "l1" | "strength" | "speed" | "l2";
 export type DivisionFilter = "all" | "men" | "women";
+export type SetterTrackFilter = "all" | "speed" | "skill";
+export type SetterRoleFilter = "all" | "lead";
 
 export const getSortMetric = (
   athlete: Athlete,
   mode: LeaderboardMode,
   playerSort: PlayerSortColumn,
   coachSort: CoachSortColumn,
+  setterSort: SetterSortColumn = "total",
+  setterTrackFilter: SetterTrackFilter = "all",
+  setterRoleFilter: SetterRoleFilter = "all",
 ): number => {
   if (mode === "players") {
     if (playerSort === "speed") return athlete.speedRuns;
     if (playerSort === "skill") return athlete.skillRuns;
     if (playerSort === "style") return athlete.styleRuns;
     return athlete.totalRuns;
+  }
+  if (mode === "setters") {
+    const s = athlete.setterStats;
+    if (!s) return 0;
+    if (setterSort === "leads") {
+      if (setterTrackFilter === "speed") return s.speedLeadSets;
+      if (setterTrackFilter === "skill") return s.skillLeadSets;
+      return s.leadSets;
+    }
+    if (setterSort === "speed") {
+      return setterRoleFilter === "lead" ? s.speedLeadSets : s.speedSets;
+    }
+    if (setterSort === "skill") {
+      return setterRoleFilter === "lead" ? s.skillLeadSets : s.skillSets;
+    }
+    if (setterSort === "countries") return s.uniqueCountries;
+    if (setterSort === "cities") return s.uniqueCities;
+    if (setterTrackFilter === "speed" && setterRoleFilter === "lead") return s.speedLeadSets;
+    if (setterTrackFilter === "skill" && setterRoleFilter === "lead") return s.skillLeadSets;
+    if (setterTrackFilter === "speed") return s.speedSets;
+    if (setterTrackFilter === "skill") return s.skillSets;
+    if (setterRoleFilter === "lead") return s.leadSets;
+    return s.totalSets;
   }
   const c = athlete.coaching;
   if (!c) return 0;
@@ -45,7 +74,7 @@ export const SortButton: React.FC<{
     onClick={onClick}
     aria-pressed={active}
     className={cn(
-      "inline-flex items-center gap-0.5 text-xs font-display font-bold uppercase tracking-wider transition-colors cursor-pointer whitespace-nowrap min-h-[44px] px-1.5",
+      "group/sort inline-flex items-center gap-0.5 text-xs font-display font-bold uppercase tracking-wider transition-colors cursor-pointer whitespace-nowrap min-h-[44px] px-2 rounded-lg hover:bg-zinc-200/60 dark:hover:bg-white/[0.06]",
       align === "right" ? "justify-end" : "justify-center",
       active
         ? "text-zinc-950 dark:text-white"
@@ -53,7 +82,13 @@ export const SortButton: React.FC<{
     )}
   >
     <span>{label}</span>
-    {active && <ChevronDown className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />}
+    <ChevronDown
+      className={cn(
+        "w-3.5 h-3.5 shrink-0 transition-opacity",
+        active ? "opacity-100" : "opacity-0 group-hover/sort:opacity-55",
+      )}
+      aria-hidden="true"
+    />
   </button>
 ));
 
@@ -71,7 +106,7 @@ export const StatCircle: React.FC<{ value: number; isPercent?: boolean }> = Reac
               ? value === 0
                 ? "Not started"
                 : `${cfg.label} (${value}%)`
-              : `${cfg.emoji} ${cfg.label} (LVL ${value})`
+              : `${cfg.label} (LVL ${value})`
         }
         className={cn(
           "inline-flex items-center justify-center w-8 h-8 rounded-full border font-mono font-bold tabular-nums shrink-0",

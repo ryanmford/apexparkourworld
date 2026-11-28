@@ -3,17 +3,26 @@ import type {
   CoachStats,
   ComputedAPWState,
   KpiStats,
+  ProfileSection,
   RunLog,
   SerializedAPWSnapshot,
+  SetterCourseLog,
+  SetterStats,
+  SpotRecord,
   ThemeMode,
   TickerEvent,
   Track,
 } from "../types.ts";
 
 export const CONFIG = {
-  SNAPSHOT_KEY: "apw_snapshot_vault_v3",
-  ETAG_KEY: "apw_snapshot_etag_v3",
-  LEGACY_CACHE_KEYS: ["apw_snapshot_vault_v2", "apw_snapshot_etag_v2"],
+  SNAPSHOT_KEY: "apw_snapshot_vault_v4",
+  ETAG_KEY: "apw_snapshot_etag_v4",
+  LEGACY_CACHE_KEYS: [
+    "apw_snapshot_vault_v2",
+    "apw_snapshot_etag_v2",
+    "apw_snapshot_vault_v3",
+    "apw_snapshot_etag_v3",
+  ],
   THEME_KEY: "apw_theme_v1",
   REFRESH_INTERVAL_MS: 2 * 60 * 1000,
   SPEED_SHEET_ID: "1DcLZyAO2QZij_176vsC7_rWWTVbxwt8X9Jw7YWM_7j4",
@@ -38,8 +47,9 @@ export const CONFIG = {
   },
   MISSION: {
     COUNTRIES_GOAL: 100,
+    PLAYERS_GOAL: 1000,
     SPOTS_GOAL: 1000,
-    PLAYERS_GOAL: 10000,
+    CLIPS_GOAL: 10000,
   },
 } as const;
 
@@ -559,6 +569,50 @@ export const buildAthleteLocations = (
   };
 };
 
+export const buildSetterLocations = (
+  setterCourses: SetterCourseLog[],
+  spots: SpotRecord[],
+  athleteSlug: string,
+  fallbackCountries: string[] = [],
+  fallbackCities: string[] = [],
+): AthleteLocationsSummary => {
+  const pseudoRuns: RunLog[] = [];
+  if (setterCourses.length > 0) {
+    for (const sc of setterCourses) {
+      pseudoRuns.push({
+        id: sc.spotId,
+        track: sc.track,
+        date: sc.dateSet || "",
+        timestamp: sc.timestamp,
+        course: sc.name,
+        location: [sc.city, sc.state, sc.country].filter(Boolean).join(", "),
+        city: sc.city,
+        country: sc.country,
+        flag: sc.flag,
+        videoUrl: sc.rulesUrl,
+      });
+    }
+  } else if (athleteSlug && spots.length > 0) {
+    for (const spot of spots) {
+      if (spot.leadSlugs.includes(athleteSlug) || spot.assistSlugs.includes(athleteSlug)) {
+        pseudoRuns.push({
+          id: spot.id,
+          track: spot.track,
+          date: spot.dateSet || "",
+          course: spot.name,
+          location: [spot.city, spot.state, spot.country].filter(Boolean).join(", "),
+          city: spot.city,
+          country: spot.country,
+          flag: spot.flag,
+          videoUrl: spot.rulesUrl,
+        });
+      }
+    }
+  }
+
+  return buildAthleteLocations(pseudoRuns, fallbackCountries, fallbackCities);
+};
+
 export const createSlug = (name: string): string => {
   if (!name) return "";
   return String(name)
@@ -589,9 +643,13 @@ export const getGlobalTotalClips = (
 ): number => kpi.totalClips ?? kpi.totalRuns + (kpi.totalFoundationsProofs || 0);
 
 export const getAthleteDefaultSection = (
-  athlete: Pick<Athlete, "totalRuns" | "coaching">,
-): "players" | "coaches" =>
-  athlete.totalRuns === 0 && Boolean(athlete.coaching) ? "coaches" : "players";
+  athlete: Pick<Athlete, "totalRuns" | "coaching" | "setterStats">,
+): ProfileSection => {
+  if (athlete.totalRuns > 0) return "players";
+  if (athlete.coaching) return "coaches";
+  if ((athlete.setterStats?.totalSets || 0) > 0) return "setters";
+  return "players";
+};
 
 export interface LevelConfig {
   label: string;
@@ -779,23 +837,6 @@ export const getTrackBelt = (
   };
 };
 
-export const getHighestPlayerBelt = (
-  athlete: Pick<Athlete, "speedLevel" | "skillLevel" | "styleLevel">,
-): HighestBeltBadge | null => {
-  const candidates = [
-    { level: athlete.speedLevel, trackLabel: "Speed" },
-    { level: athlete.skillLevel, trackLabel: "Skill" },
-    { level: athlete.styleLevel, trackLabel: "Style" },
-  ];
-  const best = candidates.reduce((acc, curr) => (curr.level > acc.level ? curr : acc), candidates[0]);
-  if (best.level <= 0) return null;
-  return {
-    level: best.level,
-    trackLabel: best.trackLabel,
-    config: getLevelConfig(best.level),
-  };
-};
-
 export type CoachCertId = "l1" | "strength" | "speed" | "l2";
 
 export interface CoachCertTrack {
@@ -926,21 +967,92 @@ export const formatCoachCredentials = (
   return "Coach on record";
 };
 
-export const getHighestCoachBelt = (coaching?: CoachStats): HighestBeltBadge | null => {
-  if (!coaching) return null;
-  const candidates = [
-    { level: coaching.l1, trackLabel: "LVL 1" },
-    { level: coaching.strength, trackLabel: "Strength" },
-    { level: coaching.speed, trackLabel: "Speed" },
-    { level: coaching.l2, trackLabel: "LVL 2" },
-  ];
-  const best = candidates.reduce((acc, curr) => (curr.level > acc.level ? curr : acc), candidates[0]);
-  if (best.level <= 0) return null;
-  return {
-    level: best.level,
-    trackLabel: best.trackLabel,
-    config: getLevelConfig(best.level),
-  };
+export const buildCoachSearchKey = (
+  name: string,
+  coaching?: CoachStats,
+  cities: string[] = [],
+  countries: string[] = [],
+): string => {
+  if (!coaching) return "";
+  const summary = getCoachCertSummary(coaching);
+  const trackTerms: string[] = [];
+  if (summary) {
+    for (const t of summary.tracks) {
+      if (t.earned) {
+        trackTerms.push(t.label, t.compactLabel, `${t.label} certified`, "certified");
+        if (t.id === "l1") trackTerms.push("l1", "level 1");
+        if (t.id === "l2") trackTerms.push("l2", "level 2");
+      } else if (t.inProgress) {
+        trackTerms.push(t.label, t.compactLabel, "in progress");
+        if (t.id === "l1") trackTerms.push("l1", "level 1");
+        if (t.id === "l2") trackTerms.push("l2", "level 2");
+      }
+    }
+  }
+  return normalizeForSearch(
+    [
+      "coach",
+      name,
+      formatCoachCredentials(coaching, { includeInProgress: true }),
+      ...trackTerms,
+      ...cities,
+      ...countries,
+    ].join(" "),
+  );
+};
+
+export const compareSettersByRecord = (a: Athlete, b: Athlete): number => {
+  const sa = a.setterStats;
+  const sb = b.setterStats;
+  const totalDiff = (sb?.totalSets || 0) - (sa?.totalSets || 0);
+  if (totalDiff !== 0) return totalDiff;
+  const leadDiff = (sb?.leadSets || 0) - (sa?.leadSets || 0);
+  if (leadDiff !== 0) return leadDiff;
+  const cityDiff = (sb?.uniqueCities || 0) - (sa?.uniqueCities || 0);
+  if (cityDiff !== 0) return cityDiff;
+  const dateDiff = (sb?.latestSetDate || "").localeCompare(sa?.latestSetDate || "");
+  if (dateDiff !== 0) return dateDiff;
+  return a.name.localeCompare(b.name);
+};
+
+export const formatSetterSummary = (
+  stats?: SetterStats,
+  options?: { compact?: boolean },
+): string => {
+  if (!stats || stats.totalSets <= 0) return "";
+  const compact = Boolean(options?.compact);
+  const noun = stats.totalSets === 1 ? "set" : "sets";
+  if (compact) {
+    return `${stats.totalSets} ${noun} (${stats.leadSets}L · ${stats.assistSets}A)`;
+  }
+  const parts: string[] = [];
+  if (stats.leadSets > 0) parts.push(`${stats.leadSets} lead`);
+  if (stats.assistSets > 0) parts.push(`${stats.assistSets} assist`);
+  return `${stats.totalSets} ${noun}${parts.length > 0 ? ` · ${parts.join(", ")}` : ""}`;
+};
+
+export const normalizeSpotKey = (raw: string): string =>
+  normalizeForSearch(raw)
+    .replace(/[.,;:!?]+$/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+
+export const buildSetterSearchKey = (
+  name: string,
+  stats?: SetterStats,
+  courseNames: string[] = [],
+  cities: string[] = [],
+  countries: string[] = [],
+): string => {
+  if (!stats || stats.totalSets <= 0) return "";
+  const roleTerms: string[] = ["setter", "course setter"];
+  if (stats.leadSets > 0) roleTerms.push("lead", "lead setter");
+  if (stats.assistSets > 0) roleTerms.push("assist", "assistant");
+  if (stats.speedSets > 0) roleTerms.push("speed");
+  if (stats.skillSets > 0) roleTerms.push("skill");
+  return normalizeForSearch(
+    [name, ...roleTerms, ...courseNames, ...cities, ...countries].join(" "),
+  );
 };
 
 export const getEventMilestoneLevel = (ev: Pick<TickerEvent, "type" | "milestoneLevel" | "title">): number | null => {
@@ -958,7 +1070,7 @@ export const getTrackTextColor = (
   if (track === "speed" || track === "SPD") return "text-blue-600 dark:text-blue-400";
   if (track === "skill" || track === "SKL") return "text-purple-600 dark:text-purple-400";
   if (track === "style" || track === "STL") return "text-orange-600 dark:text-orange-400";
-  if (track === "foundations" || track === "FND") return "text-green-600 dark:text-green-400";
+  if (track === "foundations" || track === "FND") return "text-emerald-600 dark:text-emerald-400";
   return "text-zinc-500 dark:text-zinc-400";
 };
 
@@ -974,9 +1086,10 @@ export const getNextBeltTarget = (currentLevel: number) => {
     };
   }
   const nextThreshold = currentLevel === 0 ? 1 : Math.floor(currentLevel / 10) * 10 + 10;
-  const prevThreshold = currentLevel === 0 ? 0 : currentLevel < 10 ? 1 : Math.floor(currentLevel / 10) * 10;
+  const prevThreshold = currentLevel < 10 ? 0 : Math.floor(currentLevel / 10) * 10;
   const span = Math.max(1, nextThreshold - prevThreshold);
-  const progressPct = currentLevel === 0 ? 0 : Math.min(100, Math.round(((currentLevel - prevThreshold) / span) * 100));
+  const progressPct =
+    currentLevel === 0 ? 0 : Math.min(100, Math.round(((currentLevel - prevThreshold) / span) * 100));
 
   return {
     isMax: false,
@@ -1131,8 +1244,8 @@ export const resolveVideoEmbed = (url: string | null | undefined): VideoEmbedSpe
     }
   }
 
-  // 6. Direct HTML5 video files
-  if (/\.(mp4|webm|mov|m4v)$/i.test(pathname)) {
+  // 6. Direct HTML5 video files (HTTPS only to prevent mixed-content blocking)
+  if (parsed.protocol === "https:" && /\.(mp4|webm|mov|m4v)$/i.test(pathname)) {
     return {
       kind: "video",
       src: parsed.href,
@@ -1171,6 +1284,7 @@ export const pickDeterministic = <T,>(items: T[], salt: number): T | null => {
 
 export function derivePlayerAndCoachLists(allAthletes: Athlete[]): {
   players: Athlete[];
+  setters: Athlete[];
   coaches: Athlete[];
 } {
   const players = allAthletes
@@ -1183,11 +1297,15 @@ export function derivePlayerAndCoachLists(allAthletes: Athlete[]): {
         b.styleRuns - a.styleRuns,
     );
 
+  const setters = allAthletes
+    .filter((a) => (a.setterStats?.totalSets || 0) > 0)
+    .sort(compareSettersByRecord);
+
   const coaches = allAthletes
     .filter((a) => Boolean(a.coaching))
     .sort((a, b) => compareCoachesByCredentials(a.coaching!, b.coaching!));
 
-  return { players, coaches };
+  return { players, setters, coaches };
 }
 
 export function serializeSnapshot(state: ComputedAPWState): SerializedAPWSnapshot {
@@ -1196,6 +1314,7 @@ export function serializeSnapshot(state: ComputedAPWState): SerializedAPWSnapsho
     isDirectory: false,
     courseIndex: state.courseIndex,
     courseLabels: state.courseLabels,
+    spots: state.spots,
     allAthletes: state.allAthletes,
     recentEvents: state.recentEvents,
     kpiStats: state.kpiStats,
@@ -1205,56 +1324,98 @@ export function serializeSnapshot(state: ComputedAPWState): SerializedAPWSnapsho
 
 /**
  * Lean wire format for server `/api/snapshot`: strips per-run logs, milestone audits,
- * and individual Foundations assignment rows while preserving every leaderboard,
- * KPI, HOF, and global-search scalar. Deduplicates course strings into shared
- * `courseIndex` / `courseLabels` dictionaries referenced by integer `courseIds` per athlete.
+ * setter course detail arrays, and individual Foundations assignment rows while preserving
+ * every leaderboard, map spot, KPI, HOF, and global-search scalar. Deduplicates course strings
+ * into shared `courseIndex` / `courseLabels` dictionaries referenced by integer `courseIds`.
  */
 export function serializeDirectorySnapshot(state: ComputedAPWState): SerializedAPWSnapshot {
   const courseDict = new Map<string, number>();
   const courseIndex: string[] = [];
   const courseLabels: string[] = [];
 
-  const getCourseId = (normalizedCourse: string, displayLabel: string): number => {
-    const existing = courseDict.get(normalizedCourse);
+  const getCourseId = (
+    dictKey: string,
+    normalizedCourse: string,
+    displayLabel: string,
+  ): number => {
+    const existing = courseDict.get(dictKey);
     if (existing !== undefined) return existing;
     const id = courseIndex.length;
     courseIndex.push(normalizedCourse);
     courseLabels.push(displayLabel || normalizedCourse);
-    courseDict.set(normalizedCourse, id);
+    courseDict.set(dictKey, id);
     return id;
   };
 
+  // Preserve canonical courseIndex IDs 1:1 whenever already computed so /api/snapshot
+  // and /api/athletes/:slug share an identical courseId dictionary without drift.
+  const preserveExistingIndex =
+    Array.isArray(state.courseIndex) && state.courseIndex.length > 0;
+  if (preserveExistingIndex && state.courseIndex) {
+    for (let i = 0; i < state.courseIndex.length; i++) {
+      const norm = state.courseIndex[i] || "";
+      const label = state.courseLabels?.[i] || norm;
+      getCourseId(`__id:${i}`, norm, label);
+    }
+  }
+
   const leanAthletes: Athlete[] = state.allAthletes.map((a) => {
     const courseIdSet = new Set<number>();
-    if (Array.isArray(a.runs) && a.runs.length > 0) {
+    const setterCourseIdSet = new Set<number>();
+
+    if (preserveExistingIndex && Array.isArray(a.courseIds) && a.courseIds.length > 0) {
+      for (const oldId of a.courseIds) {
+        if (oldId >= 0 && oldId < courseIndex.length) {
+          courseIdSet.add(oldId);
+        }
+      }
+    } else if (Array.isArray(a.runs) && a.runs.length > 0) {
       for (const run of a.runs) {
         const display = (run.course || "").trim();
-        const norm = normalizeForSearch(display);
-        if (norm) courseIdSet.add(getCourseId(norm, display));
-      }
-    } else if (
-      state.courseIndex &&
-      Array.isArray(a.courseIds) &&
-      a.courseIds.length > 0
-    ) {
-      for (const oldId of a.courseIds) {
-        const norm = state.courseIndex[oldId];
-        if (!norm) continue;
-        const label = state.courseLabels?.[oldId] || norm;
-        courseIdSet.add(getCourseId(norm, label));
+        const norm = normalizeSpotKey(display);
+        if (norm) {
+          courseIdSet.add(getCourseId(`${run.track}:${norm}`, norm, display));
+        }
       }
     } else if (a.courseSearchKey) {
-      const norm = normalizeForSearch(a.courseSearchKey);
-      if (norm) courseIdSet.add(getCourseId(norm, a.courseSearchKey.trim()));
+      const norm = normalizeSpotKey(a.courseSearchKey);
+      if (norm) courseIdSet.add(getCourseId(`raw:${norm}`, norm, a.courseSearchKey.trim()));
     }
 
-    const { courseSearchKey: _omitted, ...rest } = a;
+    if (
+      preserveExistingIndex &&
+      Array.isArray(a.setterCourseIds) &&
+      a.setterCourseIds.length > 0
+    ) {
+      for (const oldId of a.setterCourseIds) {
+        if (oldId >= 0 && oldId < courseIndex.length) {
+          setterCourseIdSet.add(oldId);
+        }
+      }
+    } else if (Array.isArray(a.setterCourses) && a.setterCourses.length > 0) {
+      for (const sc of a.setterCourses) {
+        const display = (sc.name || "").trim();
+        const norm = normalizeSpotKey(display);
+        if (norm) {
+          setterCourseIdSet.add(getCourseId(`${sc.track}:${norm}`, norm, display));
+        }
+      }
+    }
+
+    const {
+      courseSearchKey: _omitted,
+      setterSearchKey: _omittedSetterSearchKey,
+      setterCourses: _omittedSetterCourses,
+      ...rest
+    } = a;
     return {
       ...rest,
       courseIds: courseIdSet.size > 0 ? Array.from(courseIdSet) : undefined,
+      setterCourseIds: setterCourseIdSet.size > 0 ? Array.from(setterCourseIdSet) : undefined,
       detailsLoaded: false,
       runs: [],
       audits: [],
+      setterCourses: [],
       foundations: a.foundations
         ? {
             completedCount: a.foundations.completedCount,
@@ -1267,11 +1428,31 @@ export function serializeDirectorySnapshot(state: ComputedAPWState): SerializedA
     };
   });
 
+  const remappedSpots: SpotRecord[] = (state.spots || []).map((spot) => {
+    if (
+      preserveExistingIndex &&
+      typeof spot.courseId === "number" &&
+      spot.courseId >= 0 &&
+      spot.courseId < courseIndex.length
+    ) {
+      return spot;
+    }
+    const norm = normalizeSpotKey(spot.name);
+    const mappedId = norm
+      ? getCourseId(`${spot.track}:${norm}`, norm, spot.name.trim())
+      : spot.courseId;
+    return {
+      ...spot,
+      courseId: mappedId,
+    };
+  });
+
   return {
     version: 4,
     isDirectory: true,
     courseIndex,
     courseLabels,
+    spots: remappedSpots,
     allAthletes: leanAthletes,
     recentEvents: state.recentEvents,
     kpiStats: state.kpiStats,
@@ -1287,10 +1468,49 @@ export function hydrateSnapshot(
     "courseIndex" in raw && Array.isArray(raw.courseIndex) ? raw.courseIndex : undefined;
   const courseLabels =
     "courseLabels" in raw && Array.isArray(raw.courseLabels) ? raw.courseLabels : undefined;
+  const spots: SpotRecord[] =
+    "spots" in raw && Array.isArray(raw.spots) ? raw.spots : [];
+
+  // Build fallback setter geography & course names from spots so older cached snapshots
+  // without setterStats.countries / setterCourseIds still filter & search accurately on /setters.
+  const spotCountriesBySetter = new Map<string, Set<string>>();
+  const spotCitiesBySetter = new Map<string, Set<string>>();
+  const spotNamesBySetter = new Map<string, Set<string>>();
+  for (const spot of spots) {
+    const slugs = [...(spot.leadSlugs || []), ...(spot.assistSlugs || [])];
+    for (const slug of slugs) {
+      if (spot.name) {
+        let nSet = spotNamesBySetter.get(slug);
+        if (!nSet) {
+          nSet = new Set<string>();
+          spotNamesBySetter.set(slug, nSet);
+        }
+        nSet.add(spot.name);
+      }
+      if (spot.country) {
+        let cSet = spotCountriesBySetter.get(slug);
+        if (!cSet) {
+          cSet = new Set<string>();
+          spotCountriesBySetter.set(slug, cSet);
+        }
+        cSet.add(spot.country);
+      }
+      if (spot.city) {
+        let citySet = spotCitiesBySetter.get(slug);
+        if (!citySet) {
+          citySet = new Set<string>();
+          spotCitiesBySetter.set(slug, citySet);
+        }
+        citySet.add(spot.city);
+      }
+    }
+  }
+
   const rawAthletes = Array.isArray(raw.allAthletes) ? raw.allAthletes : [];
   const allAthletes: Athlete[] = rawAthletes.map((a) => {
     const runs = Array.isArray(a.runs) ? a.runs : [];
     const audits = Array.isArray(a.audits) ? a.audits : [];
+    const setterCourses = Array.isArray(a.setterCourses) ? a.setterCourses : [];
     const detailsLoaded =
       typeof a.detailsLoaded === "boolean" ? a.detailsLoaded : !isDirectory;
     const videoProofCount =
@@ -1305,20 +1525,60 @@ export function hydrateSnapshot(
         .filter(Boolean)
         .join(" ");
     }
+    const hydratedSetterStats = a.setterStats
+      ? {
+          ...a.setterStats,
+          countries:
+            Array.isArray(a.setterStats.countries) && a.setterStats.countries.length > 0
+              ? a.setterStats.countries
+              : Array.from(spotCountriesBySetter.get(a.slug) || []).sort(),
+          cities:
+            Array.isArray(a.setterStats.cities) && a.setterStats.cities.length > 0
+              ? a.setterStats.cities
+              : Array.from(spotCitiesBySetter.get(a.slug) || []).sort(),
+        }
+      : undefined;
+    const coachSearchKey =
+      a.coachSearchKey ||
+      (a.coaching ? buildCoachSearchKey(a.name, a.coaching, a.cities, a.countries) : "");
+
+    let setterSearchKey = a.setterSearchKey;
+    if (!setterSearchKey && hydratedSetterStats) {
+      const setterCourseNames =
+        setterCourses.length > 0
+          ? setterCourses.map((c) => c.name)
+          : courseIndex && Array.isArray(a.setterCourseIds) && a.setterCourseIds.length > 0
+            ? a.setterCourseIds.map((id) => courseIndex[id] || "").filter(Boolean)
+            : Array.from(spotNamesBySetter.get(a.slug) || []);
+      setterSearchKey = buildSetterSearchKey(
+        a.name,
+        hydratedSetterStats,
+        setterCourseNames,
+        hydratedSetterStats.cities?.length ? hydratedSetterStats.cities : a.cities,
+        hydratedSetterStats.countries?.length ? hydratedSetterStats.countries : a.countries,
+      );
+    }
+
     return {
       ...a,
+      setterStats: hydratedSetterStats,
       courseSearchKey: courseSearchKey || "",
+      coachSearchKey,
+      setterSearchKey: setterSearchKey || "",
       runs,
       audits,
+      setterCourses,
       detailsLoaded,
       videoProofCount,
     };
   });
-  const { players, coaches } = derivePlayerAndCoachLists(allAthletes);
+  const { players, setters, coaches } = derivePlayerAndCoachLists(allAthletes);
   return {
     players,
+    setters,
     coaches,
     allAthletes,
+    spots,
     courseIndex,
     courseLabels,
     recentEvents: Array.isArray(raw.recentEvents) ? raw.recentEvents : [],

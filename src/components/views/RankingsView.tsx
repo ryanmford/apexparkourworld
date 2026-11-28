@@ -12,14 +12,17 @@ import type { Athlete } from "../../types";
 interface RankingsViewProps {
   mode: LeaderboardMode;
   onSelectAthlete: (athlete: Athlete, mode: LeaderboardMode) => void;
+  onCompareAthlete?: (athlete: Athlete, mode: LeaderboardMode) => void;
 }
 
 export const RankingsView: React.FC<RankingsViewProps> = ({
   mode,
   onSelectAthlete,
+  onCompareAthlete,
 }) => {
   const navigate = useNavigate();
   const players = useDataStore((s) => s.players);
+  const setters = useDataStore((s) => s.setters);
   const coaches = useDataStore((s) => s.coaches);
   const allAthletes = useDataStore((s) => s.allAthletes);
   const isLoading = useDataStore((s) => s.isLoading);
@@ -28,7 +31,7 @@ export const RankingsView: React.FC<RankingsViewProps> = ({
   const triggerRefresh = useDataStore((s) => s.triggerRefresh);
 
   const handleModeChange = (next: LeaderboardMode) => {
-    navigate(next === "coaches" ? "/coaches" : "/players");
+    navigate(`/${next}`);
   };
 
   return (
@@ -46,9 +49,11 @@ export const RankingsView: React.FC<RankingsViewProps> = ({
         <APWLeaderboardTable
           mode={mode}
           players={players}
+          setters={setters}
           coaches={coaches}
           onModeChange={handleModeChange}
           onSelectAthlete={onSelectAthlete}
+          onCompareAthlete={onCompareAthlete}
         />
       )}
     </div>

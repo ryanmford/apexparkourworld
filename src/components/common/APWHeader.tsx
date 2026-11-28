@@ -15,10 +15,17 @@ export const APWHeader: React.FC<APWHeaderProps> = ({ activeAthlete }) => {
   const toggleTheme = useAppStore((s) => s.toggleTheme);
   const setSubmitModalOpen = useAppStore((s) => s.setIsSubmitModalOpen);
   const setSearchOpen = useAppStore((s) => s.setIsSearchOpen);
+  const lastRankingsMode = useAppStore((s) => s.lastRankingsMode);
   const location = useLocation();
   const [switcherOpen, setSwitcherOpen] = useState(false);
   const switcherRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
   const shortcutLabel = useMemo(() => getSearchShortcutLabel(), []);
+
+  useEffect(() => {
+    setSwitcherOpen(false);
+  }, [location.pathname]);
 
   useEffect(() => {
     if (!switcherOpen) return;
@@ -28,7 +35,31 @@ export const APWHeader: React.FC<APWHeaderProps> = ({ activeAthlete }) => {
       }
     };
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setSwitcherOpen(false);
+      if (e.key === "Escape") {
+        e.preventDefault();
+        setSwitcherOpen(false);
+        triggerRef.current?.focus();
+        return;
+      }
+      if (!menuRef.current) return;
+      const items = Array.from(
+        menuRef.current.querySelectorAll<HTMLElement>('[role="menuitem"]'),
+      );
+      if (items.length === 0) return;
+      const currentIdx = items.indexOf(document.activeElement as HTMLElement);
+      if (e.key === "ArrowDown") {
+        e.preventDefault();
+        items[(currentIdx + 1) % items.length]?.focus();
+      } else if (e.key === "ArrowUp") {
+        e.preventDefault();
+        items[(currentIdx <= 0 ? items.length - 1 : currentIdx - 1)]?.focus();
+      } else if (e.key === "Home") {
+        e.preventDefault();
+        items[0]?.focus();
+      } else if (e.key === "End") {
+        e.preventDefault();
+        items[items.length - 1]?.focus();
+      }
     };
     document.addEventListener("mousedown", handlePointerDown);
     document.addEventListener("keydown", handleKeyDown);
@@ -39,14 +70,32 @@ export const APWHeader: React.FC<APWHeaderProps> = ({ activeAthlete }) => {
   }, [switcherOpen]);
 
   const navLinks = [
-    { to: "/home", label: "Home" },
-    { to: "/players", label: "Players" },
-    { to: "/coaches", label: "Coaches" },
-    { to: "/hof", label: "Hall of Fame" },
+    {
+      key: "home",
+      to: "/home",
+      label: "Home",
+      match: (p: string) => p === "/" || p === "/home" || p.startsWith("/home/"),
+    },
+    {
+      key: "map",
+      to: "/map",
+      label: "Map",
+      match: (p: string) => p === "/map" || p.startsWith("/map/"),
+    },
+    {
+      key: "rankings",
+      to: `/${lastRankingsMode}`,
+      label: "Rankings",
+      match: (p: string) =>
+        p.startsWith("/players") || p.startsWith("/setters") || p.startsWith("/coaches"),
+    },
+    {
+      key: "hof",
+      to: "/hof",
+      label: "Hall of Fame",
+      match: (p: string) => p === "/hof" || p.startsWith("/hof/"),
+    },
   ];
-
-  const isActive = (to: string) =>
-    location.pathname === to || location.pathname.startsWith(`${to}/`);
 
   const hasSpeedProfile = Boolean(activeAthlete && activeAthlete.speedRuns > 0);
   const hasSkillProfile = Boolean(activeAthlete && activeAthlete.skillRuns > 0);
@@ -72,12 +121,13 @@ export const APWHeader: React.FC<APWHeaderProps> = ({ activeAthlete }) => {
             APEX PARKOUR WORLD
           </Link>
           <button
+            ref={triggerRef}
             type="button"
             onClick={() => setSwitcherOpen((open) => !open)}
             aria-label="Switch Apex app"
             aria-expanded={switcherOpen}
             aria-haspopup="menu"
-            className="min-w-[36px] min-h-[44px] rounded-lg inline-flex items-center justify-center text-zinc-500 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors cursor-pointer"
+            className="min-w-[44px] min-h-[44px] rounded-full inline-flex items-center justify-center text-zinc-500 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors cursor-pointer"
           >
             <ChevronDown
               className={cn(
@@ -89,6 +139,7 @@ export const APWHeader: React.FC<APWHeaderProps> = ({ activeAthlete }) => {
 
           {switcherOpen && (
             <div
+              ref={menuRef}
               role="menu"
               aria-label="Apex Ecosystem"
               className="apw-dialog-in absolute left-0 top-full mt-2 w-72 rounded-2xl border border-zinc-200 dark:border-white/12 bg-white dark:bg-zinc-950 shadow-2xl p-2 z-[90]"
@@ -101,7 +152,7 @@ export const APWHeader: React.FC<APWHeaderProps> = ({ activeAthlete }) => {
                 type="button"
                 role="menuitem"
                 onClick={() => setSwitcherOpen(false)}
-                className="w-full min-h-[48px] px-2.5 py-2 rounded-xl bg-zinc-100/90 dark:bg-white/[0.07] flex items-center justify-between gap-3 text-left cursor-pointer"
+                className="w-full min-h-[48px] px-2.5 py-2 rounded-xl bg-zinc-100/90 dark:bg-white/[0.07] flex items-center justify-between gap-3 text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950/30 dark:focus-visible:ring-white/30"
               >
                 <div className="flex items-center gap-2.5 min-w-0">
                   <span className="w-2.5 h-2.5 rounded-full bg-zinc-950 dark:bg-white shrink-0" />
@@ -110,7 +161,7 @@ export const APWHeader: React.FC<APWHeaderProps> = ({ activeAthlete }) => {
                       APEX PARKOUR WORLD
                     </div>
                     <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
-                      THE PARKOUR GAME IRL
+                      Global Career &amp; Belt Ledger
                     </div>
                   </div>
                 </div>
@@ -123,7 +174,7 @@ export const APWHeader: React.FC<APWHeaderProps> = ({ activeAthlete }) => {
                 rel="noopener noreferrer"
                 role="menuitem"
                 onClick={() => setSwitcherOpen(false)}
-                className="mt-1 w-full min-h-[48px] px-2.5 py-2 rounded-xl hover:bg-zinc-100/80 dark:hover:bg-white/[0.05] flex items-center justify-between gap-3 text-left transition-colors"
+                className="mt-1 w-full min-h-[48px] px-2.5 py-2 rounded-xl hover:bg-zinc-100/80 dark:hover:bg-white/[0.05] flex items-center justify-between gap-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950/30 dark:focus-visible:ring-white/30"
               >
                 <div className="flex items-center gap-2.5 min-w-0">
                   <span className="w-2.5 h-2.5 rounded-full bg-blue-500 shrink-0" />
@@ -132,7 +183,7 @@ export const APWHeader: React.FC<APWHeaderProps> = ({ activeAthlete }) => {
                       APEX SPEED RUN
                     </div>
                     <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
-                      {hasSpeedProfile ? "View athlete on ASR" : "Worldwide Speed Courses"}
+                      {hasSpeedProfile ? "View on Speed Run" : "Timed Courses & Speed Map"}
                     </div>
                   </div>
                 </div>
@@ -145,7 +196,7 @@ export const APWHeader: React.FC<APWHeaderProps> = ({ activeAthlete }) => {
                 rel="noopener noreferrer"
                 role="menuitem"
                 onClick={() => setSwitcherOpen(false)}
-                className="mt-1 w-full min-h-[48px] px-2.5 py-2 rounded-xl hover:bg-zinc-100/80 dark:hover:bg-white/[0.05] flex items-center justify-between gap-3 text-left transition-colors"
+                className="mt-1 w-full min-h-[48px] px-2.5 py-2 rounded-xl hover:bg-zinc-100/80 dark:hover:bg-white/[0.05] flex items-center justify-between gap-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950/30 dark:focus-visible:ring-white/30"
               >
                 <div className="flex items-center gap-2.5 min-w-0">
                   <span className="w-2.5 h-2.5 rounded-full bg-purple-500 shrink-0" />
@@ -154,7 +205,7 @@ export const APWHeader: React.FC<APWHeaderProps> = ({ activeAthlete }) => {
                       APEX SKILL RUN
                     </div>
                     <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
-                      {hasSkillProfile ? "View athlete on ASR" : "Worldwide Skill Challenges"}
+                      {hasSkillProfile ? "View on Skill Run" : "Skill Challenges & Send Map"}
                     </div>
                   </div>
                 </div>
@@ -165,21 +216,24 @@ export const APWHeader: React.FC<APWHeaderProps> = ({ activeAthlete }) => {
         </div>
 
         {/* Zone 2: Desktop Nav */}
-        <nav className="hidden md:flex items-center gap-6 shrink-0" aria-label="Primary">
-          {navLinks.map((link) => (
-            <Link
-              key={link.to}
-              to={link.to}
-              aria-current={isActive(link.to) ? "page" : undefined}
-              className={`text-sm whitespace-nowrap shrink-0 transition-colors ${
-                isActive(link.to)
-                  ? "text-zinc-950 dark:text-white font-semibold"
-                  : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white"
-              }`}
-            >
-              {link.label}
-            </Link>
-          ))}
+        <nav className="hidden md:flex items-center gap-4 lg:gap-6 shrink-0" aria-label="Primary">
+          {navLinks.map((link) => {
+            const active = link.match(location.pathname);
+            return (
+              <Link
+                key={link.key}
+                to={link.to}
+                aria-current={active ? "page" : undefined}
+                className={`text-sm whitespace-nowrap shrink-0 transition-colors ${
+                  active
+                    ? "text-zinc-950 dark:text-white font-semibold"
+                    : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white"
+                }`}
+              >
+                {link.label}
+              </Link>
+            );
+          })}
         </nav>
 
         {/* Zone 3: Search Trigger + Verify CTA + Install + Theme Toggle */}
@@ -188,15 +242,16 @@ export const APWHeader: React.FC<APWHeaderProps> = ({ activeAthlete }) => {
             type="button"
             onClick={() => setSearchOpen(true)}
             aria-label={`Search APEX PARKOUR WORLD (${shortcutLabel})`}
-            className="hidden md:inline-flex items-center justify-between gap-3 w-52 lg:w-64 min-h-[44px] px-3.5 rounded-xl bg-zinc-100/80 dark:bg-zinc-900/90 border border-zinc-200 dark:border-white/10 text-zinc-500 dark:text-zinc-400 hover:border-zinc-300 dark:hover:border-white/20 hover:text-zinc-900 dark:hover:text-zinc-200 transition-colors cursor-pointer"
+            className="hidden md:inline-flex items-center justify-between gap-2.5 w-40 lg:w-64 min-h-[44px] px-4 rounded-full bg-zinc-100/80 dark:bg-zinc-900/90 border border-zinc-200 dark:border-white/10 text-zinc-500 dark:text-zinc-400 hover:border-zinc-300 dark:hover:border-white/20 hover:text-zinc-900 dark:hover:text-zinc-200 transition-colors cursor-pointer"
           >
-            <span className="inline-flex items-center gap-2.5 text-xs font-medium truncate">
+            <span className="inline-flex items-center gap-2 text-xs font-medium truncate">
               <Search className="w-4 h-4 shrink-0" />
-              <span className="truncate">search Apex Parkour World...</span>
+              <span className="truncate lg:hidden">search...</span>
+              <span className="hidden lg:inline truncate">search Apex Parkour World...</span>
             </span>
             <kbd
               aria-hidden="true"
-              className="hidden lg:inline-flex items-center px-1.5 py-0.5 rounded border border-zinc-300 dark:border-white/15 bg-white/80 dark:bg-zinc-800/80 font-mono text-[10px] font-semibold text-zinc-500 dark:text-zinc-400 shrink-0"
+              className="hidden lg:inline-flex items-center px-1.5 py-0.5 rounded-full border border-zinc-300 dark:border-white/15 bg-white/80 dark:bg-zinc-800/80 font-mono text-[10px] font-semibold text-zinc-500 dark:text-zinc-400 shrink-0"
             >
               {shortcutLabel}
             </kbd>
@@ -220,7 +275,9 @@ export const APWHeader: React.FC<APWHeaderProps> = ({ activeAthlete }) => {
             <Search className="w-4 h-4" />
           </button>
 
-          <PWAInstallButton />
+          <div className="hidden lg:flex">
+            <PWAInstallButton />
+          </div>
 
           <button
             type="button"

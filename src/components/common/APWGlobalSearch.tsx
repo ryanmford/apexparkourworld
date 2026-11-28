@@ -3,6 +3,8 @@ import { useNavigate } from "react-router-dom";
 import {
   ArrowRight,
   Clock,
+  Map as MapIcon,
+  MapPin,
   Medal,
   Pin,
   Plus,
@@ -12,32 +14,32 @@ import {
 } from "lucide-react";
 import { useDataStore } from "../../store/useDataStore";
 import { useAppStore } from "../../store/useAppStore";
-import { hasOpenModal, useModalBehavior } from "../../hooks/useModalBehavior";
+import { hasBlockingModalForSearch, useModalBehavior } from "../../hooks/useModalBehavior";
 import { cancelPrefetchAthleteDetail, prefetchAthleteDetail } from "../../hooks/useAPWData";
 import {
   cn,
   formatCoachCredentials,
   getAthleteDefaultSection,
-  getAthleteTotalClips,
+  getAthleteFoundationsClips,
   getCoachCertSummary,
   getEarnedCoachCertCount,
   getEarnedPlayerBelts,
-  getHighestPlayerBelt,
   getSearchShortcutLabel,
   normalizeForSearch,
 } from "../../lib/apw-utils";
 import { APWSearchInput } from "./APWSearchInput";
-import type { Athlete } from "../../types";
+import { BeltMark, FoundationsMark } from "./BeltMark";
+import type { Athlete, ProfileSection } from "../../types";
 
 interface APWGlobalSearchProps {
-  onSelectAthlete: (athlete: Athlete, preferredSection?: "players" | "coaches") => void;
+  onSelectAthlete: (athlete: Athlete, preferredSection?: ProfileSection) => void;
 }
 
 interface SearchItem {
   key: string;
-  group: "Pinned" | "Recent" | "Players" | "Coaches" | "Courses & Spots" | "Quick Jump";
+  group: "Pinned" | "Recent" | "Players" | "Setters" | "Coaches" | "Spots" | "Courses & Spots" | "Quick Jump";
   athlete?: Athlete;
-  section?: "players" | "coaches";
+  section?: ProfileSection;
   matchedCourse?: string;
   actionLabel?: string;
   actionMeta?: string;
@@ -56,6 +58,7 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({ onSelectAthlet
 
   const allAthletes = useDataStore((s) => s.allAthletes);
   const bySlug = useDataStore((s) => s.bySlug);
+  const spots = useDataStore((s) => s.spots);
   const courseIndex = useDataStore((s) => s.courseIndex);
   const courseLabels = useDataStore((s) => s.courseLabels);
   const navigate = useNavigate();
@@ -92,13 +95,13 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({ onSelectAthlet
       const isSlash = !isTypingTarget && !e.metaKey && !e.ctrlKey && !e.altKey && e.key === "/";
 
       if (isModK) {
-        if (!isOpen && hasOpenModal()) return;
+        if (!isOpen && hasBlockingModalForSearch()) return;
         e.preventDefault();
         setIsOpen(!isOpen);
         return;
       }
 
-      if (isSlash && !isOpen && !hasOpenModal()) {
+      if (isSlash && !isOpen && !hasBlockingModalForSearch()) {
         e.preventDefault();
         setIsOpen(true);
       }
@@ -117,13 +120,26 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({ onSelectAthlet
   }, [isOpen]);
 
   const selectAthlete = useCallback(
-    (athlete: Athlete, preferredSection?: "players" | "coaches") => {
+    (athlete: Athlete, preferredSection?: ProfileSection) => {
       addRecentSearchSlug(athlete.slug);
       setIsOpen(false);
       setQuery("");
       onSelectAthlete(athlete, preferredSection || getAthleteDefaultSection(athlete));
     },
     [addRecentSearchSlug, onSelectAthlete, setIsOpen],
+  );
+
+  const indexedSpots = useMemo(
+    () =>
+      spots.map((spot) => ({
+        spot,
+        normName: normalizeForSearch(spot.name),
+        normCity: normalizeForSearch(spot.city),
+        hay: normalizeForSearch(
+          `${spot.name} ${spot.city} ${spot.state || ""} ${spot.country} ${spot.track} ${spot.leadNames.join(" ")} ${spot.assistNames.join(" ")}`,
+        ),
+      })),
+    [spots],
   );
 
   const items = useMemo<SearchItem[]>(() => {
@@ -155,6 +171,17 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({ onSelectAthlet
 
       const quickJumps: SearchItem[] = [
         {
+          key: "jump-map",
+          group: "Quick Jump",
+          actionLabel: "Global Spot Map",
+          actionMeta: "Explore verified Speed & Skill spots",
+          actionIcon: MapIcon,
+          actionRun: () => {
+            handleClose();
+            navigate("/map");
+          },
+        },
+        {
           key: "jump-players",
           group: "Quick Jump",
           actionLabel: "Players Leaderboard",
@@ -163,6 +190,17 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({ onSelectAthlet
           actionRun: () => {
             handleClose();
             navigate("/players");
+          },
+        },
+        {
+          key: "jump-setters",
+          group: "Quick Jump",
+          actionLabel: "Setters Leaderboard",
+          actionMeta: "Course designers & spot leads",
+          actionIcon: MapPin,
+          actionRun: () => {
+            handleClose();
+            navigate("/setters");
           },
         },
         {
@@ -203,20 +241,59 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({ onSelectAthlet
     }
 
     const terms = norm.split(/\s+/).filter(Boolean);
+    const wantsCoachIntent = terms.some((t) =>
+      /^(?:coach|cert|certified|l1|l2|lvl|strength|progress)$/.test(t),
+    );
+    const wantsSetterIntent = terms.some((t) =>
+      /^(?:setter|setters|lead|assist|assistant)$/.test(t),
+    );
+
     const playerMatches: SearchItem[] = [];
+    const setterMatches: SearchItem[] = [];
     const coachMatches: SearchItem[] = [];
+    const scoredSpots: Array<{ score: number; item: SearchItem }> = [];
     const courseMatches: SearchItem[] = [];
+    const seenPrimarySlugs = new Set<string>();
+    const seenSetterSlugs = new Set<string>();
+    const seenCoachSlugs = new Set<string>();
 
     for (const athlete of allAthletes) {
       const directMatch = terms.every((t) => athlete.searchKey.includes(t));
+      const setterMatch = Boolean(
+        athlete.setterStats &&
+          athlete.setterStats.totalSets > 0 &&
+          athlete.setterSearchKey &&
+          terms.every((t) => athlete.setterSearchKey!.includes(t)),
+      );
+      const coachMatch = Boolean(
+        athlete.coaching &&
+          athlete.coachSearchKey &&
+          terms.every((t) => athlete.coachSearchKey!.includes(t)),
+      );
+
       if (directMatch) {
-        const isCoachOnly = athlete.totalRuns === 0 && Boolean(athlete.coaching);
-        if (isCoachOnly) {
+        const defaultSection =
+          wantsCoachIntent && athlete.coaching
+            ? "coaches"
+            : wantsSetterIntent && (athlete.setterStats?.totalSets || 0) > 0
+              ? "setters"
+              : getAthleteDefaultSection(athlete);
+        seenPrimarySlugs.add(athlete.slug);
+        if (defaultSection === "coaches") {
+          seenCoachSlugs.add(athlete.slug);
           coachMatches.push({
             key: `coach-${athlete.slug}`,
             group: "Coaches",
             athlete,
             section: "coaches",
+          });
+        } else if (defaultSection === "setters") {
+          seenSetterSlugs.add(athlete.slug);
+          setterMatches.push({
+            key: `setter-${athlete.slug}`,
+            group: "Setters",
+            athlete,
+            section: "setters",
           });
         } else {
           playerMatches.push({
@@ -226,6 +303,31 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({ onSelectAthlet
             section: "players",
           });
         }
+      }
+
+      // Only add secondary role entries when the athlete didn't already match directly OR
+      // when the query explicitly asks for coach/setter terms (avoiding 3x duplicate person rows).
+      if (coachMatch && !seenCoachSlugs.has(athlete.slug) && (!seenPrimarySlugs.has(athlete.slug) || wantsCoachIntent)) {
+        seenCoachSlugs.add(athlete.slug);
+        coachMatches.push({
+          key: `coach-${athlete.slug}`,
+          group: "Coaches",
+          athlete,
+          section: "coaches",
+        });
+      }
+
+      if (setterMatch && !seenSetterSlugs.has(athlete.slug) && (!seenPrimarySlugs.has(athlete.slug) || wantsSetterIntent)) {
+        seenSetterSlugs.add(athlete.slug);
+        setterMatches.push({
+          key: `setter-${athlete.slug}`,
+          group: "Setters",
+          athlete,
+          section: "setters",
+        });
+      }
+
+      if (directMatch || coachMatch || setterMatch) {
         continue;
       }
 
@@ -266,6 +368,41 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({ onSelectAthlet
       }
     }
 
+    if (norm.length >= 2 && indexedSpots.length > 0) {
+      for (const entry of indexedSpots) {
+        if (terms.every((t) => entry.hay.includes(t))) {
+          let score = 10;
+          if (entry.normName === norm) score = 100;
+          else if (entry.normName.startsWith(norm)) score = 70;
+          else if (terms.every((t) => entry.normName.includes(t))) score = 45;
+          else if (entry.normCity.startsWith(norm)) score = 25;
+
+          const { spot } = entry;
+          const loc = [spot.city, spot.country].filter(Boolean).join(", ");
+          const trackLabel = spot.track === "speed" ? "Speed" : "Skill";
+          scoredSpots.push({
+            score,
+            item: {
+              key: `spot-${spot.id}`,
+              group: "Spots",
+              actionLabel: spot.name,
+              actionMeta: `${trackLabel}${loc ? ` · ${loc}` : ""}`,
+              actionIcon: MapPin,
+              actionRun: () => {
+                handleClose();
+                navigate(`/map/${encodeURIComponent(spot.slug)}`);
+              },
+            },
+          });
+        }
+      }
+    }
+
+    const spotMatches = scoredSpots
+      .sort((a, b) => b.score - a.score || (a.item.actionLabel || "").localeCompare(b.item.actionLabel || ""))
+      .slice(0, 5)
+      .map((entry) => entry.item);
+
     const rankSort = (a: SearchItem, b: SearchItem) => {
       const aa = a.athlete!;
       const bb = b.athlete!;
@@ -274,15 +411,30 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({ onSelectAthlet
       if (aStarts !== bStarts) return bStarts - aStarts;
       return (
         bb.totalRuns +
+        (bb.setterStats?.totalSets || 0) * 5 +
         getEarnedCoachCertCount(bb.coaching) * 100 +
         (bb.coaching?.total || 0) -
-        (aa.totalRuns + getEarnedCoachCertCount(aa.coaching) * 100 + (aa.coaching?.total || 0))
+        (aa.totalRuns +
+          (aa.setterStats?.totalSets || 0) * 5 +
+          getEarnedCoachCertCount(aa.coaching) * 100 +
+          (aa.coaching?.total || 0))
       );
+    };
+
+    const setterRankSort = (a: SearchItem, b: SearchItem) => {
+      const aa = a.athlete!;
+      const bb = b.athlete!;
+      const aStarts = aa.name.toLowerCase().startsWith(norm) ? 1 : 0;
+      const bStarts = bb.name.toLowerCase().startsWith(norm) ? 1 : 0;
+      if (aStarts !== bStarts) return bStarts - aStarts;
+      return (bb.setterStats?.totalSets || 0) - (aa.setterStats?.totalSets || 0) || rankSort(a, b);
     };
 
     return [
       ...playerMatches.sort(rankSort).slice(0, 6),
+      ...setterMatches.sort(setterRankSort).slice(0, 4),
       ...coachMatches.sort(rankSort).slice(0, 4),
+      ...spotMatches,
       ...courseMatches.sort(rankSort).slice(0, 4),
     ];
   }, [
@@ -296,9 +448,11 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({ onSelectAthlet
     pinnedAthleteSlug,
     recentSearchSlugs,
     setSubmitModalOpen,
+    indexedSpots,
   ]);
 
   useEffect(() => {
+    optionRefs.current.length = items.length;
     setActiveIndex(items.length > 0 ? 0 : -1);
   }, [deferredQuery, items.length, isOpen]);
 
@@ -433,10 +587,13 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({ onSelectAthlet
 
                     if (item.athlete) {
                       const athlete = item.athlete;
-                      const totalClips = getAthleteTotalClips(athlete);
-                      const isCoachOnly = totalClips === 0 && Boolean(athlete.coaching);
+                      const foundationsCount = getAthleteFoundationsClips(athlete);
+                      const isCoachOnly = athlete.totalRuns === 0 && Boolean(athlete.coaching);
+                      const setterTotal = athlete.setterStats?.totalSets || 0;
+                      const isSetterView =
+                        item.section === "setters" ||
+                        (athlete.totalRuns === 0 && !athlete.coaching && setterTotal > 0);
                       const earnedBelts = getEarnedPlayerBelts(athlete);
-                      const playerBadge = getHighestPlayerBelt(athlete);
                       const coachSummary = getCoachCertSummary(athlete.coaching);
                       const coachCertCount = coachSummary?.earnedCount || 0;
                       const coachHighestActive = coachSummary?.inProgress.reduce(
@@ -480,26 +637,24 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({ onSelectAthlet
                                     {athlete.name}
                                   </span>
                                   {earnedBelts.length > 0 && (
-                                    <span className="inline-flex items-center gap-[0.3em] shrink-0">
+                                    <span className="inline-flex items-center gap-1 shrink-0">
                                       {earnedBelts.map((b) => (
                                         <span
                                           key={b.trackLabel}
-                                          className="emoji-font text-xs leading-none"
+                                          className="inline-flex items-center"
                                           title={`${b.trackLabel}: ${b.config.label} (LVL ${b.level})`}
                                         >
-                                          {b.config.emoji}
+                                          <BeltMark level={b.level} size="xs" />
                                         </span>
                                       ))}
                                     </span>
                                   )}
                                   {athlete.foundations?.earned && (
                                     <span
-                                      className="emoji-font text-xs leading-none shrink-0"
+                                      className="inline-flex items-center shrink-0"
                                       title="Foundations earned"
-                                      role="img"
-                                      aria-label="Foundations earned"
                                     >
-                                      ✅
+                                      <FoundationsMark size="xs" decorative={false} />
                                     </span>
                                   )}
                                 </div>
@@ -510,15 +665,16 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({ onSelectAthlet
                                     </span>
                                   ) : (
                                     <>
-                                      {playerBadge && (
-                                        <span className={cn("font-semibold", playerBadge.config.textColor)}>
-                                          {playerBadge.config.label}
+                                      {athlete.totalRuns > 0 && (
+                                        <span>
+                                          {athlete.totalRuns} {athlete.totalRuns === 1 ? "run" : "runs"}
+                                          {foundationsCount > 0 ? ` · ${foundationsCount} fnd` : ""}
                                         </span>
                                       )}
-                                      {totalClips > 0 && (
+                                      {setterTotal > 0 && (
                                         <span>
-                                          {playerBadge ? "· " : ""}
-                                          {totalClips} {totalClips === 1 ? "clip" : "clips"}
+                                          {athlete.totalRuns > 0 ? "· " : ""}
+                                          {setterTotal} {setterTotal === 1 ? "set" : "sets"}
                                         </span>
                                       )}
                                       {athlete.coaching && (
@@ -527,12 +683,17 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({ onSelectAthlet
                                             coachCertCount > 0 && "font-medium text-sky-600 dark:text-sky-400",
                                           )}
                                         >
-                                          {playerBadge || totalClips > 0 ? "· " : ""}
+                                          {athlete.totalRuns > 0 || setterTotal > 0 ? "· " : ""}
                                           {formatCoachCredentials(athlete.coaching, { compact: true })}
                                         </span>
                                       )}
                                       {athlete.countries[0] && (
-                                        <span>· {athlete.countries[0]}</span>
+                                        <span>
+                                          {athlete.totalRuns > 0 || setterTotal > 0 || athlete.coaching
+                                            ? "· "
+                                            : ""}
+                                          {athlete.countries[0]}
+                                        </span>
                                       )}
                                     </>
                                   )}
@@ -540,13 +701,15 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({ onSelectAthlet
                               </div>
                             </div>
                             <span className="font-mono text-xs font-bold tabular-nums shrink-0 text-zinc-950 dark:text-white">
-                              {isCoachOnly
-                                ? coachCertCount > 0
-                                  ? `${coachCertCount} ${coachCertCount === 1 ? "cert" : "certs"}`
-                                  : coachHighestActive
-                                    ? `${coachHighestActive.value}%`
-                                    : "—"
-                                : `${totalClips}`}
+                              {isSetterView
+                                ? `${setterTotal} ${setterTotal === 1 ? "set" : "sets"}`
+                                : isCoachOnly
+                                  ? coachCertCount > 0
+                                    ? `${coachCertCount} ${coachCertCount === 1 ? "cert" : "certs"}`
+                                    : coachHighestActive
+                                      ? `${coachHighestActive.value}%`
+                                      : "—"
+                                  : `${athlete.totalRuns}`}
                             </span>
                           </button>
                         </li>
@@ -598,7 +761,7 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({ onSelectAthlet
             ))
           ) : (
             <div className="px-4 py-10 text-center text-sm text-zinc-500 dark:text-zinc-400">
-              No players, coaches, or courses match "{query.trim()}".
+              No players, setters, coaches, or spots match "{query.trim()}".
             </div>
           )}
         </div>

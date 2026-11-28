@@ -41,7 +41,7 @@ export const APWSearchInput = React.forwardRef<HTMLInputElement, APWSearchInputP
     return (
       <div
         className={cn(
-          "flex items-center w-full min-h-[44px] rounded-xl border border-zinc-200 dark:border-white/10 bg-zinc-100/80 dark:bg-zinc-900/90 transition-colors focus-within:border-zinc-400 dark:focus-within:border-white/25 focus-within:ring-2 focus-within:ring-blue-500/25",
+          "flex items-center w-full min-h-[44px] rounded-xl border border-zinc-200 dark:border-white/10 bg-zinc-100/80 dark:bg-zinc-900/90 transition-colors focus-within:border-zinc-400 dark:focus-within:border-white/25 focus-within:ring-2 focus-within:ring-zinc-950/15 dark:focus-within:ring-white/20",
           containerClassName,
         )}
       >

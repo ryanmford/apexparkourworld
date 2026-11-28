@@ -1,0 +1,135 @@
+import React from "react";
+import { MapPin } from "lucide-react";
+import { cancelPrefetchAthleteDetail, prefetchAthleteDetail } from "../../../hooks/useAPWData";
+import {
+  cn,
+  getEventMilestoneLevel,
+  getLevelConfig,
+  getTrackBelt,
+} from "../../../lib/apw-utils";
+import { BeltMark, FoundationsMark } from "../../common/BeltMark";
+import type { Athlete, TickerEvent } from "../../../types";
+
+interface HomeRecentFeedProps {
+  recentEvents: TickerEvent[];
+  bySlug: Record<string, Athlete>;
+  onSelectSlug: (slug: string) => void;
+  onSelectSpot?: (spotId: string) => void;
+  onExploreLeaderboard: () => void;
+}
+
+export const HomeRecentFeed: React.FC<HomeRecentFeedProps> = ({
+  recentEvents,
+  bySlug,
+  onSelectSlug,
+  onSelectSpot,
+  onExploreLeaderboard,
+}) => {
+  if (recentEvents.length === 0) return null;
+
+  return (
+    <section aria-label="Recent public record activity" className="space-y-3.5">
+      <div className="flex items-center justify-between gap-4">
+        <h2 className="font-display text-xs font-bold uppercase tracking-[0.14em] text-zinc-600 dark:text-zinc-400">
+          Latest Public Record
+        </h2>
+        <button
+          type="button"
+          onClick={onExploreLeaderboard}
+          className="min-h-[44px] inline-flex items-center text-xs font-medium text-zinc-900 dark:text-white hover:opacity-80 transition-opacity cursor-pointer"
+        >
+          Leaderboard →
+        </button>
+      </div>
+      <div className="rounded-2xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-zinc-900/50 divide-y divide-zinc-100 dark:divide-white/[0.05] overflow-hidden">
+        {recentEvents.slice(0, 6).map((ev) => {
+          const athlete = bySlug[ev.athleteSlug];
+          const trackBadge = athlete ? getTrackBelt(athlete, ev.track) : null;
+          const milestoneLevel = getEventMilestoneLevel(ev);
+          const milestoneCfg = milestoneLevel ? getLevelConfig(milestoneLevel) : null;
+          const isSpotEvent = ev.type === "spot";
+
+          return (
+            <button
+              key={ev.id}
+              type="button"
+              onMouseEnter={() => {
+                if (!isSpotEvent) prefetchAthleteDetail(ev.athleteSlug);
+              }}
+              onMouseLeave={() => {
+                if (!isSpotEvent) cancelPrefetchAthleteDetail(ev.athleteSlug);
+              }}
+              onFocus={() => {
+                if (!isSpotEvent) prefetchAthleteDetail(ev.athleteSlug);
+              }}
+              onClick={() => {
+                if (isSpotEvent && ev.spotId && onSelectSpot) {
+                  onSelectSpot(ev.spotId);
+                } else {
+                  onSelectSlug(ev.athleteSlug);
+                }
+              }}
+              className="w-full min-h-[48px] px-4 sm:px-5 py-3 flex items-center justify-between gap-4 text-left hover:bg-zinc-50 dark:hover:bg-white/[0.03] transition-colors cursor-pointer"
+            >
+              <div className="flex items-center gap-[0.35em] min-w-0 text-sm">
+                {ev.athleteFlag && (
+                  <span className="emoji-font text-sm leading-none shrink-0">
+                    {ev.athleteFlag.split(" ")[0]}
+                  </span>
+                )}
+                <span className="font-medium text-zinc-900 dark:text-zinc-100 max-w-[52%] sm:max-w-none truncate shrink-0">
+                  {ev.athleteName}
+                </span>
+                {!isSpotEvent && trackBadge && (
+                  <BeltMark
+                    level={trackBadge.level}
+                    size="xs"
+                    title={`${trackBadge.trackLabel}: ${trackBadge.config.label} (LVL ${trackBadge.level})`}
+                  />
+                )}
+                <span aria-hidden="true" className="text-zinc-400 dark:text-zinc-500 shrink-0">
+                  ·
+                </span>
+                {milestoneCfg && milestoneLevel ? (
+                  <span
+                    className={cn(
+                      "inline-flex items-center gap-1.5 font-semibold truncate",
+                      milestoneCfg.textColor,
+                    )}
+                  >
+                    <BeltMark level={milestoneLevel} size="xs" />
+                    <span className="truncate">{ev.title}</span>
+                  </span>
+                ) : ev.type === "foundations" ? (
+                  <span className="inline-flex items-center gap-1.5 font-semibold text-emerald-600 dark:text-emerald-400 truncate">
+                    <FoundationsMark size="xs" />
+                    <span className="truncate">{ev.title}</span>
+                  </span>
+                ) : isSpotEvent ? (
+                  <span
+                    className={cn(
+                      "inline-flex items-center gap-1.5 font-semibold truncate",
+                      ev.track === "skill"
+                        ? "text-purple-600 dark:text-purple-400"
+                        : "text-blue-600 dark:text-blue-400",
+                    )}
+                  >
+                    <MapPin className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    <span className="truncate">{ev.title}</span>
+                  </span>
+                ) : (
+                  <span className="font-normal text-zinc-600 dark:text-zinc-300 truncate">
+                    {ev.title}
+                  </span>
+                )}
+              </div>
+              <span className="font-mono text-xs text-zinc-600 dark:text-zinc-400 tabular-nums shrink-0">
+                {ev.date}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+    </section>
+  );
+};

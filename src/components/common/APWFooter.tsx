@@ -28,7 +28,7 @@ export const APWFooter: React.FC = () => {
             APEX PARKOUR WORLD is an open-source, permissionless progression ledger for parkour players and coaches worldwide.
           </p>
           <p>
-            It unifies Speed Runs, Skill Challenges, Style Lines, Foundations, and Coaching Certifications on 1 transparent, public record.
+            It unifies speed runs, skill challenges, style lines, foundations, and coaching certifications on 1 transparent, public record.
           </p>
           <p>Everybody owns the map. Anyone can start at any time.</p>
         </div>
@@ -82,12 +82,12 @@ export const APWFooter: React.FC = () => {
               <div className="font-display text-sm font-bold uppercase tracking-tight text-zinc-900 dark:text-white">
                 APEX PARKOUR WORLD
               </div>
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs">
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-0.5 text-xs">
                 <a
                   href={buildSisterAppUrl(CONFIG.LINKS.SPEED_RUN, { theme })}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 hover:text-zinc-950 dark:hover:text-white transition-colors"
+                  className="inline-flex items-center gap-1 min-h-[44px] hover:text-zinc-950 dark:hover:text-white transition-colors"
                 >
                   Apex Speed Run <ExternalLink className="w-3 h-3" />
                 </a>
@@ -95,7 +95,7 @@ export const APWFooter: React.FC = () => {
                   href={buildSisterAppUrl(CONFIG.LINKS.SKILL_RUN, { theme })}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 hover:text-zinc-950 dark:hover:text-white transition-colors"
+                  className="inline-flex items-center gap-1 min-h-[44px] hover:text-zinc-950 dark:hover:text-white transition-colors"
                 >
                   Apex Skill Run <ExternalLink className="w-3 h-3" />
                 </a>
@@ -103,7 +103,7 @@ export const APWFooter: React.FC = () => {
                   href={CONFIG.LINKS.SKOOL}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 hover:text-zinc-950 dark:hover:text-white transition-colors"
+                  className="inline-flex items-center gap-1 min-h-[44px] hover:text-zinc-950 dark:hover:text-white transition-colors"
                 >
                   Apex Parkour Skool <ExternalLink className="w-3 h-3" />
                 </a>

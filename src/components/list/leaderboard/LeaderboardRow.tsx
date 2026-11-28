@@ -1,5 +1,5 @@
 import React from "react";
-import { Check } from "lucide-react";
+import { Check, Swords } from "lucide-react";
 import {
   cn,
   formatCoachCredentials,
@@ -9,6 +9,7 @@ import {
   cancelPrefetchAthleteDetail,
   prefetchAthleteDetail,
 } from "../../../hooks/useAPWData";
+import { FoundationsMark } from "../../common/BeltMark";
 import type { Athlete } from "../../../types";
 import {
   MobileStatChip,
@@ -16,18 +17,25 @@ import {
   type CoachSortColumn,
   type LeaderboardMode,
   type PlayerSortColumn,
+  type SetterRoleFilter,
+  type SetterSortColumn,
+  type SetterTrackFilter,
 } from "./LeaderboardShared";
 
 interface LeaderboardRowProps {
   athlete: Athlete;
   mode: LeaderboardMode;
   playerSort: PlayerSortColumn;
+  setterSort: SetterSortColumn;
+  setterTrackFilter?: SetterTrackFilter;
+  setterRoleFilter?: SetterRoleFilter;
   coachSort: CoachSortColumn;
   rank: number;
   isPinned: boolean;
   isLastVisible: boolean;
   showRoundedBottom: boolean;
   onSelectAthlete: (athlete: Athlete, mode: LeaderboardMode) => void;
+  onCompareAthlete?: (athlete: Athlete, mode: LeaderboardMode) => void;
 }
 
 export const LeaderboardRow: React.FC<LeaderboardRowProps> = React.memo(
@@ -35,17 +43,53 @@ export const LeaderboardRow: React.FC<LeaderboardRowProps> = React.memo(
     athlete,
     mode,
     playerSort,
+    setterSort,
+    setterTrackFilter = "all",
+    setterRoleFilter = "all",
     coachSort,
     rank,
     isPinned,
     isLastVisible,
     showRoundedBottom,
     onSelectAthlete,
+    onCompareAthlete,
   }) => {
     const coachSummary = mode === "coaches" ? getCoachCertSummary(athlete.coaching) : null;
     const earnedCertCount = coachSummary?.earnedCount || 0;
+    const setter = athlete.setterStats;
+    const displayedSpeedSets =
+      setterRoleFilter === "lead" ? setter?.speedLeadSets || 0 : setter?.speedSets || 0;
+    const displayedSkillSets =
+      setterRoleFilter === "lead" ? setter?.skillLeadSets || 0 : setter?.skillSets || 0;
+    const displayedLeadSets =
+      setterTrackFilter === "speed"
+        ? setter?.speedLeadSets || 0
+        : setterTrackFilter === "skill"
+          ? setter?.skillLeadSets || 0
+          : setter?.leadSets || 0;
+    const displayedAssistSets =
+      setterRoleFilter === "lead"
+        ? 0
+        : setterTrackFilter === "speed"
+          ? Math.max(0, (setter?.speedSets || 0) - (setter?.speedLeadSets || 0))
+          : setterTrackFilter === "skill"
+            ? Math.max(0, (setter?.skillSets || 0) - (setter?.skillLeadSets || 0))
+            : setter?.assistSets || 0;
+    const displayedSetterTotal =
+      setterTrackFilter === "speed" && setterRoleFilter === "lead"
+        ? setter?.speedLeadSets || 0
+        : setterTrackFilter === "skill" && setterRoleFilter === "lead"
+          ? setter?.skillLeadSets || 0
+          : setterTrackFilter === "speed"
+            ? setter?.speedSets || 0
+            : setterTrackFilter === "skill"
+              ? setter?.skillSets || 0
+              : setterRoleFilter === "lead"
+                ? setter?.leadSets || 0
+                : setter?.totalSets || 0;
     const isSingleTrackMobile =
       (mode === "players" && playerSort !== "total") ||
+      (mode === "setters" && setterSort !== "total") ||
       (mode === "coaches" && coachSort !== "certs");
     const singleTrackValue =
       mode === "players"
@@ -54,15 +98,43 @@ export const LeaderboardRow: React.FC<LeaderboardRowProps> = React.memo(
           : playerSort === "skill"
             ? athlete.skillRuns
             : athlete.styleRuns
-        : coachSort === "l1"
-          ? athlete.coaching?.l1 || 0
-          : coachSort === "strength"
-            ? athlete.coaching?.strength || 0
-            : coachSort === "speed"
-              ? athlete.coaching?.speed || 0
-              : athlete.coaching?.l2 || 0;
+        : mode === "setters"
+          ? setterSort === "leads"
+            ? displayedLeadSets
+            : setterSort === "speed"
+              ? displayedSpeedSets
+              : setterSort === "skill"
+                ? displayedSkillSets
+                : setterSort === "countries"
+                  ? setter?.uniqueCountries || 0
+                  : setter?.uniqueCities || 0
+          : coachSort === "l1"
+            ? athlete.coaching?.l1 || 0
+            : coachSort === "strength"
+              ? athlete.coaching?.strength || 0
+              : coachSort === "speed"
+                ? athlete.coaching?.speed || 0
+                : athlete.coaching?.l2 || 0;
+    const setterSingleTrackSuffix =
+      setterSort === "leads"
+        ? "lead"
+        : setterSort === "speed"
+          ? setterRoleFilter === "lead"
+            ? "spd lead"
+            : "spd"
+          : setterSort === "skill"
+            ? setterRoleFilter === "lead"
+              ? "skl lead"
+              : "skl"
+            : setterSort === "countries"
+              ? singleTrackValue === 1
+                ? "country"
+                : "countries"
+              : singleTrackValue === 1
+                ? "city"
+                : "cities";
     const totalColor =
-      mode === "players" || earnedCertCount > 0
+      mode === "players" || mode === "setters" || earnedCertCount > 0
         ? "text-zinc-950 dark:text-white"
         : "text-zinc-500 dark:text-zinc-400";
     const rankColor =
@@ -73,6 +145,8 @@ export const LeaderboardRow: React.FC<LeaderboardRowProps> = React.memo(
           : rank === 3
             ? "text-orange-600 dark:text-orange-400"
             : "text-zinc-500 dark:text-zinc-400";
+
+    const setterRoleSplit = setter ? `${displayedLeadSets} / ${displayedAssistSets}` : "—";
 
     return (
       <div
@@ -94,7 +168,7 @@ export const LeaderboardRow: React.FC<LeaderboardRowProps> = React.memo(
           onFocus={() => prefetchAthleteDetail(athlete.slug)}
           className="flex-1 min-w-0 h-full text-left cursor-pointer"
         >
-          {/* Mobile layout: 1-line compact with circle badge on single-track sorts, 2-line with pills on Total/Certs */}
+          {/* Mobile layout */}
           <div
             className={cn(
               "sm:hidden px-4",
@@ -130,18 +204,20 @@ export const LeaderboardRow: React.FC<LeaderboardRowProps> = React.memo(
                   </span>
                 )}
                 {athlete.foundations?.earned && (
-                  <span
-                    className="emoji-font text-xs leading-none shrink-0"
-                    title="Foundations 26/26 Earned"
-                    role="img"
-                    aria-label="Foundations 26/26 Earned"
-                  >
-                    ✅
-                  </span>
+                  <FoundationsMark size="xs" decorative={false} />
                 )}
               </div>
               {isSingleTrackMobile ? (
-                <StatCircle value={singleTrackValue} isPercent={mode === "coaches"} />
+                mode === "setters" ? (
+                  <span className="font-mono text-xs font-bold tabular-nums text-zinc-900 dark:text-white shrink-0">
+                    {singleTrackValue}{" "}
+                    <span className="text-[10px] font-normal uppercase text-zinc-500 dark:text-zinc-400">
+                      {setterSingleTrackSuffix}
+                    </span>
+                  </span>
+                ) : (
+                  <StatCircle value={singleTrackValue} isPercent={mode === "coaches"} />
+                )
               ) : (
                 <span
                   className={cn(
@@ -151,11 +227,13 @@ export const LeaderboardRow: React.FC<LeaderboardRowProps> = React.memo(
                 >
                   {mode === "players"
                     ? athlete.totalRuns
-                    : earnedCertCount > 0
-                      ? `${earnedCertCount} ${earnedCertCount === 1 ? "cert" : "certs"}`
-                      : coachSummary && coachSummary.inProgress.length > 0
-                        ? "In progress"
-                        : "—"}
+                    : mode === "setters"
+                      ? displayedSetterTotal
+                      : earnedCertCount > 0
+                        ? `${earnedCertCount} ${earnedCertCount === 1 ? "cert" : "certs"}`
+                        : coachSummary && coachSummary.inProgress.length > 0
+                          ? "In progress"
+                          : "—"}
                 </span>
               )}
             </div>
@@ -170,6 +248,43 @@ export const LeaderboardRow: React.FC<LeaderboardRowProps> = React.memo(
                       <MobileStatChip label="Stl" value={athlete.styleRuns} />
                     )}
                   </>
+                ) : mode === "setters" && setter ? (
+                  <div className="flex items-center flex-wrap gap-x-2 gap-y-0.5 text-[11px] font-mono tabular-nums text-zinc-600 dark:text-zinc-400">
+                    <span className="text-blue-600 dark:text-blue-400 font-semibold">
+                      Spd {displayedSpeedSets}
+                    </span>
+                    <span aria-hidden="true" className="text-zinc-300 dark:text-zinc-700">
+                      ·
+                    </span>
+                    <span className="text-purple-600 dark:text-purple-400 font-semibold">
+                      Skl {displayedSkillSets}
+                    </span>
+                    <span aria-hidden="true" className="text-zinc-300 dark:text-zinc-700">
+                      ·
+                    </span>
+                    <span>{setterRoleSplit}</span>
+                    {setter.uniqueCountries > 0 && (
+                      <>
+                        <span aria-hidden="true" className="text-zinc-300 dark:text-zinc-700">
+                          ·
+                        </span>
+                        <span>
+                          {setter.uniqueCountries}{" "}
+                          {setter.uniqueCountries === 1 ? "country" : "countries"}
+                        </span>
+                      </>
+                    )}
+                    {setter.uniqueCities > 0 && (
+                      <>
+                        <span aria-hidden="true" className="text-zinc-300 dark:text-zinc-700">
+                          ·
+                        </span>
+                        <span>
+                          {setter.uniqueCities} {setter.uniqueCities === 1 ? "city" : "cities"}
+                        </span>
+                      </>
+                    )}
+                  </div>
                 ) : coachSummary &&
                   (coachSummary.earned.length > 0 || coachSummary.inProgress.length > 0) ? (
                   <>
@@ -205,7 +320,9 @@ export const LeaderboardRow: React.FC<LeaderboardRowProps> = React.memo(
               "hidden sm:grid items-center h-full",
               mode === "players"
                 ? "grid-cols-[1fr_80px_80px_80px_84px]"
-                : "grid-cols-[1fr_76px_84px_76px_76px_84px]",
+                : mode === "setters"
+                  ? "grid-cols-[1fr_64px_64px_108px_96px_68px_72px]"
+                  : "grid-cols-[1fr_76px_84px_76px_76px_84px]",
             )}
           >
             <div className="flex items-center gap-3 pl-6 pr-2 h-full min-w-0">
@@ -233,14 +350,7 @@ export const LeaderboardRow: React.FC<LeaderboardRowProps> = React.memo(
                   </span>
                 )}
                 {athlete.foundations?.earned && (
-                  <span
-                    className="emoji-font text-sm leading-none shrink-0"
-                    title="Foundations 26/26 Earned"
-                    role="img"
-                    aria-label="Foundations 26/26 Earned"
-                  >
-                    ✅
-                  </span>
+                  <FoundationsMark size="xs" decorative={false} />
                 )}
               </div>
             </div>
@@ -263,6 +373,57 @@ export const LeaderboardRow: React.FC<LeaderboardRowProps> = React.memo(
                   )}
                 >
                   {athlete.totalRuns}
+                </div>
+              </>
+            ) : mode === "setters" ? (
+              <>
+                <div className="flex justify-center">
+                  <span
+                    className={cn(
+                      "font-mono text-sm font-bold tabular-nums",
+                      displayedSpeedSets > 0
+                        ? "text-blue-600 dark:text-blue-400"
+                        : "text-zinc-300 dark:text-zinc-700",
+                    )}
+                  >
+                    {displayedSpeedSets}
+                  </span>
+                </div>
+                <div className="flex justify-center">
+                  <span
+                    className={cn(
+                      "font-mono text-sm font-bold tabular-nums",
+                      displayedSkillSets > 0
+                        ? "text-purple-600 dark:text-purple-400"
+                        : "text-zinc-300 dark:text-zinc-700",
+                    )}
+                  >
+                    {displayedSkillSets}
+                  </span>
+                </div>
+                <div
+                  title={
+                    setter
+                      ? `${displayedLeadSets} lead · ${displayedAssistSets} assist`
+                      : undefined
+                  }
+                  className="text-center font-mono text-xs font-semibold tabular-nums text-zinc-600 dark:text-zinc-400"
+                >
+                  {setterRoleSplit}
+                </div>
+                <div className="text-center font-mono text-xs font-semibold tabular-nums text-zinc-600 dark:text-zinc-400">
+                  {setter?.uniqueCountries || 0}
+                </div>
+                <div className="text-center font-mono text-xs font-semibold tabular-nums text-zinc-600 dark:text-zinc-400">
+                  {setter?.uniqueCities || 0}
+                </div>
+                <div
+                  className={cn(
+                    "text-right pr-6 font-mono font-bold tabular-nums text-base",
+                    totalColor,
+                  )}
+                >
+                  {displayedSetterTotal}
                 </div>
               </>
             ) : (
@@ -302,6 +463,19 @@ export const LeaderboardRow: React.FC<LeaderboardRowProps> = React.memo(
             )}
           </div>
         </button>
+        {onCompareAthlete && (
+          <div className="hidden sm:flex items-center justify-center w-11 shrink-0 pr-2">
+            <button
+              type="button"
+              onClick={() => onCompareAthlete(athlete, mode)}
+              aria-label={`Compare ${athlete.name}`}
+              title={`Compare ${athlete.name} head-to-head`}
+              className="w-8 h-8 rounded-full inline-flex items-center justify-center text-zinc-400 dark:text-zinc-500 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-200/70 dark:hover:bg-white/10 transition-all cursor-pointer"
+            >
+              <Swords className="w-3.5 h-3.5" aria-hidden="true" />
+            </button>
+          </div>
+        )}
       </div>
     );
   },

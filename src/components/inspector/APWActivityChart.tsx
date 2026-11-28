@@ -82,7 +82,7 @@ export const APWActivityChart: React.FC<APWActivityChartProps> = ({ runs, founda
     }
 
     const activeCount = map.size;
-    if (activeCount < 2 || !Number.isFinite(minMonthIndex) || !Number.isFinite(maxMonthIndex)) {
+    if (activeCount < 1 || !Number.isFinite(minMonthIndex) || !Number.isFinite(maxMonthIndex)) {
       return { buckets: [], activeMonthCount: activeCount };
     }
 
@@ -127,7 +127,7 @@ export const APWActivityChart: React.FC<APWActivityChartProps> = ({ runs, founda
     setPinnedKey(null);
   }, [runs, foundations]);
 
-  if (activeMonthCount < 2 || buckets.length < 2) return null;
+  if (activeMonthCount < 1 || buckets.length < 1) return null;
 
   const maxTotal = Math.max(...buckets.map((b) => b.total), 1);
   const hasSpeed = buckets.some((b) => b.speed > 0);
@@ -145,7 +145,7 @@ export const APWActivityChart: React.FC<APWActivityChartProps> = ({ runs, founda
             Monthly Activity
           </h3>
           <span className="text-[11px] font-mono tabular-nums text-zinc-500 dark:text-zinc-400 shrink-0">
-            Last {buckets.length} mo
+            {buckets.length === 1 ? "1 active mo" : `Last ${buckets.length} mo`}
           </span>
         </div>
 
@@ -166,7 +166,7 @@ export const APWActivityChart: React.FC<APWActivityChartProps> = ({ runs, founda
                 <span className="text-orange-600 dark:text-orange-400">{activeBucket.style} Stl</span>
               )}
               {activeBucket.foundations > 0 && (
-                <span className="text-green-600 dark:text-green-400">
+                <span className="text-emerald-600 dark:text-emerald-400">
                   {activeBucket.foundations} Fnd
                 </span>
               )}
@@ -193,7 +193,7 @@ export const APWActivityChart: React.FC<APWActivityChartProps> = ({ runs, founda
               )}
               {hasFoundations && (
                 <span className="inline-flex items-center gap-1">
-                  <span className="w-2 h-2 rounded-[2px] bg-green-500" aria-hidden="true" />
+                  <span className="w-2 h-2 rounded-[2px] bg-emerald-500" aria-hidden="true" />
                   <span>Foundations</span>
                 </span>
               )}
@@ -258,7 +258,7 @@ export const APWActivityChart: React.FC<APWActivityChartProps> = ({ runs, founda
                   >
                     {b.foundations > 0 && (
                       <div
-                        className="w-full bg-green-500"
+                        className="w-full bg-emerald-500"
                         style={{ height: `${foundationsShare}%` }}
                       />
                     )}
@@ -278,7 +278,14 @@ export const APWActivityChart: React.FC<APWActivityChartProps> = ({ runs, founda
               </div>
 
               <span className="shrink-0 flex flex-col items-center font-mono text-[9px] leading-tight text-zinc-600 dark:text-zinc-400">
-                <span>{b.monthShort}</span>
+                {buckets.length >= 10 ? (
+                  <>
+                    <span className="sm:hidden">{b.monthShort.slice(0, 1)}</span>
+                    <span className="hidden sm:inline">{b.monthShort}</span>
+                  </>
+                ) : (
+                  <span>{b.monthShort}</span>
+                )}
                 <span className="h-[10px] leading-[10px] text-[8px] text-zinc-400 dark:text-zinc-500">
                   {showYear ? b.yearShort : ""}
                 </span>

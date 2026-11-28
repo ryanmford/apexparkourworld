@@ -3,12 +3,21 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#030303" />
     <script>
       (function () {
         try {
-          var qTheme = new URLSearchParams(window.location.search).get("theme");
+          var params = new URLSearchParams(window.location.search);
+          var qTheme = params.get("theme");
           if (qTheme === "dark" || qTheme === "light") {
             localStorage.setItem("apw_theme_v1", qTheme);
+            params.delete("theme");
+            var nextSearch = params.toString();
+            var nextUrl =
+              window.location.pathname +
+              (nextSearch ? "?" + nextSearch : "") +
+              window.location.hash;
+            window.history.replaceState(null, "", nextUrl);
           }
           var saved = localStorage.getItem("apw_theme_v1");
           var isDark = saved ? saved === "dark" : true;
@@ -36,7 +45,6 @@
     <meta name="twitter:description" content="Track belt progressions across Speed, Skill, and Style, Foundations video proofs, and Coaching Certifications on the public record." />
     <meta name="twitter:image" content="/api/og.png" />
     <meta name="twitter:image:alt" content="APEX PARKOUR WORLD public progression record" />
-    <meta name="theme-color" content="#030303" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />

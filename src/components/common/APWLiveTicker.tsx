@@ -1,4 +1,5 @@
 import React, { useMemo } from "react";
+import { MapPin } from "lucide-react";
 import { useDataStore } from "../../store/useDataStore";
 import { cancelPrefetchAthleteDetail, prefetchAthleteDetail } from "../../hooks/useAPWData";
 import {
@@ -7,15 +8,20 @@ import {
   getLevelConfig,
   getTrackBelt,
 } from "../../lib/apw-utils";
+import { BeltMark, FoundationsMark } from "./BeltMark";
 import type { TickerEvent } from "../../types";
 
 interface APWLiveTickerProps {
   onSelectSlug: (slug: string) => void;
+  onSelectSpot?: (spotId: string) => void;
 }
 
 const MIN_ITEMS = 12;
 
-export const APWLiveTicker: React.FC<APWLiveTickerProps> = ({ onSelectSlug }) => {
+export const APWLiveTicker: React.FC<APWLiveTickerProps> = ({
+  onSelectSlug,
+  onSelectSpot,
+}) => {
   const recentEvents = useDataStore((s) => s.recentEvents);
   const bySlug = useDataStore((s) => s.bySlug);
 
@@ -44,6 +50,7 @@ export const APWLiveTicker: React.FC<APWLiveTickerProps> = ({ onSelectSlug }) =>
         const trackBadge = athlete ? getTrackBelt(athlete, ev.track) : null;
         const milestoneLevel = getEventMilestoneLevel(ev);
         const milestoneCfg = milestoneLevel ? getLevelConfig(milestoneLevel) : null;
+        const isSpotEvent = ev.type === "spot";
 
         return (
           <button
@@ -51,9 +58,19 @@ export const APWLiveTicker: React.FC<APWLiveTickerProps> = ({ onSelectSlug }) =>
             type="button"
             tabIndex={isFillerDuplicate ? -1 : 0}
             aria-hidden={isFillerDuplicate || undefined}
-            onMouseEnter={() => prefetchAthleteDetail(ev.athleteSlug)}
-            onMouseLeave={() => cancelPrefetchAthleteDetail(ev.athleteSlug)}
-            onClick={() => onSelectSlug(ev.athleteSlug)}
+            onMouseEnter={() => {
+              if (!isSpotEvent) prefetchAthleteDetail(ev.athleteSlug);
+            }}
+            onMouseLeave={() => {
+              if (!isSpotEvent) cancelPrefetchAthleteDetail(ev.athleteSlug);
+            }}
+            onClick={() => {
+              if (isSpotEvent && ev.spotId && onSelectSpot) {
+                onSelectSpot(ev.spotId);
+              } else {
+                onSelectSlug(ev.athleteSlug);
+              }
+            }}
             className="inline-flex items-center gap-2 min-h-[44px] px-4 py-2 text-xs whitespace-nowrap text-zinc-600 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white transition-colors cursor-pointer"
           >
             <span className="font-mono text-[11px] text-zinc-500 dark:text-zinc-400">
@@ -66,25 +83,39 @@ export const APWLiveTicker: React.FC<APWLiveTickerProps> = ({ onSelectSlug }) =>
                 </span>
               )}
               <span>{ev.athleteName}</span>
-              {trackBadge && (
+              {!isSpotEvent && trackBadge && (
                 <span
-                  className="emoji-font text-[11px] leading-none"
+                  className="inline-flex items-center"
                   title={`${trackBadge.trackLabel}: ${trackBadge.config.label} (LVL ${trackBadge.level})`}
                 >
-                  {trackBadge.config.emoji}
+                  <BeltMark level={trackBadge.level} size="xs" />
                 </span>
               )}
             </span>
             <span aria-hidden="true" className="text-zinc-300 dark:text-zinc-600">
               ·
             </span>
-            {milestoneCfg ? (
-              <span className={cn("font-semibold", milestoneCfg.textColor)}>
-                {milestoneCfg.emoji} {ev.title}
+            {milestoneCfg && milestoneLevel ? (
+              <span className={cn("font-semibold inline-flex items-center gap-1.5", milestoneCfg.textColor)}>
+                <BeltMark level={milestoneLevel} size="xs" />
+                <span>{ev.title}</span>
               </span>
             ) : ev.type === "foundations" ? (
-              <span className="font-semibold text-green-700 dark:text-green-400">
-                {ev.title}
+              <span className="font-semibold text-emerald-600 dark:text-emerald-400 inline-flex items-center gap-1.5">
+                <FoundationsMark size="xs" />
+                <span>{ev.title}</span>
+              </span>
+            ) : isSpotEvent ? (
+              <span
+                className={cn(
+                  "font-semibold inline-flex items-center gap-1.5",
+                  ev.track === "skill"
+                    ? "text-purple-600 dark:text-purple-400"
+                    : "text-blue-600 dark:text-blue-400",
+                )}
+              >
+                <MapPin className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span>{ev.title}</span>
               </span>
             ) : (
               <span>{ev.title}</span>

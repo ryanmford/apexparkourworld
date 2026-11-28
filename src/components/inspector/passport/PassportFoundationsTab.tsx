@@ -3,6 +3,7 @@ import { Circle } from "lucide-react";
 import { cn } from "../../../lib/apw-utils";
 import type { Athlete } from "../../../types";
 import { APWEmptyState } from "../../common/APWEmptyState";
+import { FoundationsMark } from "../../common/BeltMark";
 import { DetailSkeletonRows, PROOF_SLOT_CLASS, ProofButton } from "./ProofButton";
 
 interface PassportFoundationsTabProps {
@@ -33,7 +34,7 @@ export const PassportFoundationsTab: React.FC<PassportFoundationsTabProps> = ({
           className={cn(
             "font-mono text-xs font-bold tabular-nums",
             foundations.earned
-              ? "text-green-600 dark:text-green-400"
+              ? "text-emerald-600 dark:text-emerald-400"
               : "text-zinc-600 dark:text-zinc-400",
           )}
         >
@@ -61,13 +62,7 @@ export const PassportFoundationsTab: React.FC<PassportFoundationsTabProps> = ({
             >
               <div className="flex items-center gap-2.5 min-w-0">
                 {item.completed ? (
-                  <span
-                    className="inline-flex items-center justify-center w-4 h-4 emoji-font text-sm leading-none shrink-0"
-                    role="img"
-                    aria-label="Verified"
-                  >
-                    ✅
-                  </span>
+                  <FoundationsMark size="sm" decorative={false} />
                 ) : (
                   <Circle className="w-4 h-4 text-zinc-400 dark:text-zinc-600 shrink-0" aria-hidden="true" />
                 )}

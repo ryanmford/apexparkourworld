@@ -1,9 +1,10 @@
 import { create } from "zustand";
 import { CONFIG } from "../lib/apw-utils";
-import type { ThemeMode } from "../types";
+import type { ProfileSection, ThemeMode } from "../types";
 
 const PINNED_ATHLETE_KEY = "apw_pinned_athlete_v1";
 const RECENT_SEARCHES_KEY = "apw_recent_searches_v1";
+const LAST_RANKINGS_MODE_KEY = "apw_last_rankings_mode_v1";
 const MAX_RECENT_SEARCHES = 6;
 
 export function syncThemeDom(theme: ThemeMode) {
@@ -38,6 +39,10 @@ interface AppStoreState {
   recentSearchSlugs: string[];
   addRecentSearchSlug: (slug: string) => void;
   clearRecentSearches: () => void;
+  lastRankingsMode: ProfileSection;
+  setLastRankingsMode: (mode: ProfileSection) => void;
+  isMapInspectorOpen: boolean;
+  setIsMapInspectorOpen: (open: boolean) => void;
 }
 
 const getInitialTheme = (): ThemeMode => {
@@ -78,6 +83,16 @@ const getInitialRecentSearches = (): string[] => {
   } catch {
     return [];
   }
+};
+
+const getInitialLastRankingsMode = (): ProfileSection => {
+  try {
+    const saved = localStorage.getItem(LAST_RANKINGS_MODE_KEY);
+    if (saved === "players" || saved === "setters" || saved === "coaches") return saved;
+  } catch {
+    // ignore storage errors
+  }
+  return "players";
 };
 
 const initialTheme = getInitialTheme();
@@ -155,4 +170,15 @@ export const useAppStore = create<AppStoreState>((set) => ({
     }
     set({ recentSearchSlugs: [] });
   },
+  lastRankingsMode: getInitialLastRankingsMode(),
+  setLastRankingsMode: (mode) => {
+    try {
+      localStorage.setItem(LAST_RANKINGS_MODE_KEY, mode);
+    } catch {
+      // ignore storage errors
+    }
+    set({ lastRankingsMode: mode });
+  },
+  isMapInspectorOpen: false,
+  setIsMapInspectorOpen: (isMapInspectorOpen) => set({ isMapInspectorOpen }),
 }));

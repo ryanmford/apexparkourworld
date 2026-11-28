@@ -33,6 +33,7 @@ jobs:
         run: npm run build:pages
         env:
           VITE_STATIC_DEPLOY: "true"
+          VITE_MAPBOX_ACCESS_TOKEN: ${{ secrets.VITE_MAPBOX_ACCESS_TOKEN }}
           # When switching to a custom domain later, set VITE_BASE_PATH to "/"
           # and SITE_ORIGIN to "https://yourdomain.com" (and add public/CNAME).
           VITE_BASE_PATH: "/apexparkourworld/"

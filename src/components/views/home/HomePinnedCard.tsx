@@ -1,0 +1,164 @@
+import React, { useMemo } from "react";
+import { ArrowUpRight, Pin, Swords } from "lucide-react";
+import { cancelPrefetchAthleteDetail, prefetchAthleteDetail } from "../../../hooks/useAPWData";
+import {
+  cn,
+  formatCoachCredentials,
+  getAthleteDefaultSection,
+  getAthleteTotalClips,
+  getEarnedPlayerBelts,
+  getNextBeltTarget,
+} from "../../../lib/apw-utils";
+import { BeltMark, FoundationsMark } from "../../common/BeltMark";
+import type { Athlete, ProfileSection } from "../../../types";
+
+interface HomePinnedCardProps {
+  athlete: Athlete;
+  onSelectAthlete: (athlete: Athlete, section?: ProfileSection) => void;
+  onCompareAthlete?: (athlete: Athlete, section?: ProfileSection) => void;
+}
+
+export const HomePinnedCard: React.FC<HomePinnedCardProps> = ({
+  athlete,
+  onSelectAthlete,
+  onCompareAthlete,
+}) => {
+  const nextTrack = useMemo(() => {
+    if (athlete.totalRuns === 0) return null;
+    const candidates = [
+      { label: "Speed", level: athlete.speedLevel, target: getNextBeltTarget(athlete.speedLevel) },
+      { label: "Skill", level: athlete.skillLevel, target: getNextBeltTarget(athlete.skillLevel) },
+      ...(athlete.styleLevel > 0
+        ? [
+            {
+              label: "Style",
+              level: athlete.styleLevel,
+              target: getNextBeltTarget(athlete.styleLevel),
+            },
+          ]
+        : []),
+    ].filter((c) => !c.target.isMax);
+    if (candidates.length === 0) return null;
+    candidates.sort((a, b) => a.target.remaining - b.target.remaining);
+    return candidates[0];
+  }, [athlete]);
+
+  const earnedBelts = getEarnedPlayerBelts(athlete);
+  const totalClips = getAthleteTotalClips(athlete);
+  const defaultSection = getAthleteDefaultSection(athlete);
+
+  return (
+    <section aria-label="Your pinned record">
+      <div className="rounded-2xl border border-zinc-900/25 dark:border-white/25 bg-zinc-900/[0.03] dark:bg-white/[0.04] hover:border-zinc-900/45 dark:hover:border-white/45 transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 sm:p-5">
+        <button
+          type="button"
+          onMouseEnter={() => prefetchAthleteDetail(athlete.slug)}
+          onMouseLeave={() => cancelPrefetchAthleteDetail(athlete.slug)}
+          onFocus={() => prefetchAthleteDetail(athlete.slug)}
+          onClick={() => onSelectAthlete(athlete, defaultSection)}
+          className="group flex-1 text-left space-y-1 min-w-0 cursor-pointer"
+        >
+          <div className="inline-flex items-center gap-1.5 font-display text-[11px] font-bold uppercase tracking-[0.14em] text-zinc-900 dark:text-white">
+            <Pin className="w-3 h-3" aria-hidden="true" />
+            <span>Your Pinned Record</span>
+          </div>
+          <div className="flex items-center gap-[0.35em] flex-wrap text-lg sm:text-xl">
+            {athlete.flag && (
+              <span className="emoji-font text-xl leading-none shrink-0">
+                {athlete.flag.split(" ")[0]}
+              </span>
+            )}
+            <span className="font-display font-bold text-zinc-950 dark:text-white truncate group-hover:underline">
+              {athlete.name}
+            </span>
+            {earnedBelts.length > 0 && (
+              <span className="inline-flex items-center gap-1 shrink-0">
+                {earnedBelts.map((b) => (
+                  <BeltMark
+                    key={b.trackLabel}
+                    level={b.level}
+                    size="sm"
+                    title={`${b.trackLabel}: ${b.config.label} (LVL ${b.level})`}
+                  />
+                ))}
+              </span>
+            )}
+            {athlete.foundations?.earned && (
+              <FoundationsMark size="sm" decorative={false} />
+            )}
+          </div>
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs font-mono tabular-nums text-zinc-600 dark:text-zinc-400">
+            {athlete.totalRuns > 0 ? (
+              <span>
+                Spd {athlete.speedLevel} · Skl {athlete.skillLevel}
+                {athlete.styleLevel > 0 ? ` · Stl ${athlete.styleLevel}` : ""} ·{" "}
+                {athlete.totalRuns} {athlete.totalRuns === 1 ? "run" : "runs"}
+              </span>
+            ) : totalClips > 0 ? (
+              <span>
+                {totalClips} {totalClips === 1 ? "clip" : "clips"}
+              </span>
+            ) : null}
+            {athlete.setterStats && athlete.setterStats.totalSets > 0 && (
+              <span>
+                {athlete.totalRuns > 0 || totalClips > 0 ? "· " : ""}
+                {athlete.setterStats.totalSets}{" "}
+                {athlete.setterStats.totalSets === 1 ? "set" : "sets"}
+              </span>
+            )}
+            {athlete.coaching && (
+              <span>
+                {totalClips > 0 || (athlete.setterStats?.totalSets || 0) > 0 ? "· " : ""}
+                {formatCoachCredentials(athlete.coaching, {
+                  compact: true,
+                  includeInProgress: true,
+                })}
+              </span>
+            )}
+            {nextTrack && (
+              <span
+                className={cn(
+                  "inline-flex items-center gap-1 font-semibold",
+                  nextTrack.target.nextTier.textColor,
+                )}
+              >
+                <span aria-hidden="true">·</span>
+                <span>
+                  {nextTrack.target.remaining} {nextTrack.label} to
+                </span>
+                <BeltMark level={nextTrack.target.nextThreshold} size="xs" />
+                <span>{nextTrack.target.nextTier.label}</span>
+              </span>
+            )}
+          </div>
+        </button>
+
+        <div className="flex items-center gap-2 shrink-0">
+          {onCompareAthlete && (
+            <button
+              type="button"
+              onClick={() => onCompareAthlete(athlete, defaultSection)}
+              className="inline-flex items-center gap-1.5 min-h-[44px] px-3.5 rounded-full border border-zinc-300 dark:border-white/15 bg-white/80 dark:bg-white/[0.04] hover:bg-zinc-100 dark:hover:bg-white/10 font-display text-xs font-bold uppercase tracking-wider text-zinc-800 dark:text-zinc-200 transition-colors cursor-pointer"
+            >
+              <Swords className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Compare</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onMouseEnter={() => prefetchAthleteDetail(athlete.slug)}
+            onMouseLeave={() => cancelPrefetchAthleteDetail(athlete.slug)}
+            onClick={() => onSelectAthlete(athlete, defaultSection)}
+            className="group inline-flex items-center gap-1.5 min-h-[44px] px-4 rounded-full bg-zinc-950 text-white dark:bg-white dark:text-zinc-950 font-display text-xs font-bold uppercase tracking-wider hover:opacity-90 transition-opacity cursor-pointer"
+          >
+            <span>Passport</span>
+            <ArrowUpRight
+              className="w-4 h-4 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5"
+              aria-hidden="true"
+            />
+          </button>
+        </div>
+      </div>
+    </section>
+  );
+};

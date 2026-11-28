@@ -8,6 +8,7 @@ import {
 } from "../../../lib/apw-utils";
 import type { Athlete } from "../../../types";
 import { APWEmptyState } from "../../common/APWEmptyState";
+import { BeltMark } from "../../common/BeltMark";
 import { DetailSkeletonRows, ProofButton, ProofSlotSpacer } from "./ProofButton";
 
 interface PassportMilestonesTabProps {
@@ -44,7 +45,7 @@ export const PassportMilestonesTab: React.FC<PassportMilestonesTabProps> = ({
   return (
     <div className="space-y-2.5">
       <p className="text-xs text-zinc-600 dark:text-zinc-400">
-        Logged at clip #1 and every 10th clip per track. Select a milestone to audit its clips.
+        Logged at run #1 and every 10th run per track. Select a milestone to audit its runs.
       </p>
       {detailsPending && sortedAudits.length === 0 ? (
         <DetailSkeletonRows count={3} />
@@ -73,9 +74,7 @@ export const PassportMilestonesTab: React.FC<PassportMilestonesTabProps> = ({
                 className="w-full min-h-[48px] px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-zinc-100/70 dark:hover:bg-white/[0.03] transition-colors cursor-pointer"
               >
                 <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 font-mono text-xs sm:text-sm">
-                  <span className="emoji-font text-base leading-none shrink-0">
-                    {cfg.emoji}
-                  </span>
+                  <BeltMark level={audit.level} size="sm" title={cfg.label} />
                   <span className={cn("font-bold tabular-nums w-[4.25rem] shrink-0", cfg.textColor)}>
                     LVL {audit.level}
                   </span>
@@ -84,9 +83,6 @@ export const PassportMilestonesTab: React.FC<PassportMilestonesTabProps> = ({
                   </span>
                   <span className="text-zinc-700 dark:text-zinc-300 tabular-nums">
                     {audit.date}
-                  </span>
-                  <span className={cn("hidden sm:inline text-xs font-semibold", cfg.textColor)}>
-                    · {cfg.label}
                   </span>
                 </div>
                 <div className="text-zinc-500 dark:text-zinc-400 shrink-0">
@@ -101,14 +97,19 @@ export const PassportMilestonesTab: React.FC<PassportMilestonesTabProps> = ({
               {isExpanded && audit.courses.length > 0 && (
                 <div className="px-4 pb-3 pt-2 border-t border-zinc-200 dark:border-white/10 bg-white dark:bg-zinc-950/60">
                   <ul className="divide-y divide-zinc-100 dark:divide-white/5 text-xs">
-                    {audit.courses.map((c, i) => (
+                    {audit.courses.map((c, i) => {
+                      const runNumber =
+                        audit.level === 1
+                          ? 1
+                          : Math.max(1, audit.level - audit.courses.length + i + 1);
+                      return (
                       <li
                         key={`${c.name}-${i}`}
                         className="py-2 flex items-center justify-between gap-2"
                       >
                         <div className="flex items-center gap-2 min-w-0">
-                          <span className="font-mono text-zinc-500 dark:text-zinc-400 w-5 text-right shrink-0">
-                            {i + 1}.
+                          <span className="font-mono text-zinc-500 dark:text-zinc-400 w-7 text-right shrink-0 tabular-nums">
+                            #{runNumber}
                           </span>
                           {c.flag && (
                             <span className="emoji-font text-sm shrink-0">
@@ -134,7 +135,8 @@ export const PassportMilestonesTab: React.FC<PassportMilestonesTabProps> = ({
                           )}
                         </div>
                       </li>
-                    ))}
+                      );
+                    })}
                   </ul>
                 </div>
               )}

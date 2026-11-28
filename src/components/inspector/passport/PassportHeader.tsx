@@ -2,6 +2,7 @@ import React from "react";
 import {
   Check,
   ExternalLink,
+  MapPin,
   Medal,
   Pin,
   Swords,
@@ -12,13 +13,44 @@ import {
   buildSisterAppUrl,
   cn,
   formatCoachCredentials,
+  formatSetterSummary,
   getAthleteTotalClips,
   getEarnedPlayerBelts,
   getLevelConfig,
 } from "../../../lib/apw-utils";
 import type { CoachCertSummary } from "../../../lib/apw-utils";
 import { useAppStore } from "../../../store/useAppStore";
-import type { Athlete } from "../../../types";
+import { BeltMark, FoundationsMark } from "../../common/BeltMark";
+import type { Athlete, SetterStats } from "../../../types";
+
+const SetterReadout: React.FC<{ stats: SetterStats }> = ({ stats }) => (
+  <div className="grid grid-cols-3 sm:flex sm:items-center gap-2 shrink-0 w-full sm:w-auto">
+    <div className="flex flex-col items-center justify-center sm:min-w-[74px] px-2.5 py-2 rounded-xl border border-zinc-300 dark:border-white/20 bg-zinc-50 dark:bg-white/[0.06] text-zinc-950 dark:text-white">
+      <span className="text-[10px] font-display font-bold uppercase tracking-wider opacity-85">
+        Sets
+      </span>
+      <span className="font-mono text-2xl font-bold tabular-nums leading-tight mt-0.5">
+        {stats.totalSets}
+      </span>
+    </div>
+    <div className="flex flex-col items-center justify-center sm:min-w-[74px] px-2.5 py-2 rounded-xl border border-blue-500/30 bg-blue-500/[0.06] text-blue-600 dark:text-blue-400">
+      <span className="text-[10px] font-display font-bold uppercase tracking-wider opacity-90">
+        Speed
+      </span>
+      <span className="font-mono text-2xl font-bold tabular-nums leading-tight mt-0.5">
+        {stats.speedSets}
+      </span>
+    </div>
+    <div className="flex flex-col items-center justify-center sm:min-w-[74px] px-2.5 py-2 rounded-xl border border-purple-500/30 bg-purple-500/[0.06] text-purple-600 dark:text-purple-400">
+      <span className="text-[10px] font-display font-bold uppercase tracking-wider opacity-90">
+        Skill
+      </span>
+      <span className="font-mono text-2xl font-bold tabular-nums leading-tight mt-0.5">
+        {stats.skillSets}
+      </span>
+    </div>
+  </div>
+);
 
 const CoachCertReadout: React.FC<{ summary: CoachCertSummary }> = ({ summary }) => {
   const activeTracks = [...summary.earned, ...summary.inProgress];
@@ -39,6 +71,11 @@ const CoachCertReadout: React.FC<{ summary: CoachCertSummary }> = ({ summary }) 
         return (
           <div
             key={track.id}
+            title={
+              track.earned
+                ? `${track.label}: Certified`
+                : `${track.label}: ${track.value}%`
+            }
             className={cn(
               "flex flex-col items-center justify-center min-w-[68px] px-2.5 py-2 rounded-xl border",
               cfg.color,
@@ -58,14 +95,9 @@ const CoachCertReadout: React.FC<{ summary: CoachCertSummary }> = ({ summary }) 
                 </span>
               </>
             ) : (
-              <>
-                <span className="font-mono text-xl font-bold tabular-nums leading-tight mt-0.5">
-                  {track.value}%
-                </span>
-                <span className="text-[9px] font-display font-semibold opacity-80 leading-none mt-0.5">
-                  {cfg.label}
-                </span>
-              </>
+              <span className="font-mono text-xl font-bold tabular-nums leading-tight mt-0.5">
+                {track.value}%
+              </span>
             )}
           </div>
         );
@@ -78,34 +110,64 @@ interface PassportHeaderProps {
   athlete: Athlete;
   coachSummary: CoachCertSummary | null;
   hasRuns: boolean;
+  hasMappedSpots?: boolean;
   preferCoachReadout: boolean;
+  preferSetterReadout: boolean;
   isCompareOpen: boolean;
   isPinned: boolean;
   onToggleCompare: () => void;
   onTogglePin: () => void;
+  onViewOnMap?: (params: {
+    setterSlug?: string;
+    spotId?: string;
+    country?: string;
+    query?: string;
+  }) => void;
 }
 
 export const PassportHeader: React.FC<PassportHeaderProps> = ({
   athlete,
   coachSummary,
   hasRuns,
+  hasMappedSpots = false,
   preferCoachReadout,
+  preferSetterReadout,
   isCompareOpen,
   isPinned,
   onToggleCompare,
   onTogglePin,
+  onViewOnMap,
 }) => {
   const theme = useAppStore((s) => s.theme);
   const earnedPlayerBelts = getEarnedPlayerBelts(athlete);
   const coaching = athlete.coaching;
-  const showPlayerBeltTiles = !(preferCoachReadout && coachSummary) && hasRuns;
+  const setterStats = athlete.setterStats;
+  const hasSets = Boolean(setterStats && setterStats.totalSets > 0);
+  const showCoachTiles = preferCoachReadout && Boolean(coachSummary);
+  const showSetterTiles = !showCoachTiles && preferSetterReadout && hasSets;
+  const showPlayerBeltTiles = !showCoachTiles && !showSetterTiles && hasRuns;
 
   const totalClips = getAthleteTotalClips(athlete);
   const metaItems: React.ReactNode[] = [];
-  if (totalClips > 0) {
+  if (athlete.totalRuns > 0) {
+    metaItems.push(
+      <span key="runs" className="font-mono tabular-nums text-zinc-700 dark:text-zinc-300">
+        {athlete.totalRuns} {athlete.totalRuns === 1 ? "run" : "runs"}
+        {totalClips > athlete.totalRuns ? ` (${totalClips} clips)` : ""}
+      </span>,
+    );
+  } else if (totalClips > 0) {
     metaItems.push(
       <span key="clips" className="font-mono tabular-nums text-zinc-700 dark:text-zinc-300">
-        {totalClips} total {totalClips === 1 ? "clip" : "clips"}
+        {totalClips} {totalClips === 1 ? "clip" : "clips"}
+      </span>,
+    );
+  }
+  if (hasSets && setterStats) {
+    metaItems.push(
+      <span key="sets" className="inline-flex items-center gap-1 font-mono tabular-nums text-zinc-700 dark:text-zinc-300">
+        <MapPin className="w-3 h-3 shrink-0" aria-hidden="true" />
+        <span>{formatSetterSummary(setterStats)}</span>
       </span>,
     );
   }
@@ -158,11 +220,9 @@ export const PassportHeader: React.FC<PassportHeaderProps> = ({
     metaItems.push(
       <span
         key="foundations"
-        className="inline-flex items-center gap-1 font-medium text-green-600 dark:text-green-400"
+        className="inline-flex items-center gap-1 font-medium text-emerald-600 dark:text-emerald-400"
       >
-        <span className="emoji-font text-xs leading-none shrink-0" aria-hidden="true">
-          ✅
-        </span>
+        <FoundationsMark size="xs" />
         <span>
           Foundations {athlete.foundations.completedCount}/{athlete.foundations.totalCount}
         </span>
@@ -183,15 +243,14 @@ export const PassportHeader: React.FC<PassportHeaderProps> = ({
             {athlete.name}
           </h2>
           {!showPlayerBeltTiles && earnedPlayerBelts.length > 0 && (
-            <span className="inline-flex items-center gap-[0.35em] shrink-0">
+            <span className="inline-flex items-center gap-1.5 shrink-0">
               {earnedPlayerBelts.map((badge) => (
-                <span
+                <BeltMark
                   key={badge.trackLabel}
-                  className="emoji-font text-xl leading-none"
+                  level={badge.level}
+                  size="md"
                   title={`${badge.trackLabel}: ${badge.config.label} (LVL ${badge.level})`}
-                >
-                  {badge.config.emoji}
-                </span>
+                />
               ))}
             </span>
           )}
@@ -239,6 +298,17 @@ export const PassportHeader: React.FC<PassportHeaderProps> = ({
             <span>{isPinned ? "Pinned" : "Pin as me"}</span>
           </button>
 
+          {hasSets && hasMappedSpots && onViewOnMap && (
+            <button
+              type="button"
+              onClick={() => onViewOnMap({ setterSlug: athlete.slug })}
+              className="inline-flex items-center gap-1.5 min-h-[44px] px-3 rounded-lg border border-zinc-200 dark:border-white/10 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/10 font-medium transition-colors cursor-pointer"
+            >
+              <MapPin className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Spots on map</span>
+            </button>
+          )}
+
           {athlete.speedRuns > 0 && (
             <a
               href={buildSisterAppUrl(CONFIG.LINKS.SPEED_RUN, {
@@ -264,7 +334,7 @@ export const PassportHeader: React.FC<PassportHeaderProps> = ({
               target="_blank"
               rel="noopener noreferrer"
               title="Open athlete profile on Apex Skill Run"
-              className="inline-flex items-center gap-1 min-h-[44px] px-2.5 rounded-lg text-zinc-600 dark:text-zinc-300 hover:text-violet-600 dark:hover:text-violet-400 hover:bg-zinc-100 dark:hover:bg-white/5 transition-colors"
+              className="inline-flex items-center gap-1 min-h-[44px] px-2.5 rounded-lg text-zinc-600 dark:text-zinc-300 hover:text-purple-600 dark:hover:text-purple-400 hover:bg-zinc-100 dark:hover:bg-white/5 transition-colors"
             >
               <span>Skill Run</span>
               <ExternalLink className="w-3 h-3" aria-hidden="true" />
@@ -273,9 +343,11 @@ export const PassportHeader: React.FC<PassportHeaderProps> = ({
         </div>
       </div>
 
-      {/* Belt / Credential Readout Summary (respects /coaches/:slug section context) */}
-      {preferCoachReadout && coachSummary ? (
+      {/* Belt / Setter / Credential Readout Summary */}
+      {showCoachTiles && coachSummary ? (
         <CoachCertReadout summary={coachSummary} />
+      ) : showSetterTiles && setterStats ? (
+        <SetterReadout stats={setterStats} />
       ) : hasRuns ? (
         <div className="grid grid-cols-3 sm:flex sm:items-center gap-2 shrink-0 w-full sm:w-auto">
           {[
@@ -287,6 +359,7 @@ export const PassportHeader: React.FC<PassportHeaderProps> = ({
             return (
               <div
                 key={label}
+                title={`${label}: ${cfg.label} (LVL ${level})`}
                 className={cn(
                   "flex flex-col items-center justify-center sm:min-w-[74px] px-2.5 py-2 rounded-xl border",
                   level === 0
@@ -294,20 +367,19 @@ export const PassportHeader: React.FC<PassportHeaderProps> = ({
                     : cfg.color,
                 )}
               >
-                <span className="inline-flex items-center gap-[0.35em] text-[10px] font-display font-bold uppercase tracking-wider opacity-90">
-                  <span className="emoji-font text-xs leading-none">{cfg.emoji}</span>
+                <span className="inline-flex items-center gap-1.5 text-[10px] font-display font-bold uppercase tracking-wider opacity-90">
+                  <BeltMark level={level} size="xs" title={cfg.label} />
                   <span>{label}</span>
                 </span>
                 <span className="font-mono text-2xl font-bold tabular-nums leading-tight mt-0.5">
                   {level}
                 </span>
-                <span className="text-[10px] font-display font-semibold opacity-80 leading-none mt-0.5">
-                  {cfg.label}
-                </span>
               </div>
             );
           })}
         </div>
+      ) : hasSets && setterStats ? (
+        <SetterReadout stats={setterStats} />
       ) : coachSummary ? (
         <CoachCertReadout summary={coachSummary} />
       ) : null}

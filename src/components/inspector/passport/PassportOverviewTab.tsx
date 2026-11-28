@@ -1,90 +1,142 @@
 import React from "react";
-import { Check, Medal } from "lucide-react";
+import { Check, MapPin, Medal } from "lucide-react";
 import { cn, getLevelConfig, getNextBeltTarget } from "../../../lib/apw-utils";
 import type { CoachCertSummary } from "../../../lib/apw-utils";
 import { APWActivityChart } from "../APWActivityChart";
 import { APWLocationsCard } from "../APWLocationsCard";
-import type { Athlete } from "../../../types";
+import { BeltMark, FoundationsMark } from "../../common/BeltMark";
+import type { Athlete, Track } from "../../../types";
 
 interface PassportOverviewTabProps {
   athlete: Athlete;
   coachSummary: CoachCertSummary | null;
   hasRuns: boolean;
+  hasMappedSpots?: boolean;
   detailsPending: boolean;
   detailError?: string | null;
   onRetryDetail?: () => void;
-  onSelectTab: (tab: "foundations" | "coaching") => void;
-  onInspectLocation: (filter: { country?: string; city?: string }) => void;
+  onSelectTab: (tab: "foundations" | "sets" | "coaching") => void;
+  onInspectTrack?: (track: Track) => void;
+  onInspectLocation: (filter: { country?: string; city?: string; source?: "runs" | "sets" }) => void;
+  onViewOnMap?: (params: {
+    setterSlug?: string;
+    spotId?: string;
+    country?: string;
+    query?: string;
+  }) => void;
 }
 
 export const PassportOverviewTab: React.FC<PassportOverviewTabProps> = ({
   athlete,
   coachSummary,
   hasRuns,
+  hasMappedSpots = false,
   detailsPending,
   detailError,
   onRetryDetail,
   onSelectTab,
+  onInspectTrack,
   onInspectLocation,
+  onViewOnMap,
 }) => {
   const foundations = athlete.foundations;
   const coaching = athlete.coaching;
+  const setterStats = athlete.setterStats;
+  const hasSets = Boolean(setterStats && setterStats.totalSets > 0);
 
-  const trackProgress = [
-    { label: "Speed", level: athlete.speedLevel, target: getNextBeltTarget(athlete.speedLevel) },
-    { label: "Skill", level: athlete.skillLevel, target: getNextBeltTarget(athlete.skillLevel) },
-    { label: "Style", level: athlete.styleLevel, target: getNextBeltTarget(athlete.styleLevel) },
+  const trackProgress: Array<{
+    id: Track;
+    label: string;
+    level: number;
+    target: ReturnType<typeof getNextBeltTarget>;
+  }> = [
+    { id: "speed", label: "Speed", level: athlete.speedLevel, target: getNextBeltTarget(athlete.speedLevel) },
+    { id: "skill", label: "Skill", level: athlete.skillLevel, target: getNextBeltTarget(athlete.skillLevel) },
+    { id: "style", label: "Style", level: athlete.styleLevel, target: getNextBeltTarget(athlete.styleLevel) },
   ];
 
   return (
     <div className="space-y-5">
       {/* Credentials & Milestones */}
-      {(hasRuns || foundations || coaching) && (
+      {(hasRuns || foundations || coaching || hasSets) && (
         <div className="rounded-2xl border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-zinc-900/40 p-4 sm:p-5 space-y-4">
           <h3 className="font-display text-xs font-bold uppercase tracking-wider text-zinc-600 dark:text-zinc-400">
-            {coachSummary && coachSummary.earnedCount > 0
+            {(coachSummary && coachSummary.earnedCount > 0) || hasSets
               ? "Credentials & Milestones"
               : "Next Milestones"}
           </h3>
 
           <div className="space-y-3.5">
+            {foundations && (
+              <button
+                type="button"
+                onClick={() => onSelectTab("foundations")}
+                className="w-full text-left space-y-1.5 group cursor-pointer"
+              >
+                <div className="flex items-center justify-between text-xs gap-2">
+                  <span className="inline-flex items-center gap-1.5 font-medium text-zinc-800 dark:text-zinc-200 group-hover:text-zinc-950 dark:group-hover:text-white transition-colors">
+                    <FoundationsMark size="xs" />
+                    <span>Foundations</span>
+                  </span>
+                  <span
+                    className={cn(
+                      "font-mono tabular-nums",
+                      foundations.earned
+                        ? "font-semibold text-emerald-600 dark:text-emerald-400"
+                        : "text-zinc-600 dark:text-zinc-400",
+                    )}
+                  >
+                    {foundations.completedCount}/{foundations.totalCount}
+                  </span>
+                </div>
+                <div className="w-full h-2 rounded-full bg-zinc-200 dark:bg-zinc-800 overflow-hidden">
+                  <div
+                    className="h-full bg-emerald-500 rounded-full transition-all duration-300"
+                    style={{
+                      width: `${Math.round(
+                        (foundations.completedCount / Math.max(1, foundations.totalCount)) * 100,
+                      )}%`,
+                    }}
+                  />
+                </div>
+              </button>
+            )}
+
             {hasRuns && (
               <>
-                {trackProgress.map(({ label, level, target }) => {
-                  const isUnstartedStyle = label === "Style" && level === 0;
-                  return (
-                    <div
-                      key={label}
-                      className={cn("space-y-1.5", isUnstartedStyle && "opacity-75")}
-                    >
+                {trackProgress.map(({ id, label, level, target }) => {
+                  const isUnstartedStyle = id === "style" && level === 0;
+                  const canInspect = level > 0 && Boolean(onInspectTrack);
+                  const rowContent = (
+                    <>
                       <div className="flex items-center justify-between text-xs gap-2">
-                        <span className="inline-flex items-center gap-1.5 font-medium text-zinc-800 dark:text-zinc-200">
-                          <span className="emoji-font text-sm leading-none">
-                            {target.currentTier.emoji}
-                          </span>
+                        <span className="inline-flex items-center gap-1.5 font-medium text-zinc-800 dark:text-zinc-200 group-hover:text-zinc-950 dark:group-hover:text-white transition-colors">
+                          <BeltMark level={level} size="xs" title={target.currentTier.label} />
                           <span>{label}</span>
-                          <span aria-hidden="true" className="text-zinc-400">
-                            ·
-                          </span>
-                          <span className={cn("font-semibold", target.currentTier.textColor)}>
-                            {target.currentTier.label}
+                          <span
+                            className={cn(
+                              "font-mono tabular-nums font-semibold",
+                              target.currentTier.textColor,
+                            )}
+                          >
+                            ({level})
                           </span>
                         </span>
-                        <span className="font-mono tabular-nums text-zinc-600 dark:text-zinc-400 inline-flex items-center gap-1">
-                          {isUnstartedStyle ? (
-                            <span className="font-sans text-zinc-500 dark:text-zinc-400">
-                              Log first Style line
-                            </span>
-                          ) : target.isMax ? (
-                            <span className={cn("font-semibold", target.currentTier.textColor)}>
-                              {target.currentTier.emoji} Ether achieved
-                            </span>
+                        <span className="font-mono tabular-nums text-zinc-600 dark:text-zinc-400 inline-flex items-center gap-1.5">
+                          {target.isMax ? (
+                            <>
+                              <BeltMark level={100} size="xs" title={target.currentTier.label} />
+                              <span className={cn("font-semibold", target.currentTier.textColor)}>
+                                (100+)
+                              </span>
+                            </>
                           ) : (
                             <>
-                              <span>{target.remaining} to</span>
-                              <span className={cn("font-semibold", target.nextTier.textColor)}>
-                                {target.nextTier.emoji} {target.nextTier.label}
-                              </span>
+                              <BeltMark
+                                level={target.nextThreshold}
+                                size="xs"
+                                title={target.nextTier.label}
+                              />
                               <span>({target.nextThreshold})</span>
                             </>
                           )}
@@ -99,49 +151,78 @@ export const PassportOverviewTab: React.FC<PassportOverviewTabProps> = ({
                           style={{ width: `${target.progressPct}%` }}
                         />
                       </div>
+                    </>
+                  );
+
+                  if (canInspect) {
+                    return (
+                      <button
+                        key={id}
+                        type="button"
+                        onClick={() => onInspectTrack!(id)}
+                        className="w-full text-left space-y-1.5 group cursor-pointer"
+                      >
+                        {rowContent}
+                      </button>
+                    );
+                  }
+
+                  return (
+                    <div
+                      key={id}
+                      className={cn("space-y-1.5", isUnstartedStyle && "opacity-75")}
+                    >
+                      {rowContent}
                     </div>
                   );
                 })}
               </>
             )}
 
-            {foundations && (
-              <button
-                type="button"
-                onClick={() => onSelectTab("foundations")}
-                className="w-full text-left space-y-1.5 group cursor-pointer"
-              >
-                <div className="flex items-center justify-between text-xs gap-2">
-                  <span className="inline-flex items-center gap-1.5 font-medium text-zinc-800 dark:text-zinc-200 group-hover:text-zinc-950 dark:group-hover:text-white transition-colors">
-                    <span className="emoji-font text-xs leading-none shrink-0" aria-hidden="true">
-                      ✅
+            {hasSets && setterStats && (
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-zinc-200/70 dark:border-white/[0.06]">
+                <button
+                  type="button"
+                  onClick={() => onSelectTab("sets")}
+                  className="text-left space-y-0.5 group cursor-pointer py-1"
+                >
+                  <div className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-800 dark:text-zinc-200 group-hover:text-zinc-950 dark:group-hover:text-white transition-colors">
+                    <MapPin className="w-3.5 h-3.5 text-zinc-500 dark:text-zinc-400" aria-hidden="true" />
+                    <span>
+                      Course Setter ·{" "}
+                      <span className="font-mono font-bold tabular-nums">
+                        {setterStats.totalSets} {setterStats.totalSets === 1 ? "set" : "sets"}
+                      </span>
                     </span>
-                    <span>Foundations Badge</span>
-                  </span>
-                  <span
-                    className={cn(
-                      "font-mono tabular-nums",
-                      foundations.earned
-                        ? "font-semibold text-green-600 dark:text-green-400"
-                        : "text-zinc-600 dark:text-zinc-400",
-                    )}
+                  </div>
+                  <div className="text-[11px] font-mono tabular-nums text-zinc-500 dark:text-zinc-400 pl-5">
+                    <span className="text-blue-600 dark:text-blue-400">Spd {setterStats.speedSets}</span>
+                    {" · "}
+                    <span className="text-purple-600 dark:text-purple-400">Skl {setterStats.skillSets}</span>
+                    {" · "}
+                    {setterStats.leadSets}L{setterStats.assistSets > 0 ? ` · ${setterStats.assistSets}A` : ""}
+                  </div>
+                </button>
+
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => onSelectTab("sets")}
+                    className="min-h-[44px] px-2.5 rounded-lg text-xs font-mono text-zinc-600 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-200/60 dark:hover:bg-white/10 transition-colors cursor-pointer"
                   >
-                    {foundations.earned
-                      ? `${foundations.completedCount}/${foundations.totalCount} Verified`
-                      : `${foundations.totalCount - foundations.completedCount} proofs remaining`}
-                  </span>
+                    View sets →
+                  </button>
+                  {onViewOnMap && hasMappedSpots && (
+                    <button
+                      type="button"
+                      onClick={() => onViewOnMap({ setterSlug: athlete.slug })}
+                      className="min-h-[44px] px-2.5 rounded-lg text-xs font-mono font-semibold text-zinc-900 dark:text-white hover:bg-zinc-200/60 dark:hover:bg-white/10 transition-colors cursor-pointer"
+                    >
+                      Map →
+                    </button>
+                  )}
                 </div>
-                <div className="w-full h-2 rounded-full bg-zinc-200 dark:bg-zinc-800 overflow-hidden">
-                  <div
-                    className="h-full bg-green-500 rounded-full transition-all duration-300"
-                    style={{
-                      width: `${Math.round(
-                        (foundations.completedCount / Math.max(1, foundations.totalCount)) * 100,
-                      )}%`,
-                    }}
-                  />
-                </div>
-              </button>
+              </div>
             )}
 
             {coachSummary && (
@@ -155,10 +236,10 @@ export const PassportOverviewTab: React.FC<PassportOverviewTabProps> = ({
                     <div className="flex items-center justify-between text-xs gap-2">
                       <span className="inline-flex items-center gap-1.5 font-medium text-zinc-800 dark:text-zinc-200 group-hover:text-zinc-950 dark:group-hover:text-white transition-colors">
                         <Medal className="w-3.5 h-3.5 text-sky-500 dark:text-sky-400" aria-hidden="true" />
-                        <span>Earned Coaching Certifications</span>
+                        <span>Coaching</span>
                       </span>
                       <span className="font-mono text-[11px] text-zinc-500 dark:text-zinc-400 group-hover:text-zinc-900 dark:group-hover:text-white transition-colors">
-                        View details →
+                        Details →
                       </span>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
@@ -194,17 +275,11 @@ export const PassportOverviewTab: React.FC<PassportOverviewTabProps> = ({
                       className="w-full text-left space-y-1.5 group cursor-pointer"
                     >
                       <div className="flex items-center justify-between text-xs gap-2">
-                        <span className="inline-flex items-center gap-1.5 font-medium text-zinc-800 dark:text-zinc-200 group-hover:text-zinc-950 dark:group-hover:text-white transition-colors">
-                          <span>Coach {track.shortLabel}</span>
-                          <span aria-hidden="true" className="text-zinc-400">
-                            ·
-                          </span>
-                          <span className={cn("font-semibold font-mono tabular-nums", cfg.textColor)}>
-                            {track.value}%
-                          </span>
+                        <span className="font-medium text-zinc-800 dark:text-zinc-200 group-hover:text-zinc-950 dark:group-hover:text-white transition-colors">
+                          Coach {track.shortLabel}
                         </span>
-                        <span className="font-mono tabular-nums text-zinc-600 dark:text-zinc-400">
-                          {100 - track.value}% to Certified
+                        <span className={cn("font-semibold font-mono tabular-nums", cfg.textColor)}>
+                          {track.value}%
                         </span>
                       </div>
                       <div className="w-full h-2 rounded-full bg-zinc-200 dark:bg-zinc-800 overflow-hidden">
@@ -225,9 +300,9 @@ export const PassportOverviewTab: React.FC<PassportOverviewTabProps> = ({
                   >
                     <span className="inline-flex items-center gap-1.5 font-medium">
                       <Medal className="w-3.5 h-3.5" aria-hidden="true" />
-                      <span>Coaching Certifications</span>
+                      <span>Coaching</span>
                     </span>
-                    <span className="font-mono">No tracks started yet →</span>
+                    <span className="font-mono">Not started →</span>
                   </button>
                 )}
               </div>
@@ -265,12 +340,21 @@ export const PassportOverviewTab: React.FC<PassportOverviewTabProps> = ({
         ))}
 
       {/* Recorded Geography — Passport Stamps & Ranked Cities */}
-      {(athlete.countries.length > 0 || athlete.cities.length > 0) && (
+      {(athlete.countries.length > 0 ||
+        athlete.cities.length > 0 ||
+        Boolean(athlete.homeCountry) ||
+        Boolean(setterStats && (setterStats.uniqueCountries > 0 || setterStats.uniqueCities > 0))) && (
         <APWLocationsCard
           athleteSlug={athlete.slug}
           runs={athlete.runs}
           countries={athlete.countries}
           cities={athlete.cities}
+          homeCountry={athlete.homeCountry}
+          setterCourses={athlete.setterCourses}
+          setterCountries={setterStats?.countries}
+          setterCities={setterStats?.cities}
+          hasRuns={hasRuns}
+          hasSets={hasSets}
           onInspectLocation={onInspectLocation}
         />
       )}

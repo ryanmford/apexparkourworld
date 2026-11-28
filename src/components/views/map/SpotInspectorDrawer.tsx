@@ -1,0 +1,518 @@
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import {
+  ArrowLeft,
+  Check,
+  CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  Circle,
+  Copy,
+  ExternalLink,
+  Navigation,
+  Play,
+  Share2,
+  User,
+  Users,
+  X,
+} from "lucide-react";
+import {
+  CONFIG,
+  buildSisterAppUrl,
+  cn,
+  copyTextWithFallback,
+  isSafeHttpUrl,
+  normalizeForSearch,
+} from "../../../lib/apw-utils";
+import { BeltMark } from "../../common/BeltMark";
+import type { Athlete, ProfileSection, SpotRecord, ThemeMode } from "../../../types";
+import { buildSpotShareUrl, formatDistance } from "./map-utils";
+
+interface SpotInspectorDrawerProps {
+  spot: SpotRecord;
+  theme: ThemeMode;
+  bySlug: Record<string, Athlete>;
+  allAthletes: Athlete[];
+  pinnedAthlete: Athlete | null;
+  isCleared: boolean;
+  distanceKm?: number;
+  previousStackedSpots: SpotRecord[];
+  onBackToStack: () => void;
+  onClose: () => void;
+  onSelectAthlete: (athlete: Athlete, preferredSection?: ProfileSection) => void;
+  onOpenVideo: (url: string, title?: string) => void;
+}
+
+const DEFAULT_CLEARERS_LIMIT = 8;
+
+export const SpotInspectorDrawer: React.FC<SpotInspectorDrawerProps> = ({
+  spot,
+  theme,
+  bySlug,
+  allAthletes,
+  pinnedAthlete,
+  isCleared,
+  distanceKm,
+  previousStackedSpots,
+  onBackToStack,
+  onClose,
+  onSelectAthlete,
+  onOpenVideo,
+}) => {
+  const [copiedCoords, setCopiedCoords] = useState(false);
+  const [copiedShare, setCopiedShare] = useState(false);
+  const [showClearers, setShowClearers] = useState(false);
+  const [showAllClearers, setShowAllClearers] = useState(false);
+
+  const copyCoordsTimerRef = useRef<number | null>(null);
+  const copyShareTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    setCopiedCoords(false);
+    setCopiedShare(false);
+    setShowClearers(false);
+    setShowAllClearers(false);
+  }, [spot.id]);
+
+  useEffect(() => {
+    return () => {
+      if (copyCoordsTimerRef.current !== null) window.clearTimeout(copyCoordsTimerRef.current);
+      if (copyShareTimerRef.current !== null) window.clearTimeout(copyShareTimerRef.current);
+    };
+  }, []);
+
+  // Compute players who cleared this spot from the live directory
+  const clearers = useMemo(() => {
+    const normSpotName = normalizeForSearch(spot.name);
+    const hasCourseId = typeof spot.courseId === "number";
+    const matched: Athlete[] = [];
+
+    for (const athlete of allAthletes) {
+      if (athlete.totalRuns <= 0) continue;
+      if (athlete.runs.length > 0) {
+        const hit = athlete.runs.some(
+          (r) => r.track === spot.track && normalizeForSearch(r.course) === normSpotName,
+        );
+        if (hit) matched.push(athlete);
+      } else if (hasCourseId && athlete.courseIds?.includes(spot.courseId!)) {
+        matched.push(athlete);
+      }
+    }
+
+    matched.sort((a, b) => {
+      const aLevel = spot.track === "speed" ? a.speedRuns : a.skillRuns;
+      const bLevel = spot.track === "speed" ? b.speedRuns : b.skillRuns;
+      if (bLevel !== aLevel) return bLevel - aLevel;
+      if (b.totalRuns !== a.totalRuns) return b.totalRuns - a.totalRuns;
+      return a.name.localeCompare(b.name);
+    });
+
+    return matched;
+  }, [allAthletes, spot.courseId, spot.name, spot.track]);
+
+  const sisterUrl = buildSisterAppUrl(
+    spot.track === "speed" ? CONFIG.LINKS.SPEED_RUN : CONFIG.LINKS.SKILL_RUN,
+    { theme },
+  );
+
+  const mapsUrl =
+    spot.googleMapsUrl && isSafeHttpUrl(spot.googleMapsUrl)
+      ? spot.googleMapsUrl
+      : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
+          `${spot.lat},${spot.lng}`,
+        )}`;
+
+  const hasSafeRules = Boolean(spot.rulesUrl && isSafeHttpUrl(spot.rulesUrl));
+
+  const handleCopyCoords = async () => {
+    const text = `${spot.lat.toFixed(5)}, ${spot.lng.toFixed(5)}`;
+    const ok = await copyTextWithFallback(text);
+    if (ok) {
+      setCopiedCoords(true);
+      if (copyCoordsTimerRef.current !== null) window.clearTimeout(copyCoordsTimerRef.current);
+      copyCoordsTimerRef.current = window.setTimeout(() => setCopiedCoords(false), 1800);
+    }
+  };
+
+  const handleCopyShareLink = async () => {
+    const url = buildSpotShareUrl(spot);
+    const ok = await copyTextWithFallback(url);
+    if (ok) {
+      setCopiedShare(true);
+      if (copyShareTimerRef.current !== null) window.clearTimeout(copyShareTimerRef.current);
+      copyShareTimerRef.current = window.setTimeout(() => setCopiedShare(false), 1800);
+    }
+  };
+
+  const openSetterProfile = (slug: string) => {
+    const target = bySlug[slug];
+    if (target) {
+      onSelectAthlete(target, "setters");
+    }
+  };
+
+  const visibleClearers = showAllClearers
+    ? clearers
+    : clearers.slice(0, DEFAULT_CLEARERS_LIMIT);
+
+  return (
+    <aside
+      aria-label={`${spot.name} spot details`}
+      className={cn(
+        "apw-sheet-in fixed md:absolute inset-x-0 bottom-0 md:inset-x-auto md:left-4 md:bottom-4 z-[500]",
+        "md:w-[392px] max-h-[72dvh] md:max-h-[calc(100%-8.5rem)]",
+        "rounded-t-2xl md:rounded-2xl border-t md:border border-zinc-200 dark:border-white/12",
+        "bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 shadow-2xl shadow-black/25 dark:shadow-black/70",
+        "flex flex-col overflow-hidden",
+      )}
+    >
+      {/* Mobile sheet drag visual */}
+      <div className="md:hidden flex justify-center pt-2.5 pb-1 shrink-0" aria-hidden="true">
+        <span className="w-9 h-1 rounded-full bg-zinc-300 dark:bg-zinc-700" />
+      </div>
+
+      <div className="overflow-y-auto overscroll-contain px-4 sm:px-5 pt-2.5 md:pt-4 pb-[calc(1.25rem+var(--safe-bottom))] md:pb-5 space-y-4">
+        {/* Optional Back to Co-Located Group Button */}
+        {previousStackedSpots.length > 1 && (
+          <button
+            type="button"
+            onClick={onBackToStack}
+            className="inline-flex items-center gap-1.5 min-h-[44px] -mt-2 -mb-2 text-xs font-display font-bold uppercase tracking-wider text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white transition-colors cursor-pointer"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>Back to {previousStackedSpots.length} nearby spots</span>
+          </button>
+        )}
+
+        {/* Header Row */}
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0 space-y-1">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] font-display font-bold uppercase tracking-wider">
+              <span
+                className={cn(
+                  "inline-flex items-center gap-1.5",
+                  spot.track === "speed"
+                    ? "text-blue-600 dark:text-blue-400"
+                    : "text-purple-600 dark:text-purple-400",
+                )}
+              >
+                <span
+                  className={cn(
+                    "w-2 h-2 rounded-full",
+                    spot.track === "speed" ? "bg-blue-500" : "bg-purple-500",
+                  )}
+                  aria-hidden="true"
+                />
+                <span>{spot.track === "speed" ? "Speed Course" : "Skill Challenge"}</span>
+              </span>
+
+              {pinnedAthlete && (
+                <>
+                  <span className="text-zinc-300 dark:text-zinc-700" aria-hidden="true">
+                    ·
+                  </span>
+                  {isCleared ? (
+                    <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400">
+                      <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>Cleared</span>
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1 text-zinc-500 dark:text-zinc-400">
+                      <Circle className="w-3 h-3" aria-hidden="true" />
+                      <span>Not yet cleared</span>
+                    </span>
+                  )}
+                </>
+              )}
+            </div>
+
+            <h2 className="font-display text-lg sm:text-xl font-bold tracking-tight text-zinc-950 dark:text-white leading-snug">
+              {spot.name}
+            </h2>
+
+            {/* Unboxed metadata row */}
+            <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-zinc-600 dark:text-zinc-400">
+              {spot.flag && (
+                <span className="emoji-font leading-none">{spot.flag.split(" ")[0]}</span>
+              )}
+              <span>
+                {[spot.city, spot.state, spot.country].filter(Boolean).join(", ") ||
+                  "Location on record"}
+              </span>
+              {typeof distanceKm === "number" && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span className="font-mono tabular-nums text-sky-600 dark:text-sky-400">
+                    {formatDistance(distanceKm)} away
+                  </span>
+                </>
+              )}
+              {spot.lengthMeters ? (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span className="font-mono tabular-nums">{spot.lengthMeters}m</span>
+                </>
+              ) : null}
+              {spot.courseType && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span>{spot.courseType}</span>
+                </>
+              )}
+              {spot.dateSet && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span className="font-mono tabular-nums">Set {spot.dateSet}</span>
+                </>
+              )}
+              {typeof spot.points === "number" && spot.points > 0 && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span className="font-mono tabular-nums font-semibold text-zinc-900 dark:text-zinc-200">
+                    {spot.points} pts
+                  </span>
+                </>
+              )}
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close spot details"
+            className="min-w-[44px] min-h-[44px] -mr-2 -mt-1.5 rounded-full flex items-center justify-center text-zinc-500 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors shrink-0 cursor-pointer"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        {/* Optional Skill Challenge Description */}
+        {spot.description && (
+          <p className="text-xs sm:text-sm leading-relaxed text-zinc-600 dark:text-zinc-300 border-l-2 border-zinc-200 dark:border-white/15 pl-3">
+            {spot.description}
+          </p>
+        )}
+
+        {/* Cleared By Players (expandable clickable roster) */}
+        {clearers.length > 0 && (
+          <div className="space-y-2 pt-1 border-t border-zinc-200/80 dark:border-white/10">
+            <button
+              type="button"
+              onClick={() => setShowClearers((v) => !v)}
+              aria-expanded={showClearers}
+              className="w-full min-h-[44px] -my-1 flex items-center justify-between gap-2 text-left cursor-pointer group"
+            >
+              <span className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-800 dark:text-zinc-200 group-hover:text-zinc-950 dark:group-hover:text-white transition-colors">
+                <Users
+                  className="w-3.5 h-3.5 text-zinc-500 dark:text-zinc-400"
+                  aria-hidden="true"
+                />
+                <span>
+                  Cleared by{" "}
+                  <span className="font-mono font-bold tabular-nums">{clearers.length}</span>{" "}
+                  {clearers.length === 1 ? "player" : "players"}
+                </span>
+              </span>
+              {showClearers ? (
+                <ChevronUp className="w-4 h-4 text-zinc-500" aria-hidden="true" />
+              ) : (
+                <ChevronDown className="w-4 h-4 text-zinc-500" aria-hidden="true" />
+              )}
+            </button>
+
+            {showClearers && (
+              <div className="space-y-2 pt-1">
+                <div className="flex flex-wrap gap-1.5">
+                  {visibleClearers.map((player) => {
+                    const trackLevel =
+                      spot.track === "speed" ? player.speedRuns : player.skillRuns;
+                    return (
+                      <button
+                        key={player.slug}
+                        type="button"
+                        onClick={() => onSelectAthlete(player, "players")}
+                        className="inline-flex items-center gap-1.5 min-h-[44px] px-3 rounded-xl border border-zinc-200 dark:border-white/12 bg-zinc-50 dark:bg-zinc-900 hover:border-zinc-900 dark:hover:border-white text-xs text-zinc-900 dark:text-zinc-100 transition-colors cursor-pointer"
+                      >
+                        {player.flag && (
+                          <span className="emoji-font leading-none">
+                            {player.flag.split(" ")[0]}
+                          </span>
+                        )}
+                        <span className="font-medium truncate max-w-[140px]">
+                          {player.name}
+                        </span>
+                        {trackLevel > 0 && <BeltMark level={trackLevel} size="xs" />}
+                      </button>
+                    );
+                  })}
+                </div>
+                {clearers.length > DEFAULT_CLEARERS_LIMIT && (
+                  <button
+                    type="button"
+                    onClick={() => setShowAllClearers((v) => !v)}
+                    className="min-h-[44px] text-xs font-display font-bold uppercase tracking-wider text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white cursor-pointer"
+                  >
+                    {showAllClearers
+                      ? `Show top ${DEFAULT_CLEARERS_LIMIT}`
+                      : `Show all ${clearers.length} players`}
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Setters Section — clickable chips open APW Passport over /map */}
+        {(spot.leadSlugs.length > 0 || spot.assistSlugs.length > 0) && (
+          <div className="space-y-2 pt-1 border-t border-zinc-200/80 dark:border-white/10">
+            <div className="font-display text-[11px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+              Course Setters
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {spot.leadSlugs.map((slug, idx) => {
+                const setter = bySlug[slug];
+                const displayName = setter?.name || spot.leadNames[idx] || slug;
+                return (
+                  <button
+                    key={`lead-${slug}`}
+                    type="button"
+                    disabled={!setter}
+                    onClick={() => openSetterProfile(slug)}
+                    className={cn(
+                      "inline-flex items-center gap-1.5 min-h-[44px] px-3 rounded-xl border text-xs transition-colors",
+                      setter
+                        ? "border-zinc-300 dark:border-white/15 bg-zinc-50 dark:bg-zinc-900 text-zinc-950 dark:text-white hover:border-zinc-900 dark:hover:border-white cursor-pointer"
+                        : "border-zinc-200 dark:border-white/10 bg-zinc-50/50 dark:bg-zinc-900/40 text-zinc-500 dark:text-zinc-400 cursor-default",
+                    )}
+                  >
+                    {setter?.flag ? (
+                      <span className="emoji-font leading-none">
+                        {setter.flag.split(" ")[0]}
+                      </span>
+                    ) : (
+                      <User className="w-3.5 h-3.5 text-zinc-400" aria-hidden="true" />
+                    )}
+                    <span className="font-medium">{displayName}</span>
+                    <span className="font-mono text-[10px] uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                      Lead
+                    </span>
+                  </button>
+                );
+              })}
+
+              {spot.assistSlugs.map((slug, idx) => {
+                const setter = bySlug[slug];
+                const displayName = setter?.name || spot.assistNames[idx] || slug;
+                return (
+                  <button
+                    key={`assist-${slug}`}
+                    type="button"
+                    disabled={!setter}
+                    onClick={() => openSetterProfile(slug)}
+                    className={cn(
+                      "inline-flex items-center gap-1.5 min-h-[44px] px-3 rounded-xl border text-xs transition-colors",
+                      setter
+                        ? "border-zinc-200 dark:border-white/10 bg-white dark:bg-zinc-900/60 text-zinc-800 dark:text-zinc-200 hover:border-zinc-900 dark:hover:border-white cursor-pointer"
+                        : "border-zinc-200 dark:border-white/10 bg-zinc-50/50 dark:bg-zinc-900/40 text-zinc-500 dark:text-zinc-400 cursor-default",
+                    )}
+                  >
+                    {setter?.flag ? (
+                      <span className="emoji-font leading-none">
+                        {setter.flag.split(" ")[0]}
+                      </span>
+                    ) : (
+                      <User className="w-3.5 h-3.5 text-zinc-400" aria-hidden="true" />
+                    )}
+                    <span className="font-medium">{displayName}</span>
+                    <span className="font-mono text-[10px] uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                      Assist
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* Primary Sister App CTA + Utility Actions */}
+        <div className="space-y-2 pt-1 border-t border-zinc-200/80 dark:border-white/10">
+          <a
+            href={sisterUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="w-full min-h-[44px] px-4 rounded-xl bg-zinc-950 text-white dark:bg-white dark:text-zinc-950 font-display text-xs font-bold uppercase tracking-wider inline-flex items-center justify-center gap-2 hover:opacity-90 transition-opacity"
+          >
+            <span>
+              {spot.track === "speed" ? "Open Apex Speed Run" : "Open Apex Skill Run"}
+            </span>
+            <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+          </a>
+
+          <div className="grid grid-cols-3 gap-2">
+            <a
+              href={mapsUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="min-h-[44px] px-2.5 rounded-xl border border-zinc-200 dark:border-white/12 bg-zinc-50 dark:bg-zinc-900 hover:bg-zinc-100 dark:hover:bg-white/10 font-display text-[11px] font-bold uppercase tracking-wider text-zinc-800 dark:text-zinc-200 inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
+            >
+              <Navigation className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span>Maps</span>
+            </a>
+
+            <button
+              type="button"
+              onClick={handleCopyCoords}
+              className="min-h-[44px] px-2.5 rounded-xl border border-zinc-200 dark:border-white/12 bg-zinc-50 dark:bg-zinc-900 hover:bg-zinc-100 dark:hover:bg-white/10 font-display text-[11px] font-bold uppercase tracking-wider text-zinc-800 dark:text-zinc-200 inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+            >
+              {copiedCoords ? (
+                <>
+                  <Check
+                    className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0"
+                    aria-hidden="true"
+                  />
+                  <span className="text-emerald-600 dark:text-emerald-400">GPS</span>
+                </>
+              ) : (
+                <>
+                  <Copy className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  <span>GPS</span>
+                </>
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={handleCopyShareLink}
+              className="min-h-[44px] px-2.5 rounded-xl border border-zinc-200 dark:border-white/12 bg-zinc-50 dark:bg-zinc-900 hover:bg-zinc-100 dark:hover:bg-white/10 font-display text-[11px] font-bold uppercase tracking-wider text-zinc-800 dark:text-zinc-200 inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+            >
+              {copiedShare ? (
+                <>
+                  <Check
+                    className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0"
+                    aria-hidden="true"
+                  />
+                  <span className="text-emerald-600 dark:text-emerald-400">Copied</span>
+                </>
+              ) : (
+                <>
+                  <Share2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  <span>Share</span>
+                </>
+              )}
+            </button>
+          </div>
+
+          {hasSafeRules && spot.rulesUrl && (
+            <button
+              type="button"
+              onClick={() => onOpenVideo(spot.rulesUrl!, `${spot.name} — Rules`)}
+              className="w-full min-h-[44px] px-3 rounded-xl border border-zinc-200 dark:border-white/12 bg-white dark:bg-zinc-950 hover:bg-zinc-50 dark:hover:bg-white/[0.06] font-display text-xs font-bold uppercase tracking-wider text-zinc-800 dark:text-zinc-200 inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+            >
+              <Play className="w-3.5 h-3.5 fill-current" aria-hidden="true" />
+              <span>Watch rules video</span>
+            </button>
+          )}
+        </div>
+      </div>
+    </aside>
+  );
+};

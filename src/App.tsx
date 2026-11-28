@@ -4,6 +4,7 @@ import { syncThemeDom, useAppStore } from "./store/useAppStore";
 import { useDataStore } from "./store/useDataStore";
 import { fetchAthleteDetail, useAPWData } from "./hooks/useAPWData";
 import { getAthleteDefaultSection } from "./lib/apw-utils";
+import { getStaticRouteTitle } from "./lib/apw-meta";
 import { APWHeader } from "./components/common/APWHeader";
 import { APWGlobalSearch } from "./components/common/APWGlobalSearch";
 import { APWLiveTicker } from "./components/common/APWLiveTicker";
@@ -14,33 +15,53 @@ import { APWEmptyState } from "./components/common/APWEmptyState";
 import { OfflineIndicator } from "./components/common/OfflineIndicator";
 import { ErrorBoundary } from "./components/common/ErrorBoundary";
 import { LeaderboardSkeleton } from "./components/common/Skeletons";
-import type { Athlete } from "./types";
+import type { Athlete, ProfileSection } from "./types";
 
-const HomeView = lazy(() =>
+function lazyWithRetry<T extends React.ComponentType<any>>(
+  factory: () => Promise<{ default: T }>,
+) {
+  return lazy(async () => {
+    try {
+      return await factory();
+    } catch (firstErr) {
+      await new Promise((resolve) => window.setTimeout(resolve, 350));
+      try {
+        return await factory();
+      } catch {
+        throw firstErr;
+      }
+    }
+  });
+}
+
+const HomeView = lazyWithRetry(() =>
   import("./components/views/HomeView").then((m) => ({ default: m.HomeView })),
 );
-const RankingsView = lazy(() =>
+const MapView = lazyWithRetry(() =>
+  import("./components/views/MapView").then((m) => ({ default: m.MapView })),
+);
+const RankingsView = lazyWithRetry(() =>
   import("./components/views/RankingsView").then((m) => ({ default: m.RankingsView })),
 );
-const HOFView = lazy(() =>
+const HOFView = lazyWithRetry(() =>
   import("./components/views/HOFView").then((m) => ({ default: m.HOFView })),
 );
-const PlayerPassport = lazy(() =>
+const PlayerPassport = lazyWithRetry(() =>
   import("./components/inspector/PlayerPassport").then((m) => ({ default: m.PlayerPassport })),
 );
-const APWVideoModal = lazy(() =>
+const APWVideoModal = lazyWithRetry(() =>
   import("./components/common/APWVideoModal").then((m) => ({ default: m.APWVideoModal })),
 );
-const APWSubmitModal = lazy(() =>
+const APWSubmitModal = lazyWithRetry(() =>
   import("./components/common/APWSubmitModal").then((m) => ({ default: m.APWSubmitModal })),
 );
-const APWOnboarding = lazy(() =>
+const APWOnboarding = lazyWithRetry(() =>
   import("./components/common/APWOnboarding").then((m) => ({ default: m.APWOnboarding })),
 );
 
 interface ProfileHistoryItem {
   slug: string;
-  section: "players" | "coaches";
+  section: ProfileSection;
 }
 
 interface ProfileModalState {
@@ -65,11 +86,17 @@ export default function App() {
   const navigate = useNavigate();
 
   const profileMatch = useMemo(() => {
-    const m = location.pathname.match(/^\/(players|coaches)\/([^/]+)\/?$/i);
+    const m = location.pathname.match(/^\/(players|setters|coaches)\/([^/]+)\/?$/i);
     if (!m) return null;
+    let decodedSlug = m[2];
+    try {
+      decodedSlug = decodeURIComponent(m[2]);
+    } catch {
+      // Keep raw segment if URL contains malformed percent-encoding
+    }
     return {
-      section: m[1].toLowerCase() as "players" | "coaches",
-      slug: decodeURIComponent(m[2]).toLowerCase(),
+      section: m[1].toLowerCase() as ProfileSection,
+      slug: decodedSlug.toLowerCase(),
     };
   }, [location.pathname]);
 
@@ -79,12 +106,18 @@ export default function App() {
   const setSubmitModalOpen = useAppStore((s) => s.setIsSubmitModalOpen);
   const setIsCompareOpen = useAppStore((s) => s.setIsCompareOpen);
   const setCompareOpponentSlug = useAppStore((s) => s.setCompareOpponentSlug);
+  const lastRankingsMode = useAppStore((s) => s.lastRankingsMode);
+  const setLastRankingsMode = useAppStore((s) => s.setLastRankingsMode);
+  const setIsMapInspectorOpen = useAppStore((s) => s.setIsMapInspectorOpen);
   const isSubmitModalOpen = useAppStore((s) => s.isSubmitModalOpen);
   const isOnboardingOpen = useAppStore((s) => s.isOnboardingOpen);
+  const isSearchOpen = useAppStore((s) => s.isSearchOpen);
   const playingVideoUrl = useAppStore((s) => s.playingVideoUrl);
   const bySlug = useDataStore((s) => s.bySlug);
+  const spots = useDataStore((s) => s.spots);
   const detailLoadingSlugs = useDataStore((s) => s.detailLoadingSlugs);
   const detailErrors = useDataStore((s) => s.detailErrors);
+  const clearDetailError = useDataStore((s) => s.clearDetailError);
   const isLoading = useDataStore((s) => s.isLoading);
 
   // Keep <html class="dark"> and <meta name="theme-color"> synced with store
@@ -144,20 +177,46 @@ export default function App() {
     });
   }, [profileMatch]);
 
-  // Update document title dynamically on route changes
+  // Update document title dynamically on route changes (matching server/prerender titles)
   useEffect(() => {
     if (activeAthlete) {
       document.title = `${activeAthlete.name} | APEX PARKOUR WORLD`;
-    } else if (location.pathname.startsWith("/coaches")) {
-      document.title = "Coaches | APEX PARKOUR WORLD";
-    } else if (location.pathname.startsWith("/hof")) {
-      document.title = "Hall of Fame | APEX PARKOUR WORLD";
-    } else if (location.pathname.startsWith("/players")) {
-      document.title = "Players | APEX PARKOUR WORLD";
-    } else {
-      document.title = "APEX PARKOUR WORLD";
+      return;
     }
-  }, [activeAthlete, location.pathname]);
+
+    const mapSpotMatch = location.pathname.match(/^\/map\/([^/]+)\/?$/i);
+    if (mapSpotMatch || location.pathname === "/map") {
+      const searchParams = new URLSearchParams(location.search);
+      const rawSlug = mapSpotMatch
+        ? (() => {
+            try {
+              return decodeURIComponent(mapSpotMatch[1]).toLowerCase();
+            } catch {
+              return mapSpotMatch[1].toLowerCase();
+            }
+          })()
+        : null;
+      const spotParam = searchParams.get("spot");
+      const matchedSpot = rawSlug
+        ? spots.find((s) => s.slug.toLowerCase() === rawSlug || s.id === rawSlug)
+        : spotParam
+          ? spots.find((s) => s.id === spotParam || s.slug === spotParam)
+          : null;
+      if (matchedSpot) {
+        const trackLabel = matchedSpot.track === "speed" ? "Speed" : "Skill";
+        document.title = `${matchedSpot.name} (${trackLabel}) | APEX PARKOUR WORLD`;
+        return;
+      }
+      const setterParam = searchParams.get("setter")?.toLowerCase();
+      const matchedSetter = setterParam ? bySlug[setterParam] : null;
+      if (matchedSetter) {
+        document.title = `Spots set by ${matchedSetter.name} | APEX PARKOUR WORLD`;
+        return;
+      }
+    }
+
+    document.title = getStaticRouteTitle(location.pathname);
+  }, [activeAthlete, bySlug, location.pathname, location.search, spots]);
 
   // Reset compare drawer ONLY when the active athlete slug changes outside an explicit openCompare launch
   const prevProfileSlugRef = useRef<string | null>(profileMatch?.slug ?? null);
@@ -180,7 +239,8 @@ export default function App() {
 
   const routeState = (location.state as RouteBackgroundState | null) || null;
   const resolvedBackground = useMemo(() => {
-    const isProfilePath = (p?: string) => Boolean(p && /^\/(players|coaches)\/[^/]+/i.test(p));
+    const isProfilePath = (p?: string) =>
+      Boolean(p && /^\/(players|setters|coaches)\/[^/]+/i.test(p));
     if (profileMatch) {
       if (routeState?.backgroundPath && !isProfilePath(routeState.backgroundPath)) {
         return {
@@ -206,9 +266,10 @@ export default function App() {
   const openProfile = useCallback(
     (
       slug: string,
-      section: "players" | "coaches" = "players",
+      section: ProfileSection = "players",
       options?: { compareSlug?: string; openCompare?: boolean },
     ) => {
+      clearDetailError(slug.toLowerCase());
       const bg = profileMatch
         ? resolvedBackground
         : { pathname: location.pathname || "/home", search: location.search || "" };
@@ -248,6 +309,7 @@ export default function App() {
       });
     },
     [
+      clearDetailError,
       location.pathname,
       location.search,
       navigate,
@@ -259,9 +321,17 @@ export default function App() {
   );
 
   const handleSelectAthlete = useCallback(
-    (athlete: Athlete, preferredSection?: "players" | "coaches") => {
+    (athlete: Athlete, preferredSection?: ProfileSection) => {
       const section = preferredSection || getAthleteDefaultSection(athlete);
       openProfile(athlete.slug, section);
+    },
+    [openProfile],
+  );
+
+  const handleCompareAthlete = useCallback(
+    (athlete: Athlete, preferredSection?: ProfileSection) => {
+      const section = preferredSection || getAthleteDefaultSection(athlete);
+      openProfile(athlete.slug, section, { openCompare: true });
     },
     [openProfile],
   );
@@ -278,7 +348,45 @@ export default function App() {
     [bySlug, handleSelectAthlete, openProfile],
   );
 
+  const handleViewOnMap = useCallback(
+    (params: { setterSlug?: string; spotId?: string; country?: string; query?: string }) => {
+      setModalNav({ items: [], index: -1 });
+      setIsCompareOpen(false);
+      openedInAppRef.current = false;
+      const searchParams = new URLSearchParams();
+      if (params.setterSlug) searchParams.set("setter", params.setterSlug);
+      if (params.country) searchParams.set("country", params.country);
+      if (params.query) searchParams.set("q", params.query);
+      if (params.spotId) {
+        const matchedSpot = spots.find((s) => s.id === params.spotId || s.slug === params.spotId);
+        if (matchedSpot && !params.setterSlug && !params.country && !params.query) {
+          navigate(`/map/${encodeURIComponent(matchedSpot.slug)}`);
+          return;
+        }
+        searchParams.set("spot", params.spotId);
+      }
+      const qs = searchParams.toString();
+      navigate(qs ? `/map?${qs}` : "/map");
+    },
+    [navigate, setIsCompareOpen, spots],
+  );
+
+  const handleSelectSpot = useCallback(
+    (spotId: string) => {
+      const matched = spots.find((s) => s.id === spotId || s.slug === spotId);
+      if (matched) {
+        navigate(`/map/${encodeURIComponent(matched.slug)}`);
+      } else {
+        navigate(`/map?spot=${encodeURIComponent(spotId)}`);
+      }
+    },
+    [navigate, spots],
+  );
+
   const handleCloseModal = useCallback(() => {
+    if (profileMatch?.slug) {
+      clearDetailError(profileMatch.slug);
+    }
     setModalNav({ items: [], index: -1 });
     setIsCompareOpen(false);
     // Trust only the in-memory ref (never persisted location.state) so reloading or duplicating a tab
@@ -292,7 +400,9 @@ export default function App() {
       navigate(dest, { replace: true });
     }
   }, [
+    clearDetailError,
     navigate,
+    profileMatch?.slug,
     resolvedBackground.pathname,
     resolvedBackground.search,
     setIsCompareOpen,
@@ -345,12 +455,34 @@ export default function App() {
     routeState?.openedInApp,
   ]);
 
+  // Remember last Rankings tab (Players | Setters | Coaches) for smart nav dock / header jumps
+  useEffect(() => {
+    const p = resolvedBackground.pathname;
+    if (p === "/setters" || p.startsWith("/setters/")) {
+      setLastRankingsMode("setters");
+    } else if (p === "/coaches" || p.startsWith("/coaches/")) {
+      setLastRankingsMode("coaches");
+    } else if (p === "/players" || p.startsWith("/players/")) {
+      setLastRankingsMode("players");
+    }
+  }, [resolvedBackground.pathname, setLastRankingsMode]);
+
   const activeNavKey: APWNavKey = useMemo(() => {
-    if (resolvedBackground.pathname.startsWith("/coaches")) return "coaches";
-    if (resolvedBackground.pathname.startsWith("/hof")) return "hof";
-    if (resolvedBackground.pathname.startsWith("/players")) return "players";
+    const p = resolvedBackground.pathname;
+    if (p === "/map" || p.startsWith("/map/")) return "map";
+    if (p.startsWith("/players") || p.startsWith("/setters") || p.startsWith("/coaches")) {
+      return "rankings";
+    }
+    if (p.startsWith("/hof")) return "hof";
     return "home";
   }, [resolvedBackground.pathname]);
+
+  // Clear map inspector dock-hiding flag whenever leaving /map
+  useEffect(() => {
+    if (activeNavKey !== "map") {
+      setIsMapInspectorOpen(false);
+    }
+  }, [activeNavKey, setIsMapInspectorOpen]);
 
   const handleNavDockSelect = useCallback(
     (key: APWNavKey) => {
@@ -359,76 +491,111 @@ export default function App() {
         return;
       }
       if (key === "home") navigate("/home");
-      else if (key === "players") navigate("/players");
-      else if (key === "coaches") navigate("/coaches");
+      else if (key === "map") navigate("/map");
+      else if (key === "rankings") navigate(`/${lastRankingsMode}`);
       else if (key === "hof") navigate("/hof");
       window.scrollTo({ top: 0, behavior: "smooth" });
     },
-    [navigate, setSubmitModalOpen],
+    [lastRankingsMode, navigate, setSubmitModalOpen],
   );
+
+  const hasAnyModalOpen = Boolean(
+    profileMatch || isSearchOpen || isSubmitModalOpen || isOnboardingOpen || playingVideoUrl,
+  );
+  const isMapView = activeNavKey === "map";
 
   return (
     <div className="min-h-screen flex flex-col bg-[#f8fafc] dark:bg-[#030303] text-zinc-900 dark:text-zinc-100 font-sans selection:bg-zinc-900 selection:text-white dark:selection:bg-white dark:selection:text-zinc-950">
-      <a
-        href="#main-content"
-        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[200] focus:px-4 focus:py-2.5 focus:rounded-xl focus:bg-zinc-900 focus:text-white dark:focus:bg-white dark:focus:text-black focus:text-xs focus:font-display focus:font-bold focus:uppercase focus:tracking-wider focus:shadow-lg"
+      <div
+        inert={hasAnyModalOpen}
+        aria-hidden={hasAnyModalOpen || undefined}
+        className="min-h-screen flex flex-col flex-1"
       >
-        Skip to content
-      </a>
+        <a
+          href="#main-content"
+          className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[200] focus:px-4 focus:py-2.5 focus:rounded-xl focus:bg-zinc-900 focus:text-white dark:focus:bg-white dark:focus:text-black focus:text-xs focus:font-display focus:font-bold focus:uppercase focus:tracking-wider focus:shadow-lg"
+        >
+          Skip to content
+        </a>
 
-      <APWHeader activeAthlete={activeAthlete} />
-      {activeNavKey !== "home" && <APWLiveTicker onSelectSlug={handleSelectSlug} />}
+        <APWHeader activeAthlete={activeAthlete} />
+        {activeNavKey !== "home" && !isMapView && (
+          <APWLiveTicker onSelectSlug={handleSelectSlug} onSelectSpot={handleSelectSpot} />
+        )}
 
-      <main id="main-content" tabIndex={-1} className="flex-1 w-full focus:outline-none">
-        <ErrorBoundary resetKey={resolvedBackground.pathname}>
-          <Suspense fallback={<ViewFallback />}>
-            <Routes
-              location={{
-                ...location,
-                pathname: resolvedBackground.pathname,
-                search: resolvedBackground.search,
-              }}
-            >
-              <Route path="/" element={<Navigate to="/home" replace />} />
-              <Route
-                path="/home"
-                element={
-                  <HomeView
-                    onSelectAthlete={handleSelectAthlete}
-                    onSelectSlug={handleSelectSlug}
-                  />
-                }
-              />
-              <Route
-                path="/players"
-                element={
-                  <RankingsView
-                    mode="players"
-                    onSelectAthlete={handleSelectAthlete}
-                  />
-                }
-              />
-              <Route
-                path="/coaches"
-                element={
-                  <RankingsView
-                    mode="coaches"
-                    onSelectAthlete={handleSelectAthlete}
-                  />
-                }
-              />
-              <Route
-                path="/hof"
-                element={<HOFView onSelectAthlete={handleSelectAthlete} />}
-              />
-              <Route path="*" element={<Navigate to="/home" replace />} />
-            </Routes>
-          </Suspense>
-        </ErrorBoundary>
-      </main>
+        <main id="main-content" tabIndex={-1} className="flex-1 w-full focus:outline-none">
+          <ErrorBoundary resetKey={resolvedBackground.pathname}>
+            <Suspense fallback={<ViewFallback />}>
+              <Routes
+                location={{
+                  ...location,
+                  pathname: resolvedBackground.pathname,
+                  search: resolvedBackground.search,
+                }}
+              >
+                <Route path="/" element={<Navigate to="/home" replace />} />
+                <Route
+                  path="/home"
+                  element={
+                    <HomeView
+                      onSelectAthlete={handleSelectAthlete}
+                      onCompareAthlete={handleCompareAthlete}
+                      onSelectSlug={handleSelectSlug}
+                      onSelectSpot={handleSelectSpot}
+                    />
+                  }
+                />
+                <Route
+                  path="/map"
+                  element={<MapView onSelectAthlete={handleSelectAthlete} />}
+                />
+                <Route
+                  path="/map/:spotSlug"
+                  element={<MapView onSelectAthlete={handleSelectAthlete} />}
+                />
+                <Route
+                  path="/players"
+                  element={
+                    <RankingsView
+                      mode="players"
+                      onSelectAthlete={handleSelectAthlete}
+                      onCompareAthlete={handleCompareAthlete}
+                    />
+                  }
+                />
+                <Route
+                  path="/setters"
+                  element={
+                    <RankingsView
+                      mode="setters"
+                      onSelectAthlete={handleSelectAthlete}
+                      onCompareAthlete={handleCompareAthlete}
+                    />
+                  }
+                />
+                <Route
+                  path="/coaches"
+                  element={
+                    <RankingsView
+                      mode="coaches"
+                      onSelectAthlete={handleSelectAthlete}
+                      onCompareAthlete={handleCompareAthlete}
+                    />
+                  }
+                />
+                <Route
+                  path="/hof"
+                  element={<HOFView onSelectAthlete={handleSelectAthlete} />}
+                />
+                <Route path="*" element={<Navigate to="/home" replace />} />
+              </Routes>
+            </Suspense>
+          </ErrorBoundary>
+        </main>
 
-      <APWFooter />
-      <APWNavDock activeKey={activeNavKey} onSelect={handleNavDockSelect} />
+        {!isMapView && <APWFooter />}
+        <APWNavDock activeKey={activeNavKey} onSelect={handleNavDockSelect} />
+      </div>
 
       {/* Global Command Palette Search Modal (Cmd+K / /) */}
       <APWGlobalSearch onSelectAthlete={handleSelectAthlete} />
@@ -461,7 +628,18 @@ export default function App() {
                 onRetryDetail={() => {
                   if (profileMatch) void fetchAthleteDetail(profileMatch.slug, true);
                 }}
-                onSelectAthlete={(target) => handleSelectAthlete(target)}
+                onViewOnMap={handleViewOnMap}
+                onSelectAthlete={(target, preferredSection) =>
+                  handleSelectAthlete(
+                    target,
+                    preferredSection ||
+                      (profileMatch?.section === "coaches" && target.coaching
+                        ? "coaches"
+                        : profileMatch?.section === "setters" && target.setterStats
+                          ? "setters"
+                          : undefined),
+                  )
+                }
               />
             </Suspense>
           ) : isLoading || isActiveDetailLoading ? (
@@ -471,7 +649,7 @@ export default function App() {
           ) : (
             <APWEmptyState
               title="Profile not found"
-              description={`No player or coach matching "${profileMatch?.slug}" was found on the public record.`}
+              description={`No player, setter, or coach matching "${profileMatch?.slug}" was found on the public record.`}
               actionLabel="Back to leaderboards"
               onAction={handleCloseModal}
             />

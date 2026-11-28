@@ -2,11 +2,16 @@ import { describe, expect, it } from "vitest";
 import {
   computeAPWState,
   extractCoachNamesFromCsv,
+  extractCoordinatesFromMapsUrl,
+  parseCoordinates,
   parseSafeDate,
+  splitSetterNames,
+  validateMinimumFeedIntegrity,
   type RawAPWPayloads,
 } from "../apw-compute";
 import {
   buildAthleteLocations,
+  buildSetterLocations,
   buildSisterAppUrl,
   compareCoachesByCredentials,
   createSlug,
@@ -20,8 +25,6 @@ import {
   getEarnedPlayerBelts,
   getEventMilestoneLevel,
   getGlobalTotalClips,
-  getHighestCoachBelt,
-  getHighestPlayerBelt,
   getLevelConfig,
   getNextBeltTarget,
   hydrateSnapshot,
@@ -33,7 +36,14 @@ import {
   serializeDirectorySnapshot,
   serializeSnapshot,
 } from "../apw-utils";
-import { buildAthleteJsonLd, describeAthlete, escapeHtml, injectMetaTags } from "../apw-meta";
+import { buildAthleteJsonLd, describeAthlete, escapeHtml, getStaticRouteTitle, injectMetaTags } from "../apw-meta";
+import {
+  buildAthleteOgSvg,
+  buildGlobalOgSvg,
+  buildSpotOgSvg,
+  HAS_SPACE_GROTESK,
+  renderSvgToPng,
+} from "../apw-og";
 import { getSortMetric } from "../../components/list/leaderboard/LeaderboardShared";
 
 const emptyPayloads = (overrides: Partial<RawAPWPayloads> = {}): RawAPWPayloads => ({
@@ -83,6 +93,16 @@ describe("apw-utils belt progression & helpers", () => {
     expect(zero.nextThreshold).toBe(1);
     expect(zero.remaining).toBe(1);
     expect(zero.progressPct).toBe(0);
+
+    const whiteOne = getNextBeltTarget(1);
+    expect(whiteOne.currentTier.label).toBe("White");
+    expect(whiteOne.nextTier.label).toBe("Yellow");
+    expect(whiteOne.nextThreshold).toBe(10);
+    expect(whiteOne.remaining).toBe(9);
+    expect(whiteOne.progressPct).toBe(10);
+
+    const whiteNine = getNextBeltTarget(9);
+    expect(whiteNine.progressPct).toBe(90);
 
     const midBlue = getNextBeltTarget(55);
     expect(midBlue.currentTier.label).toBe("Blue");
@@ -157,25 +177,8 @@ describe("apw-utils belt progression & helpers", () => {
     expect(resolveVideoEmbed("https://evilinstagram.com/reel/C-p9JPNRRkP/")).toBeNull();
     expect(resolveVideoEmbed("https://notvimeo.com/123456789")).toBeNull();
     expect(resolveVideoEmbed("https://fakedrive.google.com.evil.org/file/d/abc/view")).toBeNull();
+    expect(resolveVideoEmbed("http://cdn.example.com/run.mp4")).toBeNull();
     expect(resolveVideoEmbed("javascript:alert(1)")).toBeNull();
-  });
-
-  it("picks the highest-ranked progression belt for players and coaches", () => {
-    expect(getHighestPlayerBelt({ speedLevel: 0, skillLevel: 0, styleLevel: 0 })).toBeNull();
-
-    const playerTop = getHighestPlayerBelt({ speedLevel: 14, skillLevel: 52, styleLevel: 3 });
-    expect(playerTop?.trackLabel).toBe("Skill");
-    expect(playerTop?.level).toBe(52);
-    expect(playerTop?.config.label).toBe("Blue");
-    expect(playerTop?.config.emoji).toBe("🔵");
-
-    expect(getHighestCoachBelt({ l1: 0, strength: 0, speed: 0, l2: 0, total: 0 })).toBeNull();
-
-    const coachTop = getHighestCoachBelt({ l1: 100, strength: 75, speed: 40, l2: 20, total: 235 });
-    expect(coachTop?.trackLabel).toBe("LVL 1");
-    expect(coachTop?.level).toBe(100);
-    expect(coachTop?.config.label).toBe("Ether");
-    expect(coachTop?.config.emoji).toBe("🔳");
   });
 
   it("classifies standalone coaching certifications into earned, in-progress, and optional tracks", () => {
@@ -982,4 +985,494 @@ describe("apw-compute CSV aggregation & scoring rules", () => {
     ]);
     expect(describeAthlete(athlete)).toContain("5 total clips");
   });
+
+  it("preserves explicit coach Country columns without inflating global run-location country counts", () => {
+    const coachesCsv = [
+      "Name,Country,L1,Strength,Speed,L2",
+      "Nordic Coach,Norway,100%,0%,0%,0%",
+      "Hybrid Coach,Portugal,100%,100%,0%,0%",
+    ].join("\n");
+    const speedCoursesCsv = [
+      "Course,City,Country,Flag",
+      "Boulder Rail,Boulder,USA,🇺🇸",
+    ].join("\n");
+    const speedLiveFeedCsv = [
+      "Course,Player,Time,Division,Date",
+      "Boulder Rail,Hybrid Coach,12.10,M,2025-05-01",
+    ].join("\n");
+
+    const state = computeAPWState(
+      emptyPayloads({ coachesCsv, speedCoursesCsv, speedLiveFeedCsv }),
+    );
+
+    const nordic = state.coaches.find((c) => c.slug === "nordic-coach")!;
+    const hybrid = state.coaches.find((c) => c.slug === "hybrid-coach")!;
+
+    expect(nordic.countries).toEqual(["Norway"]);
+    expect(nordic.uniqueCountries).toBe(1);
+    expect(hybrid.countries).toContain("Portugal");
+    expect(hybrid.countries).toContain("USA");
+    expect(hybrid.uniqueCountries).toBe(2);
+    // Global KPI country count remains scoped to verified run locations (USA only)
+    expect(state.kpiStats.totalCountries).toBe(1);
+  });
+
+  it("parses emoji 🏴 flag headers in Speed and Skill rankings sheets", () => {
+    const speedRankingsMCsv = [
+      "Player,🏴,Points",
+      "Flagged Runner,🇸🇪,100",
+    ].join("\n");
+    const speedLiveFeedCsv = [
+      "Course,Player,Time,Division,Date",
+      "Track 1,Flagged Runner,10.50,M,2025-03-01",
+    ].join("\n");
+
+    const state = computeAPWState(
+      emptyPayloads({ speedRankingsMCsv, speedLiveFeedCsv }),
+    );
+    expect(state.players[0].flag).toBe("🇸🇪");
+  });
+
+  it("omits removed dead wire fields from computed athletes, runs, and audits", () => {
+    const speedLiveFeedCsv = [
+      "Course,Player,Time,Division,Date,Video",
+      "Track 1,Lean Athlete,10.50,M,2025-03-01,https://youtu.be/abcdefghijk",
+    ].join("\n");
+
+    const state = computeAPWState(emptyPayloads({ speedLiveFeedCsv }));
+    const athlete = state.players[0];
+
+    expect("type" in athlete).toBe(false);
+    expect("points" in athlete.runs[0]).toBe(false);
+    expect("verifiedCount" in athlete.audits[0]).toBe(false);
+  });
+
+  it("returns synchronized static route titles and renders valid OG PNG cards with bundled Space Grotesk", () => {
+    expect(getStaticRouteTitle("/")).toBe("APEX PARKOUR WORLD");
+    expect(getStaticRouteTitle("/home")).toBe("APEX PARKOUR WORLD");
+    expect(getStaticRouteTitle("/players")).toBe("Players Leaderboard | APEX PARKOUR WORLD");
+    expect(getStaticRouteTitle("/coaches")).toBe("Coaches Leaderboard | APEX PARKOUR WORLD");
+    expect(getStaticRouteTitle("/hof")).toBe("Hall of Fame | APEX PARKOUR WORLD");
+
+    expect(HAS_SPACE_GROTESK).toBe(true);
+
+    const state = computeAPWState(
+      emptyPayloads({
+        speedLiveFeedCsv: "Course,Player,Time,Division,Date\nSpot A,OG Runner,10.0,M,2025-01-01",
+      }),
+    );
+    const png = renderSvgToPng(buildGlobalOgSvg(state, "home", "apexparkourworld.com"));
+    expect(png.byteLength).toBeGreaterThan(1000);
+    // PNG magic signature: 89 50 4E 47
+    expect(Array.from(png.subarray(0, 4))).toEqual([0x89, 0x50, 0x4e, 0x47]);
+  });
+
+  it("validates minimum feed integrity and rejects empty or degraded payloads", () => {
+    const emptyState = computeAPWState(emptyPayloads());
+    const badResult = validateMinimumFeedIntegrity(emptyPayloads(), emptyState);
+    expect(badResult.ok).toBe(false);
+    expect(badResult.reason).toBeTruthy();
+
+    const healthyPayload = emptyPayloads({
+      speedLiveFeedCsv: "Course,Player,Time,Division,Date\nSpot A,Runner 1,10.0,M,2025-01-01",
+      skillLiveFeedCsv: "Course,Player,Status,Division,Date\nLine B,Runner 2,✅,F,2025-01-02",
+      coachesCsv: "Name,L1,Strength,Speed,L2\nCoach 1,100%,0%,0%,0%",
+    });
+    const healthyState = computeAPWState(healthyPayload);
+    const okResult = validateMinimumFeedIntegrity(healthyPayload, healthyState);
+    expect(okResult.ok).toBe(true);
+    expect(okResult.reason).toBeUndefined();
+  });
+
+  it("preserves coach homeCountry and precomputes coachSearchKey for credential queries", () => {
+    const coachesCsv = [
+      "Name,Country,L1,Strength,Speed,L2",
+      "Elena Silva,Portugal,100%,100%,50%,0%",
+    ].join("\n");
+    const speedCoursesCsv = [
+      "Course,City,Country,Flag",
+      "Boulder Rail,Boulder,USA,🇺🇸",
+    ].join("\n");
+    const speedLiveFeedCsv = [
+      "Course,Player,Time,Division,Date",
+      "Boulder Rail,Elena Silva,12.10,F,2025-05-01",
+    ].join("\n");
+
+    const state = computeAPWState(
+      emptyPayloads({ coachesCsv, speedCoursesCsv, speedLiveFeedCsv }),
+    );
+    const coach = state.coaches.find((c) => c.slug === "elena-silva")!;
+    expect(coach.homeCountry).toBe("Portugal");
+    expect(coach.coachSearchKey).toContain("elena silva");
+    expect(coach.coachSearchKey).toContain("portugal");
+    expect(coach.coachSearchKey).toContain("l1");
+    expect(coach.coachSearchKey).toContain("strength");
+    expect(coach.coachSearchKey).toContain("certified");
+  });
+
+  it("normalizes course lookups across case/diacritics and prevents feed typos from inflating uniqueSpots", () => {
+    const speedCoursesCsv = [
+      "Course,City,Country,Flag",
+      "Café Wall,Paris,France,🇫🇷",
+    ].join("\n");
+    const speedLiveFeedCsv = [
+      "Course,Player,Time,Division,Date",
+      "cafe wall,Runner A,10.0,M,2025-01-01",
+      "Typo Spot Not In Directory,Runner A,11.0,M,2025-01-02",
+    ].join("\n");
+
+    const state = computeAPWState(
+      emptyPayloads({ speedCoursesCsv, speedLiveFeedCsv }),
+    );
+    const runner = state.players[0];
+    expect(runner.runs[0].country).toBe("France");
+    expect(runner.runs[0].city).toBe("Paris");
+    // Only canonical course spot counted when canonical course sheet is present
+    expect(state.kpiStats.totalSpots).toBe(1);
+  });
+
+  it("aggregates Setters across Speed & Skill courses with Option A ranking, lead/assist dedupe, and casing-safe player merge", () => {
+    const speedCoursesCsv = [
+      "Course,City,State/Province,Country,Flag,Coords,Date Set,Lead Setter,Assistant Setter,Rules",
+      '"Boulder Rail",Boulder,CO,USA,🇺🇸,"40.0150, -105.2705",2025-02-10,"Leon van der zouwen, Bob Builder","Bob Builder & Cara Assist",https://youtu.be/rules000001',
+      '"Denver Gap",Denver,CO,USA,🇺🇸,"39.7392, -104.9903",2025-03-01,"Cara Assist","",',
+      '"No GPS Spot",Austin,TX,USA,🇺🇸,"not-coords",2025-03-05,"Cara Assist","",',
+    ].join("\n");
+
+    const speedLiveFeedCsv = [
+      "Course,Player,Time,Division,Date,Video",
+      "Boulder Rail,Leon van der Zouwen,10.50,M,2025-02-15,https://youtu.be/run00000001",
+    ].join("\n");
+
+    const skillCoursesCsv = [
+      "Challenge,City,Country,Flag,Coordinates,Date Set,Lead,Assistant,Points,Description,Rules Video",
+      '"Paris Precision",Paris,France,🇫🇷,"48.8566, 2.3522",2025-04-01,"Leon van der Zouwen","",8,"Clean kong pre",https://youtu.be/skillrul001',
+    ].join("\n");
+
+    const state = computeAPWState(
+      emptyPayloads({
+        speedCoursesCsv,
+        speedLiveFeedCsv,
+        skillCoursesCsv,
+      }),
+    );
+
+    // Leon merges case-insensitively with SPEED_LIVE and keeps live-feed display casing
+    const leon = state.allAthletes.find((a) => a.slug === "leon-van-der-zouwen")!;
+    expect(leon).toBeDefined();
+    expect(leon.name).toBe("Leon van der Zouwen");
+    expect(leon.totalRuns).toBe(1);
+    expect(leon.setterStats?.totalSets).toBe(2);
+    expect(leon.setterStats?.leadSets).toBe(2);
+    expect(leon.setterStats?.assistSets).toBe(0);
+    expect(leon.setterStats?.speedSets).toBe(1);
+    expect(leon.setterStats?.skillSets).toBe(1);
+    expect(getAthleteDefaultSection(leon)).toBe("players");
+
+    // Bob was listed as both Lead and Assistant on Boulder Rail — deduped to 1 Lead set
+    const bob = state.allAthletes.find((a) => a.slug === "bob-builder")!;
+    expect(bob.setterStats?.totalSets).toBe(1);
+    expect(bob.setterStats?.leadSets).toBe(1);
+    expect(bob.setterStats?.assistSets).toBe(0);
+    expect(getAthleteDefaultSection(bob)).toBe("setters");
+
+    // Cara has 2 Lead + 1 Assist = 3 total sets -> ranked #1 under Option A
+    const cara = state.allAthletes.find((a) => a.slug === "cara-assist")!;
+    expect(cara.setterStats?.totalSets).toBe(3);
+    expect(cara.setterStats?.leadSets).toBe(2);
+    expect(cara.setterStats?.assistSets).toBe(1);
+    expect(state.setters.map((s) => s.slug)).toEqual([
+      "cara-assist",
+      "leon-van-der-zouwen",
+      "bob-builder",
+    ]);
+    expect(state.kpiStats.totalSetters).toBe(3);
+
+    // Only courses with valid lat/lng appear in spots[] (3 valid, 1 invalid excluded)
+    expect(state.spots).toHaveLength(3);
+    const boulderSpot = state.spots.find((s) => s.name === "Boulder Rail")!;
+    expect(boulderSpot.lat).toBeCloseTo(40.015, 3);
+    expect(boulderSpot.lng).toBeCloseTo(-105.2705, 3);
+    expect(boulderSpot.leadSlugs).toEqual(["leon-van-der-zouwen", "bob-builder"]);
+    expect(boulderSpot.assistSlugs).toEqual(["cara-assist"]);
+    expect(boulderSpot.rulesUrl).toBe("https://youtu.be/rules000001");
+
+    // Directory snapshot v4 preserves spots, setters, and links spot.courseId to athlete.courseIds
+    const wire = serializeDirectorySnapshot(state);
+    expect(wire.spots).toHaveLength(3);
+    const hydrated = hydrateSnapshot(wire);
+    expect(hydrated.setters.map((s) => s.slug)).toEqual([
+      "cara-assist",
+      "leon-van-der-zouwen",
+      "bob-builder",
+    ]);
+    expect(hydrated.spots).toHaveLength(3);
+    const hydratedLeon = hydrated.allAthletes.find((a) => a.slug === "leon-van-der-zouwen")!;
+    const hydratedBoulder = hydrated.spots.find((s) => s.name === "Boulder Rail")!;
+    expect(typeof hydratedBoulder.courseId).toBe("number");
+    expect(hydratedLeon.courseIds).toContain(hydratedBoulder.courseId);
+
+    // Static route titles and OG cards cover /map and /setters
+    expect(getStaticRouteTitle("/map")).toBe("Global Spot Map | APEX PARKOUR WORLD");
+    expect(getStaticRouteTitle("/setters")).toBe("Setters Leaderboard | APEX PARKOUR WORLD");
+    const mapOg = renderSvgToPng(buildGlobalOgSvg(state, "map", "apexparkourworld.com"));
+    expect(mapOg.byteLength).toBeGreaterThan(1000);
+  });
+
+  it("populates setterStats geography independently, separates cross-track courseIds, and handles delimiters/placeholders/dedupe/rich metadata", () => {
+    const speedCoursesCsv = [
+      "Course,City,State/Province,Country,Flag,Coords,Date Set,Lead Setter,Assistant Setter,Google Maps,Length (m),Type",
+      '"Twin Name",Boulder,CO,USA,🇺🇸,"40.0150, -105.2705",2025-02-10,"Alice Setter and Bob + TBD","N/A; Cara / unknown | -","https://maps.google.com/?q=40.015,-105.2705",48.5,Outdoor',
+      // Exact duplicate (track, course) row should be deduplicated
+      '"Twin Name",Boulder,CO,USA,🇺🇸,"40.0150, -105.2705",2025-02-10,"Alice Setter","","https://maps.google.com/?q=40.015,-105.2705",48.5,Outdoor',
+    ].join("\n");
+
+    const skillCoursesCsv = [
+      "Challenge,City,Country,Flag,Coordinates,Date Set,Lead,Assistant,Google Maps,Type,Points",
+      '"Twin Name",Tokyo,Japan,🇯🇵,"35.6762, 139.6503",2025-03-15,"Alice Setter","",javascript:alert(1),Precision,9',
+    ].join("\n");
+
+    // Alice ran ONLY in London (UK) — her setter geography (USA, Japan) must stay tracked on setterStats
+    const speedLiveFeedCsv = [
+      "Course,Player,Time,Division,Date",
+      "Twin Name,Alice Setter,10.20,F,2025-02-20",
+    ].join("\n");
+
+    const state = computeAPWState(
+      emptyPayloads({ speedCoursesCsv, skillCoursesCsv, speedLiveFeedCsv }),
+    );
+
+    // Placeholders (TBD, N/A, unknown, -) must be excluded from setters
+    expect(state.setters.map((s) => s.slug).sort()).toEqual([
+      "alice-setter",
+      "bob",
+      "cara",
+    ]);
+
+    const alice = state.allAthletes.find((a) => a.slug === "alice-setter")!;
+    expect(alice.setterStats?.totalSets).toBe(2); // duplicate speed row did not double-count
+    expect(alice.setterStats?.countries).toEqual(["Japan", "USA"]);
+    expect(alice.setterStats?.cities).toEqual(["Boulder", "Tokyo"]);
+    expect(alice.setterSearchKey).toContain("japan");
+    expect(alice.setterSearchKey).toContain("tokyo");
+
+    // Cross-track same course name produces two distinct spots with distinct courseIds
+    expect(state.spots).toHaveLength(2);
+    const speedSpot = state.spots.find((s) => s.track === "speed")!;
+    const skillSpot = state.spots.find((s) => s.track === "skill")!;
+    expect(speedSpot.courseId).not.toBe(skillSpot.courseId);
+    expect(speedSpot.googleMapsUrl).toBe("https://maps.google.com/?q=40.015,-105.2705");
+    expect(speedSpot.lengthMeters).toBe(49);
+    expect(speedSpot.courseType).toBe("Outdoor");
+    // Unsafe javascript: Google Maps URL is rejected
+    expect(skillSpot.googleMapsUrl).toBeUndefined();
+    expect(skillSpot.courseType).toBe("Precision");
+
+    // Round-trip through directory snapshot preserves cross-track courseId separation (Alice cleared Speed only, not Skill)
+    const dirWire = serializeDirectorySnapshot(state);
+    const hydrated = hydrateSnapshot(dirWire);
+    const hAlice = hydrated.allAthletes.find((a) => a.slug === "alice-setter")!;
+    const hSpeedSpot = hydrated.spots.find((s) => s.track === "speed")!;
+    const hSkillSpot = hydrated.spots.find((s) => s.track === "skill")!;
+    expect(hSpeedSpot.courseId).not.toBe(hSkillSpot.courseId);
+    expect(hAlice.courseIds).toContain(hSpeedSpot.courseId);
+    expect(hAlice.courseIds).not.toContain(hSkillSpot.courseId);
+    expect(hAlice.setterStats?.countries).toEqual(["Japan", "USA"]);
+    expect(hAlice.setterStats?.cities).toEqual(["Boulder", "Tokyo"]);
+  });
+
+  it("rejects wiped spots/setters in validateMinimumFeedIntegrity when course headers declare them and renders Spot/Setter OG cards safely", () => {
+    const brokenCoursePayload = emptyPayloads({
+      speedCoursesCsv: "Course,City,Country,Coords,Lead Setter\nBroken Row,Denver,USA,bad-coords,",
+      speedLiveFeedCsv: "Course,Player,Time,Division,Date\nSpot A,Runner 1,10.0,M,2025-01-01",
+      skillLiveFeedCsv: "Challenge,Player,✅ / ❌,Division,Date\nLine B,Runner 2,✅,F,2025-01-02",
+      coachesCsv: "Name,L1,Strength,Speed,L2\nCoach 1,100%,0%,0%,0%",
+    });
+    const brokenState = computeAPWState(brokenCoursePayload);
+    const integrity = validateMinimumFeedIntegrity(brokenCoursePayload, brokenState);
+    expect(integrity.ok).toBe(false);
+    expect(integrity.reason).toMatch(/mappable GPS spots|setters/i);
+
+    // Non-setter requested with type="setter" falls back cleanly to PLAYER PASSPORT card
+    const nonSetter = brokenState.players[0];
+    const fallbackSvg = buildAthleteOgSvg(nonSetter, "setter", "apexparkourworld.com");
+    expect(fallbackSvg).toContain("PLAYER PASSPORT");
+    expect(fallbackSvg).not.toContain("COURSE SETTER");
+
+    // Spot OG card renders valid PNG with spot metadata
+    const spotSvg = buildSpotOgSvg(
+      {
+        id: "speed-boulder-rail",
+        slug: "boulder-rail",
+        track: "speed",
+        name: "Boulder Rail",
+        city: "Boulder",
+        state: "CO",
+        country: "USA",
+        flag: "🇺🇸",
+        lat: 40.015,
+        lng: -105.2705,
+        leadNames: ["Alice Setter"],
+        leadSlugs: ["alice-setter"],
+        assistNames: [],
+        assistSlugs: [],
+        lengthMeters: 42,
+        dateSet: "2025-02-10",
+      },
+      "apexparkourworld.com",
+    );
+    expect(spotSvg).toContain("SPEED COURSE");
+    expect(spotSvg).toContain("Boulder Rail");
+    const spotPng = renderSvgToPng(spotSvg);
+    expect(spotPng.byteLength).toBeGreaterThan(1000);
+    expect(Array.from(spotPng.subarray(0, 4))).toEqual([0x89, 0x50, 0x4e, 0x47]);
+  });
+
+  it("maintains 1:1 courseId dictionary parity between computeAPWState and serializeDirectorySnapshot and strips/reconstructs setterSearchKey", () => {
+    const speedCoursesCsv = [
+      "Course,City,Country,Coords,Date Set,Lead Setter",
+      'Alpha Line,Denver,USA,"39.7392, -104.9903",2025-01-10,Setter Sam',
+      'Beta Line,Denver,USA,"39.7400, -104.9910",2025-01-12,Setter Sam',
+      // Unmapped course (no coords) should still be searchable via setterCourseIds after hydration
+      "Unmapped Secret Vault,Osaka,Japan,,2025-01-15,Setter Sam",
+    ].join("\n");
+
+    const speedLiveFeedCsv = [
+      "Course,Player,Time,Division,Date",
+      "Beta Line,Runner Pat,12.1,M,2025-02-01",
+    ].join("\n");
+
+    const fullState = computeAPWState(emptyPayloads({ speedCoursesCsv, speedLiveFeedCsv }));
+    const dirWire = serializeDirectorySnapshot(fullState);
+
+    // P3 #17: setterSearchKey is stripped from wire payload to reduce transfer bloat
+    const wireSam = dirWire.allAthletes.find((a) => a.slug === "setter-sam")!;
+    expect(wireSam.setterSearchKey).toBeUndefined();
+    expect(wireSam.setterCourseIds?.length).toBe(3);
+
+    const hydrated = hydrateSnapshot(dirWire);
+
+    // P0 #1: Full athlete from server (/api/athletes/:slug) has IDENTICAL courseIds to hydrated directory spots
+    const fullPat = fullState.allAthletes.find((a) => a.slug === "runner-pat")!;
+    const hAlpha = hydrated.spots.find((s) => s.name === "Alpha Line")!;
+    const hBeta = hydrated.spots.find((s) => s.name === "Beta Line")!;
+    expect(fullPat.courseIds).toContain(hBeta.courseId);
+    expect(fullPat.courseIds).not.toContain(hAlpha.courseId);
+
+    // P3 #17: Hydrated setterSearchKey reconstructs mapped AND unmapped course names + geography
+    const hSam = hydrated.allAthletes.find((a) => a.slug === "setter-sam")!;
+    expect(hSam.setterSearchKey).toContain("alpha line");
+    expect(hSam.setterSearchKey).toContain("unmapped secret vault");
+    expect(hSam.setterSearchKey).toContain("osaka");
+    expect(hSam.setterSearchKey).toContain("japan");
+  });
+
+  it("keeps same-name courses in different cities distinct with disambiguated slugs, tracks mappedSpots, and emits spot ticker events", () => {
+    const speedCoursesCsv = [
+      "Course,City,Country,Coords,Date Set,Lead Setter",
+      'Park Loop,Denver,USA,"39.7392, -104.9903",2025-03-01,Alice Setter',
+      'Park Loop,Austin,USA,"30.2672, -97.7431",2025-03-05,Alice Setter',
+      "Unmapped Courtyard,Chicago,USA,,2025-03-10,Alice Setter",
+    ].join("\n");
+
+    const state = computeAPWState(emptyPayloads({ speedCoursesCsv }));
+    expect(state.spots).toHaveLength(2);
+    expect(state.kpiStats.totalSpots).toBe(3);
+    expect(state.kpiStats.mappedSpots).toBe(2);
+
+    const slugs = state.spots.map((s) => s.slug).sort();
+    expect(slugs[0]).not.toBe(slugs[1]);
+    expect(slugs.some((s) => s.includes("denver"))).toBe(true);
+    expect(slugs.some((s) => s.includes("austin"))).toBe(true);
+
+    const alice = state.allAthletes.find((a) => a.slug === "alice-setter")!;
+    expect(alice.setterStats?.totalSets).toBe(3);
+
+    // P2 #15: Newly set courses emit "spot" TickerEvent items (mapped spots carry spotId; unmapped omit it)
+    const spotEvents = state.recentEvents.filter((ev) => ev.type === "spot");
+    expect(spotEvents.length).toBe(3);
+    const mappedSpotEvents = spotEvents.filter((ev) => Boolean(ev.spotId));
+    const unmappedSpotEvents = spotEvents.filter((ev) => !ev.spotId);
+    expect(mappedSpotEvents).toHaveLength(2);
+    expect(unmappedSpotEvents).toHaveLength(1);
+
+    // P2 #12: buildSetterLocations aggregates countries, cities, and counts cleanly
+    const setterLocs = buildSetterLocations(
+      alice.setterCourses || [],
+      state.spots,
+      alice.slug,
+      alice.setterStats?.countries,
+      alice.setterStats?.cities,
+    );
+    expect(setterLocs.isFallback).toBe(false);
+    expect(setterLocs.totalCountries).toBe(1);
+    expect(setterLocs.totalCities).toBe(3);
+    expect(setterLocs.countries[0].runCount).toBe(3);
+  });
+
+  it("parses DMS/hemisphere/parenthesized coordinates, extracts Google Maps URL coords, and cleans setter names", () => {
+    // Decimal & parenthesized
+    expect(parseCoordinates("(40.0150, -105.2705)")).toEqual({ lat: 40.015, lng: -105.2705 });
+    // Degree-symbol hemispheres
+    expect(parseCoordinates("40.0150° N, 105.2705° W")).toEqual({ lat: 40.015, lng: -105.2705 });
+    // DMS format
+    const dms = parseCoordinates(`40°00'54"N 105°16'14"W`);
+    expect(dms).not.toBeNull();
+    expect(dms!.lat).toBeCloseTo(40.015, 2);
+    expect(dms!.lng).toBeCloseTo(-105.2705, 2);
+
+    // Google Maps URL fallbacks
+    expect(
+      extractCoordinatesFromMapsUrl(
+        "https://www.google.com/maps/place/Test/@39.7392,-104.9903,17z/data=!3m1!4b1!4m6!3m5!1s0x0!8m2!3d39.7395!4d-104.9908",
+      ),
+    ).toEqual({ lat: 39.7395, lng: -104.9908 });
+    expect(
+      extractCoordinatesFromMapsUrl("https://www.google.com/maps/@35.6762,139.6503,15z"),
+    ).toEqual({ lat: 35.6762, lng: 139.6503 });
+    expect(
+      extractCoordinatesFromMapsUrl("https://maps.google.com/?q=51.5074,-0.1278"),
+    ).toEqual({ lat: 51.5074, lng: -0.1278 });
+
+    // Setter name cleaning
+    expect(splitSetterNames("@Alice (Lead), Bob (Assist) & Cara*.")).toEqual([
+      "Alice",
+      "Bob",
+      "Cara",
+    ]);
+  });
+
+  it("computes filter-aware setter competition rank metrics in getSortMetric", () => {
+    const speedCoursesCsv = [
+      "Course,City,Country,Coords,Date Set,Lead Setter,Assistant Setter",
+      'S1,Denver,USA,"39.73,-104.99",2025-01-01,Setter A,Setter B',
+      'S2,Denver,USA,"39.74,-104.99",2025-01-02,Setter A,',
+    ].join("\n");
+    const skillCoursesCsv = [
+      "Challenge,City,Country,Coords,Date Set,Lead Setter,Assistant Setter",
+      'K1,Denver,USA,"39.75,-104.99",2025-01-03,Setter B,Setter A',
+    ].join("\n");
+
+    const state = computeAPWState(emptyPayloads({ speedCoursesCsv, skillCoursesCsv }));
+    const setterA = state.allAthletes.find((a) => a.slug === "setter-a")!;
+    const setterB = state.allAthletes.find((a) => a.slug === "setter-b")!;
+
+    // Overall total: A has 3 (2 speed lead + 1 skill assist), B has 2 (1 speed assist + 1 skill lead)
+    expect(getSortMetric(setterA, "setters", "total", "certs", "total", "all", "all")).toBe(3);
+    expect(getSortMetric(setterB, "setters", "total", "certs", "total", "all", "all")).toBe(2);
+
+    // Track = speed, Role = lead: A has 2, B has 0
+    expect(getSortMetric(setterA, "setters", "total", "certs", "total", "speed", "lead")).toBe(2);
+    expect(getSortMetric(setterB, "setters", "total", "certs", "total", "speed", "lead")).toBe(0);
+
+    // Track = skill, Role = lead: A has 0, B has 1
+    expect(getSortMetric(setterA, "setters", "total", "certs", "total", "skill", "lead")).toBe(0);
+    expect(getSortMetric(setterB, "setters", "total", "certs", "total", "skill", "lead")).toBe(1);
+
+    // Track = all, Role = lead: A has 2, B has 1
+    expect(getSortMetric(setterA, "setters", "total", "certs", "total", "all", "lead")).toBe(2);
+    expect(getSortMetric(setterB, "setters", "total", "certs", "total", "all", "lead")).toBe(1);
+  });
 });
+
+

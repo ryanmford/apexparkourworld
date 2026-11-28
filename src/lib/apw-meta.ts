@@ -1,5 +1,9 @@
 import type { Athlete } from "../types.ts";
-import { formatCoachCredentials, getAthleteTotalClips } from "./apw-utils.ts";
+import {
+  formatCoachCredentials,
+  formatSetterSummary,
+  getAthleteTotalClips,
+} from "./apw-utils.ts";
 
 export interface PageMeta {
   title: string;
@@ -8,6 +12,16 @@ export interface PageMeta {
   imageAlt: string;
   canonicalUrl?: string;
   jsonLd?: Record<string, unknown>;
+}
+
+export function getStaticRouteTitle(pathname: string): string {
+  const clean = pathname.replace(/\/+$/, "") || "/";
+  if (clean === "/map") return "Global Spot Map | APEX PARKOUR WORLD";
+  if (clean === "/players") return "Players Leaderboard | APEX PARKOUR WORLD";
+  if (clean === "/setters") return "Setters Leaderboard | APEX PARKOUR WORLD";
+  if (clean === "/coaches") return "Coaches Leaderboard | APEX PARKOUR WORLD";
+  if (clean === "/hof") return "Hall of Fame | APEX PARKOUR WORLD";
+  return "APEX PARKOUR WORLD";
 }
 
 export function escapeHtml(str: string): string {
@@ -30,6 +44,9 @@ export function describeAthlete(athlete: Athlete): string {
   } else if (totalClips > 0) {
     parts.push(`${totalClips} total ${totalClips === 1 ? "clip" : "clips"}`);
   }
+  if (athlete.setterStats && athlete.setterStats.totalSets > 0) {
+    parts.push(formatSetterSummary(athlete.setterStats));
+  }
   if (athlete.coaching) {
     parts.push(formatCoachCredentials(athlete.coaching, { includeInProgress: true }));
   }
@@ -48,11 +65,18 @@ export function buildAthleteJsonLd(
   athlete: Athlete,
   canonicalUrl: string,
   imageUrl: string,
-  section: "player" | "coach" = "player",
+  section: "player" | "setter" | "coach" = "player",
 ): Record<string, unknown> {
   const roles: string[] = [];
   if (athlete.totalRuns > 0) roles.push("Parkour Athlete");
+  if (athlete.setterStats && athlete.setterStats.totalSets > 0) roles.push("Parkour Course Setter");
   if (athlete.coaching) roles.push("Parkour Coach");
+  const fallbackRole =
+    section === "coach"
+      ? "Parkour Coach"
+      : section === "setter"
+        ? "Parkour Course Setter"
+        : "Parkour Athlete";
   return {
     "@context": "https://schema.org",
     "@type": "Person",
@@ -60,7 +84,7 @@ export function buildAthleteJsonLd(
     url: canonicalUrl,
     image: imageUrl,
     description: describeAthlete(athlete),
-    jobTitle: roles.join(" & ") || (section === "coach" ? "Parkour Coach" : "Parkour Athlete"),
+    jobTitle: roles.join(" & ") || fallbackRole,
     memberOf: {
       "@type": "SportsOrganization",
       name: "APEX PARKOUR WORLD",

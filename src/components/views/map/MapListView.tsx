@@ -1,0 +1,279 @@
+import React, { useRef } from "react";
+import { useVirtualizer } from "@tanstack/react-virtual";
+import { CheckCircle2, Compass, LocateFixed, WifiOff } from "lucide-react";
+import { cn } from "../../../lib/apw-utils";
+import { APWEmptyState } from "../../common/APWEmptyState";
+import type { Athlete, SpotRecord } from "../../../types";
+import {
+  HAS_VALID_MAPBOX_TOKEN,
+  formatDistance,
+  type GeoCoords,
+  type ListSortKey,
+} from "./map-utils";
+
+interface MapListViewProps {
+  topBarHeight: number;
+  spotsTotalCount: number;
+  sortedListSpots: SpotRecord[];
+  selectedSpotId: string | null;
+  clearedSpotIdSet: Set<string>;
+  pinnedAthlete: Athlete | null;
+  distanceBySpotId: Map<string, number> | null;
+  availableCountries: Array<[string, number]>;
+  countryFilter: string;
+  onCountryChange: (country: string) => void;
+  listSort: ListSortKey;
+  onListSortChange: (sort: ListSortKey) => void;
+  userCoords: GeoCoords | null;
+  isLocating: boolean;
+  onNearMe: () => void;
+  hasActiveFilters: boolean;
+  onResetAllFilters: () => void;
+  mapUnavailableReason: string | null;
+  isOnline: boolean;
+  mapInitError: string | null;
+  canUseInteractiveMap: boolean;
+  onRetryMap: () => void;
+  onSelectSpot: (spot: SpotRecord) => void;
+  onFocusPinFromList: (spot: SpotRecord) => void;
+}
+
+export const MapListView: React.FC<MapListViewProps> = ({
+  topBarHeight,
+  spotsTotalCount,
+  sortedListSpots,
+  selectedSpotId,
+  clearedSpotIdSet,
+  pinnedAthlete,
+  distanceBySpotId,
+  availableCountries,
+  countryFilter,
+  onCountryChange,
+  listSort,
+  onListSortChange,
+  userCoords,
+  isLocating,
+  onNearMe,
+  hasActiveFilters,
+  onResetAllFilters,
+  mapUnavailableReason,
+  isOnline,
+  mapInitError,
+  canUseInteractiveMap,
+  onRetryMap,
+  onSelectSpot,
+  onFocusPinFromList,
+}) => {
+  const listScrollRef = useRef<HTMLDivElement>(null);
+
+  const listVirtualizer = useVirtualizer({
+    count: sortedListSpots.length,
+    getScrollElement: () => listScrollRef.current,
+    estimateSize: () => 84,
+    overscan: 10,
+  });
+
+  return (
+    <div
+      ref={listScrollRef}
+      className="absolute inset-0 z-[430] overflow-y-auto bg-[#f8fafc] dark:bg-[#030303] pb-[calc(6rem+var(--safe-bottom))] md:pb-12 px-3 sm:px-6"
+      style={{ paddingTop: topBarHeight + 12 }}
+    >
+      <div className="max-w-5xl mx-auto space-y-3">
+        {/* Compact Offline / Map Unavailable Banner */}
+        {mapUnavailableReason && (
+          <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-zinc-950 text-xs text-zinc-600 dark:text-zinc-400">
+            <div className="flex items-center gap-2 min-w-0">
+              <WifiOff className="w-4 h-4 shrink-0 text-zinc-500" aria-hidden="true" />
+              <span>{mapUnavailableReason}</span>
+            </div>
+            {HAS_VALID_MAPBOX_TOKEN && isOnline && mapInitError && (
+              <button
+                type="button"
+                onClick={onRetryMap}
+                className="min-h-[44px] px-3 rounded-lg font-display text-xs font-bold uppercase tracking-wider text-zinc-950 dark:text-white underline cursor-pointer"
+              >
+                Retry map
+              </button>
+            )}
+          </div>
+        )}
+
+        {/* List View Controls: Country Filter, Sort, Near Me */}
+        <div className="flex flex-wrap items-center gap-2">
+          {availableCountries.length > 1 && (
+            <select
+              aria-label="Filter spots by country"
+              value={countryFilter}
+              onChange={(e) => onCountryChange(e.target.value)}
+              className="min-h-[44px] px-3 rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-zinc-950 text-base text-zinc-900 dark:text-zinc-100 font-medium cursor-pointer"
+            >
+              <option value="all">All countries ({spotsTotalCount})</option>
+              {availableCountries.map(([country, count]) => (
+                <option key={country} value={country}>
+                  {country} ({count})
+                </option>
+              ))}
+            </select>
+          )}
+
+          <select
+            aria-label="Sort spots"
+            value={listSort}
+            onChange={(e) => onListSortChange(e.target.value as ListSortKey)}
+            className="min-h-[44px] px-3 rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-zinc-950 text-base text-zinc-900 dark:text-zinc-100 font-medium cursor-pointer"
+          >
+            <option value="newest">Sort: Newest set</option>
+            <option value="name">Sort: Name A–Z</option>
+            <option value="country">Sort: Country</option>
+            <option value="points">Sort: Points</option>
+            {userCoords && <option value="nearest">Sort: Nearest to me</option>}
+          </select>
+
+          <button
+            type="button"
+            onClick={onNearMe}
+            disabled={isLocating}
+            className={cn(
+              "inline-flex items-center gap-1.5 min-h-[44px] px-3.5 rounded-xl border font-display text-xs font-bold uppercase tracking-wider transition-colors cursor-pointer",
+              userCoords
+                ? "border-sky-500/40 bg-sky-500/10 text-sky-700 dark:text-sky-300"
+                : "border-zinc-200 dark:border-white/10 bg-white dark:bg-zinc-950 text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/10",
+            )}
+          >
+            <LocateFixed
+              className={cn("w-4 h-4", isLocating && "animate-pulse")}
+              aria-hidden="true"
+            />
+            <span>{isLocating ? "Locating..." : userCoords ? "Near me active" : "Near me"}</span>
+          </button>
+
+          {hasActiveFilters && (
+            <button
+              type="button"
+              onClick={onResetAllFilters}
+              className="ml-auto min-h-[44px] px-3 rounded-xl text-xs font-display font-bold uppercase tracking-wider text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white cursor-pointer"
+            >
+              Reset filters
+            </button>
+          )}
+        </div>
+
+        {sortedListSpots.length === 0 ? (
+          <APWEmptyState
+            title="No spots match your filters"
+            description="Clear your search, country, discipline, or setter filter to view all verified spots."
+            actionLabel="Reset filters"
+            onAction={onResetAllFilters}
+          />
+        ) : (
+          <div className="rounded-2xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-zinc-950 overflow-hidden">
+            <div
+              className="relative w-full"
+              style={{ height: `${listVirtualizer.getTotalSize()}px` }}
+            >
+              {listVirtualizer.getVirtualItems().map((virtualRow) => {
+                const spot = sortedListSpots[virtualRow.index];
+                if (!spot) return null;
+                const isCleared = clearedSpotIdSet.has(spot.id);
+                const isSelected = spot.id === selectedSpotId;
+                const distKm = distanceBySpotId?.get(spot.id);
+                const locationText = [spot.city, spot.state, spot.country]
+                  .filter(Boolean)
+                  .join(", ");
+
+                return (
+                  <div
+                    key={spot.id}
+                    data-index={virtualRow.index}
+                    ref={listVirtualizer.measureElement}
+                    style={{
+                      position: "absolute",
+                      top: 0,
+                      left: 0,
+                      width: "100%",
+                      transform: `translateY(${virtualRow.start}px)`,
+                    }}
+                    className={cn(
+                      "flex items-center justify-between gap-3 px-4 py-3 border-b border-zinc-100 dark:border-white/[0.06] transition-colors",
+                      isSelected
+                        ? "bg-zinc-100/90 dark:bg-white/[0.08]"
+                        : "hover:bg-zinc-50 dark:hover:bg-white/[0.03]",
+                    )}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => onSelectSpot(spot)}
+                      className="flex-1 min-w-0 min-h-[44px] text-left space-y-0.5 cursor-pointer py-0.5"
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span
+                          className={cn(
+                            "w-2.5 h-2.5 rounded-full shrink-0",
+                            spot.track === "speed" ? "bg-blue-500" : "bg-purple-500",
+                          )}
+                          aria-hidden="true"
+                        />
+                        <span className="font-display text-sm font-bold text-zinc-950 dark:text-white truncate">
+                          {spot.name}
+                        </span>
+                        {typeof distKm === "number" && (
+                          <span className="font-mono text-[11px] tabular-nums text-sky-600 dark:text-sky-400 shrink-0">
+                            {formatDistance(distKm)}
+                          </span>
+                        )}
+                        {isCleared && (
+                          <span
+                            className="inline-flex items-center gap-1 text-[11px] font-mono font-semibold text-emerald-600 dark:text-emerald-400 shrink-0"
+                            title={`Cleared by ${pinnedAthlete?.name}`}
+                          >
+                            <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
+                            <span className="hidden sm:inline">Cleared</span>
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-zinc-600 dark:text-zinc-400 pl-[18px]">
+                        {spot.flag && (
+                          <span className="emoji-font leading-none">
+                            {spot.flag.split(" ")[0]}
+                          </span>
+                        )}
+                        <span>{locationText || "Location on record"}</span>
+                        {spot.lengthMeters ? (
+                          <span className="font-mono text-[11px] text-zinc-500 dark:text-zinc-400 tabular-nums">
+                            · {spot.lengthMeters}m
+                          </span>
+                        ) : null}
+                        {spot.dateSet && (
+                          <span className="font-mono text-[11px] text-zinc-500 dark:text-zinc-500 tabular-nums">
+                            · {spot.dateSet}
+                          </span>
+                        )}
+                        {spot.leadNames.length > 0 && (
+                          <span className="text-zinc-500 dark:text-zinc-400 truncate">
+                            · Set by {spot.leadNames.join(", ")}
+                          </span>
+                        )}
+                      </div>
+                    </button>
+
+                    {canUseInteractiveMap && (
+                      <button
+                        type="button"
+                        onClick={() => onFocusPinFromList(spot)}
+                        className="inline-flex items-center gap-1 min-w-[44px] min-h-[44px] px-3 rounded-xl border border-zinc-200 dark:border-white/10 text-xs font-display font-bold uppercase tracking-wider text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors shrink-0 cursor-pointer"
+                      >
+                        <Compass className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span className="hidden sm:inline">Pin</span>
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};

@@ -24,8 +24,15 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
     }
   }
 
+  private isChunkLoadError(): boolean {
+    return /Failed to fetch dynamically imported module|Importing a module script failed|Loading chunk/i.test(
+      this.state.message,
+    );
+  }
+
   render() {
     if (this.state.hasError) {
+      const isChunkError = this.isChunkLoadError();
       return (
         <div className="flex flex-col items-center justify-center text-center py-16 px-6">
           <div className="w-12 h-12 rounded-2xl bg-red-500/10 border border-red-500/20 text-red-500 flex items-center justify-center mb-4">
@@ -39,10 +46,16 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
           </p>
           <button
             type="button"
-            onClick={() => this.setState({ hasError: false, message: "" })}
+            onClick={() => {
+              if (isChunkError && typeof window !== "undefined") {
+                window.location.reload();
+              } else {
+                this.setState({ hasError: false, message: "" });
+              }
+            }}
             className="mt-5 inline-flex items-center gap-2 min-h-[44px] px-5 py-2.5 rounded-xl text-xs font-display font-bold uppercase tracking-wider bg-zinc-900 text-white dark:bg-white dark:text-zinc-950 hover:opacity-90 transition-opacity cursor-pointer"
           >
-            <RotateCcw className="w-4 h-4" /> Retry
+            <RotateCcw className="w-4 h-4" /> {isChunkError ? "Reload" : "Retry"}
           </button>
         </div>
       );

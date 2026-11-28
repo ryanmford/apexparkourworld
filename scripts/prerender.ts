@@ -2,12 +2,13 @@ import fs from "fs/promises";
 import path from "path";
 import { fileURLToPath } from "url";
 import { serializeDirectorySnapshot, serializeSnapshot } from "../src/lib/apw-utils.ts";
-import { computeAPWState } from "../src/lib/apw-compute.ts";
+import { computeAPWState, validateMinimumFeedIntegrity } from "../src/lib/apw-compute.ts";
 import { fetchAPWPayloads } from "../src/lib/apw-sheets.ts";
-import { buildAthleteJsonLd, describeAthlete, injectMetaTags } from "../src/lib/apw-meta.ts";
+import { buildAthleteJsonLd, describeAthlete, getStaticRouteTitle, injectMetaTags } from "../src/lib/apw-meta.ts";
 import {
   buildAthleteOgSvg,
   buildGlobalOgSvg,
+  buildSpotOgSvg,
   renderSvgToPng,
 } from "../src/lib/apw-og.ts";
 import type { Athlete, ComputedAPWState } from "../src/types.ts";
@@ -22,10 +23,17 @@ async function fetchLiveState(): Promise<ComputedAPWState> {
   const payload = await fetchAPWPayloads({
     timeoutMs: 15000,
     memberTimeoutMs: 10000,
-    retries: 1,
+    retries: 2,
     batchSize: 8,
   });
-  return computeAPWState(payload);
+  const state = computeAPWState(payload);
+  const integrity = validateMinimumFeedIntegrity(payload, state);
+  if (!integrity.ok) {
+    throw new Error(
+      `Aborting static prerender due to degraded upstream feeds: ${integrity.reason}`,
+    );
+  }
+  return state;
 }
 
 async function runWithConcurrency<T>(
@@ -86,7 +94,7 @@ async function run() {
 
   // Pre-render global routes + OG images
   const globalViews: Array<{
-    key: "home" | "players" | "coaches" | "hof";
+    key: "home" | "players" | "setters" | "coaches" | "map" | "hof";
     routeDir: string;
     title: string;
     description: string;
@@ -95,29 +103,43 @@ async function run() {
     {
       key: "home",
       routeDir: "home",
-      title: "APEX PARKOUR WORLD",
+      title: getStaticRouteTitle("/home"),
       description:
         "Track belt progressions across Speed, Skill, and Style, Foundations video proofs, and Coaching Certifications on the public record.",
       alt: "APEX PARKOUR WORLD public progression record",
     },
     {
+      key: "map",
+      routeDir: "map",
+      title: getStaticRouteTitle("/map"),
+      description: `Explore ${data.kpiStats.mappedSpots ?? data.spots.length} mapped Speed courses and Skill challenges across ${data.kpiStats.totalCountries} countries.`,
+      alt: "APEX PARKOUR WORLD Global Spot Map",
+    },
+    {
       key: "players",
       routeDir: "players",
-      title: "Players Leaderboard | APEX PARKOUR WORLD",
+      title: getStaticRouteTitle("/players"),
       description: `${data.kpiStats.totalPlayers} players across ${data.kpiStats.totalCountries} countries on the APEX PARKOUR WORLD public record.`,
       alt: "APEX PARKOUR WORLD Players Leaderboard",
     },
     {
+      key: "setters",
+      routeDir: "setters",
+      title: getStaticRouteTitle("/setters"),
+      description: `${data.setters.length} course setters who built ${data.kpiStats.totalSpots} verified Speed and Skill spots on APEX PARKOUR WORLD.`,
+      alt: "APEX PARKOUR WORLD Setters Leaderboard",
+    },
+    {
       key: "coaches",
       routeDir: "coaches",
-      title: "Coaches Leaderboard | APEX PARKOUR WORLD",
+      title: getStaticRouteTitle("/coaches"),
       description: `${data.coaches.length} coaches tracking L1, Strength, Speed, and L2 certification progress on APEX PARKOUR WORLD.`,
       alt: "APEX PARKOUR WORLD Coaches Leaderboard",
     },
     {
       key: "hof",
       routeDir: "hof",
-      title: "Hall of Fame | APEX PARKOUR WORLD",
+      title: getStaticRouteTitle("/hof"),
       description: `All-time cross-discipline progression records across ${data.kpiStats.totalPlayers} players and ${data.kpiStats.totalCountries} countries.`,
       alt: "APEX PARKOUR WORLD Hall of Fame",
     },
@@ -152,20 +174,24 @@ async function run() {
     await fs.writeFile(path.join(dir, "index.html"), html);
   }
 
-  // Pre-render all player & coach profile pages + OG share cards
-  const targets: Array<{ athlete: Athlete; section: "players" | "coaches" }> = [];
+  // Pre-render all player, setter & coach profile pages + OG share cards
+  const targets: Array<{ athlete: Athlete; section: "players" | "setters" | "coaches" }> = [];
   for (const athlete of data.allAthletes) {
-    if (athlete.totalRuns > 0 || !athlete.coaching) {
+    if (athlete.totalRuns > 0 || (!athlete.coaching && !athlete.setterStats)) {
       targets.push({ athlete, section: "players" });
+    }
+    if (athlete.setterStats && athlete.setterStats.totalSets > 0) {
+      targets.push({ athlete, section: "setters" });
     }
     if (athlete.coaching) {
       targets.push({ athlete, section: "coaches" });
     }
   }
 
-  console.log(`Pre-rendering ${targets.length} athlete/coach pages and OG cards...`);
+  console.log(`Pre-rendering ${targets.length} athlete/setter/coach pages and OG cards...`);
   await runWithConcurrency(targets, 12, async ({ athlete, section }) => {
-    const ogType = section === "coaches" ? "coach" : "player";
+    const ogType: "player" | "setter" | "coach" =
+      section === "coaches" ? "coach" : section === "setters" ? "setter" : "player";
     const ogFile = `${ogType}-${athlete.slug}.png`;
     const png = renderSvgToPng(buildAthleteOgSvg(athlete, ogType, siteHost));
     await fs.writeFile(path.join(ogDir, ogFile), png);
@@ -186,8 +212,33 @@ async function run() {
     await fs.writeFile(path.join(routeDir, "index.html"), html);
   });
 
+  // Pre-render static spot share pages (/map/:spotSlug) + Spot OG cards
+  console.log(`Pre-rendering ${data.spots.length} spot pages and OG cards...`);
+  await runWithConcurrency(data.spots, 12, async (spot) => {
+    const ogFile = `spot-${spot.slug}.png`;
+    const png = renderSvgToPng(buildSpotOgSvg(spot, siteHost));
+    await fs.writeFile(path.join(ogDir, ogFile), png);
+
+    const trackLabel = spot.track === "speed" ? "Speed Course" : "Skill Challenge";
+    const loc = [spot.city, spot.state, spot.country].filter(Boolean).join(", ");
+    const setterStr = spot.leadNames.length > 0 ? ` Set by ${spot.leadNames.join(", ")}.` : "";
+    const imageUrl = `${siteBaseUrl}/og/${ogFile}`;
+    const canonicalUrl = `${siteBaseUrl}/map/${spot.slug}`;
+    const html = injectMetaTags(baseHtml, {
+      title: `${spot.name} (${trackLabel}) | APEX PARKOUR WORLD`,
+      description: `${spot.name} — verified ${trackLabel}${loc ? ` in ${loc}` : ""}.${setterStr}`,
+      imageUrl,
+      imageAlt: `${spot.name} — APEX PARKOUR WORLD Spot Map`,
+      canonicalUrl,
+    });
+
+    const routeDir = path.join(DIST_DIR, "map", spot.slug);
+    await fs.mkdir(routeDir, { recursive: true });
+    await fs.writeFile(path.join(routeDir, "index.html"), html);
+  });
+
   console.log(
-    `Prerendering complete (${data.allAthletes.length} athletes, ${targets.length} routes) in ${((Date.now() - startTime) / 1000).toFixed(2)}s -> ${siteBaseUrl}`,
+    `Prerendering complete (${data.allAthletes.length} athletes, ${targets.length} profile routes, ${data.spots.length} spots) in ${((Date.now() - startTime) / 1000).toFixed(2)}s -> ${siteBaseUrl}`,
   );
 }
 

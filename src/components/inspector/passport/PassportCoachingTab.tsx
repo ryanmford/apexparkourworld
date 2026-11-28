@@ -68,23 +68,15 @@ export const PassportCoachingTab: React.FC<PassportCoachingTabProps> = ({
               >
                 <div className="flex items-center justify-between gap-2">
                   <div>
-                    <div className="flex items-center gap-1.5 font-display text-sm font-bold text-zinc-950 dark:text-white">
-                      <span>{track.label}</span>
-                      <span className={cn("text-xs font-semibold", cfg.textColor)}>
-                        · {cfg.label}
-                      </span>
+                    <div className="font-display text-sm font-bold text-zinc-950 dark:text-white">
+                      {track.label}
                     </div>
                     <div className="text-xs text-zinc-600 dark:text-zinc-400">
                       {track.description}
                     </div>
                   </div>
-                  <div className="text-right shrink-0">
-                    <div className={cn("font-mono text-sm font-bold tabular-nums", cfg.textColor)}>
-                      {track.value}%
-                    </div>
-                    <div className="font-mono text-[10px] text-zinc-500 dark:text-zinc-400 tabular-nums">
-                      {100 - track.value}% left
-                    </div>
+                  <div className={cn("font-mono text-sm font-bold tabular-nums shrink-0", cfg.textColor)}>
+                    {track.value}%
                   </div>
                 </div>
                 <div className="w-full h-2 rounded-full bg-zinc-200 dark:bg-zinc-800 overflow-hidden">

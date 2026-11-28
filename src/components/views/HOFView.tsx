@@ -1,10 +1,12 @@
-import React, { useMemo } from "react";
-import { Compass, Crown, Flame, Layers, Medal, Trophy, Video } from "lucide-react";
+import React, { useEffect, useMemo, useState } from "react";
+import { useLocation } from "react-router-dom";
+import { Compass, Crown, Flame, Layers, MapPin, Medal, Trophy, Video } from "lucide-react";
 import { useDataStore } from "../../store/useDataStore";
 import { cancelPrefetchAthleteDetail, prefetchAthleteDetail } from "../../hooks/useAPWData";
 import {
   cn,
   compareCoachesByCredentials,
+  compareSettersByRecord,
   formatCoachCredentials,
   getAllRounderFloor,
   getAthleteDefaultSection,
@@ -16,10 +18,20 @@ import {
 } from "../../lib/apw-utils";
 import { LeaderboardSkeleton } from "../common/Skeletons";
 import { APWEmptyState } from "../common/APWEmptyState";
-import type { Athlete } from "../../types";
+import { BeltMark, FoundationsMark } from "../common/BeltMark";
+import type { Athlete, ProfileSection } from "../../types";
 
 interface HOFViewProps {
-  onSelectAthlete: (athlete: Athlete, section?: "players" | "coaches") => void;
+  onSelectAthlete: (athlete: Athlete, section?: ProfileSection) => void;
+}
+
+interface HOFBoardItem {
+  athlete: Athlete;
+  rankKey: string | number;
+  metric: string;
+  metricColor?: string;
+  metricLevel?: number;
+  detail: string;
 }
 
 interface HOFBoardSpec {
@@ -27,27 +39,27 @@ interface HOFBoardSpec {
   title: string;
   subtitle: string;
   icon?: React.ComponentType<{ className?: string }>;
-  emoji?: string;
+  isFoundations?: boolean;
   iconColor: string;
-  section: "players" | "coaches" | "auto";
-  badgeCategory: "players" | "coaches" | "auto";
-  items: Array<{
-    athlete: Athlete;
-    metric: string;
-    metricColor?: string;
-    metricEmoji?: string;
-    detail: string;
-  }>;
+  section: ProfileSection | "auto";
+  badgeCategory: ProfileSection | "auto";
+  unranked?: boolean;
+  items: HOFBoardItem[];
 }
 
+const DEFAULT_BOARD_LIMIT = 10;
+
 export const HOFView: React.FC<HOFViewProps> = ({ onSelectAthlete }) => {
+  const location = useLocation();
   const players = useDataStore((s) => s.players);
+  const setters = useDataStore((s) => s.setters);
   const coaches = useDataStore((s) => s.coaches);
   const allAthletes = useDataStore((s) => s.allAthletes);
   const isLoading = useDataStore((s) => s.isLoading);
   const hasError = useDataStore((s) => s.hasError);
   const errorMessage = useDataStore((s) => s.errorMessage);
   const triggerRefresh = useDataStore((s) => s.triggerRefresh);
+  const [expandedBoards, setExpandedBoards] = useState<Record<string, boolean>>({});
 
   const boards = useMemo<HOFBoardSpec[]>(() => {
     const mostTotal = [...allAthletes]
@@ -59,6 +71,7 @@ export const HOFView: React.FC<HOFViewProps> = ({ onSelectAthlete }) => {
         const fndClips = getAthleteFoundationsClips(athlete);
         return {
           athlete,
+          rankKey: totalClips,
           metric: `${totalClips}`,
           detail: `Spd ${athlete.speedRuns} · Skl ${athlete.skillRuns}${athlete.styleRuns > 0 ? ` · Stl ${athlete.styleRuns}` : ""}${fndClips > 0 ? ` · Fnd ${fndClips}` : ""}`,
         };
@@ -74,9 +87,10 @@ export const HOFView: React.FC<HOFViewProps> = ({ onSelectAthlete }) => {
         const cfg = getLevelConfig(floorLevel);
         return {
           athlete,
+          rankKey: floorLevel,
           metric: `${floorLevel}`,
           metricColor: cfg.textColor,
-          metricEmoji: cfg.emoji,
+          metricLevel: floorLevel,
           detail: `Spd ${athlete.speedRuns} · Skl ${athlete.skillRuns} · Stl ${athlete.styleRuns}`,
         };
       });
@@ -92,10 +106,26 @@ export const HOFView: React.FC<HOFViewProps> = ({ onSelectAthlete }) => {
       .slice(0, 10)
       .map((athlete) => ({
         athlete,
+        rankKey: `${athlete.uniqueCountries}:${athlete.uniqueCities}`,
         metric: `${athlete.uniqueCountries}c`,
         metricColor: "text-emerald-600 dark:text-emerald-400",
         detail: `${athlete.uniqueCities} cities`,
       }));
+
+    const topSetters = [...setters]
+      .filter((s) => (s.setterStats?.totalSets || 0) > 0)
+      .sort(compareSettersByRecord)
+      .slice(0, 10)
+      .map((athlete) => {
+        const s = athlete.setterStats!;
+        return {
+          athlete,
+          rankKey: `${s.totalSets}:${s.leadSets}`,
+          metric: `${s.totalSets} ${s.totalSets === 1 ? "set" : "sets"}`,
+          metricColor: "text-zinc-950 dark:text-white",
+          detail: `Spd ${s.speedSets} · Skl ${s.skillSets} · ${s.leadSets}L${s.assistSets > 0 ? ` / ${s.assistSets}A` : ""}${s.uniqueCities > 0 ? ` · ${s.uniqueCities} ${s.uniqueCities === 1 ? "city" : "cities"}` : ""}`,
+        };
+      });
 
     const topCoaches = [...coaches]
       .filter((c) => Boolean(c.coaching))
@@ -110,6 +140,7 @@ export const HOFView: React.FC<HOFViewProps> = ({ onSelectAthlete }) => {
         );
         return {
           athlete,
+          rankKey: `${earnedCount}:${athlete.coaching?.total || 0}`,
           metric:
             earnedCount > 0
               ? `${earnedCount} ${earnedCount === 1 ? "cert" : "certs"}`
@@ -130,9 +161,10 @@ export const HOFView: React.FC<HOFViewProps> = ({ onSelectAthlete }) => {
         const cfg = getLevelConfig(athlete.styleLevel);
         return {
           athlete,
+          rankKey: athlete.styleRuns,
           metric: `LVL ${athlete.styleLevel}`,
           metricColor: cfg.textColor,
-          metricEmoji: cfg.emoji,
+          metricLevel: athlete.styleLevel,
           detail: `${athlete.styleRuns} Style lines · ${getAthleteTotalClips(athlete)} total clips`,
         };
       });
@@ -157,6 +189,7 @@ export const HOFView: React.FC<HOFViewProps> = ({ onSelectAthlete }) => {
       .slice(0, 10)
       .map(({ athlete, runProofs, foundationsProofs, totalProofs }) => ({
         athlete,
+        rankKey: totalProofs,
         metric: `${totalProofs}`,
         metricColor: "text-zinc-900 dark:text-white",
         detail:
@@ -179,9 +212,10 @@ export const HOFView: React.FC<HOFViewProps> = ({ onSelectAthlete }) => {
         const cfg = getLevelConfig(maxBand);
         return {
           athlete,
+          rankKey: maxBand,
           metric: `LVL ${maxBand}`,
           metricColor: cfg.textColor,
-          metricEmoji: cfg.emoji,
+          metricLevel: maxBand,
           detail: `Spd ${athlete.speedLevel} · Skl ${athlete.skillLevel}${athlete.styleLevel > 0 ? ` · Stl ${athlete.styleLevel}` : ""}`,
         };
       });
@@ -194,8 +228,9 @@ export const HOFView: React.FC<HOFViewProps> = ({ onSelectAthlete }) => {
       )
       .map((athlete) => ({
         athlete,
+        rankKey: athlete.foundations?.completedCount ?? 26,
         metric: `${athlete.foundations?.completedCount ?? 26}/${athlete.foundations?.totalCount ?? 26}`,
-        metricColor: "text-green-600 dark:text-green-400",
+        metricColor: "text-emerald-600 dark:text-emerald-400",
         detail: athlete.coaching
           ? formatCoachCredentials(athlete.coaching, { compact: true })
           : `${getAthleteTotalClips(athlete)} clips`,
@@ -206,7 +241,7 @@ export const HOFView: React.FC<HOFViewProps> = ({ onSelectAthlete }) => {
         ? [
             {
               id: "complete",
-              title: "All-Rounders",
+              title: "All-Arounders",
               subtitle: "Ranked by balanced floor across Speed, Skill, and Style.",
               icon: Layers,
               iconColor: "text-zinc-900 dark:text-white",
@@ -226,6 +261,20 @@ export const HOFView: React.FC<HOFViewProps> = ({ onSelectAthlete }) => {
         badgeCategory: "players",
         items: mostTotal,
       },
+      ...(topSetters.length > 0
+        ? [
+            {
+              id: "setters",
+              title: "Master Setters",
+              subtitle: "Most Speed and Skill courses set across the global network.",
+              icon: MapPin,
+              iconColor: "text-violet-500 dark:text-violet-400",
+              section: "setters" as const,
+              badgeCategory: "auto" as const,
+              items: topSetters,
+            },
+          ]
+        : []),
       {
         id: "coaches",
         title: "Top Certified Coaches",
@@ -294,16 +343,29 @@ export const HOFView: React.FC<HOFViewProps> = ({ onSelectAthlete }) => {
               id: "foundations",
               title: "Foundations 26/26 Graduates",
               subtitle: "Verified video proof on all 26 beginner curriculum assignments.",
-              emoji: "✅",
-              iconColor: "text-green-500",
+              isFoundations: true,
+              iconColor: "text-emerald-500",
               section: "auto" as const,
               badgeCategory: "auto" as const,
+              unranked: true,
               items: foundationsGrads,
             },
           ]
         : []),
     ];
-  }, [players, coaches, allAthletes]);
+  }, [players, setters, coaches, allAthletes]);
+
+  useEffect(() => {
+    const hashId = location.hash.replace(/^#/, "");
+    if (!hashId || boards.length === 0) return;
+    const timer = window.setTimeout(() => {
+      const target = document.getElementById(hashId);
+      if (target) {
+        target.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+    }, 60);
+    return () => window.clearTimeout(timer);
+  }, [location.hash, boards.length]);
 
   return (
     <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8 sm:py-12 space-y-8">
@@ -312,7 +374,7 @@ export const HOFView: React.FC<HOFViewProps> = ({ onSelectAthlete }) => {
           Hall of Fame
         </h1>
         <p className="text-sm sm:text-base text-zinc-600 dark:text-zinc-400">
-          Cross-discipline progression records across Speed, Skill, Style, Coaching, video proofs, and global travel.
+          Cross-discipline progression records across Speed, Skill, Style, Course Setters, Coaching, video proofs, and global travel.
         </p>
       </div>
 
@@ -329,10 +391,30 @@ export const HOFView: React.FC<HOFViewProps> = ({ onSelectAthlete }) => {
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
           {boards.map((board) => {
             const Icon = board.icon;
+            const isExpanded = Boolean(expandedBoards[board.id]);
+            const canExpand = board.items.length > DEFAULT_BOARD_LIMIT;
+            const visibleItems =
+              canExpand && !isExpanded
+                ? board.items.slice(0, DEFAULT_BOARD_LIMIT)
+                : board.items;
+
+            // Compute standard competition ranks (1, 2, 2, 4) across the board
+            const ranks: number[] = [];
+            for (let i = 0; i < board.items.length; i++) {
+              if (i === 0) {
+                ranks.push(1);
+              } else if (board.items[i].rankKey === board.items[i - 1].rankKey) {
+                ranks.push(ranks[i - 1]);
+              } else {
+                ranks.push(i + 1);
+              }
+            }
+
             return (
               <section
                 key={board.id}
-                className="rounded-2xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-zinc-900/60 overflow-hidden flex flex-col"
+                id={board.id}
+                className="scroll-mt-24 rounded-2xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-zinc-900/60 overflow-hidden flex flex-col"
               >
                 <div className="px-5 py-4 border-b border-zinc-200 dark:border-white/10 flex items-start justify-between gap-3">
                   <div>
@@ -343,21 +425,16 @@ export const HOFView: React.FC<HOFViewProps> = ({ onSelectAthlete }) => {
                       {board.subtitle}
                     </p>
                   </div>
-                  {board.emoji ? (
-                    <span
-                      className="emoji-font text-base leading-none shrink-0 mt-0.5"
-                      aria-hidden="true"
-                    >
-                      {board.emoji}
-                    </span>
+                  {board.isFoundations ? (
+                    <FoundationsMark size="sm" className="mt-0.5" />
                   ) : (
                     Icon && <Icon className={cn("w-4 h-4 shrink-0 mt-1", board.iconColor)} />
                   )}
                 </div>
 
                 <div className="divide-y divide-zinc-100 dark:divide-white/[0.05]">
-                  {board.items.map((entry, idx) => {
-                    const rank = idx + 1;
+                  {visibleItems.map((entry, idx) => {
+                    const rank = ranks[idx] ?? idx + 1;
                     const earnedBelts =
                       board.badgeCategory === "coaches" ? [] : getEarnedPlayerBelts(entry.athlete);
                     const targetSection =
@@ -376,20 +453,26 @@ export const HOFView: React.FC<HOFViewProps> = ({ onSelectAthlete }) => {
                         className="w-full min-h-[52px] px-5 py-3 flex items-center justify-between gap-3 text-left hover:bg-zinc-50 dark:hover:bg-white/[0.03] transition-colors cursor-pointer"
                       >
                         <div className="flex items-center gap-3 min-w-0">
-                          <span
-                            className={cn(
-                              "font-mono text-xs font-bold tabular-nums w-5 text-right shrink-0",
-                              rank === 1
-                                ? "text-amber-500 dark:text-amber-400"
-                                : rank === 2
-                                  ? "text-slate-500 dark:text-slate-300"
-                                  : rank === 3
-                                    ? "text-orange-600 dark:text-orange-400"
-                                    : "text-zinc-500 dark:text-zinc-400",
-                            )}
-                          >
-                            {rank}
-                          </span>
+                          {board.unranked ? (
+                            <span className="w-5 flex items-center justify-center shrink-0">
+                              <FoundationsMark size="xs" />
+                            </span>
+                          ) : (
+                            <span
+                              className={cn(
+                                "font-mono text-xs font-bold tabular-nums w-5 text-right shrink-0",
+                                rank === 1
+                                  ? "text-amber-500 dark:text-amber-400"
+                                  : rank === 2
+                                    ? "text-slate-500 dark:text-slate-300"
+                                    : rank === 3
+                                      ? "text-orange-600 dark:text-orange-400"
+                                      : "text-zinc-500 dark:text-zinc-400",
+                              )}
+                            >
+                              {rank}
+                            </span>
+                          )}
                           <div className="flex items-center gap-[0.35em] min-w-0 text-sm">
                             {entry.athlete.flag && (
                               <span className="emoji-font text-base leading-none shrink-0">
@@ -402,15 +485,14 @@ export const HOFView: React.FC<HOFViewProps> = ({ onSelectAthlete }) => {
                                   {entry.athlete.name}
                                 </span>
                                 {earnedBelts.length > 0 && (
-                                  <span className="inline-flex items-center gap-[0.35em] shrink-0">
+                                  <span className="inline-flex items-center gap-1 shrink-0">
                                     {earnedBelts.map((badge) => (
-                                      <span
+                                      <BeltMark
                                         key={badge.trackLabel}
-                                        className="emoji-font text-xs leading-none"
+                                        level={badge.level}
+                                        size="xs"
                                         title={`${badge.trackLabel}: ${badge.config.label} (LVL ${badge.level})`}
-                                      >
-                                        {badge.config.emoji}
-                                      </span>
+                                      />
                                     ))}
                                   </span>
                                 )}
@@ -423,14 +505,12 @@ export const HOFView: React.FC<HOFViewProps> = ({ onSelectAthlete }) => {
                         </div>
                         <span
                           className={cn(
-                            "inline-flex items-center gap-[0.35em] font-mono text-sm font-bold tabular-nums shrink-0",
+                            "inline-flex items-center gap-1.5 font-mono text-sm font-bold tabular-nums shrink-0",
                             entry.metricColor || "text-zinc-950 dark:text-white",
                           )}
                         >
-                          {entry.metricEmoji && (
-                            <span className="emoji-font text-xs leading-none">
-                              {entry.metricEmoji}
-                            </span>
+                          {typeof entry.metricLevel === "number" && (
+                            <BeltMark level={entry.metricLevel} size="xs" />
                           )}
                           <span>{entry.metric}</span>
                         </span>
@@ -438,6 +518,20 @@ export const HOFView: React.FC<HOFViewProps> = ({ onSelectAthlete }) => {
                     );
                   })}
                 </div>
+
+                {canExpand && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setExpandedBoards((prev) => ({ ...prev, [board.id]: !prev[board.id] }))
+                    }
+                    className="w-full min-h-[44px] px-5 border-t border-zinc-200 dark:border-white/10 bg-zinc-50/70 dark:bg-white/[0.02] hover:bg-zinc-100/80 dark:hover:bg-white/[0.05] font-display text-xs font-bold uppercase tracking-wider text-zinc-700 dark:text-zinc-300 transition-colors cursor-pointer"
+                  >
+                    {isExpanded
+                      ? `Show top ${DEFAULT_BOARD_LIMIT}`
+                      : `Show all (${board.items.length})`}
+                  </button>
+                )}
               </section>
             );
           })}
