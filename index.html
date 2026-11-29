@@ -23,7 +23,7 @@
           var isDark = saved ? saved === "dark" : true;
           document.documentElement.classList.toggle("dark", isDark);
           var meta = document.querySelector('meta[name="theme-color"]');
-          if (meta) meta.setAttribute("content", isDark ? "#030303" : "#f8fafc");
+          if (meta) meta.setAttribute("content", isDark ? "#030303" : "#fafafa");
         } catch (e) {}
       })();
     </script>
@@ -82,7 +82,7 @@
         background-color: #030303;
       }
       html:not(.dark) #root:empty {
-        background-color: #f8fafc;
+        background-color: #fafafa;
       }
       #root:empty::before {
         content: "SYNCING PUBLIC RECORD";

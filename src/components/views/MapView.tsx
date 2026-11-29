@@ -775,7 +775,7 @@ export const MapView: React.FC<MapViewProps> = ({ onSelectAthlete }) => {
   );
 
   return (
-    <div className="relative w-full h-[calc(100dvh-3.5rem-var(--safe-top))] sm:h-[calc(100dvh-4rem-var(--safe-top))] overflow-hidden bg-[#f8fafc] dark:bg-[#030303]">
+    <div className="relative w-full h-[calc(100dvh-3.5rem-var(--safe-top))] sm:h-[calc(100dvh-4rem-var(--safe-top))] overflow-hidden bg-[#fafafa] dark:bg-[#030303]">
       <div className="sr-only" role="status" aria-live="polite">
         {isLoading && spots.length === 0
           ? "Loading verified parkour spots."
@@ -816,7 +816,7 @@ export const MapView: React.FC<MapViewProps> = ({ onSelectAthlete }) => {
 
       {/* Loading / Error State Overlay */}
       {hasError && spots.length === 0 ? (
-        <div className="absolute inset-0 z-40 flex items-center justify-center p-4 bg-[#f8fafc]/95 dark:bg-[#030303]/95">
+        <div className="absolute inset-0 z-40 flex items-center justify-center p-4 bg-[#fafafa]/95 dark:bg-[#030303]/95">
           <APWEmptyState
             title="Unable to sync global spot map"
             description={errorMessage || "Check your connection and retry."}
@@ -825,7 +825,7 @@ export const MapView: React.FC<MapViewProps> = ({ onSelectAthlete }) => {
           />
         </div>
       ) : isLoading && spots.length === 0 ? (
-        <div className="absolute inset-0 z-40 flex items-center justify-center p-4 bg-[#f8fafc]/90 dark:bg-[#030303]/90">
+        <div className="absolute inset-0 z-40 flex items-center justify-center p-4 bg-[#fafafa]/90 dark:bg-[#030303]/90">
           <div className="w-full max-w-sm rounded-2xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-zinc-950 p-5 space-y-3 shadow-lg">
             <div className="h-4 w-36 rounded-lg bg-zinc-200 dark:bg-zinc-800 animate-pulse" />
             <div className="h-3 w-52 rounded-lg bg-zinc-200 dark:bg-zinc-800 animate-pulse" />

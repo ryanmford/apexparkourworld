@@ -4,7 +4,7 @@ This file (`AGENTS.md`) serves as permanent memory for APEX PARKOUR WORLD (APW) 
 
 ## Core Directive
 * **Guide, Don't Override:** Follow these rules for new development and copy. Preserve existing working architecture unless explicitly instructed otherwise.
-* **Shared Ecosystem, Distinct Gameplay:** APW shares visual DNA with sister apps **Apex Speed Run** (`apexspeedrun.com`) and **Apex Skill Run** (`apexskillrun.com`) while owning its own lane: the unified career progression ledger for Players and Coaches across all disciplines.
+* **Shared Ecosystem, Distinct Gameplay:** APW shares visual DNA with sister apps **Apex Movement** (`apexmovement.co`), **Apex Speed Run** (`apexspeedrun.com`), and **Apex Skill Run** (`apexskillrun.com`) while owning its own lane: the unified career progression ledger for Players, Setters, and Coaches across all disciplines.
 
 ## Brand Voice & Copywriting
 * **Brand Name:** Always spell as **APEX PARKOUR WORLD**, Apex Parkour World, or APW.
@@ -24,7 +24,7 @@ All data aggregation and math live in `src/lib/apw-compute.ts` and `src/lib/apw-
 * **Milestone Audits:** Automatically generated on run `#1` and every `10th` run per track (`1, 10, 20, 30...`), ordered chronologically. Never hardcode specific athlete names as verified; reflect real recorded dates and video proof status.
 
 ## Design, Dual-Theme & Mobile Ergonomics
-* **Dual-Theme Discipline (`"dark" | "light"`):** Support both Dark (`#030303` canvas, `#09090b` surfaces, white text, `border-white/10`) and Light (`#f8fafc` canvas, `#ffffff` elevated surfaces, zinc-900 text, `border-black/10`) via `useAppStore` and Tailwind v4 `@custom-variant dark`.
+* **Dual-Theme Discipline (`"dark" | "light"`):** Support both Dark (`#030303` canvas, `#09090b` surfaces, white text, `border-white/10`) and Light (`#fafafa` canvas, `#ffffff` elevated surfaces, zinc-900 text, `border-black/10`) via `useAppStore` and Tailwind v4 `@custom-variant dark`.
 * **Tri-App Accent System:** Keep APW primary chrome monochrome Obsidian/Platinum (`bg-zinc-950 text-white dark:bg-white dark:text-zinc-950`) so discipline and belt colors own the palette. Reserve Electric Blue (`#3b82f6`) for **Speed** / Apex Speed Run, Electric Violet (`#a855f7`) for **Skill** / Apex Skill Run, Orange (`#f97316`) for **Style**, Emerald for **Foundations**, and Sky for **Coaching**.
 * **Typography:** `Space Grotesk` (`font-display`) for headings/labels, `Inter` (`font-sans`) for body copy, `JetBrains Mono` (`font-mono tabular-nums`) for all numbers, levels, dates, and percentages.
 * **iOS Safari Zoom Prevention:** Never use font sizes smaller than `16px` (`text-base`) on `<input>`, `<textarea>`, or `<select>` elements.
@@ -36,9 +36,9 @@ All data aggregation and math live in `src/lib/apw-compute.ts` and `src/lib/apw-
   * `/src/components/common`: Header, ecosystem switcher, global search, nav dock, ticker, modals, skeletons, empty states, footer.
   * `/src/components/inspector`: `PlayerPassport` (+ `/passport/*` subcomponents), `APWActivityChart`, `APWCompareDrawer`.
   * `/src/components/list`: `APWLeaderboardTable` (`@tanstack/react-virtual`, + `/leaderboard/*` subcomponents).
-  * `/src/components/views`: `HomeView`, `RankingsView`, `HOFView`.
+  * `/src/components/views`: `HomeView`, `RankingsView`, `HOFView`, `MapView` (+ `/map/*` subcomponents).
 * **Data Pipeline:** Server-aggregated cached snapshot (`server.ts` `/api/snapshot` with ETag) -> `localforage` instant hydration -> `useDataStore` (Zustand), with Web Worker (`src/workers/dataWorker.ts`) fallback for direct/proxied sheet parsing.
-* **Deep-Linkable Public Record:** Every player (`/players/:slug`) and coach (`/coaches/:slug`) has a permanent, shareable URL with server-injected OpenGraph metadata.
+* **Deep-Linkable Public Record:** Every player (`/players/:slug`), setter (`/setters/:slug`), coach (`/coaches/:slug`), and spot (`/map/:spotSlug`) has a permanent, shareable URL with server-injected OpenGraph metadata and sitemap coverage.
 
 ## Apex Ecosystem & Cross-App Sync Protocol
 **APEX PARKOUR WORLD** is one of four sister apps in the Apex Ecosystem. Keep brand feel, UI ergonomics, performance standards, and bug fixes converging upward across all four repos while strictly preserving each app's domain boundaries.

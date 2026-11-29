@@ -27,8 +27,13 @@ jobs:
         uses: actions/setup-node@v5
         with:
           node-version: 22
+          cache: 'npm'
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
+      - name: Typecheck
+        run: npm run lint
+      - name: Run tests
+        run: npm test
       - name: Build and prerender static site
         run: npm run build:pages
         env:
@@ -38,6 +43,8 @@ jobs:
           # and SITE_ORIGIN to "https://yourdomain.com" (and add public/CNAME).
           VITE_BASE_PATH: "/apexparkourworld/"
           SITE_ORIGIN: "https://ryanmford.github.io"
+      - name: Prune non-production assets from dist
+        run: rm -rf dist/assets/aistudio
       - name: Setup Pages
         uses: actions/configure-pages@v5
       - name: Upload artifact

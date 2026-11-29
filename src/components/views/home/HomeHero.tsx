@@ -1,5 +1,5 @@
 import React from "react";
-import { ArrowRight, ExternalLink, Globe, HelpCircle } from "lucide-react";
+import { ArrowRight, ArrowUpRight, Globe, HelpCircle } from "lucide-react";
 import { CONFIG, buildSisterAppUrl } from "../../../lib/apw-utils";
 import type { ThemeMode } from "../../../types";
 
@@ -56,14 +56,27 @@ export const HomeHero: React.FC<HomeHeroProps> = ({
 
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-zinc-500 dark:text-zinc-400">
       <a
+        href={buildSisterAppUrl(CONFIG.LINKS.HQ, { theme })}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="inline-flex items-center gap-1.5 hover:text-zinc-950 dark:hover:text-white transition-colors"
+      >
+        <span className="w-2 h-2 rounded-full bg-zinc-950 dark:bg-white shrink-0" aria-hidden="true" />
+        <span>Apex Movement</span>
+        <ArrowUpRight className="w-3 h-3 opacity-60" aria-hidden="true" />
+      </a>
+      <span aria-hidden="true" className="text-zinc-300 dark:text-zinc-700">
+        ·
+      </span>
+      <a
         href={buildSisterAppUrl(CONFIG.LINKS.SPEED_RUN, { theme })}
         target="_blank"
         rel="noopener noreferrer"
         className="inline-flex items-center gap-1.5 hover:text-zinc-950 dark:hover:text-white transition-colors"
       >
-        <span className="w-2 h-2 rounded-full bg-blue-500 shrink-0" aria-hidden="true" />
+        <span className="w-2 h-2 rounded-full bg-[#3b82f6] shrink-0" aria-hidden="true" />
         <span>Apex Speed Run</span>
-        <ExternalLink className="w-3 h-3 opacity-70" aria-hidden="true" />
+        <ArrowUpRight className="w-3 h-3 opacity-60" aria-hidden="true" />
       </a>
       <span aria-hidden="true" className="text-zinc-300 dark:text-zinc-700">
         ·
@@ -74,9 +87,9 @@ export const HomeHero: React.FC<HomeHeroProps> = ({
         rel="noopener noreferrer"
         className="inline-flex items-center gap-1.5 hover:text-zinc-950 dark:hover:text-white transition-colors"
       >
-        <span className="w-2 h-2 rounded-full bg-purple-500 shrink-0" aria-hidden="true" />
+        <span className="w-2 h-2 rounded-full bg-[#a855f7] shrink-0" aria-hidden="true" />
         <span>Apex Skill Run</span>
-        <ExternalLink className="w-3 h-3 opacity-70" aria-hidden="true" />
+        <ArrowUpRight className="w-3 h-3 opacity-60" aria-hidden="true" />
       </a>
     </div>
   </section>

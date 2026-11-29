@@ -38,6 +38,7 @@ export const CONFIG = {
     COACHES_OVERALL: "655032807",
   },
   LINKS: {
+    HQ: "https://apexmovement.co",
     SPEED_RUN: "https://apexspeedrun.com",
     SKILL_RUN: "https://apexskillrun.com",
     SKOOL: "https://www.skool.com/apexmovement",

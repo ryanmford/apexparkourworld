@@ -232,3 +232,20 @@ export function injectMetaTags(template: string, meta: PageMeta): string {
 
   return html;
 }
+
+export function buildSitemapXml(urls: string[], lastmod?: string): string {
+  const isoDate = lastmod || new Date().toISOString().slice(0, 10);
+  const uniqueUrls = Array.from(new Set(urls.filter(Boolean)));
+  const entries = uniqueUrls
+    .map(
+      (loc) =>
+        `  <url>\n    <loc>${escapeHtml(loc)}</loc>\n    <lastmod>${escapeHtml(isoDate)}</lastmod>\n  </url>`,
+    )
+    .join("\n");
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${entries}\n</urlset>\n`;
+}
+
+export function buildRobotsTxt(siteBaseUrl: string): string {
+  const cleanBase = siteBaseUrl.replace(/\/+$/, "");
+  return `User-agent: *\nAllow: /\n\nSitemap: ${cleanBase}/sitemap.xml\n`;
+}

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useLocation, useSearchParams } from "react-router-dom";
 import {
   cn,
@@ -128,6 +128,7 @@ export const PlayerPassport: React.FC<PlayerPassportProps> = ({
 
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
+  const [, startTransition] = useTransition();
   const [runQuery, setRunQuery] = useState("");
   const [setsLocationQuery, setSetsLocationQuery] = useState("");
   const [locationFilter, setLocationFilter] = useState<LocationFilter | null>(null);
@@ -159,6 +160,13 @@ export const PlayerPassport: React.FC<PlayerPassportProps> = ({
   const normalizedTab = (rawTabParam === "runs" ? "clips" : rawTabParam) as PassportTab | null;
   const currentTab: PassportTab =
     normalizedTab && availableTabs.some((t) => t.id === normalizedTab) ? normalizedTab : defaultTab;
+  const [uiTab, setUiTab] = useState<PassportTab>(currentTab);
+
+  useEffect(() => {
+    setUiTab(currentTab);
+  }, [currentTab]);
+
+  const activeUiTab: PassportTab = availableTabs.some((t) => t.id === uiTab) ? uiTab : currentTab;
 
   const rawTrack = searchParams.get("track");
   const runTrackFilter: ClipTrackFilter =
@@ -170,21 +178,24 @@ export const PlayerPassport: React.FC<PlayerPassportProps> = ({
       : "all";
 
   const setActiveTab = (tab: PassportTab) => {
-    setSearchParams(
-      (prev) => {
-        const next = new URLSearchParams(prev);
-        if (tab === defaultTab) {
-          next.delete("tab");
-        } else {
-          next.set("tab", tab);
-        }
-        if (tab !== "clips") {
-          next.delete("track");
-        }
-        return next;
-      },
-      { replace: true, state: location.state },
-    );
+    setUiTab(tab);
+    startTransition(() => {
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          if (tab === defaultTab) {
+            next.delete("tab");
+          } else {
+            next.set("tab", tab);
+          }
+          if (tab !== "clips") {
+            next.delete("track");
+          }
+          return next;
+        },
+        { replace: true, preventScrollReset: true, state: location.state },
+      );
+    });
   };
 
   const handleTabKeyDown = (e: React.KeyboardEvent, index: number) => {
@@ -209,35 +220,40 @@ export const PlayerPassport: React.FC<PlayerPassportProps> = ({
 
   const setRunTrackFilter = (track: ClipTrackFilter) => {
     setVisibleRunsCount(RUNS_PAGE_SIZE);
-    setSearchParams(
-      (prev) => {
-        const next = new URLSearchParams(prev);
-        if (track === "all") {
-          next.delete("track");
-        } else {
-          next.set("track", track);
-        }
-        return next;
-      },
-      { replace: true, state: location.state },
-    );
+    startTransition(() => {
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          if (track === "all") {
+            next.delete("track");
+          } else {
+            next.set("track", track);
+          }
+          return next;
+        },
+        { replace: true, preventScrollReset: true, state: location.state },
+      );
+    });
   };
 
   const handleInspectTrack = (track: Track) => {
     if (!hasClips) return;
+    setUiTab("clips");
     setLocationFilter(null);
     setRunQuery("");
     setProofOnly(false);
     setVisibleRunsCount(RUNS_PAGE_SIZE);
-    setSearchParams(
-      (prev) => {
-        const next = new URLSearchParams(prev);
-        next.set("tab", "clips");
-        next.set("track", track);
-        return next;
-      },
-      { replace: true, state: location.state },
-    );
+    startTransition(() => {
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          next.set("tab", "clips");
+          next.set("track", track);
+          return next;
+        },
+        { replace: true, preventScrollReset: true, state: location.state },
+      );
+    });
   };
 
   const handleInspectLocation = (filter: LocationFilter) => {
@@ -268,19 +284,22 @@ export const PlayerPassport: React.FC<PlayerPassportProps> = ({
       }
       return;
     }
+    setUiTab("clips");
     setLocationFilter({ country: filter.country, city: filter.city });
     setRunQuery("");
     setProofOnly(false);
     setVisibleRunsCount(RUNS_PAGE_SIZE);
-    setSearchParams(
-      (prev) => {
-        const next = new URLSearchParams(prev);
-        next.set("tab", "clips");
-        next.delete("track");
-        return next;
-      },
-      { replace: true, state: location.state },
-    );
+    startTransition(() => {
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          next.set("tab", "clips");
+          next.delete("track");
+          return next;
+        },
+        { replace: true, preventScrollReset: true, state: location.state },
+      );
+    });
   };
 
   const toggleCompare = () => {
@@ -292,7 +311,7 @@ export const PlayerPassport: React.FC<PlayerPassportProps> = ({
           next.delete("compare");
           return next;
         },
-        { replace: true, state: location.state },
+        { replace: true, preventScrollReset: true, state: location.state },
       );
     } else {
       setIsCompareOpen(true);
@@ -339,7 +358,7 @@ export const PlayerPassport: React.FC<PlayerPassportProps> = ({
           className="flex items-center gap-1 overflow-x-auto no-scrollbar border-b border-zinc-200 dark:border-white/10"
         >
           {availableTabs.map((tab, idx) => {
-            const isSelected = currentTab === tab.id;
+            const isSelected = activeUiTab === tab.id;
             return (
               <button
                 key={tab.id}

@@ -1,3 +1,5 @@
+import fs from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   computeAPWState,
@@ -10,6 +12,7 @@ import {
   type RawAPWPayloads,
 } from "../apw-compute";
 import {
+  CONFIG,
   buildAthleteLocations,
   buildInstagramUrl,
   buildSetterLocations,
@@ -43,6 +46,8 @@ import {
 } from "../apw-utils";
 import {
   buildAthleteJsonLd,
+  buildRobotsTxt,
+  buildSitemapXml,
   describeAthlete,
   escapeHtml,
   getStaticRouteTitle,
@@ -1724,6 +1729,40 @@ describe("apw-compute CSV aggregation & scoring rules", () => {
     expect(refreshed.detailsLoaded).toBe(false);
     expect(refreshed.setterCourses).toEqual([]);
   });
+
+  it("generates deduplicated XML-escaped sitemap.xml and robots.txt for SEO discovery", () => {
+    const xml = buildSitemapXml(
+      [
+        "https://apexparkourworld.com/",
+        "https://apexparkourworld.com/players",
+        "https://apexparkourworld.com/players",
+        "https://apexparkourworld.com/map/a&b",
+      ],
+      "2026-11-28",
+    );
+    expect(xml).toContain('<?xml version="1.0" encoding="UTF-8"?>');
+    expect(xml).toContain("<loc>https://apexparkourworld.com/</loc>");
+    expect(xml).toContain("<loc>https://apexparkourworld.com/map/a&amp;b</loc>");
+    expect(xml).toContain("<lastmod>2026-11-28</lastmod>");
+    expect(xml.match(/<url>/g)?.length).toBe(3);
+
+    const robots = buildRobotsTxt("https://apexparkourworld.com/");
+    expect(robots).toContain("User-agent: *");
+    expect(robots).toContain("Allow: /");
+    expect(robots).toContain("Sitemap: https://apexparkourworld.com/sitemap.xml");
+    expect(robots).not.toContain("//sitemap.xml");
+  });
+
+  it("exposes Apex Movement HQ link with theme handoff and guards against leaked aistudio public assets", () => {
+    expect(CONFIG.LINKS.HQ).toBe("https://apexmovement.co");
+    expect(buildSisterAppUrl(CONFIG.LINKS.HQ, { theme: "dark" })).toBe(
+      "https://apexmovement.co?theme=dark",
+    );
+
+    const leakedDir = path.resolve(process.cwd(), "public", "assets", "aistudio");
+    expect(fs.existsSync(leakedDir)).toBe(false);
+  });
 });
+
 
 

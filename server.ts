@@ -10,6 +10,8 @@ import { computeAPWState, validateMinimumFeedIntegrity } from "./src/lib/apw-com
 import { fetchAPWPayloads, type MemberTabCacheEntry } from "./src/lib/apw-sheets.ts";
 import {
   buildAthleteJsonLd,
+  buildRobotsTxt,
+  buildSitemapXml,
   buildSpotJsonLd,
   describeAthlete,
   describeSpot,
@@ -1052,6 +1054,50 @@ async function startServer() {
 
   app.all("/api/*", (_req, res) => {
     return res.status(404).json({ error: "API route not found" });
+  });
+
+  app.get("/robots.txt", (req, res) => {
+    const origin = getRequestOrigin(req);
+    res.setHeader("Content-Type", "text/plain; charset=utf-8");
+    res.setHeader("Cache-Control", "public, max-age=3600");
+    return res.status(200).send(buildRobotsTxt(origin));
+  });
+
+  app.get("/sitemap.xml", async (req, res) => {
+    const origin = getRequestOrigin(req);
+    const cache = await getSnapshotWithShortWait(2000);
+    const urls: string[] = [
+      `${origin}/home`,
+      `${origin}/map`,
+      `${origin}/players`,
+      `${origin}/setters`,
+      `${origin}/coaches`,
+      `${origin}/hof`,
+    ];
+    if (cache) {
+      for (const athlete of cache.data.allAthletes) {
+        if (athlete.totalRuns > 0 || (!athlete.coaching && !athlete.setterStats)) {
+          urls.push(`${origin}/players/${athlete.slug}`);
+        }
+        if (athlete.setterStats && athlete.setterStats.totalSets > 0) {
+          urls.push(`${origin}/setters/${athlete.slug}`);
+        }
+        if (athlete.coaching) {
+          urls.push(`${origin}/coaches/${athlete.slug}`);
+        }
+      }
+      for (const spot of cache.data.spots) {
+        urls.push(`${origin}/map/${spot.slug}`);
+      }
+    }
+    const xml = buildSitemapXml(urls);
+    res.setHeader("Cache-Control", "public, max-age=300, stale-while-revalidate=3600");
+    return await sendCompressedBody(
+      req,
+      res,
+      "application/xml; charset=utf-8",
+      Buffer.from(xml, "utf-8"),
+    );
   });
 
   if (!isProd) {

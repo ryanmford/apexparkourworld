@@ -566,7 +566,7 @@ export default function App() {
   const isMapView = activeNavKey === "map";
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#f8fafc] dark:bg-[#030303] text-zinc-900 dark:text-zinc-100 font-sans selection:bg-zinc-900 selection:text-white dark:selection:bg-white dark:selection:text-zinc-950">
+    <div className="min-h-screen flex flex-col bg-[#fafafa] dark:bg-[#030303] text-zinc-900 dark:text-zinc-100 font-sans selection:bg-zinc-900 selection:text-white dark:selection:bg-white dark:selection:text-zinc-950">
       <div
         inert={hasAnyModalOpen}
         aria-hidden={hasAnyModalOpen || undefined}

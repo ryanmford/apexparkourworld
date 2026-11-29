@@ -6,6 +6,8 @@ import { computeAPWState, validateMinimumFeedIntegrity } from "../src/lib/apw-co
 import { fetchAPWPayloads } from "../src/lib/apw-sheets.ts";
 import {
   buildAthleteJsonLd,
+  buildRobotsTxt,
+  buildSitemapXml,
   buildSpotJsonLd,
   describeAthlete,
   describeSpot,
@@ -243,8 +245,18 @@ async function run() {
     await fs.writeFile(path.join(routeDir, "index.html"), html);
   });
 
+  const sitemapUrls = [
+    ...globalViews.map((v) => `${siteBaseUrl}/${v.routeDir}`),
+    ...targets.map(({ athlete, section }) => `${siteBaseUrl}/${section}/${athlete.slug}`),
+    ...data.spots.map((spot) => `${siteBaseUrl}/map/${spot.slug}`),
+  ];
+  await Promise.all([
+    fs.writeFile(path.join(DIST_DIR, "sitemap.xml"), buildSitemapXml(sitemapUrls), "utf-8"),
+    fs.writeFile(path.join(DIST_DIR, "robots.txt"), buildRobotsTxt(siteBaseUrl), "utf-8"),
+  ]);
+
   console.log(
-    `Prerendering complete (${data.allAthletes.length} athletes, ${targets.length} profile routes, ${data.spots.length} spots) in ${((Date.now() - startTime) / 1000).toFixed(2)}s -> ${siteBaseUrl}`,
+    `Prerendering complete (${data.allAthletes.length} athletes, ${targets.length} profile routes, ${data.spots.length} spots, sitemap.xml, robots.txt) in ${((Date.now() - startTime) / 1000).toFixed(2)}s -> ${siteBaseUrl}`,
   );
 }
 

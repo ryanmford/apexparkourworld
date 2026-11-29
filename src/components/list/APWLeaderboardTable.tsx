@@ -163,7 +163,7 @@ export const APWLeaderboardTable: React.FC<APWLeaderboardTableProps> = ({
           }
           return next;
         },
-        { replace: true },
+        { replace: true, preventScrollReset: true },
       );
     },
     [setSearchParams],
@@ -223,7 +223,7 @@ export const APWLeaderboardTable: React.FC<APWLeaderboardTableProps> = ({
           next.delete("country");
           return next;
         },
-        { replace: true },
+        { replace: true, preventScrollReset: true },
       );
     });
   }, [setSearchParams]);
@@ -735,7 +735,7 @@ export const APWLeaderboardTable: React.FC<APWLeaderboardTableProps> = ({
                 }
                 return next;
               },
-              { replace: true },
+              { replace: true, preventScrollReset: true },
             );
           })
         }

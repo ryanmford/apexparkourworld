@@ -93,6 +93,10 @@ export default defineConfig(({ mode }) => {
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
           globIgnores: [
             '**/og/**',
+            '**/assets/aistudio/**',
+            '**/athletes/**',
+            '**/sitemap.xml',
+            '**/robots.txt',
             '**/404.html',
             '**/home/**',
             '**/map/**',

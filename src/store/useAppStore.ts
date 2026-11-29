@@ -12,7 +12,7 @@ export function syncThemeDom(theme: ThemeMode) {
   document.documentElement.classList.toggle("dark", theme === "dark");
   const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
   if (meta) {
-    meta.content = theme === "dark" ? "#030303" : "#f8fafc";
+    meta.content = theme === "dark" ? "#030303" : "#fafafa";
   }
 }
 
@@ -182,3 +182,14 @@ export const useAppStore = create<AppStoreState>((set) => ({
   isMapInspectorOpen: false,
   setIsMapInspectorOpen: (isMapInspectorOpen) => set({ isMapInspectorOpen }),
 }));
+
+// Keep dark/light mode synchronized across multiple open APW tabs
+if (typeof window !== "undefined") {
+  window.addEventListener("storage", (event) => {
+    if (event.key !== CONFIG.THEME_KEY) return;
+    if (event.newValue === "dark" || event.newValue === "light") {
+      syncThemeDom(event.newValue);
+      useAppStore.setState({ theme: event.newValue });
+    }
+  });
+}

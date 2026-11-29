@@ -1,5 +1,5 @@
 import React, { useCallback, useState } from "react";
-import { ExternalLink, RefreshCw, X } from "lucide-react";
+import { ArrowUpRight, Instagram, RefreshCw, X, Youtube } from "lucide-react";
 import { CONFIG, buildSisterAppUrl } from "../../lib/apw-utils";
 import { useAppStore } from "../../store/useAppStore";
 import { useDataStore } from "../../store/useDataStore";
@@ -84,12 +84,22 @@ export const APWFooter: React.FC = () => {
               </div>
               <div className="flex flex-wrap items-center gap-x-4 gap-y-0.5 text-xs">
                 <a
+                  href={buildSisterAppUrl(CONFIG.LINKS.HQ, { theme })}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 min-h-[44px] hover:text-zinc-950 dark:hover:text-white transition-colors"
+                >
+                  <span>Apex Movement</span>
+                  <ArrowUpRight className="w-3 h-3 opacity-60" aria-hidden="true" />
+                </a>
+                <a
                   href={buildSisterAppUrl(CONFIG.LINKS.SPEED_RUN, { theme })}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="inline-flex items-center gap-1 min-h-[44px] hover:text-zinc-950 dark:hover:text-white transition-colors"
                 >
-                  Apex Speed Run <ExternalLink className="w-3 h-3" />
+                  <span>Apex Speed Run</span>
+                  <ArrowUpRight className="w-3 h-3 opacity-60" aria-hidden="true" />
                 </a>
                 <a
                   href={buildSisterAppUrl(CONFIG.LINKS.SKILL_RUN, { theme })}
@@ -97,7 +107,8 @@ export const APWFooter: React.FC = () => {
                   rel="noopener noreferrer"
                   className="inline-flex items-center gap-1 min-h-[44px] hover:text-zinc-950 dark:hover:text-white transition-colors"
                 >
-                  Apex Skill Run <ExternalLink className="w-3 h-3" />
+                  <span>Apex Skill Run</span>
+                  <ArrowUpRight className="w-3 h-3 opacity-60" aria-hidden="true" />
                 </a>
                 <a
                   href={CONFIG.LINKS.SKOOL}
@@ -105,7 +116,8 @@ export const APWFooter: React.FC = () => {
                   rel="noopener noreferrer"
                   className="inline-flex items-center gap-1 min-h-[44px] hover:text-zinc-950 dark:hover:text-white transition-colors"
                 >
-                  Apex Parkour Skool <ExternalLink className="w-3 h-3" />
+                  <span>Apex Parkour Skool</span>
+                  <ArrowUpRight className="w-3 h-3 opacity-60" aria-hidden="true" />
                 </a>
               </div>
             </div>
@@ -130,44 +142,74 @@ export const APWFooter: React.FC = () => {
                 onClick={() => setActiveModal("terms")}
                 className="min-h-[44px] hover:text-zinc-950 dark:hover:text-white transition-colors cursor-pointer"
               >
-                Terms & Risk
+                Terms &amp; Risk
               </button>
             </div>
           </div>
 
           <div className="pt-6 border-t border-zinc-200/80 dark:border-white/[0.06] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs">
-            <span>© {new Date().getFullYear()} APEX PARKOUR WORLD</span>
-            <button
-              type="button"
-              onClick={triggerRefresh}
-              disabled={isSyncing}
-              title="Refresh live sheet data"
-              aria-label="Refresh live sheet data"
-              className="group inline-flex items-center gap-1.5 min-h-[44px] text-xs tabular-nums text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white disabled:opacity-60 disabled:cursor-wait transition-colors cursor-pointer"
-            >
-              {isSyncing ? (
-                <>
-                  <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                  <span>Syncing record...</span>
-                </>
-              ) : lastUpdated ? (
-                <>
-                  <RefreshCw className="w-3.5 h-3.5 text-zinc-400 dark:text-zinc-500 group-hover:text-zinc-900 dark:group-hover:text-white transition-colors" />
-                  <span>
-                    Updated{" "}
-                    {new Date(lastUpdated).toLocaleTimeString([], {
-                      hour: "2-digit",
-                      minute: "2-digit",
-                    })}
-                  </span>
-                </>
-              ) : (
-                <>
-                  <RefreshCw className="w-3.5 h-3.5" />
-                  <span>Refresh data</span>
-                </>
-              )}
-            </button>
+            <span className="font-mono tabular-nums text-zinc-500 dark:text-zinc-500">
+              © {new Date().getFullYear()} APEX PARKOUR WORLD
+            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="flex items-center gap-0.5">
+                <a
+                  href={CONFIG.LINKS.INSTAGRAM}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label="Apex Movement on Instagram"
+                  className="min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center text-zinc-500 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-200/60 dark:hover:bg-white/[0.06] transition-colors"
+                >
+                  <Instagram className="w-4 h-4" aria-hidden="true" />
+                </a>
+                <a
+                  href={CONFIG.LINKS.YOUTUBE}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label="Apex Movement on YouTube"
+                  className="min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center text-zinc-500 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-200/60 dark:hover:bg-white/[0.06] transition-colors"
+                >
+                  <Youtube className="w-4 h-4" aria-hidden="true" />
+                </a>
+              </div>
+              <span aria-hidden="true" className="text-zinc-300 dark:text-zinc-700">
+                ·
+              </span>
+              <button
+                type="button"
+                onClick={triggerRefresh}
+                disabled={isSyncing}
+                title="Refresh live sheet data"
+                aria-label="Refresh live sheet data"
+                className="group inline-flex items-center gap-1.5 min-h-[44px] px-1.5 text-xs tabular-nums text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white disabled:opacity-60 disabled:cursor-wait transition-colors cursor-pointer"
+              >
+                {isSyncing ? (
+                  <>
+                    <RefreshCw className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                    <span>Syncing record...</span>
+                  </>
+                ) : lastUpdated ? (
+                  <>
+                    <RefreshCw
+                      className="w-3.5 h-3.5 text-zinc-400 dark:text-zinc-500 group-hover:text-zinc-900 dark:group-hover:text-white transition-colors"
+                      aria-hidden="true"
+                    />
+                    <span>
+                      Updated{" "}
+                      {new Date(lastUpdated).toLocaleTimeString([], {
+                        hour: "2-digit",
+                        minute: "2-digit",
+                      })}
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Refresh data</span>
+                  </>
+                )}
+              </button>
+            </div>
           </div>
         </div>
       </footer>

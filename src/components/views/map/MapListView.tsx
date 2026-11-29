@@ -70,7 +70,7 @@ export const MapListView: React.FC<MapListViewProps> = ({
   return (
     <div
       ref={listScrollRef}
-      className="absolute inset-0 z-10 overflow-y-auto bg-[#f8fafc] dark:bg-[#030303] pb-[calc(6rem+var(--safe-bottom))] md:pb-12 px-3 sm:px-6"
+      className="absolute inset-0 z-10 overflow-y-auto bg-[#fafafa] dark:bg-[#030303] pb-[calc(6rem+var(--safe-bottom))] md:pb-12 px-3 sm:px-6"
       style={{ paddingTop: topBarHeight + 12 }}
     >
       <div className="max-w-5xl mx-auto space-y-3">

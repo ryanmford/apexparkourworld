@@ -8,8 +8,22 @@
 }
 
 :root {
-  --safe-top: env(safe-area-inset-top, 0px);
+  --pwa-top-clear: 0px;
+  --safe-top: calc(env(safe-area-inset-top, 0px) + var(--pwa-top-clear));
   --safe-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+/* Ease sticky headers out of the iOS standalone PWA top-edge status bar blur zone */
+@supports (-webkit-touch-callout: none) {
+  @media (display-mode: standalone) {
+    :root {
+      --pwa-top-clear: 10px;
+    }
+  }
+}
+
+html {
+  scroll-padding-top: 5.5rem;
 }
 
 html,
@@ -43,7 +57,7 @@ html.dark ::selection {
 
 html:not(.dark),
 html:not(.dark) body {
-  --apw-canvas: #f8fafc;
+  --apw-canvas: #fafafa;
   --apw-surface: #ffffff;
   --apw-elevated: #f4f4f5;
   --apw-hover: #f1f5f9;
@@ -180,8 +194,21 @@ html:not(.dark) ::selection {
   }
 }
 
-/* Accessible focus-visible baseline (layered so Tailwind utilities can customize focus rings) */
+/* Accessible focus-visible & typographic rhythm baseline (layered so Tailwind utilities can override) */
 @layer base {
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    text-wrap: balance;
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+
   button:focus-visible,
   a:focus-visible,
   input:focus-visible,
@@ -227,7 +254,7 @@ nav {
 
 /* APW Global Spot Map (Mapbox GL JS) dual-theme overrides */
 .apw-mapbox-map.mapboxgl-map {
-  background-color: var(--apw-canvas, #f8fafc);
+  background-color: var(--apw-canvas, #fafafa);
   font-family: var(--font-sans);
 }
 
