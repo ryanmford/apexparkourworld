@@ -12,7 +12,8 @@
     "build": "tsc && vite build",
     "prerender": "tsx scripts/prerender.ts",
     "build:pages": "npm run build && npm run prerender",
-    "lint": "tsc --noEmit",
+    "typecheck": "tsc --noEmit",
+    "lint": "tsc --noEmit && eslint \"src/**/*.{ts,tsx}\" server.ts scripts/prerender.ts",
     "test": "vitest run",
     "preview": "vite preview"
   },
@@ -30,6 +31,7 @@
     "zustand": "^5.1.0"
   },
   "devDependencies": {
+    "@eslint/js": "^10.0.1",
     "@tailwindcss/vite": "^4.1.14",
     "@types/express": "^4.17.21",
     "@types/geojson": "^7946.0.16",
@@ -39,9 +41,11 @@
     "@types/react-dom": "^19.0.4",
     "@vitejs/plugin-react": "^5.0.4",
     "esbuild": "^0.25.0",
+    "eslint": "^10.16.0",
     "tailwindcss": "^4.1.14",
     "tsx": "^4.21.0",
     "typescript": "~5.8.2",
+    "typescript-eslint": "^8.74.0",
     "vite": "6.4.6",
     "vite-plugin-pwa": "^2.0.0",
     "vitest": "^5.1.2"

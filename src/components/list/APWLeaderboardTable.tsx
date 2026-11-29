@@ -16,6 +16,7 @@ import {
   getEarnedCoachCertCount,
   getLevelConfig,
   normalizeForSearch,
+  scrollToTopSmooth,
 } from "../../lib/apw-utils";
 import { useAppStore } from "../../store/useAppStore";
 import { useDataStore } from "../../store/useDataStore";
@@ -980,7 +981,7 @@ export const APWLeaderboardTable: React.FC<APWLeaderboardTableProps> = ({
           </div>
           <button
             type="button"
-            onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
+            onClick={scrollToTopSmooth}
             className="min-h-[44px] px-3.5 rounded-xl text-zinc-600 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/5 font-medium text-xs inline-flex items-center gap-1.5 transition-colors cursor-pointer"
           >
             <ArrowUp className="w-3.5 h-3.5" aria-hidden="true" />

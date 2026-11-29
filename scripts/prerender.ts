@@ -18,6 +18,8 @@ import {
   buildAthleteOgSvg,
   buildGlobalOgSvg,
   buildSpotOgSvg,
+  fetchMapboxSpotBackdropDataUri,
+  getMapboxOgToken,
   renderSvgToPng,
 } from "../src/lib/apw-og.ts";
 import type { Athlete, ComputedAPWState } from "../src/types.ts";
@@ -222,10 +224,14 @@ async function run() {
   });
 
   // Pre-render static spot share pages (/map/:spotSlug) + Spot OG cards
-  console.log(`Pre-rendering ${data.spots.length} spot pages and OG cards...`);
-  await runWithConcurrency(data.spots, 12, async (spot) => {
+  const hasMapboxToken = Boolean(getMapboxOgToken());
+  console.log(
+    `Pre-rendering ${data.spots.length} spot pages and OG cards${hasMapboxToken ? " (with Mapbox satellite backdrops)" : ""}...`,
+  );
+  await runWithConcurrency(data.spots, hasMapboxToken ? 6 : 12, async (spot) => {
     const ogFile = `spot-${spot.slug}.png`;
-    const png = renderSvgToPng(buildSpotOgSvg(spot, siteHost));
+    const backdropDataUri = hasMapboxToken ? await fetchMapboxSpotBackdropDataUri(spot) : null;
+    const png = renderSvgToPng(buildSpotOgSvg(spot, siteHost, { backdropDataUri }));
     await fs.writeFile(path.join(ogDir, ogFile), png);
 
     const trackLabel = spot.track === "speed" ? "Speed Course" : "Skill Challenge";

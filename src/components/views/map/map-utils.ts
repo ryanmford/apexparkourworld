@@ -389,3 +389,48 @@ export const resolveClusterClickCamera = (params: {
   };
 };
 
+export interface ViewportBounds {
+  west: number;
+  south: number;
+  east: number;
+  north: number;
+}
+
+const normalizeLng = (lng: number): number => {
+  const wrapped = ((((lng + 180) % 360) + 360) % 360) - 180;
+  return wrapped === -180 && lng > 0 ? 180 : wrapped;
+};
+
+export const isSpotInViewportBounds = (
+  spot: Pick<SpotRecord, "lat" | "lng">,
+  bounds: ViewportBounds | null,
+): boolean => {
+  if (!bounds) return true;
+  if (!Number.isFinite(spot.lat) || !Number.isFinite(spot.lng)) return false;
+  if (spot.lat < bounds.south || spot.lat > bounds.north) return false;
+  if (bounds.east - bounds.west >= 360) return true;
+
+  const west = normalizeLng(bounds.west);
+  const east = normalizeLng(bounds.east);
+  const lng = normalizeLng(spot.lng);
+
+  if (west <= east) {
+    return lng >= west && lng <= east;
+  }
+  // Antimeridian crossing (e.g., west = 160, east = -150)
+  return lng >= west || lng <= east;
+};
+
+export const countSpotsInViewport = (
+  spots: ReadonlyArray<Pick<SpotRecord, "lat" | "lng">>,
+  bounds: ViewportBounds | null,
+): number => {
+  if (!bounds) return spots.length;
+  let count = 0;
+  for (let i = 0; i < spots.length; i++) {
+    if (isSpotInViewportBounds(spots[i], bounds)) count += 1;
+  }
+  return count;
+};
+
+

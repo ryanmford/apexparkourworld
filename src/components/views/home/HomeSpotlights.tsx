@@ -35,7 +35,7 @@ const PlayerSpotlightCard: React.FC<{
       onMouseLeave={() => cancelPrefetchAthleteDetail(athlete.slug)}
       onFocus={() => prefetchAthleteDetail(athlete.slug)}
       onClick={onSelect}
-      className="text-left rounded-2xl border border-zinc-200 dark:border-white/[0.09] bg-white dark:bg-[#09090b] p-5 hover:border-zinc-900/35 dark:hover:border-white/30 transition-colors space-y-2 cursor-pointer"
+      className="text-left rounded-2xl border border-zinc-200 dark:border-white/[0.09] bg-white dark:bg-[#09090b] p-5 hover:border-zinc-900/35 dark:hover:border-white/30 active:scale-[0.99] transition-all space-y-2 cursor-pointer"
     >
       <div className="text-[11px] font-semibold uppercase tracking-[0.08em] text-zinc-500 dark:text-zinc-400">
         Player of the Day
@@ -91,7 +91,7 @@ const CoachSpotlightCard: React.FC<{
       onMouseLeave={() => cancelPrefetchAthleteDetail(athlete.slug)}
       onFocus={() => prefetchAthleteDetail(athlete.slug)}
       onClick={onSelect}
-      className="text-left rounded-2xl border border-zinc-200 dark:border-white/[0.09] bg-white dark:bg-[#09090b] p-5 hover:border-zinc-900/35 dark:hover:border-white/30 transition-colors space-y-2 cursor-pointer"
+      className="text-left rounded-2xl border border-zinc-200 dark:border-white/[0.09] bg-white dark:bg-[#09090b] p-5 hover:border-zinc-900/35 dark:hover:border-white/30 active:scale-[0.99] transition-all space-y-2 cursor-pointer"
     >
       <div className="text-[11px] font-semibold uppercase tracking-[0.08em] text-zinc-500 dark:text-zinc-400">
         Coach of the Day
@@ -158,7 +158,7 @@ const FoundationsSpotlightCard: React.FC<{
       onMouseLeave={() => cancelPrefetchAthleteDetail(athlete.slug)}
       onFocus={() => prefetchAthleteDetail(athlete.slug)}
       onClick={onSelect}
-      className="text-left rounded-2xl border border-zinc-200 dark:border-white/[0.09] bg-white dark:bg-[#09090b] p-5 hover:border-zinc-900/35 dark:hover:border-white/30 transition-colors space-y-2 cursor-pointer"
+      className="text-left rounded-2xl border border-zinc-200 dark:border-white/[0.09] bg-white dark:bg-[#09090b] p-5 hover:border-zinc-900/35 dark:hover:border-white/30 active:scale-[0.99] transition-all space-y-2 cursor-pointer"
     >
       <div className="text-[11px] font-semibold uppercase tracking-[0.08em] text-zinc-500 dark:text-zinc-400 flex items-center gap-1.5">
         <FoundationsMark size="xs" />
@@ -211,7 +211,7 @@ const SetterSpotlightCard: React.FC<{
       onMouseLeave={() => cancelPrefetchAthleteDetail(athlete.slug)}
       onFocus={() => prefetchAthleteDetail(athlete.slug)}
       onClick={onSelect}
-      className="text-left rounded-2xl border border-zinc-200 dark:border-white/[0.09] bg-white dark:bg-[#09090b] p-5 hover:border-zinc-900/35 dark:hover:border-white/30 transition-colors space-y-2 cursor-pointer"
+      className="text-left rounded-2xl border border-zinc-200 dark:border-white/[0.09] bg-white dark:bg-[#09090b] p-5 hover:border-zinc-900/35 dark:hover:border-white/30 active:scale-[0.99] transition-all space-y-2 cursor-pointer"
     >
       <div className="text-[11px] font-semibold uppercase tracking-[0.08em] text-zinc-500 dark:text-zinc-400">
         Setter of the Day

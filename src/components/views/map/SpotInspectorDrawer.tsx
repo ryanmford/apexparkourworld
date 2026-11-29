@@ -23,6 +23,10 @@ import {
   doesRunMatchSpot,
   isSafeHttpUrl,
 } from "../../../lib/apw-utils";
+import {
+  cancelPrefetchAthleteDetail,
+  prefetchAthleteDetail,
+} from "../../../hooks/useAPWData";
 import { BeltMark } from "../../common/BeltMark";
 import type { Athlete, ProfileSection, SpotRecord, ThemeMode } from "../../../types";
 import { buildSpotShareUrl, formatDistance } from "./map-utils";
@@ -344,6 +348,9 @@ export const SpotInspectorDrawer: React.FC<SpotInspectorDrawerProps> = ({
                       <button
                         key={player.slug}
                         type="button"
+                        onMouseEnter={() => prefetchAthleteDetail(player.slug)}
+                        onMouseLeave={() => cancelPrefetchAthleteDetail(player.slug)}
+                        onFocus={() => prefetchAthleteDetail(player.slug)}
                         onClick={() => onSelectAthlete(player, "players")}
                         className="inline-flex items-center gap-1.5 min-h-[44px] px-3 rounded-xl border border-zinc-200 dark:border-white/12 bg-zinc-50 dark:bg-zinc-900 hover:border-zinc-900 dark:hover:border-white text-xs text-zinc-900 dark:text-zinc-100 transition-colors cursor-pointer"
                       >
@@ -391,6 +398,9 @@ export const SpotInspectorDrawer: React.FC<SpotInspectorDrawerProps> = ({
                     key={`lead-${slug}`}
                     type="button"
                     disabled={!setter}
+                    onMouseEnter={() => setter && prefetchAthleteDetail(slug)}
+                    onMouseLeave={() => setter && cancelPrefetchAthleteDetail(slug)}
+                    onFocus={() => setter && prefetchAthleteDetail(slug)}
                     onClick={() => openSetterProfile(slug)}
                     className={cn(
                       "inline-flex items-center gap-1.5 min-h-[44px] px-3 rounded-xl border text-xs transition-colors",
@@ -422,6 +432,9 @@ export const SpotInspectorDrawer: React.FC<SpotInspectorDrawerProps> = ({
                     key={`assist-${slug}`}
                     type="button"
                     disabled={!setter}
+                    onMouseEnter={() => setter && prefetchAthleteDetail(slug)}
+                    onMouseLeave={() => setter && cancelPrefetchAthleteDetail(slug)}
+                    onFocus={() => setter && prefetchAthleteDetail(slug)}
                     onClick={() => openSetterProfile(slug)}
                     className={cn(
                       "inline-flex items-center gap-1.5 min-h-[44px] px-3 rounded-xl border text-xs transition-colors",

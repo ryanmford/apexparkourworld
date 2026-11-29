@@ -105,10 +105,49 @@ export default defineConfig(({ mode }) => {
             '**/coaches/**',
             '**/hof/**',
             '**/mapbox-vendor-*.js',
+            '**/snapshot.json',
+            '**/snapshot-directory.json',
           ],
           navigateFallback: `${basePath}index.html`,
-          navigateFallbackDenylist: [/^\/api\//, /(?:^|\/)og\//, /\.[a-z0-9]+$/i],
+          navigateFallbackDenylist: [
+            /^\/api\//,
+            /(?:^|\/)og\//,
+            /\/snapshot(?:-directory)?\.json$/,
+            /\/athletes\/.*\.json$/,
+            /\.[a-z0-9]+$/i,
+          ],
           runtimeCaching: [
+            {
+              urlPattern: ({ url }) =>
+                url.pathname === '/api/snapshot' ||
+                url.pathname.endsWith('/snapshot.json') ||
+                url.pathname.endsWith('/snapshot-directory.json'),
+              handler: 'StaleWhileRevalidate',
+              options: {
+                cacheName: 'apw-snapshot-cache',
+                expiration: {
+                  maxEntries: 4,
+                  maxAgeSeconds: 60 * 60 * 24,
+                },
+                cacheableResponse: {
+                  statuses: [0, 200],
+                },
+              },
+            },
+            {
+              urlPattern: /^https:\/\/api\.mapbox\.com\/.*/i,
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'apw-map-tiles-cache',
+                expiration: {
+                  maxEntries: 300,
+                  maxAgeSeconds: 60 * 60 * 24 * 7,
+                },
+                cacheableResponse: {
+                  statuses: [0, 200],
+                },
+              },
+            },
             {
               urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
               handler: 'CacheFirst',
@@ -146,9 +185,26 @@ export default defineConfig(({ mode }) => {
       }),
     ],
     resolve: {
+      dedupe: ['react', 'react-dom', 'react-router-dom'],
       alias: {
         '@': path.resolve(__dirname, '.'),
       },
+    },
+    optimizeDeps: {
+      include: [
+        'react',
+        'react-dom',
+        'react-dom/client',
+        'react/jsx-runtime',
+        'react/jsx-dev-runtime',
+        'react-router-dom',
+        'lucide-react',
+        'zustand',
+        'localforage',
+        '@tanstack/react-virtual',
+        'papaparse',
+        'mapbox-gl',
+      ],
     },
     build: {
       rollupOptions: {

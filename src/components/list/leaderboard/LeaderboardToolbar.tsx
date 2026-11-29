@@ -141,7 +141,15 @@ export const LeaderboardToolbar: React.FC<LeaderboardToolbarProps> = ({
           </h1>
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs sm:text-sm text-zinc-500 dark:text-zinc-400 mt-0.5 tabular-nums">
             <span>
-              {filteredCount.toLocaleString()} {mode} on record
+              {filteredCount.toLocaleString()}{" "}
+              {filteredCount === 1
+                ? mode === "players"
+                  ? "player"
+                  : mode === "setters"
+                    ? "setter"
+                    : "coach"
+                : mode}{" "}
+              on record
             </span>
             {pinnedRank !== null && (
               <>

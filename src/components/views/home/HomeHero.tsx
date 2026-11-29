@@ -16,81 +16,114 @@ export const HomeHero: React.FC<HomeHeroProps> = ({
   onExploreMap,
   onOpenOnboarding,
 }) => (
-  <section className="space-y-5 max-w-3xl">
-    <h1 className="font-display text-3xl sm:text-5xl font-bold tracking-tight text-zinc-950 dark:text-white leading-[1.06] text-balance">
-      Track your parkour progression on the public record.
-    </h1>
-    <p className="text-base text-zinc-600 dark:text-zinc-400 leading-relaxed max-w-2xl">
-      The open, permissionless ledger for Speed Runs, Skill Challenges, Style Lines, Course Setters,
-      Foundations, and Coaching Certifications.
-    </p>
+  <section className="relative overflow-hidden border-b border-zinc-200/80 dark:border-white/[0.07] bg-white dark:bg-[#050507]">
+    {/* Subtle CSS architectural hairline grid — zero runtime JS or image weight */}
+    <div
+      aria-hidden="true"
+      className="pointer-events-none absolute inset-0 opacity-[0.45] dark:opacity-[0.22]"
+      style={{
+        backgroundImage:
+          "linear-gradient(to right, rgba(161,161,170,0.16) 1px, transparent 1px), linear-gradient(to bottom, rgba(161,161,170,0.16) 1px, transparent 1px)",
+        backgroundSize: "48px 48px",
+        maskImage:
+          "radial-gradient(ellipse 85% 90% at 30% 25%, #000 35%, transparent 100%)",
+        WebkitMaskImage:
+          "radial-gradient(ellipse 85% 90% at 30% 25%, #000 35%, transparent 100%)",
+      }}
+    />
 
-    <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 pt-1">
-      <button
-        type="button"
-        onClick={onExploreLeaderboards}
-        className="inline-flex items-center gap-2 min-h-[44px] px-5 py-2.5 rounded-xl bg-zinc-950 text-white dark:bg-white dark:text-zinc-950 text-sm font-semibold hover:opacity-90 active:scale-[0.98] transition-all cursor-pointer"
-      >
-        <span>Explore leaderboards</span>
-        <ArrowRight className="w-4 h-4" aria-hidden="true" />
-      </button>
+    <div className="relative max-w-6xl mx-auto px-4 sm:px-6 pt-7 pb-8 sm:pt-14 sm:pb-12">
+      <div className="max-w-3xl space-y-4 sm:space-y-5">
+        {/* Tri-discipline architectural signal bar */}
+        <div className="inline-flex items-center gap-2.5 text-[11px] font-mono uppercase tracking-[0.14em] text-zinc-500 dark:text-zinc-400">
+          <span className="inline-flex items-center gap-1" aria-hidden="true">
+            <span className="w-3.5 h-[2px] rounded-full bg-[#3b82f6]" />
+            <span className="w-3.5 h-[2px] rounded-full bg-[#a855f7]" />
+            <span className="w-3.5 h-[2px] rounded-full bg-[#f97316]" />
+          </span>
+          <span>Speed · Skill · Style · Coaching</span>
+        </div>
 
-      <button
-        type="button"
-        onClick={onExploreMap}
-        className="inline-flex items-center gap-2 min-h-[44px] px-4 py-2.5 rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#09090b] text-zinc-800 dark:text-zinc-200 text-sm font-medium hover:bg-zinc-100 dark:hover:bg-white/[0.06] transition-colors cursor-pointer"
-      >
-        <Globe className="w-4 h-4" aria-hidden="true" />
-        <span>Spot map</span>
-      </button>
+        <h1 className="font-display text-3xl sm:text-5xl lg:text-[3.5rem] font-bold tracking-tight text-zinc-950 dark:text-white leading-[1.03] text-balance">
+          Track your parkour progression on the public record.
+        </h1>
 
-      <button
-        type="button"
-        onClick={onOpenOnboarding}
-        className="inline-flex items-center gap-1.5 min-h-[44px] px-3 py-2 text-zinc-500 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white text-sm font-medium transition-colors cursor-pointer"
-      >
-        <HelpCircle className="w-4 h-4" aria-hidden="true" />
-        <span>How it works</span>
-      </button>
-    </div>
+        <p className="text-base sm:text-[17px] text-zinc-600 dark:text-zinc-400 leading-relaxed max-w-2xl">
+          The open, permissionless ledger for Speed Runs, Skill Challenges, Style Lines, Course
+          Setters, Foundations, and Coaching Certifications.
+        </p>
 
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-zinc-500 dark:text-zinc-400">
-      <a
-        href={buildSisterAppUrl(CONFIG.LINKS.HQ, { theme })}
-        target="_blank"
-        rel="noopener noreferrer"
-        className="inline-flex items-center gap-1.5 hover:text-zinc-950 dark:hover:text-white transition-colors"
-      >
-        <span className="w-2 h-2 rounded-full bg-zinc-950 dark:bg-white shrink-0" aria-hidden="true" />
-        <span>Apex Movement</span>
-        <ArrowUpRight className="w-3 h-3 opacity-60" aria-hidden="true" />
-      </a>
-      <span aria-hidden="true" className="text-zinc-300 dark:text-zinc-700">
-        ·
-      </span>
-      <a
-        href={buildSisterAppUrl(CONFIG.LINKS.SPEED_RUN, { theme })}
-        target="_blank"
-        rel="noopener noreferrer"
-        className="inline-flex items-center gap-1.5 hover:text-zinc-950 dark:hover:text-white transition-colors"
-      >
-        <span className="w-2 h-2 rounded-full bg-[#3b82f6] shrink-0" aria-hidden="true" />
-        <span>Apex Speed Run</span>
-        <ArrowUpRight className="w-3 h-3 opacity-60" aria-hidden="true" />
-      </a>
-      <span aria-hidden="true" className="text-zinc-300 dark:text-zinc-700">
-        ·
-      </span>
-      <a
-        href={buildSisterAppUrl(CONFIG.LINKS.SKILL_RUN, { theme })}
-        target="_blank"
-        rel="noopener noreferrer"
-        className="inline-flex items-center gap-1.5 hover:text-zinc-950 dark:hover:text-white transition-colors"
-      >
-        <span className="w-2 h-2 rounded-full bg-[#a855f7] shrink-0" aria-hidden="true" />
-        <span>Apex Skill Run</span>
-        <ArrowUpRight className="w-3 h-3 opacity-60" aria-hidden="true" />
-      </a>
+        <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 pt-1">
+          <button
+            type="button"
+            onClick={onExploreLeaderboards}
+            className="inline-flex items-center gap-2 min-h-[44px] px-5 py-2.5 rounded-xl bg-zinc-950 text-white dark:bg-white dark:text-zinc-950 text-sm font-semibold hover:opacity-90 active:scale-[0.98] transition-all cursor-pointer"
+          >
+            <span>Explore leaderboards</span>
+            <ArrowRight className="w-4 h-4" aria-hidden="true" />
+          </button>
+
+          <button
+            type="button"
+            onClick={onExploreMap}
+            className="inline-flex items-center gap-2 min-h-[44px] px-4 py-2.5 rounded-xl border border-zinc-200 dark:border-white/12 bg-zinc-50/90 dark:bg-[#0b0b0e] text-zinc-800 dark:text-zinc-200 text-sm font-medium hover:bg-zinc-100 dark:hover:bg-white/[0.06] active:scale-[0.98] transition-all cursor-pointer"
+          >
+            <Globe className="w-4 h-4" aria-hidden="true" />
+            <span>Spot map</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onOpenOnboarding}
+            className="inline-flex items-center gap-1.5 min-h-[44px] px-3 py-2 text-zinc-500 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white text-sm font-medium transition-colors cursor-pointer"
+          >
+            <HelpCircle className="w-4 h-4" aria-hidden="true" />
+            <span>How it works</span>
+          </button>
+        </div>
+
+        <div className="pt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-zinc-500 dark:text-zinc-400">
+          <a
+            href={buildSisterAppUrl(CONFIG.LINKS.SPEED_RUN, { theme })}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 min-h-[36px] hover:text-zinc-950 dark:hover:text-white transition-colors"
+          >
+            <span className="w-2 h-2 rounded-full bg-[#3b82f6] shrink-0" aria-hidden="true" />
+            <span>Apex Speed Run</span>
+            <ArrowUpRight className="w-3 h-3 opacity-60" aria-hidden="true" />
+          </a>
+          <span aria-hidden="true" className="text-zinc-300 dark:text-zinc-700">
+            ·
+          </span>
+          <a
+            href={buildSisterAppUrl(CONFIG.LINKS.SKILL_RUN, { theme })}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 min-h-[36px] hover:text-zinc-950 dark:hover:text-white transition-colors"
+          >
+            <span className="w-2 h-2 rounded-full bg-[#a855f7] shrink-0" aria-hidden="true" />
+            <span>Apex Skill Run</span>
+            <ArrowUpRight className="w-3 h-3 opacity-60" aria-hidden="true" />
+          </a>
+          <span aria-hidden="true" className="text-zinc-300 dark:text-zinc-700">
+            ·
+          </span>
+          <a
+            href={buildSisterAppUrl(CONFIG.LINKS.HQ, { theme })}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 min-h-[36px] hover:text-zinc-950 dark:hover:text-white transition-colors"
+          >
+            <span
+              className="w-2 h-2 rounded-full bg-zinc-400 dark:bg-zinc-500 shrink-0"
+              aria-hidden="true"
+            />
+            <span>Apex Movement</span>
+            <ArrowUpRight className="w-3 h-3 opacity-60" aria-hidden="true" />
+          </a>
+        </div>
+      </div>
     </div>
   </section>
 );

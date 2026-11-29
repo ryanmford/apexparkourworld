@@ -1708,3 +1708,377 @@ export function hydrateSnapshot(
     generatedAt: raw.generatedAt || Date.now(),
   };
 }
+
+export interface BeltGoalPlan {
+  currentLevel: number;
+  targetLevel: number;
+  runsNeeded: number;
+  currentTier: LevelConfig;
+  targetTier: LevelConfig;
+  milestoneLevels: number[];
+}
+
+export function buildBeltGoalPlan(currentLevel: number, targetLevel: number): BeltGoalPlan {
+  const safeCurrent = Math.max(0, Math.floor(currentLevel));
+  const safeTarget = Math.max(safeCurrent, Math.floor(targetLevel));
+  const runsNeeded = Math.max(0, safeTarget - safeCurrent);
+  const milestoneLevels: number[] = [];
+
+  if (safeCurrent < 1 && safeTarget >= 1) {
+    milestoneLevels.push(1);
+  }
+  const firstDecade = Math.max(10, Math.ceil((safeCurrent + 1) / 10) * 10);
+  for (let m = firstDecade; m <= safeTarget; m += 10) {
+    milestoneLevels.push(m);
+  }
+
+  return {
+    currentLevel: safeCurrent,
+    targetLevel: safeTarget,
+    runsNeeded,
+    currentTier: getLevelConfig(safeCurrent),
+    targetTier: getLevelConfig(safeTarget),
+    milestoneLevels,
+  };
+}
+
+export interface HeadToHeadCourseItem {
+  key: string;
+  track: Track;
+  course: string;
+  location: string;
+  aCount: number;
+  bCount: number;
+  aLatestDate: string;
+  bLatestDate: string;
+}
+
+export interface HeadToHeadCourseMatrix {
+  shared: HeadToHeadCourseItem[];
+  onlyA: HeadToHeadCourseItem[];
+  onlyB: HeadToHeadCourseItem[];
+}
+
+const TRACK_SORT_ORDER: Record<Track, number> = { speed: 0, skill: 1, style: 2 };
+
+export function buildHeadToHeadCourseMatrix(
+  athleteA: Athlete,
+  athleteB: Athlete,
+): HeadToHeadCourseMatrix {
+  const indexRuns = (runs: RunLog[]) => {
+    const map = new Map<
+      string,
+      { track: Track; course: string; location: string; count: number; latestDate: string }
+    >();
+    for (const run of runs) {
+      const courseName = (run.course || "").trim();
+      if (!courseName) continue;
+      const normCourse = normalizeSpotKey(courseName) || normalizeForSearch(courseName);
+      if (!normCourse) continue;
+      const key = `${run.track}::${normCourse}`;
+      const existing = map.get(key);
+      if (!existing) {
+        map.set(key, {
+          track: run.track,
+          course: courseName,
+          location: run.location || [run.city, run.country].filter(Boolean).join(", "),
+          count: 1,
+          latestDate: run.date || "",
+        });
+      } else {
+        existing.count += 1;
+        if (run.date && (!existing.latestDate || run.date > existing.latestDate)) {
+          existing.latestDate = run.date;
+        }
+        if (!existing.location && (run.location || run.city || run.country)) {
+          existing.location = run.location || [run.city, run.country].filter(Boolean).join(", ");
+        }
+      }
+    }
+    return map;
+  };
+
+  const mapA = indexRuns(athleteA.runs || []);
+  const mapB = indexRuns(athleteB.runs || []);
+
+  const shared: HeadToHeadCourseItem[] = [];
+  const onlyA: HeadToHeadCourseItem[] = [];
+  const onlyB: HeadToHeadCourseItem[] = [];
+
+  for (const [key, itemA] of mapA.entries()) {
+    const itemB = mapB.get(key);
+    if (itemB) {
+      shared.push({
+        key,
+        track: itemA.track,
+        course: itemA.course,
+        location: itemA.location || itemB.location,
+        aCount: itemA.count,
+        bCount: itemB.count,
+        aLatestDate: itemA.latestDate,
+        bLatestDate: itemB.latestDate,
+      });
+    } else {
+      onlyA.push({
+        key,
+        track: itemA.track,
+        course: itemA.course,
+        location: itemA.location,
+        aCount: itemA.count,
+        bCount: 0,
+        aLatestDate: itemA.latestDate,
+        bLatestDate: "",
+      });
+    }
+  }
+
+  for (const [key, itemB] of mapB.entries()) {
+    if (mapA.has(key)) continue;
+    onlyB.push({
+      key,
+      track: itemB.track,
+      course: itemB.course,
+      location: itemB.location,
+      aCount: 0,
+      bCount: itemB.count,
+      aLatestDate: "",
+      bLatestDate: itemB.latestDate,
+    });
+  }
+
+  const sortItems = (list: HeadToHeadCourseItem[]) =>
+    list.sort(
+      (a, b) =>
+        TRACK_SORT_ORDER[a.track] - TRACK_SORT_ORDER[b.track] ||
+        a.course.localeCompare(b.course),
+    );
+
+  return {
+    shared: sortItems(shared),
+    onlyA: sortItems(onlyA),
+    onlyB: sortItems(onlyB),
+  };
+}
+
+export interface HeadToHeadSetterItem {
+  key: string;
+  track: "speed" | "skill";
+  name: string;
+  location: string;
+  aRole?: "lead" | "assist";
+  bRole?: "lead" | "assist";
+}
+
+export interface HeadToHeadSetterMatrix {
+  shared: HeadToHeadSetterItem[];
+  onlyA: HeadToHeadSetterItem[];
+  onlyB: HeadToHeadSetterItem[];
+}
+
+export function buildHeadToHeadSetterMatrix(
+  athleteA: Athlete,
+  athleteB: Athlete,
+): HeadToHeadSetterMatrix {
+  const indexSets = (courses: SetterCourseLog[]) => {
+    const map = new Map<
+      string,
+      { track: "speed" | "skill"; name: string; location: string; role: "lead" | "assist" }
+    >();
+    for (const c of courses) {
+      const name = (c.name || "").trim();
+      if (!name) continue;
+      const norm = normalizeSpotKey(name) || normalizeForSearch(name);
+      if (!norm) continue;
+      const key = `${c.track}::${norm}`;
+      const existing = map.get(key);
+      if (!existing || (existing.role === "assist" && c.role === "lead")) {
+        map.set(key, {
+          track: c.track,
+          name,
+          location: [c.city, c.country].filter(Boolean).join(", "),
+          role: c.role,
+        });
+      }
+    }
+    return map;
+  };
+
+  const mapA = indexSets(athleteA.setterCourses || []);
+  const mapB = indexSets(athleteB.setterCourses || []);
+
+  const shared: HeadToHeadSetterItem[] = [];
+  const onlyA: HeadToHeadSetterItem[] = [];
+  const onlyB: HeadToHeadSetterItem[] = [];
+
+  for (const [key, itemA] of mapA.entries()) {
+    const itemB = mapB.get(key);
+    if (itemB) {
+      shared.push({
+        key,
+        track: itemA.track,
+        name: itemA.name,
+        location: itemA.location || itemB.location,
+        aRole: itemA.role,
+        bRole: itemB.role,
+      });
+    } else {
+      onlyA.push({
+        key,
+        track: itemA.track,
+        name: itemA.name,
+        location: itemA.location,
+        aRole: itemA.role,
+      });
+    }
+  }
+
+  for (const [key, itemB] of mapB.entries()) {
+    if (mapA.has(key)) continue;
+    onlyB.push({
+      key,
+      track: itemB.track,
+      name: itemB.name,
+      location: itemB.location,
+      bRole: itemB.role,
+    });
+  }
+
+  const sortItems = (list: HeadToHeadSetterItem[]) =>
+    list.sort(
+      (a, b) =>
+        TRACK_SORT_ORDER[a.track] - TRACK_SORT_ORDER[b.track] || a.name.localeCompare(b.name),
+    );
+
+  return {
+    shared: sortItems(shared),
+    onlyA: sortItems(onlyA),
+    onlyB: sortItems(onlyB),
+  };
+}
+
+export interface PassTargetMetric {
+  id: string;
+  label: string;
+  unit: string;
+  aVal: number;
+  bVal: number;
+  delta: number;
+  toTie: number;
+  toPass: number;
+  status: "ahead" | "tied" | "behind";
+  summary: string;
+}
+
+export function buildPassTargetSummary(
+  athleteA: Athlete,
+  athleteB: Athlete,
+  options?: { isSetterContext?: boolean },
+): PassTargetMetric[] {
+  const makeMetric = (
+    id: string,
+    label: string,
+    unit: string,
+    aVal: number,
+    bVal: number,
+  ): PassTargetMetric => {
+    const delta = aVal - bVal;
+    const plural = (n: number) => `${n} ${n === 1 ? unit : `${unit}s`}`;
+    if (delta > 0) {
+      return {
+        id,
+        label,
+        unit,
+        aVal,
+        bVal,
+        delta,
+        toTie: 0,
+        toPass: 0,
+        status: "ahead",
+        summary: `Ahead by ${plural(delta)}`,
+      };
+    }
+    if (delta === 0) {
+      return {
+        id,
+        label,
+        unit,
+        aVal,
+        bVal,
+        delta: 0,
+        toTie: 0,
+        toPass: 1,
+        status: "tied",
+        summary: `Tied · +1 ${unit} to pass`,
+      };
+    }
+    const deficit = Math.abs(delta);
+    return {
+      id,
+      label,
+      unit,
+      aVal,
+      bVal,
+      delta,
+      toTie: deficit,
+      toPass: deficit + 1,
+      status: "behind",
+      summary: `${deficit} to tie · ${deficit + 1} to pass`,
+    };
+  };
+
+  const metrics: PassTargetMetric[] = [];
+  if (options?.isSetterContext) {
+    metrics.push(
+      makeMetric(
+        "sets",
+        "Total Sets",
+        "set",
+        athleteA.setterStats?.totalSets || 0,
+        athleteB.setterStats?.totalSets || 0,
+      ),
+    );
+    metrics.push(
+      makeMetric(
+        "leadSets",
+        "Lead Sets",
+        "set",
+        athleteA.setterStats?.leadSets || 0,
+        athleteB.setterStats?.leadSets || 0,
+      ),
+    );
+    return metrics;
+  }
+
+  if (athleteA.totalRuns > 0 || athleteB.totalRuns > 0) {
+    metrics.push(makeMetric("total", "Total Runs", "run", athleteA.totalRuns, athleteB.totalRuns));
+    if (athleteA.speedLevel > 0 || athleteB.speedLevel > 0) {
+      metrics.push(makeMetric("speed", "Speed", "run", athleteA.speedLevel, athleteB.speedLevel));
+    }
+    if (athleteA.skillLevel > 0 || athleteB.skillLevel > 0) {
+      metrics.push(makeMetric("skill", "Skill", "run", athleteA.skillLevel, athleteB.skillLevel));
+    }
+    if (athleteA.styleLevel > 0 || athleteB.styleLevel > 0) {
+      metrics.push(makeMetric("style", "Style", "run", athleteA.styleLevel, athleteB.styleLevel));
+    }
+  } else if (athleteA.coaching || athleteB.coaching) {
+    metrics.push(
+      makeMetric(
+        "coaching",
+        "Coach Pts",
+        "pt",
+        athleteA.coaching?.total || 0,
+        athleteB.coaching?.total || 0,
+      ),
+    );
+  }
+  return metrics;
+}
+
+export function scrollToTopSmooth(): void {
+  if (typeof window === "undefined") return;
+  const prefersReduced =
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  window.scrollTo({ top: 0, left: 0, behavior: prefersReduced ? "auto" : "smooth" });
+}
+

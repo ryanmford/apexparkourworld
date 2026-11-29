@@ -198,7 +198,7 @@ export const HomeKpiGrid: React.FC<HomeKpiGridProps> = ({
               onClick={() => onNavigate(item.path)}
               title={`${item.label}: ${item.value.toLocaleString()} / ${item.goal.toLocaleString()} (${item.pctLabel})`}
               className={cn(
-                "group text-left rounded-2xl border border-zinc-200 dark:border-white/[0.09] bg-white dark:bg-[#09090b] p-4 sm:p-5 transition-colors flex flex-col justify-between gap-3 cursor-pointer",
+                "group text-left rounded-2xl border border-zinc-200 dark:border-white/[0.09] bg-white dark:bg-[#09090b] p-4 sm:p-5 transition-all active:scale-[0.99] flex flex-col justify-between gap-3 cursor-pointer",
                 item.hoverBorder,
               )}
             >
@@ -206,7 +206,7 @@ export const HomeKpiGrid: React.FC<HomeKpiGridProps> = ({
                 <span className="text-xs font-semibold text-zinc-600 dark:text-zinc-300 group-hover:text-zinc-950 dark:group-hover:text-white transition-colors">
                   {item.label}
                 </span>
-                <ArrowUpRight className="w-3.5 h-3.5 text-zinc-400 dark:text-zinc-500 group-hover:text-zinc-950 dark:group-hover:text-white transition-colors" />
+                <ArrowUpRight className="w-3.5 h-3.5 text-zinc-400 dark:text-zinc-500 group-hover:text-zinc-950 dark:group-hover:text-white group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-all" />
               </div>
 
               <div className="font-mono text-2xl sm:text-3xl font-bold tabular-nums text-zinc-950 dark:text-white">

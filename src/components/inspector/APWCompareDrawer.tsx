@@ -3,7 +3,11 @@ import { useLocation, useSearchParams } from "react-router-dom";
 import { ArrowRight, Check, Link2, Swords, X } from "lucide-react";
 import { useDataStore } from "../../store/useDataStore";
 import { useAppStore } from "../../store/useAppStore";
+import { fetchAthleteDetail } from "../../hooks/useAPWData";
 import {
+  buildHeadToHeadCourseMatrix,
+  buildHeadToHeadSetterMatrix,
+  buildPassTargetSummary,
   cn,
   copyTextWithFallback,
   getAthleteTotalClips,
@@ -30,6 +34,7 @@ export const APWCompareDrawer: React.FC<APWCompareDrawerProps> = ({
 }) => {
   const allAthletes = useDataStore((s) => s.allAthletes);
   const bySlug = useDataStore((s) => s.bySlug);
+  const detailLoadingSlugs = useDataStore((s) => s.detailLoadingSlugs);
   const isOpen = useAppStore((s) => s.isCompareOpen);
   const setIsOpen = useAppStore((s) => s.setIsCompareOpen);
   const opponentSlug = useAppStore((s) => s.compareOpponentSlug);
@@ -37,6 +42,8 @@ export const APWCompareDrawer: React.FC<APWCompareDrawerProps> = ({
   const location = useLocation();
   const [, setSearchParams] = useSearchParams();
   const [query, setQuery] = useState("");
+  const [matrixTab, setMatrixTab] = useState<"shared" | "onlyA" | "onlyB">("shared");
+  const [matrixExpanded, setMatrixExpanded] = useState(false);
   const [copyState, setCopyState] = useState<"idle" | "copied" | "failed">("idle");
   const copyTimerRef = useRef<number | null>(null);
 
@@ -50,6 +57,19 @@ export const APWCompareDrawer: React.FC<APWCompareDrawerProps> = ({
 
   const opponent =
     opponentSlug && opponentSlug !== athlete.slug ? bySlug[opponentSlug] : null;
+
+  // Hydrate opponent full run/setter history on demand so the Shared / Only A / Only B matrix is accurate
+  useEffect(() => {
+    if (!isOpen || !opponent) return;
+    if (opponent.detailsLoaded === false) {
+      void fetchAthleteDetail(opponent.slug, false);
+    }
+  }, [isOpen, opponent]);
+
+  useEffect(() => {
+    setMatrixTab("shared");
+    setMatrixExpanded(false);
+  }, [athlete.slug, opponentSlug]);
 
   const updateCompareParam = (slug: string | null) => {
     setOpponentSlug(slug);
@@ -138,6 +158,21 @@ export const APWCompareDrawer: React.FC<APWCompareDrawerProps> = ({
       )
       .slice(0, 8);
   }, [allAthletes, athlete, isSetterContext, query]);
+
+  const passSummary = useMemo(
+    () => (opponent ? buildPassTargetSummary(athlete, opponent, { isSetterContext }) : []),
+    [athlete, isSetterContext, opponent],
+  );
+
+  const courseMatrix = useMemo(
+    () => (opponent && !isSetterContext ? buildHeadToHeadCourseMatrix(athlete, opponent) : null),
+    [athlete, isSetterContext, opponent],
+  );
+
+  const setterMatrix = useMemo(
+    () => (opponent && isSetterContext ? buildHeadToHeadSetterMatrix(athlete, opponent) : null),
+    [athlete, isSetterContext, opponent],
+  );
 
   if (!isOpen) return null;
 
@@ -446,6 +481,34 @@ export const APWCompareDrawer: React.FC<APWCompareDrawerProps> = ({
             </div>
           </div>
 
+          {/* To Pass / To Tie Callout Strip */}
+          {passSummary.length > 0 && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {passSummary.slice(0, 4).map((m) => (
+                <div
+                  key={m.id}
+                  className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl border border-zinc-200/80 dark:border-white/[0.08] bg-white/80 dark:bg-[#09090b]/80 text-xs"
+                >
+                  <span className="font-semibold text-zinc-700 dark:text-zinc-300">
+                    {m.label}
+                  </span>
+                  <span
+                    className={cn(
+                      "font-mono text-[11px] tabular-nums font-semibold",
+                      m.status === "ahead"
+                        ? "text-emerald-600 dark:text-emerald-400"
+                        : m.status === "behind"
+                          ? "text-amber-600 dark:text-amber-400"
+                          : "text-zinc-500 dark:text-zinc-400",
+                    )}
+                  >
+                    {m.summary}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+
           <div className="divide-y divide-zinc-200/80 dark:divide-white/8">
             {rows.map((r) => {
               const aWins = r.aVal > r.bVal;
@@ -564,6 +627,148 @@ export const APWCompareDrawer: React.FC<APWCompareDrawerProps> = ({
               );
             })}
           </div>
+
+          {/* 3-Tab Shared / Only A / Only B Matrix */}
+          {(hasAnyRuns || hasAnySets) && (() => {
+            const isHydrating =
+              athlete.detailsLoaded === false ||
+              opponent.detailsLoaded === false ||
+              Boolean(detailLoadingSlugs[athlete.slug]) ||
+              Boolean(detailLoadingSlugs[opponent.slug]);
+
+            const firstNameA = athlete.name.split(/\s+/)[0] || athlete.name;
+            const firstNameB = opponent.name.split(/\s+/)[0] || opponent.name;
+
+            const activeList = isSetterContext
+              ? setterMatrix
+                ? setterMatrix[matrixTab]
+                : []
+              : courseMatrix
+                ? courseMatrix[matrixTab]
+                : [];
+
+            const counts = isSetterContext
+              ? {
+                  shared: setterMatrix?.shared.length ?? 0,
+                  onlyA: setterMatrix?.onlyA.length ?? 0,
+                  onlyB: setterMatrix?.onlyB.length ?? 0,
+                }
+              : {
+                  shared: courseMatrix?.shared.length ?? 0,
+                  onlyA: courseMatrix?.onlyA.length ?? 0,
+                  onlyB: courseMatrix?.onlyB.length ?? 0,
+                };
+
+            const totalItems = counts.shared + counts.onlyA + counts.onlyB;
+            const visibleItems = matrixExpanded ? activeList : activeList.slice(0, 8);
+
+            return (
+              <div className="pt-3 border-t border-zinc-200/80 dark:border-white/10 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[10px] font-semibold uppercase tracking-[0.08em] text-zinc-500 dark:text-zinc-400">
+                    {isSetterContext ? "Courses Set Overlap" : "Course Overlap Matrix"}
+                  </span>
+                  <div className="inline-flex items-center p-0.5 rounded-xl bg-zinc-200/70 dark:bg-white/[0.06] max-w-full overflow-x-auto no-scrollbar">
+                    {(
+                      [
+                        { id: "shared", label: `Shared (${counts.shared})` },
+                        { id: "onlyA", label: `Only ${firstNameA} (${counts.onlyA})` },
+                        { id: "onlyB", label: `Only ${firstNameB} (${counts.onlyB})` },
+                      ] as const
+                    ).map((tab) => (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        onClick={() => {
+                          setMatrixTab(tab.id);
+                          setMatrixExpanded(false);
+                        }}
+                        className={cn(
+                          "min-h-[44px] sm:min-h-[36px] px-2.5 rounded-lg text-[11px] font-medium whitespace-nowrap transition-colors cursor-pointer",
+                          matrixTab === tab.id
+                            ? "bg-white dark:bg-zinc-900 text-zinc-950 dark:text-white shadow-sm"
+                            : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white",
+                        )}
+                      >
+                        {tab.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {isHydrating && totalItems === 0 ? (
+                  <div className="space-y-2 animate-pulse">
+                    <div className="h-9 rounded-lg bg-zinc-200/70 dark:bg-zinc-800/70" />
+                    <div className="h-9 rounded-lg bg-zinc-200/70 dark:bg-zinc-800/70" />
+                  </div>
+                ) : visibleItems.length === 0 ? (
+                  <p className="text-xs text-zinc-500 dark:text-zinc-400 py-2">
+                    {matrixTab === "shared"
+                      ? `No overlapping ${isSetterContext ? "courses set" : "courses cleared"} yet.`
+                      : `No exclusive ${isSetterContext ? "sets" : "courses"} in this bucket.`}
+                  </p>
+                ) : (
+                  <div className="space-y-1.5">
+                    {visibleItems.map((item) => {
+                      const dotColor =
+                        item.track === "speed"
+                          ? "bg-blue-500"
+                          : item.track === "skill"
+                            ? "bg-purple-500"
+                            : "bg-orange-500";
+                      const title = "course" in item ? item.course : item.name;
+                      return (
+                        <div
+                          key={item.key}
+                          className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl border border-zinc-200/70 dark:border-white/[0.06] bg-white/80 dark:bg-[#09090b]/70 text-xs"
+                        >
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span
+                              className={cn("w-1.5 h-1.5 rounded-full shrink-0", dotColor)}
+                              aria-hidden="true"
+                            />
+                            <span className="font-medium text-zinc-900 dark:text-zinc-100 truncate">
+                              {title}
+                            </span>
+                            {item.location && (
+                              <span className="hidden sm:inline text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
+                                · {item.location}
+                              </span>
+                            )}
+                          </div>
+                          <span className="font-mono text-[11px] tabular-nums text-zinc-600 dark:text-zinc-400 shrink-0">
+                            {"aCount" in item
+                              ? matrixTab === "shared"
+                                ? `${item.aCount}× vs ${item.bCount}×`
+                                : matrixTab === "onlyA"
+                                  ? `${item.aCount}×`
+                                  : `${item.bCount}×`
+                              : matrixTab === "shared"
+                                ? `${item.aRole === "lead" ? "Lead" : "Assist"} / ${item.bRole === "lead" ? "Lead" : "Assist"}`
+                                : (item.aRole || item.bRole) === "lead"
+                                  ? "Lead"
+                                  : "Assist"}
+                          </span>
+                        </div>
+                      );
+                    })}
+
+                    {activeList.length > 8 && (
+                      <button
+                        type="button"
+                        onClick={() => setMatrixExpanded((v) => !v)}
+                        className="w-full min-h-[44px] rounded-xl border border-zinc-200 dark:border-white/10 text-xs font-medium text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/5 transition-colors cursor-pointer"
+                      >
+                        {matrixExpanded
+                          ? "Show fewer"
+                          : `Show all ${activeList.length} ${isSetterContext ? "sets" : "courses"}`}
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          })()}
         </div>
       )}
     </div>

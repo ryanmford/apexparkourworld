@@ -263,7 +263,7 @@ export const extractCoordinatesFromMapsUrl = (
   url: string | undefined,
 ): { lat: number; lng: number } | null => {
   if (!url) return null;
-  let decoded = url;
+  let decoded: string;
   try {
     decoded = decodeURIComponent(url);
   } catch {
@@ -1489,10 +1489,10 @@ export function computeAPWState(
         }
       }
 
-      let trackLevelBefore = 0;
-      let trackLevelAfter = 0;
-      let trackAbbr: "SPD" | "SKL" | "STL" = "SPD";
-      let currentHistory = speedHistory;
+      let trackLevelBefore: number;
+      let trackLevelAfter: number;
+      let trackAbbr: "SPD" | "SKL" | "STL";
+      let currentHistory: typeof speedHistory;
 
       if (run.track === "speed") {
         trackLevelBefore = speedHistory.length;
@@ -1654,7 +1654,6 @@ export function computeAPWState(
         setterCitySet.forEach((c) => citySet.add(c));
         setterCountrySet.forEach((c) => countrySet.add(c));
         if (latestSetTs > latestTs && latestSetDate) {
-          latestTs = latestSetTs;
           latestDateStr = latestSetDate;
         }
       }

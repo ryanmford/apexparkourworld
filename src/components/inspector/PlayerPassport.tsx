@@ -42,6 +42,8 @@ interface PlayerPassportProps {
     country?: string;
     city?: string;
     query?: string;
+    track?: "speed" | "skill";
+    cleared?: "cleared" | "uncleared";
   }) => void;
   onSelectAthlete: (athlete: Athlete, preferredSection?: ProfileSection) => void;
 }
@@ -56,7 +58,7 @@ export const PlayerPassport: React.FC<PlayerPassportProps> = ({
   onSelectAthlete,
 }) => {
   const openVideo = useAppStore((s) => s.openVideo);
-  const isCompareOpen = useAppStore((s) => s.isCompareOpen);
+  const pinnedAthleteSlug = useAppStore((s) => s.pinnedAthleteSlug);
   const setIsCompareOpen = useAppStore((s) => s.setIsCompareOpen);
   const setCompareOpponentSlug = useAppStore((s) => s.setCompareOpponentSlug);
 
@@ -302,22 +304,6 @@ export const PlayerPassport: React.FC<PlayerPassportProps> = ({
     });
   };
 
-  const toggleCompare = () => {
-    if (isCompareOpen) {
-      setIsCompareOpen(false);
-      setSearchParams(
-        (prev) => {
-          const next = new URLSearchParams(prev);
-          next.delete("compare");
-          return next;
-        },
-        { replace: true, preventScrollReset: true, state: location.state },
-      );
-    } else {
-      setIsCompareOpen(true);
-    }
-  };
-
   return (
     <div className="space-y-6">
       <PassportHeader
@@ -327,8 +313,6 @@ export const PlayerPassport: React.FC<PlayerPassportProps> = ({
         hasMappedSpots={hasMappedSpots}
         preferCoachReadout={preferCoachReadout}
         preferSetterReadout={preferSetterReadout}
-        isCompareOpen={isCompareOpen}
-        onToggleCompare={toggleCompare}
         onSelectTab={(tab) => setActiveTab(tab)}
         onViewOnMap={onViewOnMap}
       />
@@ -398,6 +382,7 @@ export const PlayerPassport: React.FC<PlayerPassportProps> = ({
             coachSummary={coachSummary}
             hasRuns={hasRuns}
             hasMappedSpots={hasMappedSpots}
+            isPinned={pinnedAthleteSlug === athlete.slug}
             detailsPending={detailsPending}
             detailError={detailError}
             onRetryDetail={onRetryDetail}

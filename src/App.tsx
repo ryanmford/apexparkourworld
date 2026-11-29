@@ -1,10 +1,10 @@
-import React, { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import React, { Suspense, lazy, startTransition, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
-import { Pin } from "lucide-react";
+import { Pin, Swords } from "lucide-react";
 import { syncThemeDom, useAppStore } from "./store/useAppStore";
 import { useDataStore } from "./store/useDataStore";
 import { fetchAthleteDetail, useAPWData } from "./hooks/useAPWData";
-import { cn, getAthleteDefaultSection } from "./lib/apw-utils";
+import { cn, getAthleteDefaultSection, scrollToTopSmooth } from "./lib/apw-utils";
 import { getStaticRouteTitle } from "./lib/apw-meta";
 import { APWHeader } from "./components/common/APWHeader";
 import { APWGlobalSearch } from "./components/common/APWGlobalSearch";
@@ -18,46 +18,52 @@ import { ErrorBoundary } from "./components/common/ErrorBoundary";
 import { LeaderboardSkeleton } from "./components/common/Skeletons";
 import type { Athlete, ProfileSection } from "./types";
 
-function lazyWithRetry<T extends React.ComponentType<any>>(
-  factory: () => Promise<{ default: T }>,
-) {
-  return lazy(async () => {
+async function retryImport<T>(factory: () => Promise<T>): Promise<T> {
+  try {
+    return await factory();
+  } catch (firstErr) {
+    await new Promise((resolve) => window.setTimeout(resolve, 350));
     try {
       return await factory();
-    } catch (firstErr) {
-      await new Promise((resolve) => window.setTimeout(resolve, 350));
-      try {
-        return await factory();
-      } catch {
-        throw firstErr;
-      }
+    } catch {
+      throw firstErr;
     }
-  });
+  }
 }
 
-const HomeView = lazyWithRetry(() =>
-  import("./components/views/HomeView").then((m) => ({ default: m.HomeView })),
+const HomeView = lazy(() =>
+  retryImport(() => import("./components/views/HomeView").then((m) => ({ default: m.HomeView }))),
 );
-const MapView = lazyWithRetry(() =>
-  import("./components/views/MapView").then((m) => ({ default: m.MapView })),
+const MapView = lazy(() =>
+  retryImport(() => import("./components/views/MapView").then((m) => ({ default: m.MapView }))),
 );
-const RankingsView = lazyWithRetry(() =>
-  import("./components/views/RankingsView").then((m) => ({ default: m.RankingsView })),
+const RankingsView = lazy(() =>
+  retryImport(() =>
+    import("./components/views/RankingsView").then((m) => ({ default: m.RankingsView })),
+  ),
 );
-const HOFView = lazyWithRetry(() =>
-  import("./components/views/HOFView").then((m) => ({ default: m.HOFView })),
+const HOFView = lazy(() =>
+  retryImport(() => import("./components/views/HOFView").then((m) => ({ default: m.HOFView }))),
 );
-const PlayerPassport = lazyWithRetry(() =>
-  import("./components/inspector/PlayerPassport").then((m) => ({ default: m.PlayerPassport })),
+const PlayerPassport = lazy(() =>
+  retryImport(() =>
+    import("./components/inspector/PlayerPassport").then((m) => ({ default: m.PlayerPassport })),
+  ),
 );
-const APWVideoModal = lazyWithRetry(() =>
-  import("./components/common/APWVideoModal").then((m) => ({ default: m.APWVideoModal })),
+const APWVideoModal = lazy(() =>
+  retryImport(() =>
+    import("./components/common/APWVideoModal").then((m) => ({ default: m.APWVideoModal })),
+  ),
 );
-const APWSubmitModal = lazyWithRetry(() =>
-  import("./components/common/APWSubmitModal").then((m) => ({ default: m.APWSubmitModal })),
+const APWSubmitModal = lazy(() =>
+  retryImport(() =>
+    import("./components/common/APWSubmitModal").then((m) => ({ default: m.APWSubmitModal })),
+  ),
 );
-const APWOnboarding = lazyWithRetry(() =>
-  import("./components/common/APWOnboarding").then((m) => ({ default: m.APWOnboarding })),
+const APWOnboarding = lazy(() =>
+  retryImport(() =>
+    import("./components/common/APWOnboarding").then((m) => ({ default: m.APWOnboarding })),
+  ),
 );
 
 interface ProfileHistoryItem {
@@ -105,6 +111,7 @@ export default function App() {
 
   const theme = useAppStore((s) => s.theme);
   const setSubmitModalOpen = useAppStore((s) => s.setIsSubmitModalOpen);
+  const isCompareOpen = useAppStore((s) => s.isCompareOpen);
   const setIsCompareOpen = useAppStore((s) => s.setIsCompareOpen);
   const setCompareOpponentSlug = useAppStore((s) => s.setCompareOpponentSlug);
   const lastRankingsMode = useAppStore((s) => s.lastRankingsMode);
@@ -365,6 +372,8 @@ export default function App() {
       country?: string;
       city?: string;
       query?: string;
+      track?: "speed" | "skill";
+      cleared?: "cleared" | "uncleared";
     }) => {
       setModalNav({ items: [], index: -1 });
       setIsCompareOpen(false);
@@ -374,6 +383,8 @@ export default function App() {
       if (params.country) searchParams.set("country", params.country);
       if (params.city) searchParams.set("city", params.city);
       if (params.query) searchParams.set("q", params.query);
+      if (params.track) searchParams.set("track", params.track);
+      if (params.cleared) searchParams.set("cleared", params.cleared);
       if (params.spotId) {
         const matchedSpot = spots.find((s) => s.id === params.spotId || s.slug === params.spotId);
         if (
@@ -381,7 +392,9 @@ export default function App() {
           !params.setterSlug &&
           !params.country &&
           !params.city &&
-          !params.query
+          !params.query &&
+          !params.track &&
+          !params.cleared
         ) {
           navigate(`/map/${encodeURIComponent(matchedSpot.slug)}`);
           return;
@@ -549,13 +562,18 @@ export default function App() {
         return;
       }
       const isSameTab = key === activeNavKey;
-      if (key === "home") navigate("/home");
-      else if (key === "map") navigate("/map");
-      else if (key === "rankings") navigate(`/${lastRankingsMode}`);
-      else if (key === "hof") navigate("/hof");
       if (isSameTab) {
-        window.scrollTo({ top: 0, behavior: "smooth" });
+        if (key !== "map") {
+          scrollToTopSmooth();
+        }
+        return;
       }
+      startTransition(() => {
+        if (key === "home") navigate("/home");
+        else if (key === "map") navigate("/map");
+        else if (key === "rankings") navigate(`/${lastRankingsMode}`);
+        else if (key === "hof") navigate("/hof");
+      });
     },
     [activeNavKey, lastRankingsMode, navigate, setSubmitModalOpen],
   );
@@ -580,7 +598,7 @@ export default function App() {
         </a>
 
         <APWHeader activeAthlete={activeAthlete} />
-        {activeNavKey !== "home" && !isMapView && (
+        {!isMapView && (
           <APWLiveTicker onSelectSlug={handleSelectSlug} onSelectSpot={handleSelectSpot} />
         )}
 
@@ -673,36 +691,75 @@ export default function App() {
         historyKey={profileMatch?.slug}
         headerActions={
           activeAthlete ? (
-            <button
-              type="button"
-              onClick={() =>
-                setPinnedAthleteSlug(
-                  pinnedAthleteSlug === activeAthlete.slug ? null : activeAthlete.slug,
-                )
-              }
-              aria-pressed={pinnedAthleteSlug === activeAthlete.slug}
-              aria-label={
-                pinnedAthleteSlug === activeAthlete.slug
-                  ? "Unpin profile"
-                  : "Pin as my profile"
-              }
-              title={
-                pinnedAthleteSlug === activeAthlete.slug
-                  ? "Pinned as your profile"
-                  : "Pin as your profile"
-              }
-              className={cn(
-                "min-h-[44px] min-w-[44px] sm:min-w-0 px-3 sm:px-3.5 rounded-xl inline-flex items-center justify-center gap-1.5 text-xs font-medium border transition-colors cursor-pointer",
-                pinnedAthleteSlug === activeAthlete.slug
-                  ? "border-zinc-900/40 dark:border-white/30 bg-zinc-900/10 dark:bg-white/10 text-zinc-950 dark:text-white"
-                  : "border-zinc-200 dark:border-white/10 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/10",
-              )}
-            >
-              <Pin className="w-3.5 h-3.5" aria-hidden="true" />
-              <span className="hidden sm:inline">
-                {pinnedAthleteSlug === activeAthlete.slug ? "Pinned" : "Pin"}
-              </span>
-            </button>
+            <>
+              <button
+                type="button"
+                onClick={() =>
+                  setPinnedAthleteSlug(
+                    pinnedAthleteSlug === activeAthlete.slug ? null : activeAthlete.slug,
+                  )
+                }
+                aria-pressed={pinnedAthleteSlug === activeAthlete.slug}
+                aria-label={
+                  pinnedAthleteSlug === activeAthlete.slug
+                    ? "Unpin profile"
+                    : "Pin as my profile"
+                }
+                title={
+                  pinnedAthleteSlug === activeAthlete.slug
+                    ? "Pinned as your profile"
+                    : "Pin as your profile"
+                }
+                className={cn(
+                  "min-h-[44px] min-w-[44px] sm:min-w-0 px-3 sm:px-3.5 rounded-xl inline-flex items-center justify-center gap-1.5 text-xs font-medium border transition-colors cursor-pointer",
+                  pinnedAthleteSlug === activeAthlete.slug
+                    ? "border-zinc-900/40 dark:border-white/35 bg-zinc-900/10 dark:bg-white/15 text-zinc-950 dark:text-white"
+                    : "border-zinc-200 dark:border-white/10 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/10",
+                )}
+              >
+                <Pin
+                  className="w-3.5 h-3.5"
+                  fill={pinnedAthleteSlug === activeAthlete.slug ? "currentColor" : "none"}
+                  aria-hidden="true"
+                />
+                <span className="hidden sm:inline">
+                  {pinnedAthleteSlug === activeAthlete.slug ? "Pinned" : "Pin"}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (isCompareOpen) {
+                    setIsCompareOpen(false);
+                    const nextParams = new URLSearchParams(location.search);
+                    if (nextParams.has("compare")) {
+                      nextParams.delete("compare");
+                      const qs = nextParams.toString();
+                      navigate(qs ? `${location.pathname}?${qs}` : location.pathname, {
+                        replace: true,
+                        state: location.state,
+                      });
+                    }
+                  } else {
+                    setIsCompareOpen(true);
+                  }
+                }}
+                aria-pressed={isCompareOpen}
+                aria-label={isCompareOpen ? "Hide comparison" : "Compare with another athlete"}
+                title={isCompareOpen ? "Hide head-to-head comparison" : "Compare head-to-head"}
+                className={cn(
+                  "min-h-[44px] min-w-[44px] sm:min-w-0 px-3 sm:px-3.5 rounded-xl inline-flex items-center justify-center gap-1.5 text-xs font-medium border transition-colors cursor-pointer",
+                  isCompareOpen
+                    ? "border-zinc-900/40 dark:border-white/35 bg-zinc-900/10 dark:bg-white/15 text-zinc-950 dark:text-white"
+                    : "border-zinc-200 dark:border-white/10 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/10",
+                )}
+              >
+                <Swords className="w-3.5 h-3.5" aria-hidden="true" />
+                <span className="hidden sm:inline">
+                  {isCompareOpen ? "Comparing" : "Compare"}
+                </span>
+              </button>
+            </>
           ) : undefined
         }
       >

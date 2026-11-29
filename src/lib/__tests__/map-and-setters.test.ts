@@ -5,6 +5,10 @@ import {
   type RawAPWPayloads,
 } from "../apw-compute";
 import {
+  buildBeltGoalPlan,
+  buildHeadToHeadCourseMatrix,
+  buildHeadToHeadSetterMatrix,
+  buildPassTargetSummary,
   doesRunMatchSpot,
   getCollidingSpotNameKeys,
   hydrateSnapshot,
@@ -16,7 +20,7 @@ import {
   describeSpot,
   resolveSpotLookup,
 } from "../apw-meta";
-import { buildAthleteOgSvg, buildSpotOgSvg } from "../apw-og";
+import { buildAthleteOgSvg, buildSpotOgSvg, getMapboxStaticSpotUrl } from "../apw-og";
 import { computeScopedSetterStatsMap } from "../../components/list/leaderboard/LeaderboardShared";
 import {
   CLUSTER_CLICK_MAX_ZOOM,
@@ -26,8 +30,10 @@ import {
   buildSpotsGeoJson,
   buildUserAccuracyGeoJson,
   computeClusterExtent,
+  countSpotsInViewport,
   formatDistance,
   haversineKm,
+  isSpotInViewportBounds,
   normalizeHeading,
   resolveClusterClickCamera,
   shortestAngleDelta,
@@ -582,3 +588,172 @@ describe("Spots cache fingerprint invalidation (#12)", () => {
     expect(fpUnmappedChanged).not.toBe(fpBase);
   });
 });
+
+describe("Mapbox static OG backdrops, viewport recovery, Belt Planner & H2H matrices", () => {
+  it("builds valid Mapbox static spot URLs and embeds satellite backdrop + attribution in Spot OG SVG", () => {
+    const spot = makeSpot({ lat: 40.015, lng: -105.2705 });
+    const url = getMapboxStaticSpotUrl(spot.lat, spot.lng, { token: "pk.test_token_123" });
+    expect(url).toContain("https://api.mapbox.com/styles/v1/mapbox/satellite-streets-v12/static/");
+    expect(url).toContain("-105.27050,40.01500,14,0/1200x630");
+    expect(url).toContain("access_token=pk.test_token_123");
+    expect(getMapboxStaticSpotUrl(spot.lat, spot.lng, { token: "" })).toBeNull();
+
+    const withBackdrop = buildSpotOgSvg(spot, "apexparkourworld.com", {
+      backdropDataUri: "data:image/jpeg;base64,AAAA",
+    });
+    expect(withBackdrop).toContain('href="data:image/jpeg;base64,AAAA"');
+    expect(withBackdrop).toContain("MAPBOX · OPENSTREETMAP");
+
+    const withoutBackdrop = buildSpotOgSvg(spot, "apexparkourworld.com");
+    expect(withoutBackdrop).not.toContain("MAPBOX · OPENSTREETMAP");
+  });
+
+  it("checks spot visibility in standard, full-globe, and antimeridian-crossing viewport bounds", () => {
+    const boulder = makeSpot({ id: "boulder", lat: 40.015, lng: -105.2705 });
+    const tokyo = makeSpot({ id: "tokyo", lat: 35.6762, lng: 139.6503 });
+    const honolulu = makeSpot({ id: "honolulu", lat: 21.3069, lng: -157.8583 });
+
+    const coloradoBounds = { west: -109, south: 37, east: -102, north: 41 };
+    expect(isSpotInViewportBounds(boulder, coloradoBounds)).toBe(true);
+    expect(isSpotInViewportBounds(tokyo, coloradoBounds)).toBe(false);
+    expect(countSpotsInViewport([boulder, tokyo, honolulu], coloradoBounds)).toBe(1);
+
+    // Antimeridian crossing: west = 130 (Asia), east = -140 (Hawaii)
+    const pacificBounds = { west: 130, south: 15, east: -140, north: 45 };
+    expect(isSpotInViewportBounds(tokyo, pacificBounds)).toBe(true);
+    expect(isSpotInViewportBounds(honolulu, pacificBounds)).toBe(true);
+    expect(isSpotInViewportBounds(boulder, pacificBounds)).toBe(false);
+    expect(countSpotsInViewport([boulder, tokyo, honolulu], pacificBounds)).toBe(2);
+
+    // Null bounds treat all spots as visible
+    expect(countSpotsInViewport([boulder, tokyo, honolulu], null)).toBe(3);
+  });
+
+  it("computes Belt Goal Plans with exact run deltas and milestone audit thresholds", () => {
+    const zeroToYellow = buildBeltGoalPlan(0, 10);
+    expect(zeroToYellow.runsNeeded).toBe(10);
+    expect(zeroToYellow.currentTier.label).toBe("Zero");
+    expect(zeroToYellow.targetTier.label).toBe("Yellow");
+    expect(zeroToYellow.milestoneLevels).toEqual([1, 10]);
+
+    const whiteToRed = buildBeltGoalPlan(4, 30);
+    expect(whiteToRed.runsNeeded).toBe(26);
+    expect(whiteToRed.milestoneLevels).toEqual([10, 20, 30]);
+
+    const alreadyAtTarget = buildBeltGoalPlan(25, 20);
+    expect(alreadyAtTarget.runsNeeded).toBe(0);
+    expect(alreadyAtTarget.milestoneLevels).toEqual([]);
+  });
+
+  it("partitions Head-to-Head course/setter matrices and computes To Tie / To Pass targets", () => {
+    const baseAthlete = (overrides: Partial<Athlete>): Athlete => ({
+      id: "a",
+      slug: "a",
+      name: "Alice Alpha",
+      searchKey: "alice alpha",
+      gender: "women",
+      runs: [],
+      audits: [],
+      speedRuns: 0,
+      skillRuns: 0,
+      styleRuns: 0,
+      totalRuns: 0,
+      level: 0,
+      speedLevel: 0,
+      skillLevel: 0,
+      styleLevel: 0,
+      uniqueCities: 0,
+      uniqueCountries: 0,
+      cities: [],
+      countries: [],
+      ...overrides,
+    });
+
+    const alice = baseAthlete({
+      id: "alice",
+      slug: "alice",
+      name: "Alice Alpha",
+      speedLevel: 8,
+      skillLevel: 5,
+      totalRuns: 13,
+      runs: [
+        { id: "r1", track: "speed", date: "2026-01-01", timestamp: 1, course: "Central Plaza", location: "Boulder, USA", city: "Boulder", country: "USA" },
+        { id: "r2", track: "speed", date: "2026-01-05", timestamp: 2, course: "Central Plaza", location: "Boulder, USA", city: "Boulder", country: "USA" },
+        { id: "r3", track: "skill", date: "2026-01-06", timestamp: 3, course: "Rail Line", location: "Denver, USA", city: "Denver", country: "USA" },
+      ],
+      setterCourses: [
+        { spotId: "s1", track: "speed", name: "Civic Sprint", city: "Boulder", country: "USA", flag: "🇺🇸", dateSet: "2026-01-01", role: "lead", timestamp: 1 },
+        { spotId: "s2", track: "skill", name: "Alice Rail", city: "Denver", country: "USA", flag: "🇺🇸", dateSet: "2026-01-02", role: "lead", timestamp: 2 },
+      ],
+      setterStats: {
+        totalSets: 2,
+        leadSets: 2,
+        assistSets: 0,
+        speedSets: 1,
+        skillSets: 1,
+        speedLeadSets: 1,
+        skillLeadSets: 1,
+        uniqueCities: 2,
+        uniqueCountries: 1,
+        cities: ["Boulder", "Denver"],
+        countries: ["USA"],
+      },
+    });
+
+    const bob = baseAthlete({
+      id: "bob",
+      slug: "bob",
+      name: "Bob Beta",
+      speedLevel: 10,
+      skillLevel: 5,
+      totalRuns: 15,
+      runs: [
+        { id: "b1", track: "speed", date: "2026-01-02", timestamp: 1, course: "Central Plaza!", location: "Boulder, USA", city: "Boulder", country: "USA" },
+        { id: "b2", track: "style", date: "2026-01-07", timestamp: 2, course: "Paris Flow", location: "Paris, France", city: "Paris", country: "France" },
+      ],
+      setterCourses: [
+        { spotId: "s1", track: "speed", name: "Civic Sprint", city: "Boulder", country: "USA", flag: "🇺🇸", dateSet: "2026-01-01", role: "assist", timestamp: 1 },
+        { spotId: "s3", track: "speed", name: "Bob Loop", city: "Paris", country: "France", flag: "🇫🇷", dateSet: "2026-01-03", role: "lead", timestamp: 3 },
+      ],
+      setterStats: {
+        totalSets: 2,
+        leadSets: 1,
+        assistSets: 1,
+        speedSets: 2,
+        skillSets: 0,
+        speedLeadSets: 1,
+        skillLeadSets: 0,
+        uniqueCities: 2,
+        uniqueCountries: 2,
+        cities: ["Boulder", "Paris"],
+        countries: ["France", "USA"],
+      },
+    });
+
+    const courseMatrix = buildHeadToHeadCourseMatrix(alice, bob);
+    expect(courseMatrix.shared).toHaveLength(1);
+    expect(courseMatrix.shared[0].course).toBe("Central Plaza");
+    expect(courseMatrix.shared[0].aCount).toBe(2);
+    expect(courseMatrix.shared[0].bCount).toBe(1);
+    expect(courseMatrix.onlyA.map((c) => c.course)).toEqual(["Rail Line"]);
+    expect(courseMatrix.onlyB.map((c) => c.course)).toEqual(["Paris Flow"]);
+
+    const setterMatrix = buildHeadToHeadSetterMatrix(alice, bob);
+    expect(setterMatrix.shared).toHaveLength(1);
+    expect(setterMatrix.shared[0].aRole).toBe("lead");
+    expect(setterMatrix.shared[0].bRole).toBe("assist");
+    expect(setterMatrix.onlyA.map((s) => s.name)).toEqual(["Alice Rail"]);
+    expect(setterMatrix.onlyB.map((s) => s.name)).toEqual(["Bob Loop"]);
+
+    const targets = buildPassTargetSummary(alice, bob);
+    const totalTarget = targets.find((t) => t.id === "total")!;
+    expect(totalTarget.status).toBe("behind");
+    expect(totalTarget.toTie).toBe(2);
+    expect(totalTarget.toPass).toBe(3);
+
+    const skillTarget = targets.find((t) => t.id === "skill")!;
+    expect(skillTarget.status).toBe("tied");
+    expect(skillTarget.toPass).toBe(1);
+  });
+});
+

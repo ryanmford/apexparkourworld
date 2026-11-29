@@ -1,4 +1,4 @@
-import React, { useCallback, useDeferredValue, useEffect, useId, useMemo, useRef, useState } from "react";
+import React, { startTransition, useCallback, useDeferredValue, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   ArrowRight,
@@ -73,6 +73,7 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({ onSelectAthlet
   const dialogRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const optionRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const keyboardNavRef = useRef(false);
   const listboxId = useId();
 
   const handleClose = useCallback(() => {
@@ -99,7 +100,8 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({ onSelectAthlet
       if (isModK) {
         if (!isOpen && hasBlockingModalForSearch()) return;
         e.preventDefault();
-        setIsOpen(!isOpen);
+        if (isOpen) handleClose();
+        else setIsOpen(true);
         return;
       }
 
@@ -110,7 +112,7 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({ onSelectAthlet
     };
     window.addEventListener("keydown", handleGlobalShortcut);
     return () => window.removeEventListener("keydown", handleGlobalShortcut);
-  }, [isOpen, setIsOpen]);
+  }, [handleClose, isOpen, setIsOpen]);
 
   useEffect(() => {
     if (isOpen) {
@@ -199,7 +201,7 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({ onSelectAthlet
           actionIcon: MapIcon,
           actionRun: () => {
             handleClose();
-            navigate("/map");
+            startTransition(() => navigate("/map"));
           },
         },
         {
@@ -210,7 +212,7 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({ onSelectAthlet
           actionIcon: Users,
           actionRun: () => {
             handleClose();
-            navigate("/players");
+            startTransition(() => navigate("/players"));
           },
         },
         {
@@ -221,7 +223,7 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({ onSelectAthlet
           actionIcon: MapPin,
           actionRun: () => {
             handleClose();
-            navigate("/setters");
+            startTransition(() => navigate("/setters"));
           },
         },
         {
@@ -232,7 +234,7 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({ onSelectAthlet
           actionIcon: Medal,
           actionRun: () => {
             handleClose();
-            navigate("/coaches");
+            startTransition(() => navigate("/coaches"));
           },
         },
         {
@@ -243,7 +245,7 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({ onSelectAthlet
           actionIcon: Trophy,
           actionRun: () => {
             handleClose();
-            navigate("/hof");
+            startTransition(() => navigate("/hof"));
           },
         },
         {
@@ -554,6 +556,8 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({ onSelectAthlet
   }, [deferredQuery, items.length, isOpen]);
 
   useEffect(() => {
+    if (!keyboardNavRef.current) return;
+    keyboardNavRef.current = false;
     if (activeIndex >= 0 && optionRefs.current[activeIndex]) {
       optionRefs.current[activeIndex]?.scrollIntoView({ block: "nearest" });
     }
@@ -575,9 +579,11 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({ onSelectAthlet
 
     if (e.key === "ArrowDown") {
       e.preventDefault();
+      keyboardNavRef.current = true;
       setActiveIndex((prev) => (prev + 1) % items.length);
     } else if (e.key === "ArrowUp") {
       e.preventDefault();
+      keyboardNavRef.current = true;
       setActiveIndex((prev) => (prev <= 0 ? items.length - 1 : prev - 1));
     } else if (e.key === "Enter" && activeIndex >= 0 && items[activeIndex]) {
       e.preventDefault();

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { Home, MapPin, Plus, Trophy, Users } from "lucide-react";
 import { cn } from "../../lib/apw-utils";
+import { preloadRouteChunk } from "../../lib/route-preload";
 import { useAppStore } from "../../store/useAppStore";
 
 export type APWNavKey = "home" | "map" | "submit" | "rankings" | "hof";
@@ -23,13 +24,15 @@ const NAV_ITEMS: Array<{
   { id: "hof", label: "Hall of Fame", shortLabel: "HOF", icon: Trophy },
 ];
 
-export const APWNavDock: React.FC<APWNavDockProps> = ({ activeKey, onSelect }) => {
+export const APWNavDock = React.memo<APWNavDockProps>(({ activeKey, onSelect }) => {
   const [isCompact, setIsCompact] = useState(false);
   const [isKeyboardOpen, setIsKeyboardOpen] = useState(false);
+  const [optimisticKey, setOptimisticKey] = useState<APWNavKey | null>(null);
   const isMapInspectorOpen = useAppStore((s) => s.isMapInspectorOpen);
 
-  // Expand dock gracefully whenever switching top-level views
+  // Sync optimistic tab state & expand dock gracefully whenever switching top-level views
   useEffect(() => {
+    setOptimisticKey(null);
     setIsCompact(false);
   }, [activeKey]);
 
@@ -67,7 +70,7 @@ export const APWNavDock: React.FC<APWNavDockProps> = ({ activeKey, onSelect }) =
     };
   }, []);
 
-  // Scroll-driven compact transform (strictly compositor-only, zero layout thrash)
+  // Scroll-driven compact transform (compositor-only, calm 150px hysteresis matching Speed/Skill Run)
   useEffect(() => {
     const getScrollTop = () =>
       Math.max(
@@ -84,9 +87,9 @@ export const APWNavDock: React.FC<APWNavDockProps> = ({ activeKey, onSelect }) =
       ticking = true;
       window.requestAnimationFrame(() => {
         const y = getScrollTop();
-        if (y > lastY + 4 && y > 80) {
+        if (y > lastY + 6 && y > 150) {
           setIsCompact(true);
-        } else if (y < lastY - 8 || y < 60) {
+        } else if (y < lastY - 10 || y < 150) {
           setIsCompact(false);
         }
         lastY = y;
@@ -98,19 +101,20 @@ export const APWNavDock: React.FC<APWNavDockProps> = ({ activeKey, onSelect }) =
     return () => window.removeEventListener("scroll", handleScroll);
   }, []);
 
-  const activeIndex = NAV_ITEMS.findIndex((item) => item.id === activeKey);
-  const showSlidingIndicator = activeIndex >= 0 && activeKey !== "submit";
+  const displayKey = optimisticKey ?? activeKey;
+  const activeIndex = NAV_ITEMS.findIndex((item) => item.id === displayKey);
+  const showSlidingIndicator = activeIndex >= 0 && displayKey !== "submit";
   const hideDock = isKeyboardOpen || isMapInspectorOpen;
 
   return (
     <div
       aria-hidden={hideDock}
       className={cn(
-        "md:hidden fixed left-1/2 -translate-x-1/2 z-[75] px-4 w-full max-w-[392px] pointer-events-none flex justify-center items-center transition-[transform,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] will-change-transform",
+        "apw-nav-dock-shell md:hidden fixed left-1/2 -translate-x-1/2 z-[75] px-4 w-full max-w-[392px] pointer-events-none flex justify-center items-center transition-[transform,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] will-change-transform",
         hideDock
           ? "translate-y-24 opacity-0"
           : isCompact
-            ? "translate-y-2 scale-[0.92] opacity-95"
+            ? "translate-y-1.5 scale-[0.94] opacity-95"
             : "translate-y-0 scale-100 opacity-100",
       )}
       style={{
@@ -123,11 +127,11 @@ export const APWNavDock: React.FC<APWNavDockProps> = ({ activeKey, onSelect }) =
           className="relative w-full rounded-full border backdrop-blur-2xl p-1 bg-white/80 border-black/[0.07] shadow-[0_20px_40px_rgba(0,0,0,0.12)] dark:bg-zinc-900/75 dark:border-white/10 dark:shadow-[0_20px_40px_rgba(0,0,0,0.55)]"
         >
           <div className="relative w-full grid grid-cols-5 items-center">
-            {/* Spring-curved sliding glass active pill */}
+            {/* Compositor-only spring-matched sliding active pill */}
             <span
               aria-hidden="true"
               className={cn(
-                "pointer-events-none absolute top-0 bottom-0 left-0 w-1/5 rounded-full transition-[transform,opacity] duration-300 ease-[cubic-bezier(0.32,1.18,0.45,1)] will-change-transform bg-black/[0.06] shadow-[inset_0_1px_1px_rgba(0,0,0,0.03)] dark:bg-white/[0.10] dark:shadow-[inset_0_1px_1px_rgba(255,255,255,0.07),0_0_12px_rgba(255,255,255,0.04)]",
+                "apw-nav-pill pointer-events-none absolute top-0 bottom-0 left-0 w-1/5 rounded-full will-change-transform bg-black/[0.06] shadow-[inset_0_1px_1px_rgba(0,0,0,0.03)] dark:bg-white/[0.10] dark:shadow-[inset_0_1px_1px_rgba(255,255,255,0.07),0_0_12px_rgba(255,255,255,0.04)]",
                 showSlidingIndicator ? "opacity-100" : "opacity-0",
               )}
               style={{
@@ -138,47 +142,51 @@ export const APWNavDock: React.FC<APWNavDockProps> = ({ activeKey, onSelect }) =
             {NAV_ITEMS.map((item) => {
               const Icon = item.icon;
               const isSubmit = item.id === "submit";
-              const active = activeKey === item.id;
+              const active = displayKey === item.id;
 
               return (
                 <button
                   key={item.id}
                   type="button"
-                  onClick={() => onSelect(item.id)}
+                  onPointerEnter={() => preloadRouteChunk(item.id)}
+                  onTouchStart={() => preloadRouteChunk(item.id)}
+                  onFocus={() => preloadRouteChunk(item.id)}
+                  onClick={() => {
+                    if (!isSubmit && item.id !== activeKey) {
+                      setOptimisticKey(item.id);
+                    }
+                    onSelect(item.id);
+                  }}
                   tabIndex={hideDock ? -1 : undefined}
                   aria-label={item.label}
                   title={item.label}
                   aria-current={active ? "page" : undefined}
                   style={{ WebkitTapHighlightColor: "transparent" }}
                   className={cn(
-                    "group relative flex flex-col items-center justify-center gap-0.5 w-full min-w-[44px] h-[52px] rounded-full outline-none cursor-pointer transition-transform duration-200 active:scale-[0.88]",
+                    "group relative flex flex-col items-center justify-center gap-0.5 w-full min-w-[44px] h-[52px] rounded-full outline-none cursor-pointer transition-transform duration-150 ease-out active:scale-[0.92]",
                     active ? "z-20" : "z-10",
                   )}
                 >
                   {isSubmit ? (
-                    <span className="w-9 h-9 rounded-full bg-zinc-950 text-white dark:bg-white dark:text-zinc-950 inline-flex items-center justify-center shadow-sm transition-transform duration-200 group-active:rotate-90">
+                    <span className="w-9 h-9 rounded-full bg-zinc-950 text-white dark:bg-white dark:text-zinc-950 inline-flex items-center justify-center shadow-sm transition-transform duration-150 ease-out group-active:scale-95">
                       <Icon size={20} strokeWidth={2.5} />
                     </span>
                   ) : (
                     <>
                       <span
                         className={cn(
-                          "inline-flex items-center justify-center pointer-events-none transition-colors duration-200",
+                          "apw-nav-icon inline-flex items-center justify-center pointer-events-none transition-[transform,color] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)]",
                           active
-                            ? "text-zinc-950 dark:text-white"
-                            : "text-zinc-500 dark:text-zinc-400 group-hover:text-zinc-800 dark:group-hover:text-zinc-200",
+                            ? "-translate-y-[1px] text-zinc-950 dark:text-white"
+                            : "translate-y-0 text-zinc-500 dark:text-zinc-400 group-hover:text-zinc-800 dark:group-hover:text-zinc-200",
                         )}
                       >
-                        <Icon
-                          size={19}
-                          strokeWidth={active ? 2.4 : 1.9}
-                          className={cn(active && "apw-nav-icon-active")}
-                        />
+                        <Icon size={19} strokeWidth={active ? 2.4 : 1.9} />
                       </span>
                       {item.shortLabel && (
                         <span
                           className={cn(
-                            "text-[10px] font-medium leading-none transition-colors",
+                            "text-[10px] font-medium leading-none transition-colors duration-200",
                             active
                               ? "text-zinc-950 dark:text-white"
                               : "text-zinc-500 dark:text-zinc-400",
@@ -197,4 +205,6 @@ export const APWNavDock: React.FC<APWNavDockProps> = ({ activeKey, onSelect }) =
       </div>
     </div>
   );
-};
+});
+
+APWNavDock.displayName = "APWNavDock";

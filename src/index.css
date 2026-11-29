@@ -120,8 +120,16 @@ html:not(.dark) ::selection {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .apw-marquee-root .ticker-edge-mask {
+    overflow-x: auto;
+    mask-image: none;
+    -webkit-mask-image: none;
+  }
   .apw-marquee-track {
     animation: none;
+  }
+  .apw-marquee-track > [aria-hidden="true"] {
+    display: none;
   }
 }
 
@@ -158,39 +166,66 @@ html:not(.dark) ::selection {
 }
 
 .apw-backdrop-in {
-  animation: apw-fade-in 150ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: apw-fade-in 150ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
 }
 
 .apw-dialog-in {
-  animation: apw-dialog-in 170ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: apw-dialog-in 170ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
 }
 
 .apw-sheet-in {
-  animation: apw-sheet-in 180ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: apw-sheet-in 180ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
 }
 
-@keyframes apw-nav-pop {
-  0% {
-    transform: scale(0.84);
-  }
-  55% {
-    transform: scale(1.14);
-  }
-  100% {
-    transform: scale(1.04);
-  }
+/* Unified Apex bottom nav sliding pill: matches stiffness 500, damping 35, mass 0.8 (zeta = 0.875) */
+.apw-nav-pill {
+  transition-property: transform, opacity;
+  transition-duration: 320ms, 200ms;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1), ease-out;
 }
 
-.apw-nav-icon-active {
-  animation: apw-nav-pop 320ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+@supports (transition-timing-function: linear(0, 1)) {
+  .apw-nav-pill {
+    transition-duration: 340ms, 200ms;
+    transition-timing-function:
+      linear(
+        0,
+        0.0705,
+        0.2207,
+        0.3899,
+        0.547,
+        0.6785,
+        0.7813,
+        0.8577,
+        0.9118,
+        0.9486,
+        0.9726,
+        0.9874,
+        0.996,
+        1.0006,
+        1.0027,
+        1.0034,
+        1.0033,
+        1.0028,
+        1.0022,
+        1.0017,
+        1
+      ),
+      ease-out;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .apw-backdrop-in,
   .apw-dialog-in,
-  .apw-sheet-in,
-  .apw-nav-icon-active {
+  .apw-sheet-in {
     animation: none;
+  }
+
+  .apw-nav-pill,
+  .apw-nav-dock-shell,
+  .apw-nav-icon {
+    transition-duration: 0.01ms !important;
   }
 }
 

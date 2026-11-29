@@ -5,13 +5,16 @@ import { useAppStore } from "../../store/useAppStore";
 import { useOnlineStatus } from "../../hooks/useOnlineStatus";
 import { useUserLocation } from "../../hooks/useUserLocation";
 import {
+  cn,
   doesRunMatchSpot,
   getCollidingSpotNameKeys,
+  getNextBeltTarget,
   normalizeForSearch,
   normalizeSpotKey,
   parseUtcDateTimestamp,
 } from "../../lib/apw-utils";
 import { APWEmptyState } from "../common/APWEmptyState";
+import { BeltMark } from "../common/BeltMark";
 import { MapCanvas, type MapCanvasHandle } from "./map/MapCanvas";
 import { MapTopBar } from "./map/MapTopBar";
 import { MapListView } from "./map/MapListView";
@@ -23,6 +26,7 @@ import {
   buildSelectedGeoJson,
   buildSpotsGeoJson,
   buildUserAccuracyGeoJson,
+  countSpotsInViewport,
   haversineKm,
   readStoredBasemap,
   type BasemapStyle,
@@ -32,6 +36,7 @@ import {
   type LocationFollowMode,
   type MapDisplayMode,
   type TrackFilter,
+  type ViewportBounds,
 } from "./map/map-utils";
 import type { Athlete, ProfileSection, SpotRecord } from "../../types";
 
@@ -90,6 +95,7 @@ export const MapView: React.FC<MapViewProps> = ({ onSelectAthlete }) => {
   const [mapInitError, setMapInitError] = useState<string | null>(null);
   const [mapReady, setMapReady] = useState(false);
   const [retryEpoch, setRetryEpoch] = useState(0);
+  const [viewportBounds, setViewportBounds] = useState<ViewportBounds | null>(null);
 
   const canUseInteractiveMap = HAS_VALID_MAPBOX_TOKEN && !mapInitError && (isOnline || mapReady);
 
@@ -774,6 +780,51 @@ export const MapView: React.FC<MapViewProps> = ({ onSelectAthlete }) => {
     setterParam || countryFilter !== "all" || cityFilter !== "all" || deferredQuery.trim(),
   );
 
+  const inViewCount = useMemo(
+    () => countSpotsInViewport(filteredSpots, viewportBounds),
+    [filteredSpots, viewportBounds],
+  );
+
+  const beltRadar = useMemo(() => {
+    if (!pinnedAthlete || spots.length === 0) return null;
+    let unclearedSpeed = 0;
+    let unclearedSkill = 0;
+    for (const s of spots) {
+      if (clearedSpotIdSet.has(s.id)) continue;
+      if (s.track === "speed") unclearedSpeed += 1;
+      else unclearedSkill += 1;
+    }
+    const speedTarget = getNextBeltTarget(pinnedAthlete.speedLevel);
+    const skillTarget = getNextBeltTarget(pinnedAthlete.skillLevel);
+    return {
+      speedTarget,
+      skillTarget,
+      unclearedSpeed,
+      unclearedSkill,
+    };
+  }, [clearedSpotIdSet, pinnedAthlete, spots]);
+
+  const handleToggleBeltRadarFilter = useCallback(
+    (track: "speed" | "skill") => {
+      const isAlreadyActive = trackFilter === track && clearedFilter === "uncleared";
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          if (isAlreadyActive) {
+            next.delete("track");
+            next.delete("cleared");
+          } else {
+            next.set("track", track);
+            next.set("cleared", "uncleared");
+          }
+          return next;
+        },
+        { replace: true },
+      );
+    },
+    [clearedFilter, setSearchParams, trackFilter],
+  );
+
   return (
     <div className="relative w-full h-[calc(100dvh-3.5rem-var(--safe-top))] sm:h-[calc(100dvh-4rem-var(--safe-top))] overflow-hidden bg-[#fafafa] dark:bg-[#030303]">
       <div className="sr-only" role="status" aria-live="polite">
@@ -812,6 +863,7 @@ export const MapView: React.FC<MapViewProps> = ({ onSelectAthlete }) => {
         onNearMe={handleNearMe}
         onSelectSpot={handleSelectSpot}
         onOpenStackedPicker={handleOpenStackedPicker}
+        onViewportBoundsChange={setViewportBounds}
       />
 
       {/* Loading / Error State Overlay */}
@@ -911,6 +963,100 @@ export const MapView: React.FC<MapViewProps> = ({ onSelectAthlete }) => {
                 className="min-h-[44px] px-2 font-semibold text-zinc-950 dark:text-white underline cursor-pointer"
               >
                 Reset
+              </button>
+            </div>
+          </div>
+        )}
+
+      {/* Empty Viewport Recovery Banner when matching spots exist off-screen */}
+      {viewMode === "map" &&
+        mapReady &&
+        !isLoading &&
+        !isAnyDrawerOpen &&
+        filteredSpots.length > 0 &&
+        inViewCount === 0 && (
+          <div
+            className="pointer-events-none absolute inset-x-0 z-[25] flex justify-center px-4"
+            style={{ top: topBarHeight + 12 }}
+          >
+            <div className="pointer-events-auto inline-flex items-center gap-2.5 pl-3.5 pr-1 py-1 min-h-[48px] rounded-2xl border border-zinc-200 dark:border-white/15 bg-white/95 dark:bg-zinc-950/95 shadow-lg text-xs text-zinc-700 dark:text-zinc-300">
+              <span className="font-mono tabular-nums font-medium">0 spots in view</span>
+              <button
+                type="button"
+                onClick={() => mapCanvasRef.current?.fitToSpots(filteredSpots)}
+                className="min-h-[44px] px-3 rounded-xl bg-zinc-950 text-white dark:bg-white dark:text-zinc-950 font-semibold hover:opacity-90 active:scale-[0.98] transition-all cursor-pointer"
+              >
+                Zoom to {filteredSpots.length}{" "}
+                {filteredSpots.length === 1 ? "match" : "matches"}
+              </button>
+            </div>
+          </div>
+        )}
+
+      {/* Pinned Athlete Belt Radar Strip */}
+      {viewMode === "map" &&
+        beltRadar &&
+        !isAnyDrawerOpen &&
+        !isLoading &&
+        spots.length > 0 && (
+          <div className="pointer-events-none fixed md:absolute inset-x-0 bottom-[calc(5.25rem+var(--safe-bottom))] md:bottom-4 z-[24] flex justify-center px-3">
+            <div className="pointer-events-auto inline-flex items-center gap-1 p-1 rounded-2xl border border-zinc-200/90 dark:border-white/15 bg-white/95 dark:bg-[#09090b]/95 shadow-xl max-w-full md:max-w-[calc(100%-13rem)] overflow-x-auto no-scrollbar">
+              <button
+                type="button"
+                onClick={() => handleToggleBeltRadarFilter("speed")}
+                aria-pressed={trackFilter === "speed" && clearedFilter === "uncleared"}
+                title="Filter to uncleared Speed spots"
+                className={cn(
+                  "inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-[40px] px-2.5 rounded-xl text-[11px] font-medium whitespace-nowrap transition-colors cursor-pointer",
+                  trackFilter === "speed" && clearedFilter === "uncleared"
+                    ? "bg-blue-500/15 text-blue-700 dark:text-blue-300 ring-1 ring-blue-500/40"
+                    : "text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/10",
+                )}
+              >
+                <span className="w-1.5 h-1.5 rounded-full bg-blue-500 shrink-0" aria-hidden="true" />
+                <BeltMark
+                  level={
+                    beltRadar.speedTarget.isMax
+                      ? 100
+                      : beltRadar.speedTarget.nextThreshold
+                  }
+                  size="xs"
+                />
+                <span className="font-mono tabular-nums">
+                  {beltRadar.speedTarget.isMax
+                    ? `Ether · ${beltRadar.unclearedSpeed} open`
+                    : `${beltRadar.speedTarget.remaining} to ${beltRadar.speedTarget.nextTier.label} · ${beltRadar.unclearedSpeed} open`}
+                </span>
+              </button>
+
+              <span className="h-4 w-px bg-zinc-200 dark:bg-white/10 shrink-0" aria-hidden="true" />
+
+              <button
+                type="button"
+                onClick={() => handleToggleBeltRadarFilter("skill")}
+                aria-pressed={trackFilter === "skill" && clearedFilter === "uncleared"}
+                title="Filter to uncleared Skill spots"
+                className={cn(
+                  "inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-[40px] px-2.5 rounded-xl text-[11px] font-medium whitespace-nowrap transition-colors cursor-pointer",
+                  trackFilter === "skill" && clearedFilter === "uncleared"
+                    ? "bg-purple-500/15 text-purple-700 dark:text-purple-300 ring-1 ring-purple-500/40"
+                    : "text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/10",
+                )}
+              >
+                <span className="w-1.5 h-1.5 rounded-full bg-purple-500 shrink-0" aria-hidden="true" />
+                <BeltMark
+                  level={
+                    beltRadar.skillTarget.isMax
+                      ? 100
+                      : beltRadar.skillTarget.nextThreshold
+                  }
+                  size="xs"
+                />
+                <span className="font-mono tabular-nums">
+                  {beltRadar.skillTarget.isMax
+                    ? `Ether · ${beltRadar.unclearedSkill} open`
+                    : `${beltRadar.skillTarget.remaining} to ${beltRadar.skillTarget.nextTier.label} · ${beltRadar.unclearedSkill} open`}
+                </span>
               </button>
             </div>
           </div>

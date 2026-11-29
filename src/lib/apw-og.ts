@@ -159,7 +159,7 @@ export function buildAthleteOgSvg(
   const badgeColor = showFoundationsPill ? "#4ade80" : "#a1a1aa";
   const badgeBorder = showFoundationsPill ? "#166534" : "#27272a";
 
-  let boxesSvg = "";
+  let boxesSvg: string;
 
   if (isCoachFocus && athlete.coaching) {
     const tracks = [
@@ -292,15 +292,109 @@ export function buildAthleteOgSvg(
 </svg>`;
 }
 
+const MAX_SPOT_BACKDROP_CACHE = 400;
+const spotBackdropCache = new Map<string, string | null>();
+let loggedMissingMapboxOgToken = false;
+
+export function getMapboxOgToken(): string {
+  const token = (
+    process.env.MAPBOX_SERVER_TOKEN ||
+    process.env.VITE_MAPBOX_ACCESS_TOKEN ||
+    process.env.VITE_MAPBOX_TOKEN ||
+    process.env.MAPBOX_ACCESS_TOKEN ||
+    ""
+  ).trim();
+  return token;
+}
+
+export function getMapboxStaticSpotUrl(
+  lat: number,
+  lng: number,
+  options?: { token?: string; style?: string; zoom?: number; width?: number; height?: number },
+): string | null {
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+  if (lat < -90 || lat > 90 || lng < -180 || lng > 180) return null;
+  const token = (options?.token ?? getMapboxOgToken()).trim();
+  if (!token) return null;
+  const rawStyle = (
+    options?.style ||
+    process.env.MAPBOX_OG_STYLE ||
+    "mapbox/satellite-streets-v12"
+  )
+    .trim()
+    .replace(/^mapbox:\/\/styles\//i, "")
+    .replace(/^\/+|\/+$/g, "");
+  const safeStyle = /^[a-z0-9_-]+\/[a-z0-9_-]+$/i.test(rawStyle)
+    ? rawStyle
+    : "mapbox/satellite-streets-v12";
+  const zoom = options?.zoom ?? 14;
+  const width = options?.width ?? 1200;
+  const height = options?.height ?? 630;
+  return `https://api.mapbox.com/styles/v1/${safeStyle}/static/${lng.toFixed(5)},${lat.toFixed(5)},${zoom},0/${width}x${height}?attribution=false&logo=false&access_token=${encodeURIComponent(token)}`;
+}
+
+export async function fetchMapboxSpotBackdropDataUri(
+  spot: Pick<SpotRecord, "lat" | "lng">,
+  options?: { timeoutMs?: number },
+): Promise<string | null> {
+  if (!Number.isFinite(spot.lat) || !Number.isFinite(spot.lng)) return null;
+  const token = getMapboxOgToken();
+  if (!token) {
+    if (!loggedMissingMapboxOgToken) {
+      loggedMissingMapboxOgToken = true;
+    }
+    return null;
+  }
+
+  const cacheKey = `${spot.lat.toFixed(4)},${spot.lng.toFixed(4)}`;
+  if (spotBackdropCache.has(cacheKey)) {
+    const cached = spotBackdropCache.get(cacheKey) ?? null;
+    spotBackdropCache.delete(cacheKey);
+    spotBackdropCache.set(cacheKey, cached);
+    return cached;
+  }
+
+  const url = getMapboxStaticSpotUrl(spot.lat, spot.lng, { token });
+  if (!url) return null;
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), options?.timeoutMs ?? 4500);
+  try {
+    const res = await fetch(url, { signal: controller.signal });
+    if (!res.ok) {
+      return null;
+    }
+    const contentType = res.headers.get("content-type") || "image/jpeg";
+    if (!contentType.startsWith("image/")) {
+      return null;
+    }
+    const buf = Buffer.from(await res.arrayBuffer());
+    if (buf.length < 512) return null;
+    const dataUri = `data:${contentType.split(";")[0]};base64,${buf.toString("base64")}`;
+    if (spotBackdropCache.size >= MAX_SPOT_BACKDROP_CACHE) {
+      const oldest = spotBackdropCache.keys().next().value;
+      if (oldest !== undefined) spotBackdropCache.delete(oldest);
+    }
+    spotBackdropCache.set(cacheKey, dataUri);
+    return dataUri;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export function buildSpotOgSvg(
   spot: SpotRecord,
   siteHost = "apexparkourworld.com",
+  options?: { backdropDataUri?: string | null },
 ): string {
   const cleanHost = siteHost.replace(/^https?:\/\//i, "").replace(/\/+$/, "") || "apexparkourworld.com";
   const isSpeed = spot.track === "speed";
   const accentHex = isSpeed ? "#3b82f6" : "#a855f7";
   const badgeBg = isSpeed ? "#0d1829" : "#1a1026";
   const badgeLabel = isSpeed ? "SPEED COURSE" : "SKILL CHALLENGE";
+  const hasBackdrop = Boolean(options?.backdropDataUri);
 
   const cleanName = truncateText(stripEmojiForSvg(spot.name) || spot.name, 28);
   const nameFontSize = cleanName.length > 22 ? 52 : cleanName.length > 16 ? 60 : 68;
@@ -342,22 +436,25 @@ export function buildSpotOgSvg(
       fontSize: setterSummary.length > 16 ? 30 : 38,
       border: accentHex,
       bg: badgeBg,
+      fillOpacity: hasBackdrop ? "0.86" : "1",
     },
     {
       label: secondaryMetric.label,
       value: secondaryValue,
       sub: truncateText(secondaryMetric.sub, 26),
       fontSize: secondaryValue.length > 10 ? 36 : secondaryValue.length > 7 ? 44 : 52,
-      border: "#27272a",
-      bg: "#030303",
+      border: hasBackdrop ? "#3f3f46" : "#27272a",
+      bg: "#09090b",
+      fillOpacity: hasBackdrop ? "0.84" : "1",
     },
     {
       label: "DATE SET",
       value: dateValue,
       sub: `${spot.lat.toFixed(4)}, ${spot.lng.toFixed(4)}`,
       fontSize: dateValue.length > 10 ? 34 : 40,
-      border: "#27272a",
-      bg: "#030303",
+      border: hasBackdrop ? "#3f3f46" : "#27272a",
+      bg: "#09090b",
+      fillOpacity: hasBackdrop ? "0.84" : "1",
     },
   ];
 
@@ -371,7 +468,7 @@ export function buildSpotOgSvg(
       const x = startX + idx * (boxW + gap);
       return `
         <g transform="translate(${x}, ${y})">
-          <rect width="${boxW}" height="184" rx="18" fill="${c.bg}" stroke="${c.border}" stroke-width="2.5" />
+          <rect width="${boxW}" height="184" rx="18" fill="${c.bg}" fill-opacity="${c.fillOpacity}" stroke="${c.border}" stroke-width="2.5" />
           <text x="28" y="44" fill="#a1a1aa" font-family="${DISPLAY_FONT_FAMILY}" font-size="15" font-weight="700" letter-spacing="2.2">${escapeXml(c.label)}</text>
           <text x="28" y="118" fill="#ffffff" font-family="${idx === 0 ? DISPLAY_FONT_FAMILY : "JetBrains Mono, DejaVu Sans Mono, monospace"}" font-size="${c.fontSize}" font-weight="700">${escapeXml(c.value)}</text>
           <text x="28" y="160" fill="#a1a1aa" font-family="JetBrains Mono, DejaVu Sans Mono, monospace" font-size="14" font-weight="700" letter-spacing="1.4">${escapeXml(c.sub)}</text>
@@ -381,26 +478,50 @@ export function buildSpotOgSvg(
     .join("");
 
   const routePath = `${cleanHost}/map/${spot.slug}`;
+  const footerRight = hasBackdrop ? "MAPBOX · OPENSTREETMAP" : "GLOBAL SPOT MAP";
+
+  const backdropSvg =
+    hasBackdrop && options?.backdropDataUri
+      ? `
+  <defs>
+    <clipPath id="spot-card-clip">
+      <rect x="28" y="28" width="1144" height="574" rx="28" />
+    </clipPath>
+    <linearGradient id="spot-scrim" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#030303" stop-opacity="0.86" />
+      <stop offset="45%" stop-color="#030303" stop-opacity="0.62" />
+      <stop offset="100%" stop-color="#030303" stop-opacity="0.92" />
+    </linearGradient>
+  </defs>
+  <g clip-path="url(#spot-card-clip)">
+    <image href="${options.backdropDataUri}" x="28" y="28" width="1144" height="574" preserveAspectRatio="xMidYMid slice" />
+    <rect x="28" y="28" width="1144" height="574" fill="url(#spot-scrim)" />
+    <circle cx="998" cy="210" r="18" fill="${accentHex}" fill-opacity="0.22" />
+    <circle cx="998" cy="210" r="7" fill="${accentHex}" stroke="#ffffff" stroke-width="2.5" />
+  </g>
+  <rect x="28" y="28" width="1144" height="574" rx="28" fill="none" stroke="#3f3f46" stroke-width="2" />`
+      : `
+  <rect x="28" y="28" width="1144" height="574" rx="28" fill="#09090b" stroke="#27272a" stroke-width="2" />`;
 
   return `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
   <rect width="1200" height="630" fill="#030303" />
-  <rect x="28" y="28" width="1144" height="574" rx="28" fill="#09090b" stroke="#27272a" stroke-width="2" />
+  ${backdropSvg}
   <rect x="72" y="28" width="1056" height="4" rx="2" fill="${accentHex}" />
 
   <text x="72" y="96" fill="#ffffff" font-family="${DISPLAY_FONT_FAMILY}" font-size="20" font-weight="700" letter-spacing="3.2">APEX PARKOUR WORLD</text>
-  <rect x="868" y="66" width="260" height="40" rx="20" fill="${badgeBg}" stroke="${accentHex}" stroke-width="1.5" />
+  <rect x="868" y="66" width="260" height="40" rx="20" fill="${badgeBg}" fill-opacity="${hasBackdrop ? "0.9" : "1"}" stroke="${accentHex}" stroke-width="1.5" />
   <text x="998" y="92" text-anchor="middle" fill="${accentHex}" font-family="JetBrains Mono, DejaVu Sans Mono, monospace" font-size="14" font-weight="700" letter-spacing="1.6">${escapeXml(badgeLabel)}</text>
 
-  <line x1="72" y1="126" x2="1128" y2="126" stroke="#27272a" stroke-width="1.5" />
+  <line x1="72" y1="126" x2="1128" y2="126" stroke="${hasBackdrop ? "#3f3f46" : "#27272a"}" stroke-width="1.5" />
 
   <text x="72" y="216" fill="#ffffff" font-family="${DISPLAY_FONT_FAMILY}" font-size="${nameFontSize}" font-weight="700">${escapeXml(cleanName)}</text>
-  <text x="72" y="264" fill="#a1a1aa" font-family="JetBrains Mono, DejaVu Sans Mono, monospace" font-size="18" font-weight="600" letter-spacing="1.2">${escapeXml(locationText)}</text>
+  <text x="72" y="264" fill="#d4d4d8" font-family="JetBrains Mono, DejaVu Sans Mono, monospace" font-size="18" font-weight="600" letter-spacing="1.2">${escapeXml(locationText)}</text>
 
   ${boxesSvg}
 
-  <line x1="72" y1="534" x2="1128" y2="534" stroke="#27272a" stroke-width="1.5" />
-  <text x="72" y="572" fill="#71717a" font-family="JetBrains Mono, DejaVu Sans Mono, monospace" font-size="15" font-weight="600">${escapeXml(truncateText(routePath, 58))}</text>
-  <text x="1128" y="572" text-anchor="end" fill="#71717a" font-family="${DISPLAY_FONT_FAMILY}" font-size="15" font-weight="600" letter-spacing="1.4">GLOBAL SPOT MAP</text>
+  <line x1="72" y1="534" x2="1128" y2="534" stroke="${hasBackdrop ? "#3f3f46" : "#27272a"}" stroke-width="1.5" />
+  <text x="72" y="572" fill="#a1a1aa" font-family="JetBrains Mono, DejaVu Sans Mono, monospace" font-size="15" font-weight="600">${escapeXml(truncateText(routePath, 58))}</text>
+  <text x="1128" y="572" text-anchor="end" fill="#a1a1aa" font-family="${DISPLAY_FONT_FAMILY}" font-size="14" font-weight="600" letter-spacing="1.4">${escapeXml(footerRight)}</text>
 </svg>`;
 }
 

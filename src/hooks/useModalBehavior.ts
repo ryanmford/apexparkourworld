@@ -91,7 +91,11 @@ export function useModalBehavior(
       if (e.key === "Tab" && containerRef?.current) {
         const focusables = Array.from(
           containerRef.current.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR),
-        ).filter((el) => el.offsetParent !== null);
+        ).filter(
+          (el) =>
+            el.getClientRects().length > 0 &&
+            window.getComputedStyle(el).visibility !== "hidden",
+        );
 
         if (focusables.length === 0) {
           e.preventDefault();

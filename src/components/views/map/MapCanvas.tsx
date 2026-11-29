@@ -44,6 +44,7 @@ import {
   type SpotFeatureCollection,
   type UserAccuracyGeoJson,
   type UserLocationState,
+  type ViewportBounds,
 } from "./map-utils";
 
 export interface MapCanvasHandle {
@@ -53,6 +54,7 @@ export interface MapCanvasHandle {
     options?: { bearing?: number; pitch?: number },
   ) => void;
   focusUserLocation: (loc: UserLocationState, mode: LocationFollowMode) => void;
+  fitToSpots: (spots: SpotRecord[]) => void;
   scheduleFlyToSpot: (spotId: string) => void;
   clearFitTracking: () => void;
   teardownMap: () => void;
@@ -87,6 +89,7 @@ interface MapCanvasProps {
   onNearMe: () => void;
   onSelectSpot: (spot: SpotRecord | null) => void;
   onOpenStackedPicker: (spots: SpotRecord[]) => void;
+  onViewportBoundsChange?: (bounds: ViewportBounds) => void;
 }
 
 const createHoverPopupNode = (spot: SpotRecord, stackCount = 1): HTMLDivElement => {
@@ -223,6 +226,7 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
       onNearMe,
       onSelectSpot,
       onOpenStackedPicker,
+      onViewportBoundsChange,
     },
     ref,
   ) => {
@@ -352,6 +356,50 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
             essential: true,
           });
         },
+        fitToSpots: (targets: SpotRecord[]) => {
+          const map = mapRef.current;
+          const mapboxgl = mapboxModuleRef.current;
+          if (!map || targets.length === 0) return;
+          if (targets.length === 1) {
+            map.flyTo({
+              center: [targets[0].lng, targets[0].lat],
+              zoom: 12,
+              padding: getFlyToPadding(false),
+              duration: 650,
+              essential: true,
+            });
+            return;
+          }
+          const extent = computeClusterExtent(targets.map((s) => [s.lng, s.lat] as const));
+          if (extent?.type === "point") {
+            map.flyTo({
+              center: extent.center,
+              zoom: 13.5,
+              padding: getFlyToPadding(false),
+              duration: 650,
+              essential: true,
+            });
+            return;
+          }
+          if (extent?.type === "bounds" && mapboxgl) {
+            map.fitBounds([extent.sw, extent.ne], {
+              padding: getFlyToPadding(false),
+              maxZoom: 12,
+              duration: 650,
+              essential: true,
+            });
+            return;
+          }
+          map.flyTo({
+            center: DEFAULT_CENTER,
+            zoom: DEFAULT_ZOOM,
+            pitch: 0,
+            bearing: 0,
+            padding: { top: 0, bottom: 0, left: 0, right: 0 },
+            duration: 650,
+            essential: true,
+          });
+        },
         scheduleFlyToSpot: (spotId: string) => {
           pendingFlySpotIdRef.current = spotId;
           lastFocusedSpotRef.current = "";
@@ -380,6 +428,7 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
       getFlyToPadding,
       onSelectSpot,
       onOpenStackedPicker,
+      onViewportBoundsChange,
     });
     latestDataRef.current = {
       spotsGeoJson,
@@ -396,6 +445,7 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
       getFlyToPadding,
       onSelectSpot,
       onOpenStackedPicker,
+      onViewportBoundsChange,
     };
 
     const syncPovConeTransform = useCallback((map: MapboxMap, heading: number | null) => {
@@ -801,6 +851,19 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
           hoverPopup?.remove();
         };
 
+        const emitViewportBounds = () => {
+          const cb = latestDataRef.current.onViewportBoundsChange;
+          if (!mapInstance || !cb) return;
+          const b = mapInstance.getBounds();
+          if (!b) return;
+          cb({
+            west: b.getWest(),
+            south: b.getSouth(),
+            east: b.getEast(),
+            north: b.getNorth(),
+          });
+        };
+
         mapInstance.on("style.load", () => {
           if (styleLoadTimeoutRef.current !== null) {
             window.clearTimeout(styleLoadTimeoutRef.current);
@@ -809,6 +872,7 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
           if (mapInstance && !cancelled) {
             syncMapLayers(mapInstance);
             onMapReadyChange(true);
+            emitViewportBounds();
           }
         });
 
@@ -871,7 +935,7 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
             }
           }
 
-          let matchedSpots: SpotRecord[] = [];
+          const matchedSpots: SpotRecord[] = [];
           let closestPinDistSq = Number.POSITIVE_INFINITY;
           if (pointLayers.length > 0) {
             const rPin = isCoarse ? 18 : 12;
@@ -1085,6 +1149,8 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
         mapInstance.on("rotate", syncCameraCompass);
         mapInstance.on("pitch", syncCameraCompass);
         mapInstance.on("zoomstart", hideHoverPopup);
+        mapInstance.on("moveend", emitViewportBounds);
+        mapInstance.on("zoomend", emitViewportBounds);
 
         mapRef.current = mapInstance;
       };

@@ -5,6 +5,7 @@ import type { CoachCertSummary } from "../../../lib/apw-utils";
 import { APWActivityChart } from "../APWActivityChart";
 import { APWLocationsCard } from "../APWLocationsCard";
 import { BeltMark, FoundationsMark } from "../../common/BeltMark";
+import { PassportGoalPlanner } from "./PassportGoalPlanner";
 import type { Athlete, Track } from "../../../types";
 
 interface PassportOverviewTabProps {
@@ -12,6 +13,7 @@ interface PassportOverviewTabProps {
   coachSummary: CoachCertSummary | null;
   hasRuns: boolean;
   hasMappedSpots?: boolean;
+  isPinned?: boolean;
   detailsPending: boolean;
   detailError?: string | null;
   onRetryDetail?: () => void;
@@ -22,7 +24,10 @@ interface PassportOverviewTabProps {
     setterSlug?: string;
     spotId?: string;
     country?: string;
+    city?: string;
     query?: string;
+    track?: "speed" | "skill";
+    cleared?: "cleared" | "uncleared";
   }) => void;
 }
 
@@ -31,6 +36,7 @@ export const PassportOverviewTab: React.FC<PassportOverviewTabProps> = ({
   coachSummary,
   hasRuns,
   hasMappedSpots = false,
+  isPinned = false,
   detailsPending,
   detailError,
   onRetryDetail,
@@ -309,6 +315,16 @@ export const PassportOverviewTab: React.FC<PassportOverviewTabProps> = ({
             )}
           </div>
         </div>
+      )}
+
+      {/* Interactive Next Belt & Cert Planner */}
+      {(hasRuns || coaching) && (
+        <PassportGoalPlanner
+          athlete={athlete}
+          coachSummary={coachSummary}
+          isPinned={isPinned}
+          onViewOnMap={onViewOnMap}
+        />
       )}
 
       {/* Monthly Activity Chart */}

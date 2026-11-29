@@ -2,7 +2,8 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { ArrowUpRight, Check, ChevronDown, Moon, Plus, Search, Sun } from "lucide-react";
 import { useAppStore } from "../../store/useAppStore";
-import { CONFIG, buildSisterAppUrl, cn, getSearchShortcutLabel } from "../../lib/apw-utils";
+import { CONFIG, buildSisterAppUrl, cn, getSearchShortcutLabel, scrollToTopSmooth } from "../../lib/apw-utils";
+import { preloadRouteChunk, type PreloadableRouteKey } from "../../lib/route-preload";
 import { PWAInstallButton } from "./PWAInstallButton";
 import type { Athlete } from "../../types";
 
@@ -29,7 +30,7 @@ export const APWHeader: React.FC<APWHeaderProps> = ({ activeAthlete }) => {
 
   useEffect(() => {
     if (!switcherOpen) return;
-    const handlePointerDown = (e: MouseEvent) => {
+    const handlePointerDown = (e: PointerEvent) => {
       if (switcherRef.current && !switcherRef.current.contains(e.target as Node)) {
         setSwitcherOpen(false);
       }
@@ -61,10 +62,10 @@ export const APWHeader: React.FC<APWHeaderProps> = ({ activeAthlete }) => {
         items[items.length - 1]?.focus();
       }
     };
-    document.addEventListener("mousedown", handlePointerDown);
+    document.addEventListener("pointerdown", handlePointerDown);
     document.addEventListener("keydown", handleKeyDown);
     return () => {
-      document.removeEventListener("mousedown", handlePointerDown);
+      document.removeEventListener("pointerdown", handlePointerDown);
       document.removeEventListener("keydown", handleKeyDown);
     };
   }, [switcherOpen]);
@@ -114,12 +115,14 @@ export const APWHeader: React.FC<APWHeaderProps> = ({ activeAthlete }) => {
     <header className="sticky top-0 z-[60] w-full border-b border-zinc-200/80 dark:border-white/[0.07] bg-white/90 dark:bg-zinc-950/85 backdrop-blur-xl pt-[var(--safe-top)]">
       <div className="max-w-6xl mx-auto px-4 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-3 sm:gap-6">
         {/* Zone 1: Brand Wordmark + Ecosystem Switcher */}
-        <div ref={switcherRef} className="relative flex items-center gap-0.5 shrink-0">
+        <div ref={switcherRef} className="relative flex items-center gap-1.5 shrink-0">
           <Link
             to="/home"
+            onPointerEnter={() => preloadRouteChunk("home")}
+            onTouchStart={() => preloadRouteChunk("home")}
             onClick={() => {
               if (location.pathname === "/" || location.pathname === "/home") {
-                window.scrollTo({ top: 0, behavior: "smooth" });
+                scrollToTopSmooth();
               }
             }}
             className="font-display font-bold tracking-tight text-sm sm:text-base uppercase text-zinc-950 dark:text-white whitespace-nowrap shrink-0 hover:opacity-80 transition-opacity py-2"
@@ -130,10 +133,24 @@ export const APWHeader: React.FC<APWHeaderProps> = ({ activeAthlete }) => {
             ref={triggerRef}
             type="button"
             onClick={() => setSwitcherOpen((open) => !open)}
+            onKeyDown={(e) => {
+              if (e.key === "ArrowDown" && !switcherOpen) {
+                e.preventDefault();
+                setSwitcherOpen(true);
+                window.requestAnimationFrame(() => {
+                  menuRef.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
+                });
+              }
+            }}
             aria-label="Switch Apex app"
             aria-expanded={switcherOpen}
             aria-haspopup="menu"
-            className="min-w-[44px] min-h-[44px] rounded-xl inline-flex items-center justify-center text-zinc-500 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors cursor-pointer"
+            className={cn(
+              "min-w-[44px] min-h-[44px] rounded-xl inline-flex items-center justify-center transition-colors cursor-pointer",
+              switcherOpen
+                ? "bg-zinc-100 dark:bg-white/10 text-zinc-950 dark:text-white"
+                : "text-zinc-500 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/10",
+            )}
           >
             <ChevronDown
               className={cn(
@@ -147,57 +164,28 @@ export const APWHeader: React.FC<APWHeaderProps> = ({ activeAthlete }) => {
             <div
               ref={menuRef}
               role="menu"
-              aria-label="Apex Ecosystem"
-              className="apw-dialog-in absolute left-0 top-full mt-2 w-72 rounded-2xl border border-zinc-200 dark:border-white/12 bg-white dark:bg-zinc-950 shadow-2xl p-2 z-[90]"
+              aria-label="Apex Apps"
+              className="apw-dialog-in absolute left-0 top-full mt-2 w-64 rounded-2xl border border-zinc-200 dark:border-white/12 bg-white dark:bg-zinc-950 shadow-2xl p-1.5 z-[90]"
             >
-              <div className="px-2.5 pt-1 pb-2 font-mono text-[11px] font-semibold uppercase tracking-[0.12em] text-zinc-500 dark:text-zinc-400">
-                Apex Ecosystem
+              <div className="px-2.5 pt-1 pb-1.5 font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-zinc-500 dark:text-zinc-400">
+                APEX APPS
               </div>
-
-              <a
-                href={hqUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                role="menuitem"
-                onClick={() => setSwitcherOpen(false)}
-                className="w-full min-h-[48px] px-2.5 py-2 rounded-xl hover:bg-zinc-100/80 dark:hover:bg-white/[0.05] flex items-center justify-between gap-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950/30 dark:focus-visible:ring-white/30"
-              >
-                <div className="flex items-center gap-3 min-w-0">
-                  <span
-                    className="w-1 h-7 rounded-full bg-zinc-950 dark:bg-white shrink-0"
-                    aria-hidden="true"
-                  />
-                  <div className="min-w-0">
-                    <div className="font-display text-xs font-bold uppercase tracking-tight text-zinc-950 dark:text-white truncate">
-                      APEX MOVEMENT
-                    </div>
-                    <div className="text-xs text-zinc-500 dark:text-zinc-400 truncate">
-                      Coaching collective, mentorship &amp; hub
-                    </div>
-                  </div>
-                </div>
-                <ArrowUpRight className="w-3.5 h-3.5 text-zinc-400 shrink-0" aria-hidden="true" />
-              </a>
 
               <button
                 type="button"
                 role="menuitem"
+                aria-current="page"
                 onClick={() => setSwitcherOpen(false)}
-                className="mt-1 w-full min-h-[48px] px-2.5 py-2 rounded-xl bg-zinc-100/90 dark:bg-white/[0.07] flex items-center justify-between gap-3 text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950/30 dark:focus-visible:ring-white/30"
+                className="w-full min-h-[44px] px-2.5 py-2 rounded-xl bg-zinc-100/90 dark:bg-white/[0.08] flex items-center justify-between gap-2.5 text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950/30 dark:focus-visible:ring-white/30"
               >
-                <div className="flex items-center gap-3 min-w-0">
+                <div className="flex items-center gap-2.5 min-w-0">
                   <span
-                    className="w-1 h-7 rounded-full bg-zinc-950 dark:bg-white shrink-0"
+                    className="w-1 h-4 rounded-full bg-zinc-950 dark:bg-white shrink-0"
                     aria-hidden="true"
                   />
-                  <div className="min-w-0">
-                    <div className="font-display text-xs font-bold uppercase tracking-tight text-zinc-950 dark:text-white truncate">
-                      APEX PARKOUR WORLD
-                    </div>
-                    <div className="text-xs text-zinc-500 dark:text-zinc-400 truncate">
-                      Global Career &amp; Belt Ledger
-                    </div>
-                  </div>
+                  <span className="font-display text-xs font-bold uppercase tracking-tight text-zinc-950 dark:text-white truncate">
+                    APEX PARKOUR WORLD
+                  </span>
                 </div>
                 <Check className="w-4 h-4 text-zinc-900 dark:text-white shrink-0" aria-hidden="true" />
               </button>
@@ -208,23 +196,25 @@ export const APWHeader: React.FC<APWHeaderProps> = ({ activeAthlete }) => {
                 rel="noopener noreferrer"
                 role="menuitem"
                 onClick={() => setSwitcherOpen(false)}
-                className="mt-1 w-full min-h-[48px] px-2.5 py-2 rounded-xl hover:bg-zinc-100/80 dark:hover:bg-white/[0.05] flex items-center justify-between gap-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950/30 dark:focus-visible:ring-white/30"
+                className="mt-0.5 w-full min-h-[44px] px-2.5 py-2 rounded-xl hover:bg-zinc-100/80 dark:hover:bg-white/[0.06] flex items-center justify-between gap-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950/30 dark:focus-visible:ring-white/30"
               >
-                <div className="flex items-center gap-3 min-w-0">
+                <div className="flex items-center gap-2.5 min-w-0">
                   <span
-                    className="w-1 h-7 rounded-full bg-[#3b82f6] shrink-0"
+                    className="w-1 h-4 rounded-full bg-[#3b82f6] shrink-0"
                     aria-hidden="true"
                   />
-                  <div className="min-w-0">
-                    <div className="font-display text-xs font-bold uppercase tracking-tight text-zinc-950 dark:text-white truncate">
-                      APEX SPEED RUN
-                    </div>
-                    <div className="text-xs text-zinc-500 dark:text-zinc-400 truncate">
-                      {hasSpeedProfile ? "View on Speed Run" : "Timed Courses & Speed Map"}
-                    </div>
-                  </div>
+                  <span className="font-display text-xs font-bold uppercase tracking-tight text-zinc-950 dark:text-white truncate">
+                    APEX SPEED RUN
+                  </span>
                 </div>
-                <ArrowUpRight className="w-3.5 h-3.5 text-zinc-400 shrink-0" aria-hidden="true" />
+                <span className="inline-flex items-center gap-1 shrink-0">
+                  {hasSpeedProfile && (
+                    <span className="font-mono text-[10px] font-semibold text-blue-600 dark:text-blue-400">
+                      Profile
+                    </span>
+                  )}
+                  <ArrowUpRight className="w-3.5 h-3.5 text-zinc-400 shrink-0" aria-hidden="true" />
+                </span>
               </a>
 
               <a
@@ -233,21 +223,43 @@ export const APWHeader: React.FC<APWHeaderProps> = ({ activeAthlete }) => {
                 rel="noopener noreferrer"
                 role="menuitem"
                 onClick={() => setSwitcherOpen(false)}
-                className="mt-1 w-full min-h-[48px] px-2.5 py-2 rounded-xl hover:bg-zinc-100/80 dark:hover:bg-white/[0.05] flex items-center justify-between gap-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950/30 dark:focus-visible:ring-white/30"
+                className="mt-0.5 w-full min-h-[44px] px-2.5 py-2 rounded-xl hover:bg-zinc-100/80 dark:hover:bg-white/[0.06] flex items-center justify-between gap-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950/30 dark:focus-visible:ring-white/30"
               >
-                <div className="flex items-center gap-3 min-w-0">
+                <div className="flex items-center gap-2.5 min-w-0">
                   <span
-                    className="w-1 h-7 rounded-full bg-[#a855f7] shrink-0"
+                    className="w-1 h-4 rounded-full bg-[#a855f7] shrink-0"
                     aria-hidden="true"
                   />
-                  <div className="min-w-0">
-                    <div className="font-display text-xs font-bold uppercase tracking-tight text-zinc-950 dark:text-white truncate">
-                      APEX SKILL RUN
-                    </div>
-                    <div className="text-xs text-zinc-500 dark:text-zinc-400 truncate">
-                      {hasSkillProfile ? "View on Skill Run" : "Skill Challenges & Send Map"}
-                    </div>
-                  </div>
+                  <span className="font-display text-xs font-bold uppercase tracking-tight text-zinc-950 dark:text-white truncate">
+                    APEX SKILL RUN
+                  </span>
+                </div>
+                <span className="inline-flex items-center gap-1 shrink-0">
+                  {hasSkillProfile && (
+                    <span className="font-mono text-[10px] font-semibold text-purple-600 dark:text-purple-400">
+                      Profile
+                    </span>
+                  )}
+                  <ArrowUpRight className="w-3.5 h-3.5 text-zinc-400 shrink-0" aria-hidden="true" />
+                </span>
+              </a>
+
+              <a
+                href={hqUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                role="menuitem"
+                onClick={() => setSwitcherOpen(false)}
+                className="mt-0.5 w-full min-h-[44px] px-2.5 py-2 rounded-xl hover:bg-zinc-100/80 dark:hover:bg-white/[0.06] flex items-center justify-between gap-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950/30 dark:focus-visible:ring-white/30"
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <span
+                    className="w-1 h-4 rounded-full bg-zinc-400 dark:bg-zinc-500 shrink-0"
+                    aria-hidden="true"
+                  />
+                  <span className="font-display text-xs font-bold uppercase tracking-tight text-zinc-950 dark:text-white truncate">
+                    APEX MOVEMENT
+                  </span>
                 </div>
                 <ArrowUpRight className="w-3.5 h-3.5 text-zinc-400 shrink-0" aria-hidden="true" />
               </a>
@@ -263,19 +275,29 @@ export const APWHeader: React.FC<APWHeaderProps> = ({ activeAthlete }) => {
               <Link
                 key={link.key}
                 to={link.to}
+                onPointerEnter={() => preloadRouteChunk(link.key as PreloadableRouteKey)}
+                onTouchStart={() => preloadRouteChunk(link.key as PreloadableRouteKey)}
+                onFocus={() => preloadRouteChunk(link.key as PreloadableRouteKey)}
                 onClick={() => {
                   if (active) {
-                    window.scrollTo({ top: 0, behavior: "smooth" });
+                    scrollToTopSmooth();
                   }
                 }}
                 aria-current={active ? "page" : undefined}
-                className={`text-sm whitespace-nowrap shrink-0 transition-colors ${
+                className={cn(
+                  "relative py-2 text-sm whitespace-nowrap shrink-0 transition-colors",
                   active
                     ? "text-zinc-950 dark:text-white font-semibold"
-                    : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white"
-                }`}
+                    : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white",
+                )}
               >
                 {link.label}
+                {active && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute inset-x-0 bottom-0 h-[2px] rounded-full bg-zinc-950 dark:bg-white"
+                  />
+                )}
               </Link>
             );
           })}
@@ -304,6 +326,8 @@ export const APWHeader: React.FC<APWHeaderProps> = ({ activeAthlete }) => {
 
           <button
             type="button"
+            onPointerEnter={() => preloadRouteChunk("submit")}
+            onFocus={() => preloadRouteChunk("submit")}
             onClick={() => setSubmitModalOpen(true)}
             className="hidden md:inline-flex items-center gap-1.5 min-h-[44px] px-4 rounded-xl bg-zinc-950 text-white dark:bg-white dark:text-zinc-950 text-xs font-semibold hover:opacity-90 active:scale-95 transition-all whitespace-nowrap shrink-0 cursor-pointer"
           >

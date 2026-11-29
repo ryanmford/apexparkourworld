@@ -24,6 +24,7 @@ import {
   buildAthleteOgSvg,
   buildGlobalOgSvg,
   buildSpotOgSvg,
+  fetchMapboxSpotBackdropDataUri,
   renderSvgToPng,
 } from "./src/lib/apw-og.ts";
 import type { Athlete, ComputedAPWState, SpotRecord } from "./src/types.ts";
@@ -481,13 +482,11 @@ async function buildFreshSnapshot(forceMemberRefresh = false): Promise<SnapshotC
 
   // Pre-warm the default Home OG PNG on the next tick so social crawlers hit warm cache
   setImmediate(() => {
-    try {
-      getCachedOgPng("view:home", entry.directory.etag, () =>
-        renderSvgToPng(buildGlobalOgSvg(entry.data, "home", CANONICAL_SITE_HOST)),
-      );
-    } catch {
+    void getCachedOgPngAsync("view:home", entry.directory.etag, async () =>
+      renderSvgToPng(buildGlobalOgSvg(entry.data, "home", CANONICAL_SITE_HOST)),
+    ).catch(() => {
       // non-fatal warm-up error
-    }
+    });
   });
 
   return entry;
@@ -542,10 +541,16 @@ const MAX_OG_CACHE_BYTES = 25 * 1024 * 1024;
 let ogCacheEtag = "";
 let ogCacheBytes = 0;
 const ogPngCache = new Map<string, Buffer>();
+const inflightOgPng = new Map<string, Promise<Buffer>>();
 
-function getCachedOgPng(key: string, currentEtag: string, build: () => Buffer): Buffer {
+async function getCachedOgPngAsync(
+  key: string,
+  currentEtag: string,
+  build: () => Promise<Buffer>,
+): Promise<Buffer> {
   if (currentEtag && currentEtag !== ogCacheEtag) {
     ogPngCache.clear();
+    inflightOgPng.clear();
     ogCacheBytes = 0;
     ogCacheEtag = currentEtag;
   }
@@ -557,20 +562,32 @@ function getCachedOgPng(key: string, currentEtag: string, build: () => Buffer): 
     return hit;
   }
 
-  const png = build();
-  while (
-    ogPngCache.size > 0 &&
-    (ogPngCache.size >= MAX_OG_CACHE || ogCacheBytes + png.length > MAX_OG_CACHE_BYTES)
-  ) {
-    const oldestKey = ogPngCache.keys().next().value;
-    if (!oldestKey) break;
-    const evicted = ogPngCache.get(oldestKey);
-    if (evicted) ogCacheBytes = Math.max(0, ogCacheBytes - evicted.length);
-    ogPngCache.delete(oldestKey);
-  }
-  ogPngCache.set(key, png);
-  ogCacheBytes += png.length;
-  return png;
+  const pending = inflightOgPng.get(key);
+  if (pending) return pending;
+
+  const task = build()
+    .then((png) => {
+      if (currentEtag && currentEtag !== ogCacheEtag) return png;
+      while (
+        ogPngCache.size > 0 &&
+        (ogPngCache.size >= MAX_OG_CACHE || ogCacheBytes + png.length > MAX_OG_CACHE_BYTES)
+      ) {
+        const oldestKey = ogPngCache.keys().next().value;
+        if (!oldestKey) break;
+        const evicted = ogPngCache.get(oldestKey);
+        if (evicted) ogCacheBytes = Math.max(0, ogCacheBytes - evicted.length);
+        ogPngCache.delete(oldestKey);
+      }
+      ogPngCache.set(key, png);
+      ogCacheBytes += png.length;
+      return png;
+    })
+    .finally(() => {
+      inflightOgPng.delete(key);
+    });
+
+  inflightOgPng.set(key, task);
+  return task;
 }
 
 // Per-athlete compressed response LRU cache (invalidated when snapshot ETag changes)
@@ -1018,12 +1035,14 @@ async function startServer() {
           ? `ath:${athlete.slug}:${preferredType}`
           : `view:${safeView}`;
 
-      const png = getCachedOgPng(cacheKey, currentEtag, () => {
-        const svg = spot
-          ? buildSpotOgSvg(spot, siteHost)
-          : athlete
-            ? buildAthleteOgSvg(athlete, preferredType, siteHost)
-            : buildGlobalOgSvg(cache.data, safeView, siteHost);
+      const png = await getCachedOgPngAsync(cacheKey, currentEtag, async () => {
+        if (spot) {
+          const backdropDataUri = await fetchMapboxSpotBackdropDataUri(spot);
+          return renderSvgToPng(buildSpotOgSvg(spot, siteHost, { backdropDataUri }));
+        }
+        const svg = athlete
+          ? buildAthleteOgSvg(athlete, preferredType, siteHost)
+          : buildGlobalOgSvg(cache.data, safeView, siteHost);
         return renderSvgToPng(svg);
       });
 

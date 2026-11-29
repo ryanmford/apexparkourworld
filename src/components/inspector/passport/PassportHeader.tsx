@@ -5,7 +5,6 @@ import {
   Map as MapIcon,
   MapPin,
   Medal,
-  Swords,
 } from "lucide-react";
 import {
   CONFIG,
@@ -139,14 +138,15 @@ interface PassportHeaderProps {
   hasMappedSpots?: boolean;
   preferCoachReadout: boolean;
   preferSetterReadout: boolean;
-  isCompareOpen: boolean;
-  onToggleCompare: () => void;
   onSelectTab?: (tab: "foundations" | "coaching") => void;
   onViewOnMap?: (params: {
     setterSlug?: string;
     spotId?: string;
     country?: string;
+    city?: string;
     query?: string;
+    track?: "speed" | "skill";
+    cleared?: "cleared" | "uncleared";
   }) => void;
 }
 
@@ -157,8 +157,6 @@ export const PassportHeader: React.FC<PassportHeaderProps> = ({
   hasMappedSpots = false,
   preferCoachReadout,
   preferSetterReadout,
-  isCompareOpen,
-  onToggleCompare,
   onSelectTab,
   onViewOnMap,
 }) => {
@@ -427,37 +425,24 @@ export const PassportHeader: React.FC<PassportHeaderProps> = ({
         </div>
       )}
 
-      {/* Zone 3: Full-width single-row action bar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={onToggleCompare}
-            className={cn(
-              "inline-flex items-center gap-1.5 min-h-[44px] px-3 rounded-lg border font-medium transition-colors cursor-pointer",
-              isCompareOpen
-                ? "border-zinc-900/40 dark:border-white/30 bg-zinc-900/10 dark:bg-white/10 text-zinc-950 dark:text-white"
-                : "border-zinc-200 dark:border-white/10 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/10",
+      {/* Zone 3: Full-width single-row action bar (only shown when map/sister links apply) */}
+      {((hasSets && hasMappedSpots && Boolean(onViewOnMap)) || hasSisterLinks) && (
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="flex items-center gap-2">
+            {hasSets && hasMappedSpots && onViewOnMap && (
+              <button
+                type="button"
+                onClick={() => onViewOnMap({ setterSlug: athlete.slug })}
+                className="inline-flex items-center gap-1.5 min-h-[44px] px-3 rounded-lg border border-zinc-200 dark:border-white/10 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/10 font-medium transition-colors cursor-pointer"
+              >
+                <MapIcon className="w-3.5 h-3.5" aria-hidden="true" />
+                <span className="sm:hidden">Map</span>
+                <span className="hidden sm:inline">Spots on map</span>
+              </button>
             )}
-          >
-            <Swords className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>{isCompareOpen ? "Hide compare" : "Compare"}</span>
-          </button>
+          </div>
 
-          {hasSets && hasMappedSpots && onViewOnMap && (
-            <button
-              type="button"
-              onClick={() => onViewOnMap({ setterSlug: athlete.slug })}
-              className="inline-flex items-center gap-1.5 min-h-[44px] px-3 rounded-lg border border-zinc-200 dark:border-white/10 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/10 font-medium transition-colors cursor-pointer"
-            >
-              <MapIcon className="w-3.5 h-3.5" aria-hidden="true" />
-              <span className="sm:hidden">Map</span>
-              <span className="hidden sm:inline">Spots on map</span>
-            </button>
-          )}
-        </div>
-
-        {hasSisterLinks && (
+          {hasSisterLinks && (
           <div className="flex items-center gap-0.5 sm:gap-1.5">
             {athlete.speedRuns > 0 && (
               <a
@@ -493,8 +478,9 @@ export const PassportHeader: React.FC<PassportHeaderProps> = ({
               </a>
             )}
           </div>
-        )}
-      </div>
+          )}
+        </div>
+      )}
     </div>
   );
 };

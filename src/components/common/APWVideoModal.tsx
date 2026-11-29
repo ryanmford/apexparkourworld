@@ -177,7 +177,7 @@ export const APWVideoModal: React.FC = () => {
                   href={safeUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 min-h-[36px] px-2 font-medium text-zinc-200 hover:text-white transition-colors"
+                  className="inline-flex items-center gap-1 min-h-[44px] px-2 font-medium text-zinc-200 hover:text-white transition-colors"
                 >
                   <span>Open in new tab</span>
                   <ExternalLink className="w-3 h-3" />

@@ -90,7 +90,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
   }, [players, setters, coaches, allAthletes]);
 
   return (
-    <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8 sm:py-12 space-y-12 sm:space-y-14">
+    <div className="w-full">
+      {/* Full-bleed editorial Hero */}
       <HomeHero
         theme={theme}
         onExploreLeaderboards={() => navigate("/players")}
@@ -98,43 +99,45 @@ export const HomeView: React.FC<HomeViewProps> = ({
         onOpenOnboarding={() => setOnboardingOpen(true)}
       />
 
-      {pinnedAthlete && (
-        <HomePinnedCard
-          athlete={pinnedAthlete}
-          onSelectAthlete={onSelectAthlete}
-          onCompareAthlete={onCompareAthlete}
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8 sm:py-12 space-y-12 sm:space-y-14">
+        {pinnedAthlete && (
+          <HomePinnedCard
+            athlete={pinnedAthlete}
+            onSelectAthlete={onSelectAthlete}
+            onCompareAthlete={onCompareAthlete}
+          />
+        )}
+
+        <HomeKpiGrid
+          kpiStats={kpiStats}
+          isLoading={isLoading}
+          hasError={hasError}
+          errorMessage={errorMessage}
+          onRetry={triggerRefresh}
+          onNavigate={(path) => navigate(path)}
         />
-      )}
 
-      <HomeKpiGrid
-        kpiStats={kpiStats}
-        isLoading={isLoading}
-        hasError={hasError}
-        errorMessage={errorMessage}
-        onRetry={triggerRefresh}
-        onNavigate={(path) => navigate(path)}
-      />
+        <HomeSpotlights
+          dailyPlayer={dailyPlayer}
+          dailySetter={dailySetter}
+          dailyCoach={dailyCoach}
+          dailyFoundations={dailyFoundations}
+          onSelectAthlete={onSelectAthlete}
+        />
 
-      <HomeSpotlights
-        dailyPlayer={dailyPlayer}
-        dailySetter={dailySetter}
-        dailyCoach={dailyCoach}
-        dailyFoundations={dailyFoundations}
-        onSelectAthlete={onSelectAthlete}
-      />
+        <HomeRecentFeed
+          recentEvents={recentEvents}
+          bySlug={bySlug}
+          onSelectSlug={onSelectSlug}
+          onSelectSpot={onSelectSpot}
+          onExploreLeaderboard={() => navigate("/players")}
+        />
 
-      <HomeRecentFeed
-        recentEvents={recentEvents}
-        bySlug={bySlug}
-        onSelectSlug={onSelectSlug}
-        onSelectSpot={onSelectSpot}
-        onExploreLeaderboard={() => navigate("/players")}
-      />
-
-      <HomeBeltKey
-        onSelectBeltLevel={(level) => navigate(`/players?belt=${level}`)}
-        onViewFoundationsGraduates={() => navigate("/hof#foundations")}
-      />
+        <HomeBeltKey
+          onSelectBeltLevel={(level) => navigate(`/players?belt=${level}`)}
+          onViewFoundationsGraduates={() => navigate("/hof#foundations")}
+        />
+      </div>
     </div>
   );
 };
