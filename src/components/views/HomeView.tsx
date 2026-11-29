@@ -8,7 +8,7 @@ import { HomePinnedCard } from "./home/HomePinnedCard";
 import { HomeKpiGrid } from "./home/HomeKpiGrid";
 import { HomeSpotlights } from "./home/HomeSpotlights";
 import { HomeRecentFeed } from "./home/HomeRecentFeed";
-import { HomeBeltKey } from "./home/HomeBeltKey";
+import { HomeLevelKey } from "./home/HomeLevelKey";
 import type { Athlete, ProfileSection } from "../../types";
 
 interface HomeViewProps {
@@ -133,8 +133,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
           onExploreLeaderboard={() => navigate("/players")}
         />
 
-        <HomeBeltKey
-          onSelectBeltLevel={(level) => navigate(`/players?belt=${level}`)}
+        <HomeLevelKey
+          onSelectLevel={(level) => navigate(`/players?level=${level}`)}
           onViewFoundationsGraduates={() => navigate("/hof#foundations")}
         />
       </div>

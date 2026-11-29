@@ -34,14 +34,14 @@ const DISPLAY_FONT_FAMILY = HAS_SPACE_GROTESK
   ? "Space Grotesk, DejaVu Sans, sans-serif"
   : "DejaVu Sans, Liberation Sans, sans-serif";
 
-interface BeltHexStyle {
+interface LevelHexStyle {
   border: string;
   bg: string;
   text: string;
   label: string;
 }
 
-function getBeltHexStyle(level: number): BeltHexStyle {
+function getLevelHexStyle(level: number): LevelHexStyle {
   const cfg = getLevelConfig(level);
   if (level <= 0) {
     return { border: "#27272a", bg: "#09090b", text: "#52525b", label: "ZERO" };
@@ -176,7 +176,7 @@ export function buildAthleteOgSvg(
     boxesSvg = tracks
       .map((t, idx) => {
         const x = startX + idx * (boxW + gap);
-        const style = getBeltHexStyle(t.value);
+        const style = getLevelHexStyle(t.value);
         const isCertified = t.value >= 100;
         const isNotStarted = t.value <= 0;
         const mainText = isNotStarted ? "—" : `${t.value}%`;
@@ -249,13 +249,13 @@ export function buildAthleteOgSvg(
     boxesSvg = tracks
       .map((t, idx) => {
         const x = startX + idx * (boxW + gap);
-        const style = getBeltHexStyle(t.level);
+        const style = getLevelHexStyle(t.level);
         return `
           <g transform="translate(${x}, ${y})">
             <rect width="${boxW}" height="184" rx="18" fill="${style.bg}" stroke="${style.border}" stroke-width="2.5" />
             <text x="28" y="44" fill="#a1a1aa" font-family="${DISPLAY_FONT_FAMILY}" font-size="16" font-weight="700" letter-spacing="2.4">${escapeXml(t.label)}</text>
             <text x="28" y="130" fill="${style.text}" font-family="JetBrains Mono, DejaVu Sans Mono, monospace" font-size="76" font-weight="700">${t.level}</text>
-            <text x="28" y="162" fill="#a1a1aa" font-family="JetBrains Mono, DejaVu Sans Mono, monospace" font-size="15" font-weight="700" letter-spacing="2">${escapeXml(style.label)} BELT</text>
+            <text x="28" y="162" fill="#a1a1aa" font-family="JetBrains Mono, DejaVu Sans Mono, monospace" font-size="15" font-weight="700" letter-spacing="2">${escapeXml(style.label)} TIER</text>
           </g>
         `;
       })
@@ -293,8 +293,35 @@ export function buildAthleteOgSvg(
 }
 
 const MAX_SPOT_BACKDROP_CACHE = 400;
+const MAPBOX_AUTH_BLOCK_MS = 10 * 60 * 1000;
 const spotBackdropCache = new Map<string, string | null>();
-let loggedMissingMapboxOgToken = false;
+const inflightBackdropFetches = new Map<string, Promise<MapboxBackdropFetchResult>>();
+let mapboxAuthBlockedUntil = 0;
+let loggedAuthFailureWarning = false;
+
+export interface MapboxBackdropFetchOptions {
+  timeoutMs?: number;
+  cacheDir?: string;
+  token?: string;
+  style?: string;
+  zoom?: number;
+  width?: number;
+  height?: number;
+  fetchImpl?: typeof fetch;
+}
+
+export interface MapboxBackdropFetchResult {
+  dataUri: string | null;
+  source: "memory" | "disk" | "network" | "none" | "auth-blocked";
+  cacheFilename?: string;
+}
+
+export function resetMapboxBackdropCacheForTests(): void {
+  spotBackdropCache.clear();
+  inflightBackdropFetches.clear();
+  mapboxAuthBlockedUntil = 0;
+  loggedAuthFailureWarning = false;
+}
 
 export function getMapboxOgToken(): string {
   const token = (
@@ -307,6 +334,77 @@ export function getMapboxOgToken(): string {
   return token;
 }
 
+export function resolveSafeMapboxOgStyle(style?: string): string {
+  const rawStyle = (
+    style ||
+    process.env.MAPBOX_OG_STYLE ||
+    "mapbox/satellite-streets-v12"
+  )
+    .trim()
+    .replace(/^mapbox:\/\/styles\//i, "")
+    .replace(/^\/+|\/+$/g, "");
+  return /^[a-z0-9_-]+\/[a-z0-9_-]+$/i.test(rawStyle)
+    ? rawStyle
+    : "mapbox/satellite-streets-v12";
+}
+
+export function getMapboxBackdropCacheFilename(
+  lat: number,
+  lng: number,
+  options?: { style?: string; zoom?: number; width?: number; height?: number },
+): string | null {
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+  if (lat < -90 || lat > 90 || lng < -180 || lng > 180) return null;
+  const safeStyle = resolveSafeMapboxOgStyle(options?.style).replace(/\//g, "__");
+  const zoom = options?.zoom ?? 14;
+  const width = options?.width ?? 1200;
+  const height = options?.height ?? 630;
+  return `v1__${safeStyle}__z${zoom}__${width}x${height}__${lat.toFixed(4)}_${lng.toFixed(4)}.img`;
+}
+
+function detectImageMimeType(buf: Buffer): string | null {
+  if (buf.length < 512) return null;
+  // JPEG: FF D8 FF
+  if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) {
+    return "image/jpeg";
+  }
+  // PNG: 89 50 4E 47 0D 0A 1A 0A
+  if (
+    buf[0] === 0x89 &&
+    buf[1] === 0x50 &&
+    buf[2] === 0x4e &&
+    buf[3] === 0x47 &&
+    buf[4] === 0x0d &&
+    buf[5] === 0x0a &&
+    buf[6] === 0x1a &&
+    buf[7] === 0x0a
+  ) {
+    return "image/png";
+  }
+  // WebP: RIFF....WEBP
+  if (
+    buf[0] === 0x52 &&
+    buf[1] === 0x49 &&
+    buf[2] === 0x46 &&
+    buf[3] === 0x46 &&
+    buf[8] === 0x57 &&
+    buf[9] === 0x45 &&
+    buf[10] === 0x42 &&
+    buf[11] === 0x50
+  ) {
+    return "image/webp";
+  }
+  return null;
+}
+
+function storeMemoryBackdrop(cacheKey: string, dataUri: string): void {
+  if (spotBackdropCache.size >= MAX_SPOT_BACKDROP_CACHE) {
+    const oldest = spotBackdropCache.keys().next().value;
+    if (oldest !== undefined) spotBackdropCache.delete(oldest);
+  }
+  spotBackdropCache.set(cacheKey, dataUri);
+}
+
 export function getMapboxStaticSpotUrl(
   lat: number,
   lng: number,
@@ -316,72 +414,163 @@ export function getMapboxStaticSpotUrl(
   if (lat < -90 || lat > 90 || lng < -180 || lng > 180) return null;
   const token = (options?.token ?? getMapboxOgToken()).trim();
   if (!token) return null;
-  const rawStyle = (
-    options?.style ||
-    process.env.MAPBOX_OG_STYLE ||
-    "mapbox/satellite-streets-v12"
-  )
-    .trim()
-    .replace(/^mapbox:\/\/styles\//i, "")
-    .replace(/^\/+|\/+$/g, "");
-  const safeStyle = /^[a-z0-9_-]+\/[a-z0-9_-]+$/i.test(rawStyle)
-    ? rawStyle
-    : "mapbox/satellite-streets-v12";
+  const safeStyle = resolveSafeMapboxOgStyle(options?.style);
   const zoom = options?.zoom ?? 14;
   const width = options?.width ?? 1200;
   const height = options?.height ?? 630;
   return `https://api.mapbox.com/styles/v1/${safeStyle}/static/${lng.toFixed(5)},${lat.toFixed(5)},${zoom},0/${width}x${height}?attribution=false&logo=false&access_token=${encodeURIComponent(token)}`;
 }
 
-export async function fetchMapboxSpotBackdropDataUri(
+export async function fetchMapboxSpotBackdropWithMeta(
   spot: Pick<SpotRecord, "lat" | "lng">,
-  options?: { timeoutMs?: number },
-): Promise<string | null> {
-  if (!Number.isFinite(spot.lat) || !Number.isFinite(spot.lng)) return null;
-  const token = getMapboxOgToken();
-  if (!token) {
-    if (!loggedMissingMapboxOgToken) {
-      loggedMissingMapboxOgToken = true;
-    }
-    return null;
+  options?: MapboxBackdropFetchOptions,
+): Promise<MapboxBackdropFetchResult> {
+  if (!Number.isFinite(spot.lat) || !Number.isFinite(spot.lng)) {
+    return { dataUri: null, source: "none" };
+  }
+  const cacheFilename = getMapboxBackdropCacheFilename(spot.lat, spot.lng, options);
+  if (!cacheFilename) {
+    return { dataUri: null, source: "none" };
   }
 
-  const cacheKey = `${spot.lat.toFixed(4)},${spot.lng.toFixed(4)}`;
+  const cacheKey = `${options?.cacheDir || ""}:${cacheFilename}`;
   if (spotBackdropCache.has(cacheKey)) {
     const cached = spotBackdropCache.get(cacheKey) ?? null;
     spotBackdropCache.delete(cacheKey);
     spotBackdropCache.set(cacheKey, cached);
-    return cached;
+    return { dataUri: cached, source: cached ? "memory" : "none", cacheFilename };
   }
 
-  const url = getMapboxStaticSpotUrl(spot.lat, spot.lng, { token });
-  if (!url) return null;
+  const existingInflight = inflightBackdropFetches.get(cacheKey);
+  if (existingInflight) {
+    const res = await existingInflight;
+    return res.dataUri
+      ? { dataUri: res.dataUri, source: "memory", cacheFilename }
+      : { dataUri: null, source: res.source, cacheFilename };
+  }
 
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), options?.timeoutMs ?? 4500);
+  const task = (async (): Promise<MapboxBackdropFetchResult> => {
+    // 1) Try persistent disk cache first (zero Mapbox API calls on repeat CI runs)
+    if (options?.cacheDir) {
+      const diskPath = path.join(options.cacheDir, cacheFilename);
+      try {
+        const diskBuf = await fs.promises.readFile(diskPath);
+        const mime = detectImageMimeType(diskBuf);
+        if (mime) {
+          const dataUri = `data:${mime};base64,${diskBuf.toString("base64")}`;
+          storeMemoryBackdrop(cacheKey, dataUri);
+          return { dataUri, source: "disk", cacheFilename };
+        }
+      } catch {
+        // Cache miss or unreadable file — fall through to network fetch
+      }
+    }
+
+    const token = (options?.token ?? getMapboxOgToken()).trim();
+    if (!token) {
+      return { dataUri: null, source: "none", cacheFilename };
+    }
+
+    if (Date.now() < mapboxAuthBlockedUntil) {
+      return { dataUri: null, source: "auth-blocked", cacheFilename };
+    }
+
+    const url = getMapboxStaticSpotUrl(spot.lat, spot.lng, { ...options, token });
+    if (!url) {
+      return { dataUri: null, source: "none", cacheFilename };
+    }
+
+    const fetchFn = options?.fetchImpl ?? fetch;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), options?.timeoutMs ?? 4500);
+    try {
+      const res = await fetchFn(url, { signal: controller.signal });
+      if (res.status === 401 || res.status === 403) {
+        mapboxAuthBlockedUntil = Date.now() + MAPBOX_AUTH_BLOCK_MS;
+        if (!loggedAuthFailureWarning) {
+          loggedAuthFailureWarning = true;
+          console.warn(
+            `Mapbox Static API returned ${res.status} — skipping remaining backdrops for this build (check token URL restrictions or set MAPBOX_SERVER_TOKEN).`,
+          );
+        }
+        return { dataUri: null, source: "auth-blocked", cacheFilename };
+      }
+      if (!res.ok) {
+        return { dataUri: null, source: "none", cacheFilename };
+      }
+      const contentType = res.headers.get("content-type") || "image/jpeg";
+      if (!contentType.startsWith("image/")) {
+        return { dataUri: null, source: "none", cacheFilename };
+      }
+      const buf = Buffer.from(await res.arrayBuffer());
+      const verifiedMime = detectImageMimeType(buf) ?? (buf.length >= 512 ? contentType.split(";")[0] : null);
+      if (!verifiedMime) {
+        return { dataUri: null, source: "none", cacheFilename };
+      }
+
+      const dataUri = `data:${verifiedMime};base64,${buf.toString("base64")}`;
+      storeMemoryBackdrop(cacheKey, dataUri);
+
+      if (options?.cacheDir) {
+        try {
+          await fs.promises.mkdir(options.cacheDir, { recursive: true });
+          const diskPath = path.join(options.cacheDir, cacheFilename);
+          const tmpPath = `${diskPath}.${process.pid}.${Math.random().toString(36).slice(2, 8)}.tmp`;
+          await fs.promises.writeFile(tmpPath, buf);
+          await fs.promises.rename(tmpPath, diskPath);
+        } catch {
+          // Non-fatal: in-memory result is still valid
+        }
+      }
+
+      return { dataUri, source: "network", cacheFilename };
+    } catch {
+      return { dataUri: null, source: "none", cacheFilename };
+    } finally {
+      clearTimeout(timer);
+    }
+  })();
+
+  inflightBackdropFetches.set(cacheKey, task);
   try {
-    const res = await fetch(url, { signal: controller.signal });
-    if (!res.ok) {
-      return null;
-    }
-    const contentType = res.headers.get("content-type") || "image/jpeg";
-    if (!contentType.startsWith("image/")) {
-      return null;
-    }
-    const buf = Buffer.from(await res.arrayBuffer());
-    if (buf.length < 512) return null;
-    const dataUri = `data:${contentType.split(";")[0]};base64,${buf.toString("base64")}`;
-    if (spotBackdropCache.size >= MAX_SPOT_BACKDROP_CACHE) {
-      const oldest = spotBackdropCache.keys().next().value;
-      if (oldest !== undefined) spotBackdropCache.delete(oldest);
-    }
-    spotBackdropCache.set(cacheKey, dataUri);
-    return dataUri;
-  } catch {
-    return null;
+    return await task;
   } finally {
-    clearTimeout(timer);
+    inflightBackdropFetches.delete(cacheKey);
   }
+}
+
+export async function fetchMapboxSpotBackdropDataUri(
+  spot: Pick<SpotRecord, "lat" | "lng">,
+  options?: MapboxBackdropFetchOptions,
+): Promise<string | null> {
+  const result = await fetchMapboxSpotBackdropWithMeta(spot, options);
+  return result.dataUri;
+}
+
+export async function pruneUnusedBackdropCacheFiles(
+  cacheDir: string,
+  activeFilenames: Set<string>,
+): Promise<number> {
+  if (!cacheDir || activeFilenames.size === 0) return 0;
+  let removed = 0;
+  try {
+    const entries = await fs.promises.readdir(cacheDir);
+    await Promise.all(
+      entries.map(async (entry) => {
+        if (!entry.endsWith(".img") && !entry.endsWith(".tmp")) return;
+        if (entry.endsWith(".img") && activeFilenames.has(entry)) return;
+        try {
+          await fs.promises.unlink(path.join(cacheDir, entry));
+          if (entry.endsWith(".img")) removed++;
+        } catch {
+          // Ignore concurrent unlink races
+        }
+      }),
+    );
+  } catch {
+    return 0;
+  }
+  return removed;
 }
 
 export function buildSpotOgSvg(
@@ -554,7 +743,7 @@ export function buildGlobalOgSvg(
           ? "Explore every verified Speed course and Skill challenge worldwide."
           : view === "hof"
             ? "All-time Speed, Skill, Style, Setter, Coaching, and Foundations milestones worldwide."
-            : "Unified belt progressions, Foundations video proofs, and coaching records.";
+            : "Unified level-up progressions, Foundations video proofs, and coaching records.";
 
   const mappedSpotsCount = kpi ? (kpi.mappedSpots ?? state?.spots?.length ?? kpi.totalSpots) : null;
   const metrics =

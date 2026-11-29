@@ -10,14 +10,14 @@ const SIZE_CLASSES: Record<MarkSize, string> = {
   lg: "w-5 h-5",
 };
 
-interface BeltPalette {
+interface LevelPalette {
   fill: string;
   stroke: string;
   inner?: string;
   shape: "hollow" | "circle" | "onyx" | "ether";
 }
 
-function getBeltPalette(level: number): BeltPalette {
+function getLevelPalette(level: number): LevelPalette {
   if (level <= 0) {
     return {
       fill: "none",
@@ -101,7 +101,7 @@ function getBeltPalette(level: number): BeltPalette {
   }
 }
 
-interface BeltMarkProps {
+interface LevelMarkProps {
   level: number;
   size?: MarkSize;
   className?: string;
@@ -110,12 +110,12 @@ interface BeltMarkProps {
 }
 
 /**
- * Crisp geometric vector belt tier emblem that replaces inconsistent OS-native orb/square emojis
+ * Crisp geometric vector level-up tier emblem that replaces inconsistent OS-native orb/square emojis
  * across dark & light modes while keeping plain-text emoji strings available for exports/sharing.
  */
-export const BeltMark: React.FC<BeltMarkProps> = React.memo(
+export const LevelMark: React.FC<LevelMarkProps> = React.memo(
   ({ level, size = "sm", className, decorative = true, title }) => {
-    const palette = getBeltPalette(level);
+    const palette = getLevelPalette(level);
     const label = getLevelConfig(level).label;
 
     return (
@@ -125,7 +125,7 @@ export const BeltMark: React.FC<BeltMarkProps> = React.memo(
         className={cn("inline-block shrink-0 align-middle", SIZE_CLASSES[size], className)}
         aria-hidden={decorative ? "true" : undefined}
         role={decorative ? undefined : "img"}
-        aria-label={decorative ? undefined : title || `${label} belt`}
+        aria-label={decorative ? undefined : title || `${label} tier`}
       >
         {title && <title>{title}</title>}
         {palette.shape === "hollow" && (
@@ -187,7 +187,7 @@ export const BeltMark: React.FC<BeltMarkProps> = React.memo(
     );
   },
 );
-BeltMark.displayName = "BeltMark";
+LevelMark.displayName = "LevelMark";
 
 interface FoundationsMarkProps {
   size?: MarkSize;

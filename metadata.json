@@ -1,6 +1,6 @@
 {
   "name": "APEX PARKOUR WORLD",
-  "description": "Track belt progressions across Speed, Skill, and Style, Foundations video proofs, and Coaching Certifications on the public record.",
+  "description": "Track level-up progressions across Speed, Skill, and Style, Foundations video proofs, and Coaching Certifications on the public record.",
   "requestFramePermissions": ["geolocation"],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

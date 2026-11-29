@@ -1,10 +1,10 @@
 import React from "react";
 import { Check, MapPin, Medal } from "lucide-react";
-import { cn, getLevelConfig, getNextBeltTarget } from "../../../lib/apw-utils";
+import { cn, getLevelConfig, getNextLevelTarget } from "../../../lib/apw-utils";
 import type { CoachCertSummary } from "../../../lib/apw-utils";
 import { APWActivityChart } from "../APWActivityChart";
 import { APWLocationsCard } from "../APWLocationsCard";
-import { BeltMark, FoundationsMark } from "../../common/BeltMark";
+import { LevelMark, FoundationsMark } from "../../common/LevelMark";
 import { PassportGoalPlanner } from "./PassportGoalPlanner";
 import type { Athlete, Track } from "../../../types";
 
@@ -54,11 +54,11 @@ export const PassportOverviewTab: React.FC<PassportOverviewTabProps> = ({
     id: Track;
     label: string;
     level: number;
-    target: ReturnType<typeof getNextBeltTarget>;
+    target: ReturnType<typeof getNextLevelTarget>;
   }> = [
-    { id: "speed", label: "Speed", level: athlete.speedLevel, target: getNextBeltTarget(athlete.speedLevel) },
-    { id: "skill", label: "Skill", level: athlete.skillLevel, target: getNextBeltTarget(athlete.skillLevel) },
-    { id: "style", label: "Style", level: athlete.styleLevel, target: getNextBeltTarget(athlete.styleLevel) },
+    { id: "speed", label: "Speed", level: athlete.speedLevel, target: getNextLevelTarget(athlete.speedLevel) },
+    { id: "skill", label: "Skill", level: athlete.skillLevel, target: getNextLevelTarget(athlete.skillLevel) },
+    { id: "style", label: "Style", level: athlete.styleLevel, target: getNextLevelTarget(athlete.styleLevel) },
   ];
 
   return (
@@ -117,7 +117,7 @@ export const PassportOverviewTab: React.FC<PassportOverviewTabProps> = ({
                     <>
                       <div className="flex items-center justify-between text-xs gap-2">
                         <span className="inline-flex items-center gap-1.5 font-medium text-zinc-800 dark:text-zinc-200 group-hover:text-zinc-950 dark:group-hover:text-white transition-colors">
-                          <BeltMark level={level} size="xs" title={target.currentTier.label} />
+                          <LevelMark level={level} size="xs" title={target.currentTier.label} />
                           <span>{label}</span>
                           <span
                             className={cn(
@@ -131,14 +131,14 @@ export const PassportOverviewTab: React.FC<PassportOverviewTabProps> = ({
                         <span className="font-mono tabular-nums text-zinc-600 dark:text-zinc-400 inline-flex items-center gap-1.5">
                           {target.isMax ? (
                             <>
-                              <BeltMark level={100} size="xs" title={target.currentTier.label} />
+                              <LevelMark level={100} size="xs" title={target.currentTier.label} />
                               <span className={cn("font-semibold", target.currentTier.textColor)}>
                                 (100+)
                               </span>
                             </>
                           ) : (
                             <>
-                              <BeltMark
+                              <LevelMark
                                 level={target.nextThreshold}
                                 size="xs"
                                 title={target.nextTier.label}
@@ -317,7 +317,7 @@ export const PassportOverviewTab: React.FC<PassportOverviewTabProps> = ({
         </div>
       )}
 
-      {/* Interactive Next Belt & Cert Planner */}
+      {/* Interactive Level-Up & Cert Planner */}
       {(hasRuns || coaching) && (
         <PassportGoalPlanner
           athlete={athlete}

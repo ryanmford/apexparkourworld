@@ -23,12 +23,12 @@ import {
   getAthleteFoundationsClips,
   getCoachCertSummary,
   getEarnedCoachCertCount,
-  getEarnedPlayerBelts,
+  getEarnedPlayerLevels,
   getSearchShortcutLabel,
   normalizeForSearch,
 } from "../../lib/apw-utils";
 import { APWSearchInput } from "./APWSearchInput";
-import { BeltMark, FoundationsMark } from "./BeltMark";
+import { LevelMark, FoundationsMark } from "./LevelMark";
 import type { Athlete, ProfileSection } from "../../types";
 
 interface APWGlobalSearchProps {
@@ -208,7 +208,7 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({ onSelectAthlet
           key: "jump-players",
           group: "Quick Jump",
           actionLabel: "Players Leaderboard",
-          actionMeta: "Speed, Skill & Style belts",
+          actionMeta: "Speed, Skill & Style level-ups",
           actionIcon: Users,
           actionRun: () => {
             handleClose();
@@ -696,7 +696,7 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({ onSelectAthlet
                       const isSetterView =
                         item.section === "setters" ||
                         (athlete.totalRuns === 0 && !athlete.coaching && setterTotal > 0);
-                      const earnedBelts = getEarnedPlayerBelts(athlete);
+                      const earnedLevels = getEarnedPlayerLevels(athlete);
                       const coachSummary = getCoachCertSummary(athlete.coaching);
                       const coachCertCount = coachSummary?.earnedCount || 0;
                       const coachHighestActive = coachSummary?.inProgress.reduce(
@@ -739,15 +739,15 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({ onSelectAthlet
                                   <span className="font-semibold text-zinc-900 dark:text-white truncate">
                                     {athlete.name}
                                   </span>
-                                  {earnedBelts.length > 0 && (
+                                  {earnedLevels.length > 0 && (
                                     <span className="inline-flex items-center gap-1 shrink-0">
-                                      {earnedBelts.map((b) => (
+                                      {earnedLevels.map((b) => (
                                         <span
                                           key={b.trackLabel}
                                           className="inline-flex items-center"
                                           title={`${b.trackLabel}: ${b.config.label} (LVL ${b.level})`}
                                         >
-                                          <BeltMark level={b.level} size="xs" />
+                                          <LevelMark level={b.level} size="xs" />
                                         </span>
                                       ))}
                                     </span>

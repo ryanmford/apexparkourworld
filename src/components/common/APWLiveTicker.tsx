@@ -6,9 +6,9 @@ import {
   cn,
   getEventMilestoneLevel,
   getLevelConfig,
-  getTrackBelt,
+  getTrackLevelBadge,
 } from "../../lib/apw-utils";
-import { BeltMark, FoundationsMark } from "./BeltMark";
+import { LevelMark, FoundationsMark } from "./LevelMark";
 import type { ProfileSection, TickerEvent } from "../../types";
 
 interface APWLiveTickerProps {
@@ -60,7 +60,7 @@ export const APWLiveTicker: React.FC<APWLiveTickerProps> = ({
       {items.map((ev, idx) => {
         const isFillerDuplicate = duplicate || idx >= uniqueCount;
         const athlete = bySlug[ev.athleteSlug];
-        const trackBadge = athlete ? getTrackBelt(athlete, ev.track) : null;
+        const trackBadge = athlete ? getTrackLevelBadge(athlete, ev.track) : null;
         const milestoneLevel = getEventMilestoneLevel(ev);
         const milestoneCfg = milestoneLevel ? getLevelConfig(milestoneLevel) : null;
         const isSpotEvent = ev.type === "spot";
@@ -102,7 +102,7 @@ export const APWLiveTicker: React.FC<APWLiveTickerProps> = ({
                   className="inline-flex items-center"
                   title={`${trackBadge.trackLabel}: ${trackBadge.config.label} (LVL ${trackBadge.level})`}
                 >
-                  <BeltMark level={trackBadge.level} size="xs" />
+                  <LevelMark level={trackBadge.level} size="xs" />
                 </span>
               )}
             </span>
@@ -111,7 +111,7 @@ export const APWLiveTicker: React.FC<APWLiveTickerProps> = ({
             </span>
             {milestoneCfg && milestoneLevel ? (
               <span className={cn("font-semibold inline-flex items-center gap-1.5", milestoneCfg.textColor)}>
-                <BeltMark level={milestoneLevel} size="xs" />
+                <LevelMark level={milestoneLevel} size="xs" />
                 <span>{ev.title}</span>
               </span>
             ) : ev.type === "foundations" ? (

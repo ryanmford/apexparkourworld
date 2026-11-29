@@ -2,13 +2,13 @@ import React, { useEffect, useMemo, useState } from "react";
 import { ChevronDown, Map as MapIcon, Target } from "lucide-react";
 import {
   PROGRESSION_LEVELS,
-  buildBeltGoalPlan,
+  buildLevelUpGoalPlan,
   cn,
   getLevelConfig,
-  getNextBeltTarget,
+  getNextLevelTarget,
   type CoachCertSummary,
 } from "../../../lib/apw-utils";
-import { BeltMark } from "../../common/BeltMark";
+import { LevelMark } from "../../common/LevelMark";
 import type { Athlete, Track } from "../../../types";
 
 type PlannerTrack = Track | "coaching";
@@ -62,7 +62,7 @@ export const PassportGoalPlanner: React.FC<PassportGoalPlannerProps> = ({
     return PROGRESSION_LEVELS.map(Number).filter((lvl) => lvl > currentLevel);
   }, [currentLevel, selectedTrack]);
 
-  const nextBelt = useMemo(() => getNextBeltTarget(currentLevel), [currentLevel]);
+  const nextLevel = useMemo(() => getNextLevelTarget(currentLevel), [currentLevel]);
 
   const effectiveTarget = useMemo(() => {
     if (availableTargets.length === 0) return currentLevel;
@@ -71,7 +71,7 @@ export const PassportGoalPlanner: React.FC<PassportGoalPlannerProps> = ({
   }, [availableTargets, currentLevel, selectedTarget]);
 
   const plan = useMemo(
-    () => buildBeltGoalPlan(currentLevel, effectiveTarget),
+    () => buildLevelUpGoalPlan(currentLevel, effectiveTarget),
     [currentLevel, effectiveTarget],
   );
 
@@ -98,16 +98,16 @@ export const PassportGoalPlanner: React.FC<PassportGoalPlannerProps> = ({
           <Target className="w-4 h-4 text-zinc-500 dark:text-zinc-400 shrink-0" aria-hidden="true" />
           <div className="min-w-0">
             <div className="text-[11px] font-semibold uppercase tracking-[0.08em] text-zinc-600 dark:text-zinc-300">
-              {coachSummary ? "Belt & Cert Planner" : "Next Belt Planner"}
+              {coachSummary ? "Level-Up & Cert Planner" : "Level-Up Planner"}
             </div>
             <div className="text-xs text-zinc-500 dark:text-zinc-400 font-mono tabular-nums truncate mt-0.5">
               {selectedTrack === "coaching" && coachSummary
                 ? remainingCoachPoints === 0
                   ? "All 4 certifications complete (400/400 pts)"
                   : `${coachSummary.earnedCount}/4 certified · ${remainingCoachPoints} pts to 400`
-                : nextBelt.isMax
+                : nextLevel.isMax
                   ? `Ether reached (${currentLevel})`
-                  : `${nextBelt.remaining} ${nextBelt.remaining === 1 ? "run" : "runs"} to ${nextBelt.nextTier.label} (${nextBelt.nextThreshold})`}
+                  : `${nextLevel.remaining} ${nextLevel.remaining === 1 ? "run" : "runs"} to ${nextLevel.nextTier.label} (${nextLevel.nextThreshold})`}
             </div>
           </div>
         </div>
@@ -175,16 +175,16 @@ export const PassportGoalPlanner: React.FC<PassportGoalPlannerProps> = ({
           ) : availableTargets.length === 0 ? (
             <div className="rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#09090b] p-3.5 flex items-center justify-between gap-3">
               <div className="inline-flex items-center gap-2 text-xs font-medium text-zinc-800 dark:text-zinc-200">
-                <BeltMark level={100} size="sm" title="Ether" />
-                <span>Maximum belt tier reached (Ether · LVL {currentLevel}).</span>
+                <LevelMark level={100} size="sm" title="Ether" />
+                <span>Maximum level-up tier reached (Ether · LVL {currentLevel}).</span>
               </div>
             </div>
           ) : (
             <div className="space-y-3.5">
-              {/* Target Belt Tier Picker */}
+              {/* Target Level-Up Tier Picker */}
               <div>
                 <div className="text-[10px] font-semibold uppercase tracking-[0.08em] text-zinc-500 dark:text-zinc-400 mb-2">
-                  Target Belt Tier
+                  Target Level-Up Tier
                 </div>
                 <div className="flex flex-wrap gap-1.5">
                   {availableTargets.map((lvl) => {
@@ -202,7 +202,7 @@ export const PassportGoalPlanner: React.FC<PassportGoalPlannerProps> = ({
                             : "border-zinc-200 dark:border-white/10 bg-white dark:bg-[#09090b] text-zinc-700 dark:text-zinc-300 hover:border-zinc-400 dark:hover:border-white/25",
                         )}
                       >
-                        <BeltMark level={lvl} size="xs" title={cfg.label} />
+                        <LevelMark level={lvl} size="xs" title={cfg.label} />
                         <span>{cfg.label}</span>
                         <span className="font-mono text-[11px] opacity-75 tabular-nums">
                           {lvl}
@@ -217,10 +217,10 @@ export const PassportGoalPlanner: React.FC<PassportGoalPlannerProps> = ({
               <div className="rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#09090b] p-3.5 sm:p-4 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2 text-xs font-semibold text-zinc-950 dark:text-white">
-                    <BeltMark level={plan.currentLevel} size="sm" title={plan.currentTier.label} />
+                    <LevelMark level={plan.currentLevel} size="sm" title={plan.currentTier.label} />
                     <span className="font-mono tabular-nums">{plan.currentLevel}</span>
                     <span className="text-zinc-400">→</span>
-                    <BeltMark level={plan.targetLevel} size="sm" title={plan.targetTier.label} />
+                    <LevelMark level={plan.targetLevel} size="sm" title={plan.targetTier.label} />
                     <span>{plan.targetTier.label}</span>
                     <span className="font-mono tabular-nums text-zinc-500 dark:text-zinc-400">
                       ({plan.targetLevel})
@@ -239,7 +239,7 @@ export const PassportGoalPlanner: React.FC<PassportGoalPlannerProps> = ({
                         key={m}
                         className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-zinc-100 dark:bg-white/[0.06] font-mono tabular-nums text-zinc-800 dark:text-zinc-200"
                       >
-                        <BeltMark level={m} size="xs" />
+                        <LevelMark level={m} size="xs" />
                         <span>#{m}</span>
                       </span>
                     ))}

@@ -13,13 +13,13 @@ import {
   cn,
   formatCoachCredentials,
   getAthleteTotalClips,
-  getEarnedPlayerBelts,
+  getEarnedPlayerLevels,
   getLevelConfig,
   normalizeInstagramHandle,
 } from "../../../lib/apw-utils";
 import type { CoachCertSummary } from "../../../lib/apw-utils";
 import { useAppStore } from "../../../store/useAppStore";
-import { BeltMark, FoundationsMark } from "../../common/BeltMark";
+import { LevelMark, FoundationsMark } from "../../common/LevelMark";
 import type { Athlete, SetterStats } from "../../../types";
 
 const InstagramGlyph: React.FC<{ className?: string }> = ({ className }) => (
@@ -161,13 +161,13 @@ export const PassportHeader: React.FC<PassportHeaderProps> = ({
   onViewOnMap,
 }) => {
   const theme = useAppStore((s) => s.theme);
-  const earnedPlayerBelts = getEarnedPlayerBelts(athlete);
+  const earnedPlayerLevels = getEarnedPlayerLevels(athlete);
   const coaching = athlete.coaching;
   const setterStats = athlete.setterStats;
   const hasSets = Boolean(setterStats && setterStats.totalSets > 0);
   const showCoachTiles = preferCoachReadout && Boolean(coachSummary);
   const showSetterTiles = !showCoachTiles && preferSetterReadout && hasSets;
-  const showPlayerBeltTiles = !showCoachTiles && !showSetterTiles && hasRuns;
+  const showPlayerLevelTiles = !showCoachTiles && !showSetterTiles && hasRuns;
 
   const instagramHandle = normalizeInstagramHandle(athlete.instagram);
   const instagramUrl = buildInstagramUrl(instagramHandle);
@@ -265,7 +265,7 @@ export const PassportHeader: React.FC<PassportHeaderProps> = ({
 
   return (
     <div className="space-y-3.5 pb-5 border-b border-zinc-200 dark:border-white/10">
-      {/* Zone 1: Identity & Bio (left) + Belt / Role Readout Tiles (right on desktop, below bio on mobile) */}
+      {/* Zone 1: Identity & Bio (left) + Level-Up / Role Readout Tiles (right on desktop, below bio on mobile) */}
       <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3.5 sm:gap-5">
         <div className="space-y-1.5 min-w-0">
           <div className="flex items-center gap-[0.35em] flex-wrap text-2xl sm:text-3xl">
@@ -277,10 +277,10 @@ export const PassportHeader: React.FC<PassportHeaderProps> = ({
             <h2 className="font-display font-bold tracking-tight text-zinc-950 dark:text-white leading-tight">
               {athlete.name}
             </h2>
-            {!showPlayerBeltTiles && earnedPlayerBelts.length > 0 && (
+            {!showPlayerLevelTiles && earnedPlayerLevels.length > 0 && (
               <span className="inline-flex items-center gap-1.5 shrink-0">
-                {earnedPlayerBelts.map((badge) => (
-                  <BeltMark
+                {earnedPlayerLevels.map((badge) => (
+                  <LevelMark
                     key={badge.trackLabel}
                     level={badge.level}
                     size="md"
@@ -355,7 +355,7 @@ export const PassportHeader: React.FC<PassportHeaderProps> = ({
           )}
         </div>
 
-        {/* Belt / Setter / Credential Readout Summary */}
+        {/* Level-Up / Setter / Credential Readout Summary */}
         {showCoachTiles && coachSummary ? (
           <CoachCertReadout summary={coachSummary} />
         ) : showSetterTiles && setterStats ? (
@@ -380,7 +380,7 @@ export const PassportHeader: React.FC<PassportHeaderProps> = ({
                   )}
                 >
                   <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] opacity-90">
-                    <BeltMark level={level} size="xs" title={cfg.label} />
+                    <LevelMark level={level} size="xs" title={cfg.label} />
                     <span>{label}</span>
                   </span>
                   <span className="font-mono text-2xl font-bold tabular-nums leading-tight mt-0.5">

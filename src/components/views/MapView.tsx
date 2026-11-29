@@ -8,13 +8,13 @@ import {
   cn,
   doesRunMatchSpot,
   getCollidingSpotNameKeys,
-  getNextBeltTarget,
+  getNextLevelTarget,
   normalizeForSearch,
   normalizeSpotKey,
   parseUtcDateTimestamp,
 } from "../../lib/apw-utils";
 import { APWEmptyState } from "../common/APWEmptyState";
-import { BeltMark } from "../common/BeltMark";
+import { LevelMark } from "../common/LevelMark";
 import { MapCanvas, type MapCanvasHandle } from "./map/MapCanvas";
 import { MapTopBar } from "./map/MapTopBar";
 import { MapListView } from "./map/MapListView";
@@ -785,7 +785,7 @@ export const MapView: React.FC<MapViewProps> = ({ onSelectAthlete }) => {
     [filteredSpots, viewportBounds],
   );
 
-  const beltRadar = useMemo(() => {
+  const levelRadar = useMemo(() => {
     if (!pinnedAthlete || spots.length === 0) return null;
     let unclearedSpeed = 0;
     let unclearedSkill = 0;
@@ -794,8 +794,8 @@ export const MapView: React.FC<MapViewProps> = ({ onSelectAthlete }) => {
       if (s.track === "speed") unclearedSpeed += 1;
       else unclearedSkill += 1;
     }
-    const speedTarget = getNextBeltTarget(pinnedAthlete.speedLevel);
-    const skillTarget = getNextBeltTarget(pinnedAthlete.skillLevel);
+    const speedTarget = getNextLevelTarget(pinnedAthlete.speedLevel);
+    const skillTarget = getNextLevelTarget(pinnedAthlete.skillLevel);
     return {
       speedTarget,
       skillTarget,
@@ -804,7 +804,7 @@ export const MapView: React.FC<MapViewProps> = ({ onSelectAthlete }) => {
     };
   }, [clearedSpotIdSet, pinnedAthlete, spots]);
 
-  const handleToggleBeltRadarFilter = useCallback(
+  const handleToggleLevelRadarFilter = useCallback(
     (track: "speed" | "skill") => {
       const isAlreadyActive = trackFilter === track && clearedFilter === "uncleared";
       setSearchParams(
@@ -993,9 +993,9 @@ export const MapView: React.FC<MapViewProps> = ({ onSelectAthlete }) => {
           </div>
         )}
 
-      {/* Pinned Athlete Belt Radar Strip */}
+      {/* Pinned Athlete Level-Up Radar Strip */}
       {viewMode === "map" &&
-        beltRadar &&
+        levelRadar &&
         !isAnyDrawerOpen &&
         !isLoading &&
         spots.length > 0 && (
@@ -1003,7 +1003,7 @@ export const MapView: React.FC<MapViewProps> = ({ onSelectAthlete }) => {
             <div className="pointer-events-auto inline-flex items-center gap-1 p-1 rounded-2xl border border-zinc-200/90 dark:border-white/15 bg-white/95 dark:bg-[#09090b]/95 shadow-xl max-w-full md:max-w-[calc(100%-13rem)] overflow-x-auto no-scrollbar">
               <button
                 type="button"
-                onClick={() => handleToggleBeltRadarFilter("speed")}
+                onClick={() => handleToggleLevelRadarFilter("speed")}
                 aria-pressed={trackFilter === "speed" && clearedFilter === "uncleared"}
                 title="Filter to uncleared Speed spots"
                 className={cn(
@@ -1014,18 +1014,18 @@ export const MapView: React.FC<MapViewProps> = ({ onSelectAthlete }) => {
                 )}
               >
                 <span className="w-1.5 h-1.5 rounded-full bg-blue-500 shrink-0" aria-hidden="true" />
-                <BeltMark
+                <LevelMark
                   level={
-                    beltRadar.speedTarget.isMax
+                    levelRadar.speedTarget.isMax
                       ? 100
-                      : beltRadar.speedTarget.nextThreshold
+                      : levelRadar.speedTarget.nextThreshold
                   }
                   size="xs"
                 />
                 <span className="font-mono tabular-nums">
-                  {beltRadar.speedTarget.isMax
-                    ? `Ether · ${beltRadar.unclearedSpeed} open`
-                    : `${beltRadar.speedTarget.remaining} to ${beltRadar.speedTarget.nextTier.label} · ${beltRadar.unclearedSpeed} open`}
+                  {levelRadar.speedTarget.isMax
+                    ? `Ether · ${levelRadar.unclearedSpeed} open`
+                    : `${levelRadar.speedTarget.remaining} to ${levelRadar.speedTarget.nextTier.label} · ${levelRadar.unclearedSpeed} open`}
                 </span>
               </button>
 
@@ -1033,7 +1033,7 @@ export const MapView: React.FC<MapViewProps> = ({ onSelectAthlete }) => {
 
               <button
                 type="button"
-                onClick={() => handleToggleBeltRadarFilter("skill")}
+                onClick={() => handleToggleLevelRadarFilter("skill")}
                 aria-pressed={trackFilter === "skill" && clearedFilter === "uncleared"}
                 title="Filter to uncleared Skill spots"
                 className={cn(
@@ -1044,18 +1044,18 @@ export const MapView: React.FC<MapViewProps> = ({ onSelectAthlete }) => {
                 )}
               >
                 <span className="w-1.5 h-1.5 rounded-full bg-purple-500 shrink-0" aria-hidden="true" />
-                <BeltMark
+                <LevelMark
                   level={
-                    beltRadar.skillTarget.isMax
+                    levelRadar.skillTarget.isMax
                       ? 100
-                      : beltRadar.skillTarget.nextThreshold
+                      : levelRadar.skillTarget.nextThreshold
                   }
                   size="xs"
                 />
                 <span className="font-mono tabular-nums">
-                  {beltRadar.skillTarget.isMax
-                    ? `Ether · ${beltRadar.unclearedSkill} open`
-                    : `${beltRadar.skillTarget.remaining} to ${beltRadar.skillTarget.nextTier.label} · ${beltRadar.unclearedSkill} open`}
+                  {levelRadar.skillTarget.isMax
+                    ? `Ether · ${levelRadar.unclearedSkill} open`
+                    : `${levelRadar.skillTarget.remaining} to ${levelRadar.skillTarget.nextTier.label} · ${levelRadar.unclearedSkill} open`}
                 </span>
               </button>
             </div>

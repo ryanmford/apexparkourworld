@@ -18,8 +18,9 @@ import {
   buildAthleteOgSvg,
   buildGlobalOgSvg,
   buildSpotOgSvg,
-  fetchMapboxSpotBackdropDataUri,
+  fetchMapboxSpotBackdropWithMeta,
   getMapboxOgToken,
+  pruneUnusedBackdropCacheFiles,
   renderSvgToPng,
 } from "../src/lib/apw-og.ts";
 import type { Athlete, ComputedAPWState } from "../src/types.ts";
@@ -116,7 +117,7 @@ async function run() {
       routeDir: "home",
       title: getStaticRouteTitle("/home"),
       description:
-        "Track belt progressions across Speed, Skill, and Style, Foundations video proofs, and Coaching Certifications on the public record.",
+        "Track level-up progressions across Speed, Skill, and Style, Foundations video proofs, and Coaching Certifications on the public record.",
       alt: "APEX PARKOUR WORLD public progression record",
     },
     {
@@ -225,12 +226,42 @@ async function run() {
 
   // Pre-render static spot share pages (/map/:spotSlug) + Spot OG cards
   const hasMapboxToken = Boolean(getMapboxOgToken());
+  const backdropCacheDir = process.env.OG_BACKDROP_CACHE_DIR
+    ? path.resolve(process.env.OG_BACKDROP_CACHE_DIR)
+    : path.join(ROOT, ".cache", "og-backdrops");
+  const backdropDirtyMarker = path.join(path.dirname(backdropCacheDir), "og-backdrops.dirty");
+  await fs.rm(backdropDirtyMarker, { force: true }).catch(() => {});
+
+  const backdropStats = {
+    cacheHits: 0,
+    fetched: 0,
+    failed: 0,
+    authBlocked: 0,
+  };
+  const activeBackdropFilenames = new Set<string>();
+
   console.log(
-    `Pre-rendering ${data.spots.length} spot pages and OG cards${hasMapboxToken ? " (with Mapbox satellite backdrops)" : ""}...`,
+    `Pre-rendering ${data.spots.length} spot pages and OG cards${hasMapboxToken ? " (with cached Mapbox satellite backdrops)" : ""}...`,
   );
   await runWithConcurrency(data.spots, hasMapboxToken ? 6 : 12, async (spot) => {
     const ogFile = `spot-${spot.slug}.png`;
-    const backdropDataUri = hasMapboxToken ? await fetchMapboxSpotBackdropDataUri(spot) : null;
+    let backdropDataUri: string | null = null;
+    if (hasMapboxToken) {
+      const result = await fetchMapboxSpotBackdropWithMeta(spot, { cacheDir: backdropCacheDir });
+      backdropDataUri = result.dataUri;
+      if (result.cacheFilename) {
+        activeBackdropFilenames.add(result.cacheFilename);
+      }
+      if (result.source === "disk" || result.source === "memory") {
+        backdropStats.cacheHits++;
+      } else if (result.source === "network") {
+        backdropStats.fetched++;
+      } else if (result.source === "auth-blocked") {
+        backdropStats.authBlocked++;
+      } else {
+        backdropStats.failed++;
+      }
+    }
     const png = renderSvgToPng(buildSpotOgSvg(spot, siteHost, { backdropDataUri }));
     await fs.writeFile(path.join(ogDir, ogFile), png);
 
@@ -250,6 +281,21 @@ async function run() {
     await fs.mkdir(routeDir, { recursive: true });
     await fs.writeFile(path.join(routeDir, "index.html"), html);
   });
+
+  if (hasMapboxToken) {
+    const pruned = await pruneUnusedBackdropCacheFiles(backdropCacheDir, activeBackdropFilenames);
+    if (backdropStats.fetched > 0 || pruned > 0) {
+      await fs.mkdir(path.dirname(backdropDirtyMarker), { recursive: true });
+      await fs.writeFile(
+        backdropDirtyMarker,
+        JSON.stringify({ fetched: backdropStats.fetched, pruned, at: new Date().toISOString() }),
+        "utf-8",
+      );
+    }
+    console.log(
+      `Mapbox OG backdrops: ${backdropStats.cacheHits} cache hits, ${backdropStats.fetched} fetched, ${pruned} pruned, ${backdropStats.failed} failed${backdropStats.authBlocked ? `, ${backdropStats.authBlocked} auth-blocked` : ""}`,
+    );
+  }
 
   const sitemapUrls = [
     ...globalViews.map((v) => `${siteBaseUrl}/${v.routeDir}`),

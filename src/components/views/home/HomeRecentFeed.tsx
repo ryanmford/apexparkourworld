@@ -5,9 +5,9 @@ import {
   cn,
   getEventMilestoneLevel,
   getLevelConfig,
-  getTrackBelt,
+  getTrackLevelBadge,
 } from "../../../lib/apw-utils";
-import { BeltMark, FoundationsMark } from "../../common/BeltMark";
+import { LevelMark, FoundationsMark } from "../../common/LevelMark";
 import type { Athlete, ProfileSection, TickerEvent } from "../../../types";
 
 interface HomeRecentFeedProps {
@@ -57,7 +57,7 @@ export const HomeRecentFeed: React.FC<HomeRecentFeedProps> = ({
       <div className="rounded-2xl border border-zinc-200 dark:border-white/[0.09] bg-white dark:bg-[#09090b] divide-y divide-zinc-100 dark:divide-white/[0.05] overflow-hidden">
         {recentEvents.slice(0, 6).map((ev) => {
           const athlete = bySlug[ev.athleteSlug];
-          const trackBadge = athlete ? getTrackBelt(athlete, ev.track) : null;
+          const trackBadge = athlete ? getTrackLevelBadge(athlete, ev.track) : null;
           const milestoneLevel = getEventMilestoneLevel(ev);
           const milestoneCfg = milestoneLevel ? getLevelConfig(milestoneLevel) : null;
           const isSpotEvent = ev.type === "spot";
@@ -95,7 +95,7 @@ export const HomeRecentFeed: React.FC<HomeRecentFeedProps> = ({
                   {ev.athleteName}
                 </span>
                 {!isSpotEvent && !milestoneCfg && trackBadge && (
-                  <BeltMark
+                  <LevelMark
                     level={trackBadge.level}
                     size="xs"
                     title={`${trackBadge.trackLabel}: ${trackBadge.config.label} (LVL ${trackBadge.level})`}
@@ -111,7 +111,7 @@ export const HomeRecentFeed: React.FC<HomeRecentFeedProps> = ({
                       milestoneCfg.textColor,
                     )}
                   >
-                    <BeltMark level={milestoneLevel} size="xs" />
+                    <LevelMark level={milestoneLevel} size="xs" />
                     <span className="truncate">{ev.title}</span>
                   </span>
                 ) : ev.type === "foundations" ? (

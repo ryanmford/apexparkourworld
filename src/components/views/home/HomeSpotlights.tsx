@@ -6,10 +6,10 @@ import {
   getAthleteDefaultSection,
   getAthleteTotalClips,
   getCoachCertSummary,
-  getEarnedPlayerBelts,
+  getEarnedPlayerLevels,
   getLevelConfig,
 } from "../../../lib/apw-utils";
-import { BeltMark, FoundationsMark } from "../../common/BeltMark";
+import { LevelMark, FoundationsMark } from "../../common/LevelMark";
 import type { Athlete, ProfileSection } from "../../../types";
 
 interface HomeSpotlightsProps {
@@ -52,19 +52,19 @@ const PlayerSpotlightCard: React.FC<{
       </div>
       <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs font-mono tabular-nums text-zinc-600 dark:text-zinc-400">
         <span className={cn("inline-flex items-center gap-1 font-semibold", spdCfg.textColor)}>
-          <BeltMark level={athlete.speedLevel} size="xs" />
+          <LevelMark level={athlete.speedLevel} size="xs" />
           <span>Spd {athlete.speedLevel}</span>
         </span>
         <span aria-hidden="true">·</span>
         <span className={cn("inline-flex items-center gap-1 font-semibold", sklCfg.textColor)}>
-          <BeltMark level={athlete.skillLevel} size="xs" />
+          <LevelMark level={athlete.skillLevel} size="xs" />
           <span>Skl {athlete.skillLevel}</span>
         </span>
         {athlete.styleLevel > 0 && (
           <>
             <span aria-hidden="true">·</span>
             <span className={cn("inline-flex items-center gap-1 font-semibold", stlCfg.textColor)}>
-              <BeltMark level={athlete.styleLevel} size="xs" />
+              <LevelMark level={athlete.styleLevel} size="xs" />
               <span>Stl {athlete.styleLevel}</span>
             </span>
           </>
@@ -148,7 +148,7 @@ const FoundationsSpotlightCard: React.FC<{
   athlete: Athlete;
   onSelect: () => void;
 }> = ({ athlete, onSelect }) => {
-  const earnedBelts = getEarnedPlayerBelts(athlete);
+  const earnedLevels = getEarnedPlayerLevels(athlete);
   const totalClips = getAthleteTotalClips(athlete);
 
   return (
@@ -173,10 +173,10 @@ const FoundationsSpotlightCard: React.FC<{
         <span className="font-display font-bold text-zinc-950 dark:text-white truncate">
           {athlete.name}
         </span>
-        {earnedBelts.length > 0 && (
+        {earnedLevels.length > 0 && (
           <span className="inline-flex items-center gap-1 shrink-0">
-            {earnedBelts.map((b) => (
-              <BeltMark
+            {earnedLevels.map((b) => (
+              <LevelMark
                 key={b.trackLabel}
                 level={b.level}
                 size="xs"

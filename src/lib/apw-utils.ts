@@ -859,15 +859,15 @@ export const getLevelConfig = (level: number): LevelConfig => {
   }
 };
 
-export interface HighestBeltBadge {
+export interface LevelUpBadge {
   level: number;
   trackLabel: string;
   config: LevelConfig;
 }
 
-export const getEarnedPlayerBelts = (
+export const getEarnedPlayerLevels = (
   athlete: Pick<Athlete, "speedLevel" | "skillLevel" | "styleLevel">,
-): HighestBeltBadge[] => {
+): LevelUpBadge[] => {
   const tracks = [
     { level: athlete.speedLevel, trackLabel: "Speed" },
     { level: athlete.skillLevel, trackLabel: "Skill" },
@@ -882,10 +882,10 @@ export const getEarnedPlayerBelts = (
     }));
 };
 
-export const getTrackBelt = (
+export const getTrackLevelBadge = (
   athlete: Pick<Athlete, "speedLevel" | "skillLevel" | "styleLevel">,
   track?: Track,
-): HighestBeltBadge | null => {
+): LevelUpBadge | null => {
   if (!track) return null;
   const level =
     track === "speed"
@@ -1139,7 +1139,7 @@ export const getTrackTextColor = (
   return "text-zinc-500 dark:text-zinc-400";
 };
 
-export const getNextBeltTarget = (currentLevel: number) => {
+export const getNextLevelTarget = (currentLevel: number) => {
   if (currentLevel >= 100) {
     return {
       isMax: true,
@@ -1709,7 +1709,7 @@ export function hydrateSnapshot(
   };
 }
 
-export interface BeltGoalPlan {
+export interface LevelUpGoalPlan {
   currentLevel: number;
   targetLevel: number;
   runsNeeded: number;
@@ -1718,7 +1718,7 @@ export interface BeltGoalPlan {
   milestoneLevels: number[];
 }
 
-export function buildBeltGoalPlan(currentLevel: number, targetLevel: number): BeltGoalPlan {
+export function buildLevelUpGoalPlan(currentLevel: number, targetLevel: number): LevelUpGoalPlan {
   const safeCurrent = Math.max(0, Math.floor(currentLevel));
   const safeTarget = Math.max(safeCurrent, Math.floor(targetLevel));
   const runsNeeded = Math.max(0, safeTarget - safeCurrent);

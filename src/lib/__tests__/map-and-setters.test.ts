@@ -5,7 +5,7 @@ import {
   type RawAPWPayloads,
 } from "../apw-compute";
 import {
-  buildBeltGoalPlan,
+  buildLevelUpGoalPlan,
   buildHeadToHeadCourseMatrix,
   buildHeadToHeadSetterMatrix,
   buildPassTargetSummary,
@@ -20,7 +20,18 @@ import {
   describeSpot,
   resolveSpotLookup,
 } from "../apw-meta";
-import { buildAthleteOgSvg, buildSpotOgSvg, getMapboxStaticSpotUrl } from "../apw-og";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import {
+  buildAthleteOgSvg,
+  buildSpotOgSvg,
+  fetchMapboxSpotBackdropWithMeta,
+  getMapboxBackdropCacheFilename,
+  getMapboxStaticSpotUrl,
+  pruneUnusedBackdropCacheFiles,
+  resetMapboxBackdropCacheForTests,
+} from "../apw-og";
 import { computeScopedSetterStatsMap } from "../../components/list/leaderboard/LeaderboardShared";
 import {
   CLUSTER_CLICK_MAX_ZOOM,
@@ -589,7 +600,7 @@ describe("Spots cache fingerprint invalidation (#12)", () => {
   });
 });
 
-describe("Mapbox static OG backdrops, viewport recovery, Belt Planner & H2H matrices", () => {
+describe("Mapbox static OG backdrops, viewport recovery, Level-Up Planner & H2H matrices", () => {
   it("builds valid Mapbox static spot URLs and embeds satellite backdrop + attribution in Spot OG SVG", () => {
     const spot = makeSpot({ lat: 40.015, lng: -105.2705 });
     const url = getMapboxStaticSpotUrl(spot.lat, spot.lng, { token: "pk.test_token_123" });
@@ -629,18 +640,18 @@ describe("Mapbox static OG backdrops, viewport recovery, Belt Planner & H2H matr
     expect(countSpotsInViewport([boulder, tokyo, honolulu], null)).toBe(3);
   });
 
-  it("computes Belt Goal Plans with exact run deltas and milestone audit thresholds", () => {
-    const zeroToYellow = buildBeltGoalPlan(0, 10);
+  it("computes Level-Up Goal Plans with exact run deltas and milestone audit thresholds", () => {
+    const zeroToYellow = buildLevelUpGoalPlan(0, 10);
     expect(zeroToYellow.runsNeeded).toBe(10);
     expect(zeroToYellow.currentTier.label).toBe("Zero");
     expect(zeroToYellow.targetTier.label).toBe("Yellow");
     expect(zeroToYellow.milestoneLevels).toEqual([1, 10]);
 
-    const whiteToRed = buildBeltGoalPlan(4, 30);
+    const whiteToRed = buildLevelUpGoalPlan(4, 30);
     expect(whiteToRed.runsNeeded).toBe(26);
     expect(whiteToRed.milestoneLevels).toEqual([10, 20, 30]);
 
-    const alreadyAtTarget = buildBeltGoalPlan(25, 20);
+    const alreadyAtTarget = buildLevelUpGoalPlan(25, 20);
     expect(alreadyAtTarget.runsNeeded).toBe(0);
     expect(alreadyAtTarget.milestoneLevels).toEqual([]);
   });
@@ -755,5 +766,101 @@ describe("Mapbox static OG backdrops, viewport recovery, Belt Planner & H2H matr
     expect(skillTarget.status).toBe("tied");
     expect(skillTarget.toPass).toBe(1);
   });
+
+  it("caches Mapbox Spot OG backdrops on disk, deduplicates concurrent co-located spots, recovers from corrupt cache files, prunes orphans, and circuit-breaks on 403", async () => {
+    const tmpCache = fs.mkdtempSync(path.join(os.tmpdir(), "apw-og-cache-"));
+    try {
+      resetMapboxBackdropCacheForTests();
+      const fakeJpeg = Buffer.concat([
+        Buffer.from([0xff, 0xd8, 0xff, 0xe0]),
+        Buffer.alloc(600, 0x42),
+      ]);
+
+      let networkCalls = 0;
+      const mockFetch: typeof fetch = async () => {
+        networkCalls++;
+        return new Response(fakeJpeg, {
+          status: 200,
+          headers: { "content-type": "image/jpeg" },
+        });
+      };
+
+      const spotA = makeSpot({ lat: 40.015, lng: -105.2705 });
+      const spotB = makeSpot({ lat: 40.01501, lng: -105.27051 }); // rounds to same 4-decimal key
+
+      // 1) Concurrent calls for co-located spots deduplicate to 1 network fetch and write disk cache
+      const [resA, resB] = await Promise.all([
+        fetchMapboxSpotBackdropWithMeta(spotA, {
+          cacheDir: tmpCache,
+          token: "pk.test_token",
+          fetchImpl: mockFetch,
+        }),
+        fetchMapboxSpotBackdropWithMeta(spotB, {
+          cacheDir: tmpCache,
+          token: "pk.test_token",
+          fetchImpl: mockFetch,
+        }),
+      ]);
+      expect(networkCalls).toBe(1);
+      expect(resA.dataUri).toMatch(/^data:image\/jpeg;base64,/);
+      expect(resB.dataUri).toBe(resA.dataUri);
+      expect([resA.source, resB.source].sort()).toEqual(["memory", "network"]);
+
+      // 2) Simulating next CI run (clear in-memory cache): reads straight from disk with 0 network calls
+      resetMapboxBackdropCacheForTests();
+      const warmRes = await fetchMapboxSpotBackdropWithMeta(spotA, {
+        cacheDir: tmpCache,
+        token: "pk.test_token",
+        fetchImpl: mockFetch,
+      });
+      expect(networkCalls).toBe(1);
+      expect(warmRes.source).toBe("disk");
+      expect(warmRes.dataUri).toBe(resA.dataUri);
+
+      // 3) Corrupted disk file is ignored and cleanly refetched
+      const activeFile = getMapboxBackdropCacheFilename(spotA.lat, spotA.lng)!;
+      fs.writeFileSync(path.join(tmpCache, activeFile), Buffer.from("not-an-image"));
+      resetMapboxBackdropCacheForTests();
+      const recovered = await fetchMapboxSpotBackdropWithMeta(spotA, {
+        cacheDir: tmpCache,
+        token: "pk.test_token",
+        fetchImpl: mockFetch,
+      });
+      expect(networkCalls).toBe(2);
+      expect(recovered.source).toBe("network");
+      expect(recovered.dataUri).toMatch(/^data:image\/jpeg;base64,/);
+
+      // 4) Orphan pruning removes unused .img/.tmp files while preserving active ones
+      const orphanFile = "v1__mapbox__satellite-streets-v12__z14__1200x630__0.0000_0.0000.img";
+      fs.writeFileSync(path.join(tmpCache, orphanFile), fakeJpeg);
+      const pruned = await pruneUnusedBackdropCacheFiles(tmpCache, new Set([activeFile]));
+      expect(pruned).toBe(1);
+      expect(fs.existsSync(path.join(tmpCache, orphanFile))).toBe(false);
+      expect(fs.existsSync(path.join(tmpCache, activeFile))).toBe(true);
+
+      // 5) 403 auth failure trips circuit breaker so subsequent spots skip doomed HTTP calls
+      resetMapboxBackdropCacheForTests();
+      let authCalls = 0;
+      const forbiddenFetch: typeof fetch = async () => {
+        authCalls++;
+        return new Response("Forbidden", { status: 403 });
+      };
+      const firstFail = await fetchMapboxSpotBackdropWithMeta(
+        makeSpot({ lat: 35.6762, lng: 139.6503 }),
+        { cacheDir: tmpCache, token: "pk.restricted", fetchImpl: forbiddenFetch },
+      );
+      const secondFail = await fetchMapboxSpotBackdropWithMeta(
+        makeSpot({ lat: 48.8566, lng: 2.3522 }),
+        { cacheDir: tmpCache, token: "pk.restricted", fetchImpl: forbiddenFetch },
+      );
+      expect(authCalls).toBe(1);
+      expect(firstFail.source).toBe("auth-blocked");
+      expect(secondFail.source).toBe("auth-blocked");
+    } finally {
+      resetMapboxBackdropCacheForTests();
+      fs.rmSync(tmpCache, { recursive: true, force: true });
+    }
+  });
 });
+
 

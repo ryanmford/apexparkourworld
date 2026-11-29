@@ -13,13 +13,13 @@ import {
   getAthleteFoundationsClips,
   getAthleteTotalClips,
   getCoachCertSummary,
-  getEarnedPlayerBelts,
+  getEarnedPlayerLevels,
   getExplorerScore,
   getLevelConfig,
 } from "../../lib/apw-utils";
 import { LeaderboardSkeleton } from "../common/Skeletons";
 import { APWEmptyState } from "../common/APWEmptyState";
-import { BeltMark, FoundationsMark } from "../common/BeltMark";
+import { LevelMark, FoundationsMark } from "../common/LevelMark";
 import type { Athlete, ProfileSection } from "../../types";
 
 interface HOFViewProps {
@@ -429,8 +429,8 @@ export const HOFView: React.FC<HOFViewProps> = ({ onSelectAthlete }) => {
                 <div className="divide-y divide-zinc-100 dark:divide-white/[0.05]">
                   {visibleItems.map((entry, idx) => {
                     const rank = ranks[idx] ?? idx + 1;
-                    const earnedBelts =
-                      board.badgeCategory === "coaches" ? [] : getEarnedPlayerBelts(entry.athlete);
+                    const earnedLevels =
+                      board.badgeCategory === "coaches" ? [] : getEarnedPlayerLevels(entry.athlete);
                     const targetSection =
                       board.section === "auto"
                         ? getAthleteDefaultSection(entry.athlete)
@@ -476,10 +476,10 @@ export const HOFView: React.FC<HOFViewProps> = ({ onSelectAthlete }) => {
                                 <span className="font-medium text-zinc-900 dark:text-zinc-100 truncate">
                                   {entry.athlete.name}
                                 </span>
-                                {earnedBelts.length > 0 && (
+                                {earnedLevels.length > 0 && (
                                   <span className="inline-flex items-center gap-1 shrink-0">
-                                    {earnedBelts.map((badge) => (
-                                      <BeltMark
+                                    {earnedLevels.map((badge) => (
+                                      <LevelMark
                                         key={badge.trackLabel}
                                         level={badge.level}
                                         size="xs"
@@ -502,7 +502,7 @@ export const HOFView: React.FC<HOFViewProps> = ({ onSelectAthlete }) => {
                           )}
                         >
                           {typeof entry.metricLevel === "number" && (
-                            <BeltMark level={entry.metricLevel} size="xs" />
+                            <LevelMark level={entry.metricLevel} size="xs" />
                           )}
                           <span>{entry.metric}</span>
                         </span>

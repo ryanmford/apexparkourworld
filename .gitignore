@@ -4,5 +4,6 @@ dist/
 .env.local
 .env.*.local
 public/assets/aistudio/
+.cache/
 .DS_Store
 *.log

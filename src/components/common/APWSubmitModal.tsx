@@ -32,7 +32,7 @@ export const APWSubmitModal: React.FC = () => {
 
       <div className="p-5 sm:p-6 space-y-6">
         <p className="text-sm text-zinc-600 dark:text-zinc-400 leading-relaxed">
-          Every belt level, Foundations assignment, and coaching milestone on APEX PARKOUR WORLD is self-officiated and community-audited.
+          Every level-up, Foundations assignment, and coaching milestone on APEX PARKOUR WORLD is self-officiated and community-audited.
         </p>
 
         <div className="space-y-5">

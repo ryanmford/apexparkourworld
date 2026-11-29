@@ -28,12 +28,12 @@ import {
   getCoachCertSummary,
   getCollidingSpotNameKeys,
   getEarnedCoachCertCount,
-  getEarnedPlayerBelts,
+  getEarnedPlayerLevels,
   getEventMilestoneLevel,
   getExplorerScore,
   getGlobalTotalClips,
   getLevelConfig,
-  getNextBeltTarget,
+  getNextLevelTarget,
   hydrateSnapshot,
   isSafeHttpUrl,
   normalizeForSearch,
@@ -82,8 +82,8 @@ const emptyPayloads = (overrides: Partial<RawAPWPayloads> = {}): RawAPWPayloads 
   ...overrides,
 });
 
-describe("apw-utils belt progression & helpers", () => {
-  it("maps every belt tier boundary accurately from 0 through 100+", () => {
+describe("apw-utils level-up progression & helpers", () => {
+  it("maps every level-up tier boundary accurately from 0 through 100+", () => {
     const cases: Array<[number, string]> = [
       [0, "Zero"],
       [1, "White"],
@@ -109,31 +109,31 @@ describe("apw-utils belt progression & helpers", () => {
     }
   });
 
-  it("computes next belt target thresholds and progress percentages", () => {
-    const zero = getNextBeltTarget(0);
+  it("computes next level-up target thresholds and progress percentages", () => {
+    const zero = getNextLevelTarget(0);
     expect(zero.isMax).toBe(false);
     expect(zero.nextThreshold).toBe(1);
     expect(zero.remaining).toBe(1);
     expect(zero.progressPct).toBe(0);
 
-    const whiteOne = getNextBeltTarget(1);
+    const whiteOne = getNextLevelTarget(1);
     expect(whiteOne.currentTier.label).toBe("White");
     expect(whiteOne.nextTier.label).toBe("Yellow");
     expect(whiteOne.nextThreshold).toBe(10);
     expect(whiteOne.remaining).toBe(9);
     expect(whiteOne.progressPct).toBe(10);
 
-    const whiteNine = getNextBeltTarget(9);
+    const whiteNine = getNextLevelTarget(9);
     expect(whiteNine.progressPct).toBe(90);
 
-    const midBlue = getNextBeltTarget(55);
+    const midBlue = getNextLevelTarget(55);
     expect(midBlue.currentTier.label).toBe("Blue");
     expect(midBlue.nextTier.label).toBe("Purple");
     expect(midBlue.nextThreshold).toBe(60);
     expect(midBlue.remaining).toBe(5);
     expect(midBlue.progressPct).toBe(50);
 
-    const ether = getNextBeltTarget(105);
+    const ether = getNextLevelTarget(105);
     expect(ether.isMax).toBe(true);
     expect(ether.remaining).toBe(0);
     expect(ether.progressPct).toBe(100);
@@ -240,19 +240,19 @@ describe("apw-utils belt progression & helpers", () => {
     expect(compareCoachesByCredentials(finishedOne, dabbledFour)).toBeLessThan(0);
   });
 
-  it("returns 0, 1, 2, or 3 earned player belts in Speed -> Skill -> Style order", () => {
-    expect(getEarnedPlayerBelts({ speedLevel: 0, skillLevel: 0, styleLevel: 0 })).toEqual([]);
+  it("returns 0, 1, 2, or 3 earned player level-up tiers in Speed -> Skill -> Style order", () => {
+    expect(getEarnedPlayerLevels({ speedLevel: 0, skillLevel: 0, styleLevel: 0 })).toEqual([]);
 
-    const one = getEarnedPlayerBelts({ speedLevel: 25, skillLevel: 0, styleLevel: 0 });
+    const one = getEarnedPlayerLevels({ speedLevel: 25, skillLevel: 0, styleLevel: 0 });
     expect(one.map((b) => [b.trackLabel, b.config.emoji])).toEqual([["Speed", "🟠"]]);
 
-    const two = getEarnedPlayerBelts({ speedLevel: 25, skillLevel: 55, styleLevel: 0 });
+    const two = getEarnedPlayerLevels({ speedLevel: 25, skillLevel: 55, styleLevel: 0 });
     expect(two.map((b) => [b.trackLabel, b.config.emoji])).toEqual([
       ["Speed", "🟠"],
       ["Skill", "🔵"],
     ]);
 
-    const three = getEarnedPlayerBelts({ speedLevel: 25, skillLevel: 55, styleLevel: 12 });
+    const three = getEarnedPlayerLevels({ speedLevel: 25, skillLevel: 55, styleLevel: 12 });
     expect(three.map((b) => [b.trackLabel, b.config.emoji])).toEqual([
       ["Speed", "🟠"],
       ["Skill", "🔵"],

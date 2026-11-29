@@ -3,7 +3,7 @@ import { ChevronLeft, ChevronRight, MapPin, Medal, Shield, X } from "lucide-reac
 import { useAppStore } from "../../store/useAppStore";
 import { PROGRESSION_LEVELS, getLevelConfig } from "../../lib/apw-utils";
 import { APWModalShell } from "./APWModalShell";
-import { BeltMark, FoundationsMark } from "./BeltMark";
+import { LevelMark, FoundationsMark } from "./LevelMark";
 
 const STEPS: Array<{
   icon?: React.ComponentType<{ className?: string }>;
@@ -11,34 +11,34 @@ const STEPS: Array<{
   iconColor?: string;
   title: string;
   body: string;
-  showBelts: boolean;
+  showLevels: boolean;
 }> = [
   {
     useFoundationsMark: true,
     title: "Foundations (26 Proofs)",
     body: "Start here. Complete all 26 core parkour training assignments with public video proof to build your general movement base and earn verified Foundations.",
-    showBelts: false,
+    showLevels: false,
   },
   {
     icon: Shield,
     iconColor: "text-zinc-900 dark:text-white",
-    title: "Belt Progression (0–100+)",
-    body: "With your foundation in place, branch into Speed, Skill, and Style independently. Every verified run in a discipline adds +1 level across 12 belt tiers from White (1–9) to Ether (100+).",
-    showBelts: true,
+    title: "Level-Up System (0–100+)",
+    body: "With your foundation in place, branch into Speed, Skill, and Style independently. Every verified run in a discipline adds +1 level across 12 level-up tiers from White (1–9) to Ether (100+).",
+    showLevels: true,
   },
   {
     icon: MapPin,
     iconColor: "text-zinc-900 dark:text-white",
     title: "Course Setters & Global Map",
     body: "Find verified Speed courses and Skill challenges near you on the Global Spot Map, track cleared spots against your pinned profile, and credit the Setters who built each line.",
-    showBelts: false,
+    showLevels: false,
   },
   {
     icon: Medal,
     iconColor: "text-sky-600 dark:text-sky-400",
     title: "Coaching Certifications",
     body: "Ready to teach? Pursue four standalone credentials—LVL 1, Strength, Speed, and LVL 2—and earn coaching certifications to display on the public record.",
-    showBelts: false,
+    showLevels: false,
   },
 ];
 
@@ -94,7 +94,7 @@ export const APWOnboarding: React.FC = () => {
         <p className="text-sm text-zinc-600 dark:text-zinc-400 leading-relaxed">
           {current.body}
         </p>
-        {current.showBelts && (
+        {current.showLevels && (
           <div className="flex items-center justify-between gap-1 pt-2">
             {PROGRESSION_LEVELS.map((lvl) => {
               const cfg = getLevelConfig(lvl);
@@ -104,7 +104,7 @@ export const APWOnboarding: React.FC = () => {
                   title={`${cfg.label} (${cfg.rangeLabel})`}
                   className="inline-flex items-center justify-center"
                 >
-                  <BeltMark level={lvl} size="md" />
+                  <LevelMark level={lvl} size="md" />
                 </span>
               );
             })}

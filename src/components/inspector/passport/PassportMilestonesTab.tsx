@@ -8,7 +8,7 @@ import {
 } from "../../../lib/apw-utils";
 import type { Athlete } from "../../../types";
 import { APWEmptyState } from "../../common/APWEmptyState";
-import { BeltMark } from "../../common/BeltMark";
+import { LevelMark } from "../../common/LevelMark";
 import { DetailSkeletonRows, ProofButton, ProofSlotSpacer } from "./ProofButton";
 
 interface PassportMilestonesTabProps {
@@ -74,7 +74,7 @@ export const PassportMilestonesTab: React.FC<PassportMilestonesTabProps> = ({
                 className="w-full min-h-[48px] px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-zinc-100/70 dark:hover:bg-white/[0.03] transition-colors cursor-pointer"
               >
                 <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 font-mono text-xs sm:text-sm">
-                  <BeltMark level={audit.level} size="sm" title={cfg.label} />
+                  <LevelMark level={audit.level} size="sm" title={cfg.label} />
                   <span className={cn("font-bold tabular-nums w-[4.25rem] shrink-0", cfg.textColor)}>
                     LVL {audit.level}
                   </span>

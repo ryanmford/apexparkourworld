@@ -6,10 +6,10 @@ import {
   formatCoachCredentials,
   getAthleteDefaultSection,
   getAthleteTotalClips,
-  getEarnedPlayerBelts,
-  getNextBeltTarget,
+  getEarnedPlayerLevels,
+  getNextLevelTarget,
 } from "../../../lib/apw-utils";
-import { BeltMark, FoundationsMark } from "../../common/BeltMark";
+import { LevelMark, FoundationsMark } from "../../common/LevelMark";
 import type { Athlete, ProfileSection } from "../../../types";
 
 interface HomePinnedCardProps {
@@ -26,14 +26,14 @@ export const HomePinnedCard: React.FC<HomePinnedCardProps> = ({
   const nextTrack = useMemo(() => {
     if (athlete.totalRuns === 0) return null;
     const candidates = [
-      { label: "Speed", level: athlete.speedLevel, target: getNextBeltTarget(athlete.speedLevel) },
-      { label: "Skill", level: athlete.skillLevel, target: getNextBeltTarget(athlete.skillLevel) },
+      { label: "Speed", level: athlete.speedLevel, target: getNextLevelTarget(athlete.speedLevel) },
+      { label: "Skill", level: athlete.skillLevel, target: getNextLevelTarget(athlete.skillLevel) },
       ...(athlete.styleLevel > 0
         ? [
             {
               label: "Style",
               level: athlete.styleLevel,
-              target: getNextBeltTarget(athlete.styleLevel),
+              target: getNextLevelTarget(athlete.styleLevel),
             },
           ]
         : []),
@@ -43,7 +43,7 @@ export const HomePinnedCard: React.FC<HomePinnedCardProps> = ({
     return candidates[0];
   }, [athlete]);
 
-  const earnedBelts = getEarnedPlayerBelts(athlete);
+  const earnedLevels = getEarnedPlayerLevels(athlete);
   const totalClips = getAthleteTotalClips(athlete);
   const defaultSection = getAthleteDefaultSection(athlete);
 
@@ -75,10 +75,10 @@ export const HomePinnedCard: React.FC<HomePinnedCardProps> = ({
             <span className="font-display font-bold text-zinc-950 dark:text-white truncate group-hover:underline">
               {athlete.name}
             </span>
-            {earnedBelts.length > 0 && (
+            {earnedLevels.length > 0 && (
               <span className="inline-flex items-center gap-1 shrink-0">
-                {earnedBelts.map((b) => (
-                  <BeltMark
+                {earnedLevels.map((b) => (
+                  <LevelMark
                     key={b.trackLabel}
                     level={b.level}
                     size="sm"
@@ -130,7 +130,7 @@ export const HomePinnedCard: React.FC<HomePinnedCardProps> = ({
                 <span>
                   {nextTrack.target.remaining} {nextTrack.label} to
                 </span>
-                <BeltMark level={nextTrack.target.nextThreshold} size="xs" />
+                <LevelMark level={nextTrack.target.nextThreshold} size="xs" />
                 <span>{nextTrack.target.nextTier.label}</span>
               </span>
             )}

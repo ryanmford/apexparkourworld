@@ -9,7 +9,7 @@ import {
   cancelPrefetchAthleteDetail,
   prefetchAthleteDetail,
 } from "../../../hooks/useAPWData";
-import { FoundationsMark } from "../../common/BeltMark";
+import { FoundationsMark } from "../../common/LevelMark";
 import type { Athlete, SetterStats } from "../../../types";
 import {
   MobileStatChip,

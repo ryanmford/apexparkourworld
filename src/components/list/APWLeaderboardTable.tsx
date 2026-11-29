@@ -112,9 +112,9 @@ export const APWLeaderboardTable: React.FC<APWLeaderboardTableProps> = ({
   const rawDiv = searchParams.get("div");
   const divisionFilter: DivisionFilter =
     mode === "players" && (rawDiv === "men" || rawDiv === "women") ? rawDiv : "all";
-  // Gate ?belt= strictly to Players mode and ignore invalid belt=0 so switching or legacy links never dead-end
-  const rawBelt = mode === "players" ? searchParams.get("belt") || "" : "";
-  const beltFilter = rawBelt === "0" ? "" : rawBelt;
+  // Gate ?level= strictly to Players mode and ignore invalid level=0 so switching or legacy links never dead-end
+  const rawLevel = mode === "players" ? searchParams.get("level") || "" : "";
+  const levelFilter = rawLevel === "0" ? "" : rawLevel;
   const rawTrack = mode === "setters" ? searchParams.get("track") : null;
   const setterTrackFilter: SetterTrackFilter =
     rawTrack === "speed" || rawTrack === "skill" ? rawTrack : "all";
@@ -217,7 +217,7 @@ export const APWLeaderboardTable: React.FC<APWLeaderboardTableProps> = ({
           const next = new URLSearchParams(prev);
           next.delete("q");
           next.delete("div");
-          next.delete("belt");
+          next.delete("level");
           next.delete("track");
           next.delete("role");
           next.delete("cert");
@@ -320,9 +320,9 @@ export const APWLeaderboardTable: React.FC<APWLeaderboardTableProps> = ({
           }
           if (divisionFilter !== "all" && a.gender !== divisionFilter) return false;
           if (countryFilter && !a.countries.includes(countryFilter)) return false;
-          if (beltFilter === "foundations" && !a.foundations?.earned) return false;
-          if (beltFilter && beltFilter !== "foundations") {
-            const minLvl = Number(beltFilter);
+          if (levelFilter === "foundations" && !a.foundations?.earned) return false;
+          if (levelFilter && levelFilter !== "foundations") {
+            const minLvl = Number(levelFilter);
             const activeTrackLevel =
               playerSort === "speed"
                 ? a.speedLevel
@@ -485,7 +485,7 @@ export const APWLeaderboardTable: React.FC<APWLeaderboardTableProps> = ({
     coaches,
     deferredQuery,
     divisionFilter,
-    beltFilter,
+    levelFilter,
     setterTrackFilter,
     setterRoleFilter,
     certFilter,
@@ -587,7 +587,7 @@ export const APWLeaderboardTable: React.FC<APWLeaderboardTableProps> = ({
 
   const activeFilterCount =
     (mode === "players" && divisionFilter !== "all" ? 1 : 0) +
-    (mode === "players" && beltFilter ? 1 : 0) +
+    (mode === "players" && levelFilter ? 1 : 0) +
     (mode === "setters" && setterTrackFilter !== "all" ? 1 : 0) +
     (mode === "setters" && setterRoleFilter !== "all" ? 1 : 0) +
     (mode === "coaches" && certFilter ? 1 : 0) +
@@ -632,16 +632,16 @@ export const APWLeaderboardTable: React.FC<APWLeaderboardTableProps> = ({
         onClear: () => startTransition(() => updateParam("cert", null)),
       });
     }
-    if (mode === "players" && beltFilter) {
-      if (beltFilter === "foundations") {
+    if (mode === "players" && levelFilter) {
+      if (levelFilter === "foundations") {
         chips.push({
-          key: "belt",
+          key: "level",
           label: "Foundations 26/26",
           isFoundations: true,
-          onClear: () => startTransition(() => updateParam("belt", null)),
+          onClear: () => startTransition(() => updateParam("level", null)),
         });
       } else {
-        const minLvl = Number(beltFilter);
+        const minLvl = Number(levelFilter);
         const safeLvl = Number.isFinite(minLvl) ? minLvl : 1;
         const cfg = getLevelConfig(safeLvl);
         const trackPrefix =
@@ -653,10 +653,10 @@ export const APWLeaderboardTable: React.FC<APWLeaderboardTableProps> = ({
                 ? "Style "
                 : "";
         chips.push({
-          key: "belt",
+          key: "level",
           label: `${trackPrefix}${cfg.label}+ (LVL ${safeLvl}+)`,
-          beltLevel: safeLvl,
-          onClear: () => startTransition(() => updateParam("belt", null)),
+          tierLevel: safeLvl,
+          onClear: () => startTransition(() => updateParam("level", null)),
         });
       }
     }
@@ -674,7 +674,7 @@ export const APWLeaderboardTable: React.FC<APWLeaderboardTableProps> = ({
     setterTrackFilter,
     setterRoleFilter,
     certFilter,
-    beltFilter,
+    levelFilter,
     countryFilter,
     playerSort,
     updateParam,
@@ -696,7 +696,7 @@ export const APWLeaderboardTable: React.FC<APWLeaderboardTableProps> = ({
         activeFilterCount={activeFilterCount}
         activeFilterChips={activeFilterChips}
         divisionFilter={divisionFilter}
-        beltFilter={beltFilter}
+        levelFilter={levelFilter}
         setterTrackFilter={setterTrackFilter}
         setterRoleFilter={setterRoleFilter}
         certFilter={certFilter}
@@ -717,8 +717,8 @@ export const APWLeaderboardTable: React.FC<APWLeaderboardTableProps> = ({
         onDivisionChange={(div) =>
           startTransition(() => updateParam("div", div === "all" ? null : div))
         }
-        onBeltChange={(val) =>
-          startTransition(() => updateParam("belt", val || null))
+        onLevelChange={(val) =>
+          startTransition(() => updateParam("level", val || null))
         }
         onSetterTrackChange={(track) =>
           startTransition(() => {

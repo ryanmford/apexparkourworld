@@ -3,7 +3,7 @@ import { Circle } from "lucide-react";
 import { cn } from "../../../lib/apw-utils";
 import type { Athlete } from "../../../types";
 import { APWEmptyState } from "../../common/APWEmptyState";
-import { FoundationsMark } from "../../common/BeltMark";
+import { FoundationsMark } from "../../common/LevelMark";
 import { DetailSkeletonRows, PROOF_SLOT_CLASS, ProofButton } from "./ProofButton";
 
 interface PassportFoundationsTabProps {

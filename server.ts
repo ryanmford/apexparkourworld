@@ -689,7 +689,7 @@ function getDynamicMeta(
   const defaultMeta: DynamicMeta = {
     title: "APEX PARKOUR WORLD",
     description:
-      "Track belt progressions across Speed, Skill, and Style, Foundations video proofs, and Coaching Certifications on the public record.",
+      "Track level-up progressions across Speed, Skill, and Style, Foundations video proofs, and Coaching Certifications on the public record.",
     imagePath: "/api/og.png",
     imageAlt: "APEX PARKOUR WORLD public progression record",
     canonicalPath: pathname === "/" ? "/home" : pathname,

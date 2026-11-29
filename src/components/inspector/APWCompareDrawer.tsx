@@ -13,12 +13,12 @@ import {
   getAthleteTotalClips,
   getCoachCertSummary,
   getEarnedCoachCertCount,
-  getEarnedPlayerBelts,
+  getEarnedPlayerLevels,
   getLevelConfig,
   normalizeForSearch,
 } from "../../lib/apw-utils";
 import { APWSearchInput } from "../common/APWSearchInput";
-import { BeltMark } from "../common/BeltMark";
+import { LevelMark } from "../common/LevelMark";
 import type { Athlete, ProfileSection } from "../../types";
 
 interface APWCompareDrawerProps {
@@ -176,8 +176,8 @@ export const APWCompareDrawer: React.FC<APWCompareDrawerProps> = ({
 
   if (!isOpen) return null;
 
-  const athleteBelts = getEarnedPlayerBelts(athlete);
-  const opponentBelts = opponent ? getEarnedPlayerBelts(opponent) : [];
+  const athleteLevels = getEarnedPlayerLevels(athlete);
+  const opponentLevels = opponent ? getEarnedPlayerLevels(opponent) : [];
 
   const foundationsDenom = Math.max(
     athlete.foundations?.totalCount || 0,
@@ -365,7 +365,7 @@ export const APWCompareDrawer: React.FC<APWCompareDrawerProps> = ({
           />
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
             {candidates.map((cand) => {
-              const candBelts = getEarnedPlayerBelts(cand);
+              const candLevels = getEarnedPlayerLevels(cand);
               const candCoachSummary = getCoachCertSummary(cand.coaching);
               const candCertCount = candCoachSummary?.earnedCount || 0;
               const candHighestActive = candCoachSummary?.inProgress.reduce(
@@ -408,10 +408,10 @@ export const APWCompareDrawer: React.FC<APWCompareDrawerProps> = ({
                       </span>
                     )}
                     <span className="truncate">{cand.name}</span>
-                    {candBelts.length > 0 && (
+                    {candLevels.length > 0 && (
                       <span className="inline-flex items-center gap-1 shrink-0">
-                        {candBelts.map((b) => (
-                          <BeltMark
+                        {candLevels.map((b) => (
+                          <LevelMark
                             key={b.trackLabel}
                             level={b.level}
                             size="xs"
@@ -434,10 +434,10 @@ export const APWCompareDrawer: React.FC<APWCompareDrawerProps> = ({
           <div className="flex items-center justify-between gap-2 text-xs sm:text-sm">
             <span className="inline-flex items-center gap-[0.35em] font-bold text-zinc-950 dark:text-white truncate min-w-0">
               <span className="truncate">{athlete.name}</span>
-              {athleteBelts.length > 0 && (
+              {athleteLevels.length > 0 && (
                 <span className="inline-flex items-center gap-1 shrink-0">
-                  {athleteBelts.map((b) => (
-                    <BeltMark
+                  {athleteLevels.map((b) => (
+                    <LevelMark
                       key={b.trackLabel}
                       level={b.level}
                       size="xs"
@@ -457,10 +457,10 @@ export const APWCompareDrawer: React.FC<APWCompareDrawerProps> = ({
                 className="min-h-[44px] px-1.5 font-bold text-zinc-950 dark:text-white hover:underline truncate inline-flex items-center gap-[0.35em] cursor-pointer"
               >
                 <span className="truncate">{opponent.name}</span>
-                {opponentBelts.length > 0 && (
+                {opponentLevels.length > 0 && (
                   <span className="inline-flex items-center gap-1 shrink-0">
-                    {opponentBelts.map((b) => (
-                      <BeltMark
+                    {opponentLevels.map((b) => (
+                      <LevelMark
                         key={b.trackLabel}
                         level={b.level}
                         size="xs"
@@ -536,7 +536,7 @@ export const APWCompareDrawer: React.FC<APWCompareDrawerProps> = ({
                       )}
                     >
                       {r.isLevel && aCfg && (
-                        <BeltMark level={r.aVal} size="xs" title={aCfg.label} />
+                        <LevelMark level={r.aVal} size="xs" title={aCfg.label} />
                       )}
                       {aCertified && (
                         <Check
@@ -593,7 +593,7 @@ export const APWCompareDrawer: React.FC<APWCompareDrawerProps> = ({
                         />
                       )}
                       {r.isLevel && bCfg && (
-                        <BeltMark level={r.bVal} size="xs" title={bCfg.label} />
+                        <LevelMark level={r.bVal} size="xs" title={bCfg.label} />
                       )}
                     </span>
                   </div>

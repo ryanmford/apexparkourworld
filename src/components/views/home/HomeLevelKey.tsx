@@ -1,13 +1,13 @@
 import React, { useState } from "react";
 import { ChevronDown, ChevronUp } from "lucide-react";
 import { PROGRESSION_LEVELS, cn, getLevelConfig } from "../../../lib/apw-utils";
-import { BeltMark, FoundationsMark } from "../../common/BeltMark";
+import { LevelMark, FoundationsMark } from "../../common/LevelMark";
 
-const BELT_KEY_STORAGE = "apw_show_belt_key_v1";
+const LEVEL_KEY_STORAGE = "apw_show_level_key_v1";
 
 const getInitialShowKey = (): boolean => {
   try {
-    const saved = localStorage.getItem(BELT_KEY_STORAGE);
+    const saved = localStorage.getItem(LEVEL_KEY_STORAGE);
     if (saved === "1") return true;
     if (saved === "0") return false;
   } catch {
@@ -16,13 +16,13 @@ const getInitialShowKey = (): boolean => {
   return typeof window !== "undefined" ? window.innerWidth >= 768 : true;
 };
 
-interface HomeBeltKeyProps {
-  onSelectBeltLevel: (level: number) => void;
+interface HomeLevelKeyProps {
+  onSelectLevel: (level: number) => void;
   onViewFoundationsGraduates: () => void;
 }
 
-export const HomeBeltKey: React.FC<HomeBeltKeyProps> = ({
-  onSelectBeltLevel,
+export const HomeLevelKey: React.FC<HomeLevelKeyProps> = ({
+  onSelectLevel,
   onViewFoundationsGraduates,
 }) => {
   const [showKey, setShowKey] = useState<boolean>(getInitialShowKey);
@@ -31,7 +31,7 @@ export const HomeBeltKey: React.FC<HomeBeltKeyProps> = ({
     setShowKey((prev) => {
       const next = !prev;
       try {
-        localStorage.setItem(BELT_KEY_STORAGE, next ? "1" : "0");
+        localStorage.setItem(LEVEL_KEY_STORAGE, next ? "1" : "0");
       } catch {
         // ignore
       }
@@ -41,7 +41,7 @@ export const HomeBeltKey: React.FC<HomeBeltKeyProps> = ({
 
   return (
     <section
-      aria-label="Belt progression key"
+      aria-label="Level-Up System key"
       className="rounded-2xl border border-zinc-200 dark:border-white/[0.09] bg-white dark:bg-[#09090b] overflow-hidden"
     >
       <button
@@ -52,11 +52,11 @@ export const HomeBeltKey: React.FC<HomeBeltKeyProps> = ({
       >
         <div>
           <h2 className="font-display text-sm sm:text-base font-bold text-zinc-950 dark:text-white">
-            Belt Progression Key (0–100+)
+            Level-Up System (0–100+)
           </h2>
           <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-0.5">
-            12 tiers across Speed, Skill, and Style (plus coaching progress up to 100% Certified) ·
-            Select any tier to filter players.
+            12 level-up tiers across Speed, Skill, and Style (plus coaching progress up to 100%
+            Certified) · Select any tier to filter players.
           </p>
         </div>
         <span className="inline-flex items-center gap-1 text-xs font-medium text-zinc-600 dark:text-zinc-400 shrink-0">
@@ -87,7 +87,7 @@ export const HomeBeltKey: React.FC<HomeBeltKeyProps> = ({
                       cfg.color,
                     )}
                   >
-                    <BeltMark level={level} size="sm" />
+                    <LevelMark level={level} size="sm" />
                     <span className="text-[11px] font-semibold opacity-90 mt-1.5">
                       {cfg.label}
                     </span>
@@ -101,13 +101,13 @@ export const HomeBeltKey: React.FC<HomeBeltKeyProps> = ({
                 <button
                   key={level}
                   type="button"
-                  onClick={() => onSelectBeltLevel(level)}
+                  onClick={() => onSelectLevel(level)}
                   className={cn(
                     "flex flex-col items-center justify-center py-2.5 px-2 border rounded-xl transition-transform hover:scale-[1.02] active:scale-[0.98] cursor-pointer",
                     cfg.color,
                   )}
                 >
-                  <BeltMark level={level} size="sm" />
+                  <LevelMark level={level} size="sm" />
                   <span className="text-[11px] font-semibold opacity-90 mt-1.5">
                     {cfg.label}
                   </span>

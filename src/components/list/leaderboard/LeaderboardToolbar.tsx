@@ -6,7 +6,7 @@ import {
   getLevelConfig,
 } from "../../../lib/apw-utils";
 import { APWSearchInput } from "../../common/APWSearchInput";
-import { BeltMark, FoundationsMark } from "../../common/BeltMark";
+import { LevelMark, FoundationsMark } from "../../common/LevelMark";
 import type {
   CoachSortColumn,
   DivisionFilter,
@@ -20,7 +20,7 @@ import type {
 export interface ActiveFilterChip {
   key: string;
   label: string;
-  beltLevel?: number;
+  tierLevel?: number;
   isFoundations?: boolean;
   onClear: () => void;
 }
@@ -39,7 +39,7 @@ interface LeaderboardToolbarProps {
   activeFilterCount: number;
   activeFilterChips: ActiveFilterChip[];
   divisionFilter: DivisionFilter;
-  beltFilter: string;
+  levelFilter: string;
   setterTrackFilter: SetterTrackFilter;
   setterRoleFilter: SetterRoleFilter;
   certFilter: string;
@@ -54,7 +54,7 @@ interface LeaderboardToolbarProps {
   onSearchChange: (value: string) => void;
   onToggleFilters: () => void;
   onDivisionChange: (div: DivisionFilter) => void;
-  onBeltChange: (belt: string) => void;
+  onLevelChange: (level: string) => void;
   onSetterTrackChange: (track: SetterTrackFilter) => void;
   onSetterRoleChange: (role: SetterRoleFilter) => void;
   onCertChange: (cert: string) => void;
@@ -78,7 +78,7 @@ export const LeaderboardToolbar: React.FC<LeaderboardToolbarProps> = ({
   activeFilterCount,
   activeFilterChips,
   divisionFilter,
-  beltFilter,
+  levelFilter,
   setterTrackFilter,
   setterRoleFilter,
   certFilter,
@@ -93,7 +93,7 @@ export const LeaderboardToolbar: React.FC<LeaderboardToolbarProps> = ({
   onSearchChange,
   onToggleFilters,
   onDivisionChange,
-  onBeltChange,
+  onLevelChange,
   onSetterTrackChange,
   onSetterRoleChange,
   onCertChange,
@@ -260,7 +260,7 @@ export const LeaderboardToolbar: React.FC<LeaderboardToolbarProps> = ({
               className="inline-flex items-center gap-1.5 min-h-[44px] px-3 rounded-lg border border-zinc-300 dark:border-white/15 bg-zinc-100 dark:bg-white/10 text-zinc-900 dark:text-zinc-100 text-xs font-medium hover:bg-zinc-200/80 dark:hover:bg-white/15 transition-colors cursor-pointer"
             >
               {chip.isFoundations && <FoundationsMark size="xs" />}
-              {typeof chip.beltLevel === "number" && <BeltMark level={chip.beltLevel} size="xs" />}
+              {typeof chip.tierLevel === "number" && <LevelMark level={chip.tierLevel} size="xs" />}
               <span>{chip.label}</span>
               <X className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
             </button>
@@ -366,19 +366,19 @@ export const LeaderboardToolbar: React.FC<LeaderboardToolbarProps> = ({
           {mode === "players" && (
             <div className="relative inline-flex items-center">
               <select
-                aria-label="Filter by belt or Foundations"
-                value={beltFilter}
-                onChange={(e) => onBeltChange(e.target.value)}
+                aria-label="Filter by level-up tier or Foundations"
+                value={levelFilter}
+                onChange={(e) => onLevelChange(e.target.value)}
                 className="appearance-none min-h-[44px] pl-3.5 pr-9 rounded-xl border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-zinc-900/80 text-zinc-900 dark:text-zinc-100 font-medium apw-input-text outline-none focus:border-zinc-400 dark:focus:border-white/25 cursor-pointer"
               >
                 <option value="">
                   {playerSort === "speed"
-                    ? "All Speed Belts"
+                    ? "All Speed Tiers"
                     : playerSort === "skill"
-                      ? "All Skill Belts"
+                      ? "All Skill Tiers"
                       : playerSort === "style"
-                        ? "All Style Belts"
-                        : "All Belts"}
+                        ? "All Style Tiers"
+                        : "All Level-Up Tiers"}
                 </option>
                 <option value="foundations">Foundations (26/26)</option>
                 {PROGRESSION_LEVELS.filter((lvl) => lvl > 0).map((lvl) => {

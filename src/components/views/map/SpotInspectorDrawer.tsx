@@ -27,7 +27,7 @@ import {
   cancelPrefetchAthleteDetail,
   prefetchAthleteDetail,
 } from "../../../hooks/useAPWData";
-import { BeltMark } from "../../common/BeltMark";
+import { LevelMark } from "../../common/LevelMark";
 import type { Athlete, ProfileSection, SpotRecord, ThemeMode } from "../../../types";
 import { buildSpotShareUrl, formatDistance } from "./map-utils";
 
@@ -362,7 +362,7 @@ export const SpotInspectorDrawer: React.FC<SpotInspectorDrawerProps> = ({
                         <span className="font-medium truncate max-w-[140px]">
                           {player.name}
                         </span>
-                        {trackLevel > 0 && <BeltMark level={trackLevel} size="xs" />}
+                        {trackLevel > 0 && <LevelMark level={trackLevel} size="xs" />}
                       </button>
                     );
                   })}
