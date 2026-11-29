@@ -15,6 +15,7 @@ This file (`AGENTS.md`) serves as permanent memory for APEX PARKOUR WORLD (APW) 
 
 ## Game Logic & Progression Rules
 All data aggregation and math live in `src/lib/apw-compute.ts` and `src/lib/apw-utils.ts`. Never invent ad-hoc calculations in UI components.
+
 * **Player Belt Progression (`0` to `100+`):** Players level up independently in **Speed**, **Skill**, and **Style** based on verified completed runs/challenges (`1 run = +1 level`). Exact duplicate rows (same track, course, date, and video proof) are deduplicated; repeat PRs on a Speed/Skill course are preserved and badged (`PR #2`, etc.) in the Run Log.
   * `0`: Zero | `1–9`: White | `10–19`: Yellow | `20–29`: Orange | `30–39`: Red | `40–49`: Green | `50–59`: Blue | `60–69`: Purple | `70–79`: Brown | `80–89`: Black | `90–99`: Onyx | `100+`: Ether.
 * **Default Player Ranking:** Players default to sorting by `totalRuns` descending (`speed + skill + style`), with `speedRuns`, `skillRuns`, and `styleRuns` as discipline sorts.
@@ -38,3 +39,29 @@ All data aggregation and math live in `src/lib/apw-compute.ts` and `src/lib/apw-
   * `/src/components/views`: `HomeView`, `RankingsView`, `HOFView`.
 * **Data Pipeline:** Server-aggregated cached snapshot (`server.ts` `/api/snapshot` with ETag) -> `localforage` instant hydration -> `useDataStore` (Zustand), with Web Worker (`src/workers/dataWorker.ts`) fallback for direct/proxied sheet parsing.
 * **Deep-Linkable Public Record:** Every player (`/players/:slug`) and coach (`/coaches/:slug`) has a permanent, shareable URL with server-injected OpenGraph metadata.
+
+## Apex Ecosystem & Cross-App Sync Protocol
+**APEX PARKOUR WORLD** is one of four sister apps in the Apex Ecosystem. Keep brand feel, UI ergonomics, performance standards, and bug fixes converging upward across all four repos while strictly preserving each app's domain boundaries.
+
+* **The 4 Public Sister Repositories & Ledger ID Prefixes:**
+  * `SKILL` — **Apex Skill Run** (`https://github.com/ryanmford/apexskillrun`)
+  * `SPEED` — **Apex Speed Run** (`https://github.com/ryanmford/apexspeedrun`)
+  * `APW` — **Apex Parkour World** (`https://github.com/ryanmford/apexparkourworld`) — *This repo*
+  * `HQ` — **Apex Movement / HQ** (`https://github.com/ryanmford/APEX-MOVEMENT-CO`)
+* **Shared Ecosystem Constitution (Single Anchor):**
+  * `https://raw.githubusercontent.com/ryanmford/APEX-MOVEMENT-CO/main/APEX_ECOSYSTEM.md`
+* **How to Read Sister Repos (Fast, Zero Rate-Limit, Zero Stale Cache):**
+  * Resolve live `main` commit SHAs via `git ls-remote --heads https://github.com/ryanmford/<repo>.git`, then fetch exact files from `https://raw.githubusercontent.com/ryanmford/<repo>/<SHA>/<path>`.
+  * For deep commit-history audits (catching unlogged fixes), use a shallow `git clone --depth 15` into `/tmp`.
+  * **Never** rely on `search_web` for code parity and avoid heavy `api.github.com` loops (60 req/hr unauthenticated cap).
+* **Trigger 1 — On-Demand Audit (`"apex sync check"` / `"cross-reference apex"`) or Before Major Shared-Primitive Refactors:**
+  * Fetch `UPGRADES.md` from the 3 sister repos (and `APEX_ECOSYSTEM.md` from `APEX-MOVEMENT-CO` if needed).
+  * Compare sister upgrade IDs (`SKILL-###`, `SPEED-###`, `HQ-###`) against local `/UPGRADES.md` (`## Synced / Skipped From Sister Apps`).
+  * Report unported items prioritized by impact (bugs/perf > UX ergonomics > visual polish). Fetch only the exact source files listed for approved items.
+* **Trigger 2 — Port-and-Elevate (Never Blindly Overwrite):**
+  * Diff incoming sister code against local files so local fixes and domain rules are never regressed.
+  * Never leak another app's domain terminology, scoring math, or accents into this repo.
+  * If you improve a ported pattern further here, log a new `APW-###` entry noting it is a v2 back-port for sister apps.
+  * Mark intentionally non-applicable sister items as `[N/A]` with a brief reason in local `/UPGRADES.md` so they are never re-suggested.
+* **Trigger 3 — Auto-Log Transferable Wins on Ship:**
+  * Whenever you complete a transferable bug fix, performance win, UX upgrade, or shared-component improvement in this repo, append a concise entry (`APW-###`) to `/UPGRADES.md` before finishing the turn so hitting Publish immediately exposes it to all sister apps.
