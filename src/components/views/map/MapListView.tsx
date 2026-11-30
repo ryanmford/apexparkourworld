@@ -16,6 +16,7 @@ interface MapListViewProps {
   sortedListSpots: SpotRecord[];
   selectedSpotId: string | null;
   clearedSpotIdSet: Set<string>;
+  clearerCountBySpotId: Map<string, number>;
   pinnedAthlete: Athlete | null;
   distanceBySpotId: Map<string, number> | null;
   listSort: ListSortKey;
@@ -40,6 +41,7 @@ export const MapListView: React.FC<MapListViewProps> = ({
   sortedListSpots,
   selectedSpotId,
   clearedSpotIdSet,
+  clearerCountBySpotId,
   pinnedAthlete,
   distanceBySpotId,
   listSort,
@@ -104,9 +106,9 @@ export const MapListView: React.FC<MapListViewProps> = ({
               className="appearance-none min-h-[44px] pl-3.5 pr-9 rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#09090b] apw-input-text text-zinc-900 dark:text-zinc-100 font-medium cursor-pointer"
             >
               <option value="newest">Sort: Newest set</option>
+              <option value="cleared">Sort: Most cleared</option>
               <option value="name">Sort: Name A–Z</option>
               <option value="country">Sort: Country</option>
-              <option value="points">Sort: Points</option>
               {userCoords && <option value="nearest">Sort: Nearest to me</option>}
             </select>
             <ChevronDown
@@ -181,6 +183,7 @@ export const MapListView: React.FC<MapListViewProps> = ({
                 const spot = sortedListSpots[virtualRow.index];
                 if (!spot) return null;
                 const isCleared = clearedSpotIdSet.has(spot.id);
+                const clearerCount = clearerCountBySpotId.get(spot.id) ?? 0;
                 const isSelected = spot.id === selectedSpotId;
                 const distKm = distanceBySpotId?.get(spot.id);
                 const locationText = [spot.city, spot.state, spot.country]
@@ -244,6 +247,11 @@ export const MapListView: React.FC<MapListViewProps> = ({
                           </span>
                         )}
                         <span>{locationText || "Location on record"}</span>
+                        {clearerCount > 0 && (
+                          <span className="font-mono text-[11px] text-zinc-500 dark:text-zinc-400 tabular-nums">
+                            · {clearerCount} cleared
+                          </span>
+                        )}
                         {spot.lengthMeters ? (
                           <span className="font-mono text-[11px] text-zinc-500 dark:text-zinc-400 tabular-nums">
                             · {spot.lengthMeters}m

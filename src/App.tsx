@@ -1,6 +1,6 @@
 import React, { Suspense, lazy, startTransition, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
-import { Pin, Swords } from "lucide-react";
+import { ArrowLeftRight, Pin } from "lucide-react";
 import { syncThemeDom, useAppStore } from "./store/useAppStore";
 import { useDataStore } from "./store/useDataStore";
 import { fetchAthleteDetail, useAPWData } from "./hooks/useAPWData";
@@ -8,7 +8,6 @@ import { cn, getAthleteDefaultSection, scrollToTopSmooth } from "./lib/apw-utils
 import { getStaticRouteTitle } from "./lib/apw-meta";
 import { APWHeader } from "./components/common/APWHeader";
 import { APWGlobalSearch } from "./components/common/APWGlobalSearch";
-import { APWLiveTicker } from "./components/common/APWLiveTicker";
 import { APWNavDock, type APWNavKey } from "./components/common/APWNavDock";
 import { APWBaseModal } from "./components/common/APWBaseModal";
 import { APWFooter } from "./components/common/APWFooter";
@@ -44,6 +43,11 @@ const RankingsView = lazy(() =>
 );
 const HOFView = lazy(() =>
   retryImport(() => import("./components/views/HOFView").then((m) => ({ default: m.HOFView }))),
+);
+const NotFoundView = lazy(() =>
+  retryImport(() =>
+    import("./components/views/NotFoundView").then((m) => ({ default: m.NotFoundView })),
+  ),
 );
 const PlayerPassport = lazy(() =>
   retryImport(() =>
@@ -565,6 +569,9 @@ export default function App() {
       if (isSameTab) {
         if (key !== "map") {
           scrollToTopSmooth();
+          if (window.scrollY < 40) {
+            useDataStore.getState().triggerRefresh();
+          }
         }
         return;
       }
@@ -598,9 +605,6 @@ export default function App() {
         </a>
 
         <APWHeader activeAthlete={activeAthlete} />
-        {!isMapView && (
-          <APWLiveTicker onSelectSlug={handleSelectSlug} onSelectSpot={handleSelectSpot} />
-        )}
 
         <main id="main-content" tabIndex={-1} className="flex-1 w-full focus:outline-none">
           <ErrorBoundary resetKey={resolvedBackground.pathname}>
@@ -666,7 +670,7 @@ export default function App() {
                   path="/hof"
                   element={<HOFView onSelectAthlete={handleSelectAthlete} />}
                 />
-                <Route path="*" element={<Navigate to="/home" replace />} />
+                <Route path="*" element={<NotFoundView />} />
               </Routes>
             </Suspense>
           </ErrorBoundary>
@@ -746,7 +750,7 @@ export default function App() {
                 }}
                 aria-pressed={isCompareOpen}
                 aria-label={isCompareOpen ? "Hide comparison" : "Compare with another athlete"}
-                title={isCompareOpen ? "Hide head-to-head comparison" : "Compare head-to-head"}
+                title={isCompareOpen ? "Hide comparison" : "Compare side-by-side"}
                 className={cn(
                   "min-h-[44px] min-w-[44px] sm:min-w-0 px-3 sm:px-3.5 rounded-xl inline-flex items-center justify-center gap-1.5 text-xs font-medium border transition-colors cursor-pointer",
                   isCompareOpen
@@ -754,7 +758,7 @@ export default function App() {
                     : "border-zinc-200 dark:border-white/10 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/10",
                 )}
               >
-                <Swords className="w-3.5 h-3.5" aria-hidden="true" />
+                <ArrowLeftRight className="w-3.5 h-3.5" aria-hidden="true" />
                 <span className="hidden sm:inline">
                   {isCompareOpen ? "Comparing" : "Compare"}
                 </span>

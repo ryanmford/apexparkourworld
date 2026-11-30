@@ -1,5 +1,5 @@
 import React from "react";
-import { Check, Swords } from "lucide-react";
+import { ArrowLeftRight, Check } from "lucide-react";
 import {
   cn,
   formatCoachCredentials,
@@ -471,10 +471,10 @@ export const LeaderboardRow: React.FC<LeaderboardRowProps> = React.memo(
               type="button"
               onClick={() => onCompareAthlete(athlete, mode)}
               aria-label={`Compare ${athlete.name}`}
-              title={`Compare ${athlete.name} head-to-head`}
+              title={`Compare ${athlete.name} side-by-side`}
               className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-zinc-400 dark:text-zinc-500 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-200/70 dark:hover:bg-white/10 transition-all cursor-pointer"
             >
-              <Swords className="w-3.5 h-3.5" aria-hidden="true" />
+              <ArrowLeftRight className="w-3.5 h-3.5" aria-hidden="true" />
             </button>
           </div>
         )}

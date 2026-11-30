@@ -15,6 +15,8 @@ export const APWVideoModal: React.FC = () => {
 
   const safeUrl = isSafeHttpUrl(url) ? url : null;
   const embed = safeUrl ? resolveVideoEmbed(safeUrl) : null;
+  const embedKind = embed?.kind;
+  const embedSrc = embed?.src;
 
   useModalBehavior(Boolean(safeUrl), closeVideo, dialogRef);
 
@@ -22,12 +24,12 @@ export const APWVideoModal: React.FC = () => {
     setIsFrameLoaded(false);
     setFrameTimedOut(false);
     setVideoError(false);
-    if (!safeUrl || !embed || embed.kind !== "iframe") return;
+    if (!safeUrl || embedKind !== "iframe" || !embedSrc) return;
     const timer = window.setTimeout(() => {
       setFrameTimedOut(true);
     }, 7000);
     return () => window.clearTimeout(timer);
-  }, [safeUrl, embed?.kind, embed?.src]);
+  }, [safeUrl, embedKind, embedSrc]);
 
   if (!safeUrl) return null;
 

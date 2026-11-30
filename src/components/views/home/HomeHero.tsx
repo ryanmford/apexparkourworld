@@ -49,8 +49,9 @@ export const HomeHero: React.FC<HomeHeroProps> = ({
         </h1>
 
         <p className="text-base sm:text-[17px] text-zinc-600 dark:text-zinc-400 leading-relaxed max-w-2xl">
-          The open, permissionless ledger for Speed Runs, Skill Challenges, Style Lines, Course
-          Setters, Foundations, and Coaching Certifications.
+          1 verified run = +1 level, no matter how fast you run or how big you jump. Earn your
+          record through reps, consistency, and showing up across Speed, Skill, Style, Foundations,
+          Course Setting, and Coaching.
         </p>
 
         <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 pt-1">

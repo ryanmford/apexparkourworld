@@ -421,6 +421,18 @@ export function getMapboxStaticSpotUrl(
   return `https://api.mapbox.com/styles/v1/${safeStyle}/static/${lng.toFixed(5)},${lat.toFixed(5)},${zoom},0/${width}x${height}?attribution=false&logo=false&access_token=${encodeURIComponent(token)}`;
 }
 
+function resolveSafeCachePath(cacheDir: string, filename: string): string | null {
+  if (!cacheDir || !filename || filename.includes("/") || filename.includes("\\") || filename.includes("..")) {
+    return null;
+  }
+  const baseDir = path.resolve(cacheDir);
+  const candidate = path.resolve(baseDir, filename);
+  if (!candidate.startsWith(`${baseDir}${path.sep}`)) {
+    return null;
+  }
+  return candidate;
+}
+
 export async function fetchMapboxSpotBackdropWithMeta(
   spot: Pick<SpotRecord, "lat" | "lng">,
   options?: MapboxBackdropFetchOptions,
@@ -452,17 +464,19 @@ export async function fetchMapboxSpotBackdropWithMeta(
   const task = (async (): Promise<MapboxBackdropFetchResult> => {
     // 1) Try persistent disk cache first (zero Mapbox API calls on repeat CI runs)
     if (options?.cacheDir) {
-      const diskPath = path.join(options.cacheDir, cacheFilename);
-      try {
-        const diskBuf = await fs.promises.readFile(diskPath);
-        const mime = detectImageMimeType(diskBuf);
-        if (mime) {
-          const dataUri = `data:${mime};base64,${diskBuf.toString("base64")}`;
-          storeMemoryBackdrop(cacheKey, dataUri);
-          return { dataUri, source: "disk", cacheFilename };
+      const diskPath = resolveSafeCachePath(options.cacheDir, cacheFilename);
+      if (diskPath) {
+        try {
+          const diskBuf = await fs.promises.readFile(diskPath);
+          const mime = detectImageMimeType(diskBuf);
+          if (mime) {
+            const dataUri = `data:${mime};base64,${diskBuf.toString("base64")}`;
+            storeMemoryBackdrop(cacheKey, dataUri);
+            return { dataUri, source: "disk", cacheFilename };
+          }
+        } catch {
+          // Cache miss or unreadable file — fall through to network fetch
         }
-      } catch {
-        // Cache miss or unreadable file — fall through to network fetch
       }
     }
 
@@ -498,12 +512,13 @@ export async function fetchMapboxSpotBackdropWithMeta(
       if (!res.ok) {
         return { dataUri: null, source: "none", cacheFilename };
       }
-      const contentType = res.headers.get("content-type") || "image/jpeg";
+      const contentType = res.headers.get("content-type") || "";
       if (!contentType.startsWith("image/")) {
         return { dataUri: null, source: "none", cacheFilename };
       }
       const buf = Buffer.from(await res.arrayBuffer());
-      const verifiedMime = detectImageMimeType(buf) ?? (buf.length >= 512 ? contentType.split(";")[0] : null);
+      // Strictly validate raster image magic bytes (PNG/JPEG/WebP) — never trust raw headers like image/svg+xml
+      const verifiedMime = detectImageMimeType(buf);
       if (!verifiedMime) {
         return { dataUri: null, source: "none", cacheFilename };
       }
@@ -512,14 +527,16 @@ export async function fetchMapboxSpotBackdropWithMeta(
       storeMemoryBackdrop(cacheKey, dataUri);
 
       if (options?.cacheDir) {
-        try {
-          await fs.promises.mkdir(options.cacheDir, { recursive: true });
-          const diskPath = path.join(options.cacheDir, cacheFilename);
-          const tmpPath = `${diskPath}.${process.pid}.${Math.random().toString(36).slice(2, 8)}.tmp`;
-          await fs.promises.writeFile(tmpPath, buf);
-          await fs.promises.rename(tmpPath, diskPath);
-        } catch {
-          // Non-fatal: in-memory result is still valid
+        const diskPath = resolveSafeCachePath(options.cacheDir, cacheFilename);
+        if (diskPath) {
+          try {
+            await fs.promises.mkdir(path.dirname(diskPath), { recursive: true });
+            const tmpPath = `${diskPath}.${process.pid}.${Math.random().toString(36).slice(2, 8)}.tmp`;
+            await fs.promises.writeFile(tmpPath, buf);
+            await fs.promises.rename(tmpPath, diskPath);
+          } catch {
+            // Non-fatal: in-memory result is still valid
+          }
         }
       }
 

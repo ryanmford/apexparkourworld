@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useSearchParams } from "react-router-dom";
-import { ArrowRight, Check, Link2, Swords, X } from "lucide-react";
+import { ArrowLeftRight, ArrowRight, Check, Link2, Map as MapIcon, X } from "lucide-react";
 import { useDataStore } from "../../store/useDataStore";
 import { useAppStore } from "../../store/useAppStore";
 import { fetchAthleteDetail } from "../../hooks/useAPWData";
@@ -16,24 +16,36 @@ import {
   getEarnedPlayerLevels,
   getLevelConfig,
   normalizeForSearch,
+  normalizeSpotKey,
 } from "../../lib/apw-utils";
 import { APWSearchInput } from "../common/APWSearchInput";
 import { LevelMark } from "../common/LevelMark";
-import type { Athlete, ProfileSection } from "../../types";
+import type { Athlete, ProfileSection, SpotRecord } from "../../types";
 
 interface APWCompareDrawerProps {
   athlete: Athlete;
   section?: ProfileSection;
   onSelectOpponentProfile: (opponent: Athlete) => void;
+  onViewOnMap?: (params: {
+    setterSlug?: string;
+    spotId?: string;
+    country?: string;
+    city?: string;
+    query?: string;
+    track?: "speed" | "skill";
+    cleared?: "cleared" | "uncleared";
+  }) => void;
 }
 
 export const APWCompareDrawer: React.FC<APWCompareDrawerProps> = ({
   athlete,
   section,
   onSelectOpponentProfile,
+  onViewOnMap,
 }) => {
   const allAthletes = useDataStore((s) => s.allAthletes);
   const bySlug = useDataStore((s) => s.bySlug);
+  const spots = useDataStore((s) => s.spots);
   const detailLoadingSlugs = useDataStore((s) => s.detailLoadingSlugs);
   const isOpen = useAppStore((s) => s.isCompareOpen);
   const setIsOpen = useAppStore((s) => s.setIsCompareOpen);
@@ -113,38 +125,63 @@ export const APWCompareDrawer: React.FC<APWCompareDrawerProps> = ({
     (section === "setters" && Boolean(athlete.setterStats && athlete.setterStats.totalSets > 0)) ||
     (athlete.totalRuns === 0 && Boolean(athlete.setterStats && athlete.setterStats.totalSets > 0));
 
-  const candidates = useMemo(() => {
+  const candidates = useMemo<Array<{ athlete: Athlete; sharedCount: number }>>(() => {
     const norm = normalizeForSearch(query);
     const pool = allAthletes.filter((a) => a.slug !== athlete.slug);
+    const selfIdSet = new Set<number>(
+      isSetterContext ? athlete.setterCourseIds || [] : athlete.courseIds || [],
+    );
+
+    const countShared = (cand: Athlete): number => {
+      if (selfIdSet.size === 0) return 0;
+      const ids = isSetterContext ? cand.setterCourseIds : cand.courseIds;
+      if (!ids || ids.length === 0) return 0;
+      let shared = 0;
+      for (let i = 0; i < ids.length; i++) {
+        if (selfIdSet.has(ids[i])) shared += 1;
+      }
+      return shared;
+    };
+
     if (!norm) {
       if (isSetterContext) {
         const setterPool = pool.filter((a) => a.setterStats && a.setterStats.totalSets > 0);
         const selfSets = athlete.setterStats?.totalSets || 0;
-        return [...setterPool]
-          .sort(
-            (a, b) =>
-              Math.abs((a.setterStats?.totalSets || 0) - selfSets) -
-                Math.abs((b.setterStats?.totalSets || 0) - selfSets) ||
-              (b.setterStats?.totalSets || 0) - (a.setterStats?.totalSets || 0),
-          )
+        return setterPool
+          .map((cand) => ({ athlete: cand, sharedCount: countShared(cand) }))
+          .sort((a, b) => {
+            if ((a.sharedCount > 0) !== (b.sharedCount > 0)) {
+              return b.sharedCount > 0 ? 1 : -1;
+            }
+            const distA = Math.abs((a.athlete.setterStats?.totalSets || 0) - selfSets) - a.sharedCount * 4;
+            const distB = Math.abs((b.athlete.setterStats?.totalSets || 0) - selfSets) - b.sharedCount * 4;
+            return (
+              distA - distB ||
+              b.sharedCount - a.sharedCount ||
+              (b.athlete.setterStats?.totalSets || 0) - (a.athlete.setterStats?.totalSets || 0)
+            );
+          })
           .slice(0, 6);
       }
-      // Suggest closest peers in total clips, coaching points, or courses set
+      // Overlap-aware rival suggestions: shared courses cleared + composite score proximity
       const selfScore =
         getAthleteTotalClips(athlete) +
         (athlete.coaching?.total || 0) +
         (athlete.setterStats?.totalSets || 0) * 5;
-      return [...pool]
+      return pool
+        .map((cand) => ({ athlete: cand, sharedCount: countShared(cand) }))
         .sort((a, b) => {
           const scoreA =
-            getAthleteTotalClips(a) +
-            (a.coaching?.total || 0) +
-            (a.setterStats?.totalSets || 0) * 5;
+            getAthleteTotalClips(a.athlete) +
+            (a.athlete.coaching?.total || 0) +
+            (a.athlete.setterStats?.totalSets || 0) * 5;
           const scoreB =
-            getAthleteTotalClips(b) +
-            (b.coaching?.total || 0) +
-            (b.setterStats?.totalSets || 0) * 5;
-          return Math.abs(scoreA - selfScore) - Math.abs(scoreB - selfScore);
+            getAthleteTotalClips(b.athlete) +
+            (b.athlete.coaching?.total || 0) +
+            (b.athlete.setterStats?.totalSets || 0) * 5;
+          const rankA = Math.abs(scoreA - selfScore) - Math.min(a.sharedCount, 12) * 3;
+          const rankB = Math.abs(scoreB - selfScore) - Math.min(b.sharedCount, 12) * 3;
+          return rankA - rankB || b.sharedCount - a.sharedCount;
         })
         .slice(0, 6);
     }
@@ -156,7 +193,8 @@ export const APWCompareDrawer: React.FC<APWCompareDrawerProps> = ({
           Boolean(a.setterSearchKey && terms.every((t) => a.setterSearchKey!.includes(t))) ||
           Boolean(a.coachSearchKey && terms.every((t) => a.coachSearchKey!.includes(t))),
       )
-      .slice(0, 8);
+      .slice(0, 8)
+      .map((cand) => ({ athlete: cand, sharedCount: countShared(cand) }));
   }, [allAthletes, athlete, isSetterContext, query]);
 
   const passSummary = useMemo(
@@ -173,6 +211,19 @@ export const APWCompareDrawer: React.FC<APWCompareDrawerProps> = ({
     () => (opponent && isSetterContext ? buildHeadToHeadSetterMatrix(athlete, opponent) : null),
     [athlete, isSetterContext, opponent],
   );
+
+  const spotLookup = useMemo(() => {
+    const byId = new Map<string, SpotRecord>();
+    const byTrackAndName = new Map<string, SpotRecord>();
+    for (const spot of spots) {
+      byId.set(spot.id, spot);
+      const key = `${spot.track}:${normalizeSpotKey(spot.name)}`;
+      if (!byTrackAndName.has(key)) {
+        byTrackAndName.set(key, spot);
+      }
+    }
+    return { byId, byTrackAndName };
+  }, [spots]);
 
   if (!isOpen) return null;
 
@@ -316,9 +367,9 @@ export const APWCompareDrawer: React.FC<APWCompareDrawerProps> = ({
     <div className="rounded-2xl border border-zinc-200 dark:border-white/12 bg-zinc-50 dark:bg-zinc-900/70 p-4 sm:p-5 space-y-4">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <Swords className="w-4 h-4 text-zinc-600 dark:text-zinc-400" />
+          <ArrowLeftRight className="w-4 h-4 text-zinc-600 dark:text-zinc-400" />
           <h3 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-zinc-900 dark:text-white">
-            Head-to-Head Comparison
+            Side-by-Side Compare
           </h3>
         </div>
         <div className="flex items-center gap-1">
@@ -338,7 +389,7 @@ export const APWCompareDrawer: React.FC<APWCompareDrawerProps> = ({
               ) : (
                 <>
                   <Link2 className="w-3.5 h-3.5" />
-                  <span className="hidden sm:inline">Copy matchup link</span>
+                  <span className="hidden sm:inline">Copy compare link</span>
                   <span className="sm:hidden">Share</span>
                 </>
               )}
@@ -361,10 +412,10 @@ export const APWCompareDrawer: React.FC<APWCompareDrawerProps> = ({
             value={query}
             onValueChange={setQuery}
             placeholder="search an athlete, setter, or coach to compare..."
-            aria-label="Search opponent to compare"
+            aria-label="Search athlete to compare"
           />
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            {candidates.map((cand) => {
+            {candidates.map(({ athlete: cand, sharedCount }) => {
               const candLevels = getEarnedPlayerLevels(cand);
               const candCoachSummary = getCoachCertSummary(cand.coaching);
               const candCertCount = candCoachSummary?.earnedCount || 0;
@@ -401,26 +452,40 @@ export const APWCompareDrawer: React.FC<APWCompareDrawerProps> = ({
                   }}
                   className="flex items-center justify-between gap-2 min-h-[44px] px-3 py-2.5 rounded-xl border border-zinc-200 dark:border-white/[0.09] bg-white dark:bg-[#09090b] hover:border-zinc-400 dark:hover:border-white/25 text-left transition-colors cursor-pointer"
                 >
-                  <span className="inline-flex items-center gap-[0.35em] text-xs sm:text-sm font-medium text-zinc-900 dark:text-zinc-100 truncate min-w-0">
-                    {cand.flag && (
-                      <span className="emoji-font leading-none shrink-0">
-                        {cand.flag.split(" ")[0]}
-                      </span>
+                  <div className="min-w-0">
+                    <span className="inline-flex items-center gap-[0.35em] text-xs sm:text-sm font-medium text-zinc-900 dark:text-zinc-100 truncate max-w-full">
+                      {cand.flag && (
+                        <span className="emoji-font leading-none shrink-0">
+                          {cand.flag.split(" ")[0]}
+                        </span>
+                      )}
+                      <span className="truncate">{cand.name}</span>
+                      {candLevels.length > 0 && (
+                        <span className="inline-flex items-center gap-1 shrink-0">
+                          {candLevels.map((b) => (
+                            <LevelMark
+                              key={b.trackLabel}
+                              level={b.level}
+                              size="xs"
+                              title={`${b.trackLabel}: ${b.config.label} (LVL ${b.level})`}
+                            />
+                          ))}
+                        </span>
+                      )}
+                    </span>
+                    {sharedCount > 0 && (
+                      <div className="font-mono text-[11px] tabular-nums text-zinc-500 dark:text-zinc-400 truncate mt-0.5">
+                        {sharedCount} shared{" "}
+                        {isSetterContext
+                          ? sharedCount === 1
+                            ? "spot"
+                            : "spots"
+                          : sharedCount === 1
+                            ? "course"
+                            : "courses"}
+                      </div>
                     )}
-                    <span className="truncate">{cand.name}</span>
-                    {candLevels.length > 0 && (
-                      <span className="inline-flex items-center gap-1 shrink-0">
-                        {candLevels.map((b) => (
-                          <LevelMark
-                            key={b.trackLabel}
-                            level={b.level}
-                            size="xs"
-                            title={`${b.trackLabel}: ${b.config.label} (LVL ${b.level})`}
-                          />
-                        ))}
-                      </span>
-                    )}
-                  </span>
+                  </div>
                   <span className="font-mono text-xs text-zinc-600 dark:text-zinc-400 tabular-nums shrink-0">
                     {candMetricLabel}
                   </span>
@@ -447,9 +512,10 @@ export const APWCompareDrawer: React.FC<APWCompareDrawerProps> = ({
                 </span>
               )}
             </span>
-            <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400 shrink-0">
-              vs
-            </span>
+            <ArrowLeftRight
+              className="w-3.5 h-3.5 text-zinc-400 dark:text-zinc-500 shrink-0"
+              aria-hidden="true"
+            />
             <div className="flex items-center gap-1.5 min-w-0">
               <button
                 type="button"
@@ -696,6 +762,14 @@ export const APWCompareDrawer: React.FC<APWCompareDrawerProps> = ({
                   </div>
                 </div>
 
+                {matrixTab === "onlyB" && visibleItems.length > 0 && onViewOnMap && (
+                  <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                    {isSetterContext
+                      ? `Spots ${firstNameB} has set that ${firstNameA} hasn't yet — select any mapped spot to inspect it on the map.`
+                      : `Next reps to unlock: courses ${firstNameB} has cleared that ${firstNameA} hasn't yet. Select any mapped course to open it on the map.`}
+                  </p>
+                )}
+
                 {isHydrating && totalItems === 0 ? (
                   <div className="space-y-2 animate-pulse">
                     <div className="h-9 rounded-lg bg-zinc-200/70 dark:bg-zinc-800/70" />
@@ -717,6 +791,66 @@ export const APWCompareDrawer: React.FC<APWCompareDrawerProps> = ({
                             ? "bg-purple-500"
                             : "bg-orange-500";
                       const title = "course" in item ? item.course : item.name;
+                      const matchedSpot =
+                        "spotId" in item && typeof item.spotId === "string"
+                          ? spotLookup.byId.get(item.spotId) ||
+                            spotLookup.byTrackAndName.get(
+                              `${item.track}:${normalizeSpotKey(title)}`,
+                            )
+                          : item.track === "speed" || item.track === "skill"
+                            ? spotLookup.byTrackAndName.get(
+                                `${item.track}:${normalizeSpotKey(title)}`,
+                              )
+                            : undefined;
+
+                      const metricText =
+                        "aCount" in item
+                          ? matrixTab === "shared"
+                            ? `${item.aCount}× · ${item.bCount}×`
+                            : matrixTab === "onlyA"
+                              ? `${item.aCount}×`
+                              : `${item.bCount}×`
+                          : matrixTab === "shared"
+                            ? `${item.aRole === "lead" ? "Lead" : "Assist"} / ${item.bRole === "lead" ? "Lead" : "Assist"}`
+                            : (item.aRole || item.bRole) === "lead"
+                              ? "Lead"
+                              : "Assist";
+
+                      if (matchedSpot && onViewOnMap) {
+                        return (
+                          <button
+                            key={item.key}
+                            type="button"
+                            onClick={() => onViewOnMap({ spotId: matchedSpot.id })}
+                            className="w-full min-h-[44px] flex items-center justify-between gap-2 px-3 py-2 rounded-xl border border-zinc-200/70 dark:border-white/[0.06] bg-white/80 dark:bg-[#09090b]/70 hover:border-zinc-400 dark:hover:border-white/25 hover:bg-white dark:hover:bg-zinc-900 text-left text-xs transition-colors cursor-pointer group"
+                          >
+                            <div className="flex items-center gap-2 min-w-0">
+                              <span
+                                className={cn("w-1.5 h-1.5 rounded-full shrink-0", dotColor)}
+                                aria-hidden="true"
+                              />
+                              <span className="font-medium text-zinc-900 dark:text-zinc-100 truncate group-hover:underline">
+                                {title}
+                              </span>
+                              {item.location && (
+                                <span className="hidden sm:inline text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
+                                  · {item.location}
+                                </span>
+                              )}
+                            </div>
+                            <span className="inline-flex items-center gap-2 shrink-0">
+                              <span className="font-mono text-[11px] tabular-nums text-zinc-600 dark:text-zinc-400">
+                                {metricText}
+                              </span>
+                              <span className="inline-flex items-center gap-1 text-[11px] font-medium text-zinc-500 dark:text-zinc-400 group-hover:text-zinc-950 dark:group-hover:text-white">
+                                <MapIcon className="w-3 h-3" aria-hidden="true" />
+                                <span className="hidden sm:inline">Map</span>
+                              </span>
+                            </span>
+                          </button>
+                        );
+                      }
+
                       return (
                         <div
                           key={item.key}
@@ -737,17 +871,7 @@ export const APWCompareDrawer: React.FC<APWCompareDrawerProps> = ({
                             )}
                           </div>
                           <span className="font-mono text-[11px] tabular-nums text-zinc-600 dark:text-zinc-400 shrink-0">
-                            {"aCount" in item
-                              ? matrixTab === "shared"
-                                ? `${item.aCount}× vs ${item.bCount}×`
-                                : matrixTab === "onlyA"
-                                  ? `${item.aCount}×`
-                                  : `${item.bCount}×`
-                              : matrixTab === "shared"
-                                ? `${item.aRole === "lead" ? "Lead" : "Assist"} / ${item.bRole === "lead" ? "Lead" : "Assist"}`
-                                : (item.aRole || item.bRole) === "lead"
-                                  ? "Lead"
-                                  : "Assist"}
+                            {metricText}
                           </span>
                         </div>
                       );

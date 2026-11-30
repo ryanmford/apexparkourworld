@@ -172,13 +172,19 @@ async function run() {
 
     if (view.key === "home") {
       await fs.writeFile(indexPath, html);
-      // Clean SPA fallback for static hosts without pinning unknown paths to /home canonical
-      const fallbackHtml = injectMetaTags(baseHtml, {
-        title: view.title,
-        description: view.description,
+      // Clean SPA fallback for static hosts: mark noindex so unknown paths are never indexed
+      let fallbackHtml = injectMetaTags(baseHtml, {
+        title: "Page Not Found | APEX PARKOUR WORLD",
+        description: "This page could not be found on the APEX PARKOUR WORLD public record.",
         imageUrl: `${siteBaseUrl}/og/${ogFile}`,
         imageAlt: view.alt,
       });
+      if (!fallbackHtml.includes('name="robots"')) {
+        fallbackHtml = fallbackHtml.replace(
+          "</head>",
+          () => '    <meta name="robots" content="noindex" />\n  </head>',
+        );
+      }
       await fs.writeFile(path.join(DIST_DIR, "404.html"), fallbackHtml);
     }
     const dir = path.join(DIST_DIR, view.routeDir);
@@ -305,6 +311,7 @@ async function run() {
   await Promise.all([
     fs.writeFile(path.join(DIST_DIR, "sitemap.xml"), buildSitemapXml(sitemapUrls), "utf-8"),
     fs.writeFile(path.join(DIST_DIR, "robots.txt"), buildRobotsTxt(siteBaseUrl), "utf-8"),
+    fs.rm(path.join(DIST_DIR, "assets", "aistudio"), { recursive: true, force: true }).catch(() => {}),
   ]);
 
   console.log(

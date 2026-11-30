@@ -17,6 +17,7 @@ import {
   buildCoachSearchKey,
   buildSetterSearchKey,
   calculateLevel,
+  computeActivityStreaks,
   createSlug,
   derivePlayerAndCoachLists,
   isSafeHttpUrl,
@@ -1591,6 +1592,43 @@ export function computeAPWState(
         timestamp: fTs || 1,
         videoUrl: latestProof?.a.videoUrl,
       });
+    } else if (athlete.foundations && athlete.foundations.completedCount >= 5) {
+      const datedCompleted = athlete.foundations.assignments
+        .filter((a) => a.completed)
+        .map((a) => ({ a, parsed: parseSafeDate(a.date || "") }))
+        .filter((x) => x.parsed.ts > 0)
+        .sort((x, y) => x.parsed.ts - y.parsed.ts);
+      const totalFnd = athlete.foundations.totalCount || 26;
+      const completedCount = athlete.foundations.completedCount;
+      const reachedCheckpoint =
+        completedCount >= 20 ? 20 : completedCount >= 13 ? 13 : 5;
+      const checkpointProof =
+        datedCompleted[Math.min(datedCompleted.length - 1, reachedCheckpoint - 1)] ??
+        datedCompleted[datedCompleted.length - 1];
+      if (checkpointProof) {
+        const fTs = checkpointProof.parsed.ts;
+        if (fTs > latestTs) {
+          latestTs = fTs;
+          latestDateStr = checkpointProof.parsed.formatted;
+        }
+        tickerCandidates.push({
+          id: `fnd-ms-${athlete.slug}-${reachedCheckpoint}`,
+          type: "foundations",
+          athleteSlug: athlete.slug,
+          athleteName: athlete.name,
+          athleteFlag: athlete.flag || "",
+          title: `Foundations ${completedCount}/${totalFnd}`,
+          subtitle:
+            reachedCheckpoint === 20
+              ? "Final stretch to 26/26"
+              : reachedCheckpoint === 13
+                ? "Halfway through Foundations"
+                : "Foundations momentum",
+          date: checkpointProof.parsed.formatted,
+          timestamp: fTs,
+          videoUrl: checkpointProof.a.videoUrl,
+        });
+      }
     }
 
     // Finalize Setter stats & chronological setter course log (newest first)
@@ -1691,6 +1729,8 @@ export function computeAPWState(
       }
     }
 
+    const activityStreaks = computeActivityStreaks(athlete.runs, athlete.foundations);
+
     athlete.cities = Array.from(citySet).sort();
     athlete.countries = Array.from(countrySet).sort();
     athlete.uniqueCities = athlete.cities.length;
@@ -1698,6 +1738,11 @@ export function computeAPWState(
     athlete.latestActivityDate = latestDateStr;
     athlete.audits = audits;
     athlete.videoProofCount = athleteVideoProofs;
+    athlete.clips30d = activityStreaks.clips30d;
+    athlete.clipsYear = activityStreaks.clipsYear;
+    athlete.activeMonths = activityStreaks.activeMonths;
+    athlete.currentMonthStreak = activityStreaks.currentMonthStreak;
+    athlete.bestMonthStreak = activityStreaks.bestMonthStreak;
     athlete.courseSearchKey = Array.from(courseSearchSet).join(" ");
     athlete.coachSearchKey = athlete.coaching
       ? buildCoachSearchKey(athlete.name, athlete.coaching, athlete.cities, athlete.countries)

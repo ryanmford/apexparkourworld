@@ -283,14 +283,6 @@ export const SpotInspectorDrawer: React.FC<SpotInspectorDrawerProps> = ({
                   <span className="font-mono tabular-nums">Set {spot.dateSet}</span>
                 </>
               )}
-              {typeof spot.points === "number" && spot.points > 0 && (
-                <>
-                  <span aria-hidden="true">·</span>
-                  <span className="font-mono tabular-nums font-semibold text-zinc-900 dark:text-zinc-200">
-                    {spot.points} pts
-                  </span>
-                </>
-              )}
             </div>
           </div>
 

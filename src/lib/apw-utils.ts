@@ -1,5 +1,6 @@
 import type {
   Athlete,
+  BeginnerCurriculum,
   CoachStats,
   ComputedAPWState,
   KpiStats,
@@ -1994,7 +1995,7 @@ export function buildPassTargetSummary(
         toTie: 0,
         toPass: 0,
         status: "ahead",
-        summary: `Ahead by ${plural(delta)}`,
+        summary: `+${plural(delta)}`,
       };
     }
     if (delta === 0) {
@@ -2008,7 +2009,7 @@ export function buildPassTargetSummary(
         toTie: 0,
         toPass: 1,
         status: "tied",
-        summary: `Tied · +1 ${unit} to pass`,
+        summary: `Even · +1 ${unit} to move ahead`,
       };
     }
     const deficit = Math.abs(delta);
@@ -2022,7 +2023,7 @@ export function buildPassTargetSummary(
       toTie: deficit,
       toPass: deficit + 1,
       status: "behind",
-      summary: `${deficit} to tie · ${deficit + 1} to pass`,
+      summary: `${deficit} to match · ${deficit + 1} ahead`,
     };
   };
 
@@ -2082,3 +2083,175 @@ export function scrollToTopSmooth(): void {
   window.scrollTo({ top: 0, left: 0, behavior: prefersReduced ? "auto" : "smooth" });
 }
 
+export function scrollIntoViewSmooth(
+  element: Element | null | undefined,
+  options: Omit<ScrollIntoViewOptions, "behavior"> = { block: "start" },
+): void {
+  if (!element || typeof element.scrollIntoView !== "function") return;
+  const prefersReduced =
+    typeof window !== "undefined" &&
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  element.scrollIntoView({
+    ...options,
+    behavior: prefersReduced ? "auto" : "smooth",
+  });
+}
+
+export type AuditSubmissionCategory =
+  | "speed"
+  | "skill"
+  | "style"
+  | "foundations"
+  | "coaching";
+
+export interface AuditPostTemplateInput {
+  category: AuditSubmissionCategory;
+  athleteName?: string;
+  targetName?: string;
+  location?: string;
+}
+
+/**
+ * Generates a ready-to-paste Apex Parkour Skool audit post template.
+ */
+export function buildAuditPostTemplate(input: AuditPostTemplateInput): string {
+  const name = input.athleteName?.trim() || "[Your Name]";
+  const loc = input.location?.trim() || "[City, Country]";
+  const target = input.targetName?.trim();
+
+  if (input.category === "foundations") {
+    return [
+      "APW Audit — Foundations (26 Assignments)",
+      `Athlete: ${name}`,
+      `Assignment: ${target || "[Assignment # & Title, or Full 26/26 Sheet]"}`,
+      "Video / Sheet Link: [Paste public YouTube, Instagram, or Google Drive URL]",
+    ].join("\n");
+  }
+
+  if (input.category === "coaching") {
+    return [
+      "APW Audit — Coaching Certification",
+      `Coach: ${name}`,
+      `Track: ${target || "[LVL 1 / Strength / Speed / LVL 2]"}`,
+      "Curriculum / Proof Link: [Paste public sheet or video proof URL]",
+    ].join("\n");
+  }
+
+  const label =
+    input.category === "speed"
+      ? "Speed Run"
+      : input.category === "skill"
+        ? "Skill Challenge"
+        : "Style Line";
+  const courseField =
+    input.category === "speed"
+      ? `Course: ${target || "[Course Name]"}`
+      : input.category === "skill"
+        ? `Challenge: ${target || "[Challenge Name]"}`
+        : `Line / Spot: ${target || "[Spot or Line Name]"}`;
+
+  return [
+    `APW Audit — ${label}`,
+    `Athlete: ${name}`,
+    courseField,
+    `Location: ${loc}`,
+    "Video Proof: [Paste public YouTube, Instagram, or Google Drive URL]",
+  ].join("\n");
+}
+
+export interface ActivityStreaks {
+  clips30d: number;
+  clipsYear: number;
+  activeMonths: number;
+  currentMonthStreak: number;
+  bestMonthStreak: number;
+}
+
+const DAY_MS = 86_400_000;
+
+/**
+ * Computes rolling 30-day clips, current-year clips, total active months,
+ * current monthly consistency streak (allowing the current month as a grace window
+ * if the previous month was logged), and longest all-time monthly streak across
+ * discipline runs and verified Foundations assignments.
+ */
+export function computeActivityStreaks(
+  runs: ReadonlyArray<Pick<RunLog, "date" | "timestamp">>,
+  foundations?: Pick<BeginnerCurriculum, "assignments">,
+  nowMs: number = Date.now(),
+): ActivityStreaks {
+  const nowDate = new Date(nowMs);
+  const currentYear = nowDate.getUTCFullYear();
+  const currentMonthIdx = currentYear * 12 + nowDate.getUTCMonth();
+  const cutoff30d = nowMs - 30 * DAY_MS;
+  const futureAllowance = nowMs + DAY_MS;
+
+  let clips30d = 0;
+  let clipsYear = 0;
+  const monthIndices = new Set<number>();
+
+  const recordTimestamp = (ts: number) => {
+    if (!Number.isFinite(ts) || ts <= 0 || ts > futureAllowance) return;
+    if (ts >= cutoff30d) clips30d += 1;
+    const d = new Date(ts);
+    const y = d.getUTCFullYear();
+    if (y === currentYear) clipsYear += 1;
+    monthIndices.add(y * 12 + d.getUTCMonth());
+  };
+
+  for (const run of runs) {
+    const ts = run.timestamp || parseUtcDateTimestamp(run.date);
+    recordTimestamp(ts);
+  }
+
+  if (foundations?.assignments?.length) {
+    for (const assignment of foundations.assignments) {
+      if (!assignment.completed || !assignment.date) continue;
+      recordTimestamp(parseUtcDateTimestamp(assignment.date));
+    }
+  }
+
+  const activeMonths = monthIndices.size;
+  if (activeMonths === 0) {
+    return {
+      clips30d,
+      clipsYear,
+      activeMonths: 0,
+      currentMonthStreak: 0,
+      bestMonthStreak: 0,
+    };
+  }
+
+  const sorted = Array.from(monthIndices).sort((a, b) => a - b);
+  let bestMonthStreak = 1;
+  let runLen = 1;
+  for (let i = 1; i < sorted.length; i++) {
+    if (sorted[i] === sorted[i - 1] + 1) {
+      runLen += 1;
+      if (runLen > bestMonthStreak) bestMonthStreak = runLen;
+    } else {
+      runLen = 1;
+    }
+  }
+
+  // Current streak stays alive if the athlete logged in the current UTC month OR the previous UTC month
+  let currentMonthStreak = 0;
+  let cursor = monthIndices.has(currentMonthIdx)
+    ? currentMonthIdx
+    : monthIndices.has(currentMonthIdx - 1)
+      ? currentMonthIdx - 1
+      : -1;
+  while (cursor >= 0 && monthIndices.has(cursor)) {
+    currentMonthStreak += 1;
+    cursor -= 1;
+  }
+
+  return {
+    clips30d,
+    clipsYear,
+    activeMonths,
+    currentMonthStreak,
+    bestMonthStreak,
+  };
+}

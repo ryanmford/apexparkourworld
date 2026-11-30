@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { ChevronLeft, ChevronRight, MapPin, Medal, Shield, X } from "lucide-react";
+import { Award, ChevronLeft, ChevronRight, MapPin, Shield, X } from "lucide-react";
 import { useAppStore } from "../../store/useAppStore";
 import { PROGRESSION_LEVELS, getLevelConfig } from "../../lib/apw-utils";
 import { APWModalShell } from "./APWModalShell";
@@ -23,7 +23,7 @@ const STEPS: Array<{
     icon: Shield,
     iconColor: "text-zinc-900 dark:text-white",
     title: "Level-Up System (0–100+)",
-    body: "With your foundation in place, branch into Speed, Skill, and Style independently. Every verified run in a discipline adds +1 level across 12 level-up tiers from White (1–9) to Ether (100+).",
+    body: "With your foundation in place, branch into Speed, Skill, and Style independently. Every verified run adds +1 level—regardless of speed or difficulty—across 12 level-up tiers from White (1–9) to Ether (100+).",
     showLevels: true,
   },
   {
@@ -34,7 +34,7 @@ const STEPS: Array<{
     showLevels: false,
   },
   {
-    icon: Medal,
+    icon: Award,
     iconColor: "text-sky-600 dark:text-sky-400",
     title: "Coaching Certifications",
     body: "Ready to teach? Pursue four standalone credentials—LVL 1, Strength, Speed, and LVL 2—and earn coaching certifications to display on the public record.",

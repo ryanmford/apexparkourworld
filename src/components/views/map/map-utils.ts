@@ -5,7 +5,7 @@ export type TrackFilter = "all" | "speed" | "skill";
 export type ClearedFilter = "all" | "cleared" | "uncleared";
 export type MapDisplayMode = "map" | "list";
 export type BasemapStyle = "street" | "satellite";
-export type ListSortKey = "newest" | "name" | "country" | "points" | "nearest";
+export type ListSortKey = "newest" | "name" | "country" | "cleared" | "nearest";
 
 export interface GeoCoords {
   lat: number;

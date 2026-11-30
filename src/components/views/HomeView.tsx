@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { useDataStore } from "../../store/useDataStore";
 import { useAppStore } from "../../store/useAppStore";
 import { getEarnedCoachCertCount, pickDeterministic } from "../../lib/apw-utils";
+import { APWLiveTicker } from "../common/APWLiveTicker";
 import { HomeHero } from "./home/HomeHero";
 import { HomePinnedCard } from "./home/HomePinnedCard";
 import { HomeKpiGrid } from "./home/HomeKpiGrid";
@@ -91,13 +92,14 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
   return (
     <div className="w-full">
-      {/* Full-bleed editorial Hero */}
+      {/* Full-bleed editorial Hero + Broadcast Lower-Third Live Ticker Seam */}
       <HomeHero
         theme={theme}
         onExploreLeaderboards={() => navigate("/players")}
         onExploreMap={() => navigate("/map")}
         onOpenOnboarding={() => setOnboardingOpen(true)}
       />
+      <APWLiveTicker onSelectSlug={onSelectSlug} onSelectSpot={onSelectSpot} />
 
       <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8 sm:py-12 space-y-12 sm:space-y-14">
         {pinnedAthlete && (

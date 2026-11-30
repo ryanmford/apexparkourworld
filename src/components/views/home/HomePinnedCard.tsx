@@ -1,5 +1,5 @@
 import React, { useMemo } from "react";
-import { ArrowUpRight, Pin, Swords } from "lucide-react";
+import { ArrowLeftRight, ArrowUpRight, Pin } from "lucide-react";
 import { cancelPrefetchAthleteDetail, prefetchAthleteDetail } from "../../../hooks/useAPWData";
 import {
   cn,
@@ -119,6 +119,18 @@ export const HomePinnedCard: React.FC<HomePinnedCardProps> = ({
                 })}
               </span>
             )}
+            {(athlete.currentMonthStreak ?? 0) > 0 && (
+              <span className="font-semibold text-emerald-600 dark:text-emerald-400">
+                <span aria-hidden="true">· </span>
+                {athlete.currentMonthStreak} mo streak
+              </span>
+            )}
+            {(athlete.clips30d ?? 0) > 0 && (
+              <span>
+                <span aria-hidden="true">· </span>
+                {athlete.clips30d} in 30d
+              </span>
+            )}
             {nextTrack && (
               <span
                 className={cn(
@@ -144,7 +156,7 @@ export const HomePinnedCard: React.FC<HomePinnedCardProps> = ({
               onClick={() => onCompareAthlete(athlete, defaultSection)}
               className="inline-flex items-center gap-1.5 min-h-[44px] px-3.5 rounded-xl border border-zinc-300 dark:border-white/15 bg-white/80 dark:bg-white/[0.04] hover:bg-zinc-100 dark:hover:bg-white/10 active:scale-[0.98] text-xs font-medium text-zinc-800 dark:text-zinc-200 transition-all cursor-pointer"
             >
-              <Swords className="w-3.5 h-3.5" aria-hidden="true" />
+              <ArrowLeftRight className="w-3.5 h-3.5" aria-hidden="true" />
               <span>Compare</span>
             </button>
           )}

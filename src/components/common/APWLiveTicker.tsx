@@ -1,4 +1,4 @@
-import React, { useMemo } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { MapPin } from "lucide-react";
 import { useDataStore } from "../../store/useDataStore";
 import { cancelPrefetchAthleteDetail, prefetchAthleteDetail } from "../../hooks/useAPWData";
@@ -17,6 +17,7 @@ interface APWLiveTickerProps {
 }
 
 const MIN_ITEMS = 12;
+const TARGET_PX_PER_SEC = 62;
 
 const getTickerExtraLabel = (subtitle: string): { badge: string | null; isMultiSpot: boolean } => {
   const moreMatch = subtitle.match(/\(\+(\d+) more (spots?|runs?)\)/i);
@@ -37,6 +38,8 @@ export const APWLiveTicker: React.FC<APWLiveTickerProps> = ({
 }) => {
   const recentEvents = useDataStore((s) => s.recentEvents);
   const bySlug = useDataStore((s) => s.bySlug);
+  const firstGroupRef = useRef<HTMLDivElement>(null);
+  const [measuredWidth, setMeasuredWidth] = useState(0);
 
   const { items, uniqueCount } = useMemo<{ items: TickerEvent[]; uniqueCount: number }>(() => {
     if (!recentEvents.length) return { items: [], uniqueCount: 0 };
@@ -48,12 +51,34 @@ export const APWLiveTicker: React.FC<APWLiveTickerProps> = ({
     return { items: extended, uniqueCount: base.length };
   }, [recentEvents]);
 
+  useEffect(() => {
+    const el = firstGroupRef.current;
+    if (!el || items.length === 0) return;
+
+    const measure = () => {
+      const next = Math.round(el.getBoundingClientRect().width);
+      if (next > 0) {
+        setMeasuredWidth((prev) => (Math.abs(prev - next) >= 4 ? next : prev));
+      }
+    };
+
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [items]);
+
   if (!items.length) return null;
 
-  const durationSeconds = Math.max(32, Math.round(items.length * 3.4));
+  const durationSeconds =
+    measuredWidth > 0
+      ? Math.max(20, Math.round((measuredWidth / TARGET_PX_PER_SEC) * 10) / 10)
+      : Math.max(32, Math.round(items.length * 3.4));
 
   const renderGroup = (suffix: string, duplicate: boolean) => (
     <div
+      ref={duplicate ? undefined : firstGroupRef}
       aria-hidden={duplicate || undefined}
       className="flex items-center shrink-0"
     >

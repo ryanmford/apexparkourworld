@@ -153,6 +153,11 @@ export interface Athlete {
   setterStats?: SetterStats;
   foundations?: BeginnerCurriculum;
   videoProofCount?: number;
+  clips30d?: number;
+  clipsYear?: number;
+  activeMonths?: number;
+  currentMonthStreak?: number;
+  bestMonthStreak?: number;
   courseSearchKey?: string;
   coachSearchKey?: string;
   setterSearchKey?: string;

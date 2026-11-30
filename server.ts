@@ -17,6 +17,7 @@ import {
   describeSpot,
   getStaticRouteTitle,
   injectMetaTags,
+  isKnownAppRoute,
   resolveSpotLookup,
   safeDecodeRouteSegment,
 } from "./src/lib/apw-meta.ts";
@@ -686,21 +687,38 @@ function getDynamicMeta(
   cache: SnapshotCacheEntry | null,
   query?: { spot?: string; setter?: string },
 ): DynamicMeta {
+  const cleanPath = pathname.replace(/\/+$/, "") || "/";
+  const notFoundMeta: DynamicMeta = {
+    title: "Page Not Found | APEX PARKOUR WORLD",
+    description: "This page could not be found on the APEX PARKOUR WORLD public record.",
+    imagePath: "/api/og.png",
+    imageAlt: "APEX PARKOUR WORLD public progression record",
+    canonicalPath: "/home",
+    notFound: true,
+  };
+
+  if (!isKnownAppRoute(cleanPath)) {
+    return notFoundMeta;
+  }
+
   const defaultMeta: DynamicMeta = {
-    title: "APEX PARKOUR WORLD",
+    title: getStaticRouteTitle(cleanPath),
     description:
       "Track level-up progressions across Speed, Skill, and Style, Foundations video proofs, and Coaching Certifications on the public record.",
     imagePath: "/api/og.png",
     imageAlt: "APEX PARKOUR WORLD public progression record",
-    canonicalPath: pathname === "/" ? "/home" : pathname,
+    canonicalPath: cleanPath === "/" ? "/home" : cleanPath,
   };
 
   if (!cache) return defaultMeta;
 
-  const match = pathname.match(/^\/(players|setters|coaches)\/([a-z0-9-]+)\/?$/i);
+  const match = cleanPath.match(/^\/(players|setters|coaches)\/([a-z0-9-]+)$/i);
   if (!match) {
-    if (pathname.startsWith("/map")) {
-      const mapSlugMatch = pathname.match(/^\/map\/([^/?#]+)\/?$/i);
+    if (/^\/(players|setters|coaches)\/[^/?#]+$/i.test(cleanPath)) {
+      return notFoundMeta;
+    }
+    if (cleanPath === "/map" || /^\/map\/[^/?#]+$/i.test(cleanPath)) {
+      const mapSlugMatch = cleanPath.match(/^\/map\/([^/?#]+)$/i);
       const decodedPathSpot = mapSlugMatch ? safeDecodeRouteSegment(mapSlugMatch[1]) : null;
       if (mapSlugMatch && decodedPathSpot === null) {
         return {
@@ -763,7 +781,7 @@ function getDynamicMeta(
         canonicalPath: "/map",
       };
     }
-    if (pathname.startsWith("/setters")) {
+    if (cleanPath === "/setters") {
       return {
         title: getStaticRouteTitle("/setters"),
         description: `${cache.data.setters.length} course setters who built ${cache.data.kpiStats.totalSpots} verified Speed and Skill spots on APEX PARKOUR WORLD.`,
@@ -772,7 +790,7 @@ function getDynamicMeta(
         canonicalPath: "/setters",
       };
     }
-    if (pathname.startsWith("/coaches")) {
+    if (cleanPath === "/coaches") {
       return {
         title: getStaticRouteTitle("/coaches"),
         description: `${cache.data.coaches.length} coaches tracking L1, Strength, Speed, and L2 certification progress on APEX PARKOUR WORLD.`,
@@ -781,7 +799,7 @@ function getDynamicMeta(
         canonicalPath: "/coaches",
       };
     }
-    if (pathname.startsWith("/hof")) {
+    if (cleanPath === "/hof") {
       return {
         title: getStaticRouteTitle("/hof"),
         description: `All-time cross-discipline progression records across ${cache.data.kpiStats.totalPlayers} players and ${cache.data.kpiStats.totalCountries} countries.`,
@@ -790,7 +808,7 @@ function getDynamicMeta(
         canonicalPath: "/hof",
       };
     }
-    if (pathname.startsWith("/players")) {
+    if (cleanPath === "/players") {
       return {
         title: getStaticRouteTitle("/players"),
         description: `${cache.data.kpiStats.totalPlayers} players across ${cache.data.kpiStats.totalCountries} countries on the APEX PARKOUR WORLD public record.`,
@@ -799,7 +817,10 @@ function getDynamicMeta(
         canonicalPath: "/players",
       };
     }
-    return defaultMeta;
+    if (cleanPath === "/" || cleanPath === "/home") {
+      return defaultMeta;
+    }
+    return notFoundMeta;
   }
 
   const rawSection = match[1].toLowerCase();

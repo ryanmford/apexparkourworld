@@ -321,6 +321,7 @@ export const PlayerPassport: React.FC<PlayerPassportProps> = ({
       <APWCompareDrawer
         athlete={athlete}
         section={section}
+        onViewOnMap={onViewOnMap}
         onSelectOpponentProfile={(opp) => {
           setIsCompareOpen(false);
           onSelectAthlete(

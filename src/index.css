@@ -177,41 +177,30 @@ html:not(.dark) ::selection {
   animation: apw-sheet-in 180ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
 }
 
-/* Unified Apex bottom nav sliding pill: matches stiffness 500, damping 35, mass 0.8 (zeta = 0.875) */
+/* GPU-composited mobile nav dock: decoupled compact shell + crisp ASR linear() spring pill */
+.apw-nav-dock-shell {
+  transform-origin: center bottom;
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+
+.apw-nav-dock-shell[data-compact="true"] {
+  transform: translate3d(0, 4px, 0) scale(0.94);
+}
+
 .apw-nav-pill {
   transition-property: transform, opacity;
-  transition-duration: 320ms, 200ms;
-  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1), ease-out;
+  transition-duration: 320ms, 160ms;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1), ease;
+  will-change: transform;
 }
 
 @supports (transition-timing-function: linear(0, 1)) {
   .apw-nav-pill {
-    transition-duration: 340ms, 200ms;
+    transition-duration: 340ms, 160ms;
     transition-timing-function:
-      linear(
-        0,
-        0.0705,
-        0.2207,
-        0.3899,
-        0.547,
-        0.6785,
-        0.7813,
-        0.8577,
-        0.9118,
-        0.9486,
-        0.9726,
-        0.9874,
-        0.996,
-        1.0006,
-        1.0027,
-        1.0034,
-        1.0033,
-        1.0028,
-        1.0022,
-        1.0017,
-        1
-      ),
-      ease-out;
+      linear(0, 0.24, 0.62, 0.91, 1.03, 1.02, 1, 1),
+      ease;
   }
 }
 

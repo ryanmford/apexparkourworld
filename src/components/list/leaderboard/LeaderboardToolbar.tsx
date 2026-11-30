@@ -9,7 +9,6 @@ import { APWSearchInput } from "../../common/APWSearchInput";
 import { LevelMark, FoundationsMark } from "../../common/LevelMark";
 import type {
   CoachSortColumn,
-  DivisionFilter,
   LeaderboardMode,
   PlayerSortColumn,
   SetterRoleFilter,
@@ -38,7 +37,6 @@ interface LeaderboardToolbarProps {
   filtersOpen: boolean;
   activeFilterCount: number;
   activeFilterChips: ActiveFilterChip[];
-  divisionFilter: DivisionFilter;
   levelFilter: string;
   setterTrackFilter: SetterTrackFilter;
   setterRoleFilter: SetterRoleFilter;
@@ -53,7 +51,6 @@ interface LeaderboardToolbarProps {
   onResetFilters: () => void;
   onSearchChange: (value: string) => void;
   onToggleFilters: () => void;
-  onDivisionChange: (div: DivisionFilter) => void;
   onLevelChange: (level: string) => void;
   onSetterTrackChange: (track: SetterTrackFilter) => void;
   onSetterRoleChange: (role: SetterRoleFilter) => void;
@@ -77,7 +74,6 @@ export const LeaderboardToolbar: React.FC<LeaderboardToolbarProps> = ({
   filtersOpen,
   activeFilterCount,
   activeFilterChips,
-  divisionFilter,
   levelFilter,
   setterTrackFilter,
   setterRoleFilter,
@@ -92,7 +88,6 @@ export const LeaderboardToolbar: React.FC<LeaderboardToolbarProps> = ({
   onResetFilters,
   onSearchChange,
   onToggleFilters,
-  onDivisionChange,
   onLevelChange,
   onSetterTrackChange,
   onSetterRoleChange,
@@ -271,37 +266,6 @@ export const LeaderboardToolbar: React.FC<LeaderboardToolbarProps> = ({
       {/* Collapsible Structured Filter Bar */}
       {filtersOpen && (
         <div className="flex flex-wrap items-center gap-2 pt-1">
-          {mode === "players" && (
-            <div
-              className="inline-flex bg-zinc-100 dark:bg-zinc-900/80 border border-zinc-200 dark:border-white/10 rounded-xl p-0.5"
-              role="group"
-              aria-label="Division filter"
-            >
-              {(
-                [
-                  { id: "all", label: "All" },
-                  { id: "men", label: "Men" },
-                  { id: "women", label: "Women" },
-                ] as const
-              ).map((opt) => (
-                <button
-                  key={opt.id}
-                  type="button"
-                  aria-pressed={divisionFilter === opt.id}
-                  onClick={() => onDivisionChange(opt.id)}
-                  className={cn(
-                    "min-h-[44px] sm:min-h-[38px] px-3.5 rounded-lg text-xs font-medium transition-colors cursor-pointer",
-                    divisionFilter === opt.id
-                      ? "bg-white dark:bg-zinc-800 text-zinc-950 dark:text-white shadow-sm"
-                      : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white",
-                  )}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
-          )}
-
           {mode === "setters" && (
             <>
               <div

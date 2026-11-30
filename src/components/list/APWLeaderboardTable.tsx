@@ -26,7 +26,6 @@ import {
   computeScopedSetterStatsMap,
   getSortMetric,
   type CoachSortColumn,
-  type DivisionFilter,
   type LeaderboardMode,
   type PlayerSortColumn,
   type SetterRoleFilter,
@@ -63,7 +62,6 @@ export const APWLeaderboardTable: React.FC<APWLeaderboardTableProps> = ({
 }) => {
   const [searchParams, setSearchParams] = useSearchParams();
   const pinnedAthleteSlug = useAppStore((s) => s.pinnedAthleteSlug);
-  const hasTicker = useDataStore((s) => s.recentEvents.length > 0);
   const spots = useDataStore((s) => s.spots);
   const unmappedCourses = useDataStore((s) => s.unmappedCourses);
   const urlQuery = searchParams.get("q") || "";
@@ -109,9 +107,6 @@ export const APWLeaderboardTable: React.FC<APWLeaderboardTableProps> = ({
     rawSort === "speed" || rawSort === "skill" || rawSort === "style"
       ? rawSort
       : "total";
-  const rawDiv = searchParams.get("div");
-  const divisionFilter: DivisionFilter =
-    mode === "players" && (rawDiv === "men" || rawDiv === "women") ? rawDiv : "all";
   // Gate ?level= strictly to Players mode and ignore invalid level=0 so switching or legacy links never dead-end
   const rawLevel = mode === "players" ? searchParams.get("level") || "" : "";
   const levelFilter = rawLevel === "0" ? "" : rawLevel;
@@ -318,7 +313,6 @@ export const APWLeaderboardTable: React.FC<APWLeaderboardTableProps> = ({
           ) {
             return false;
           }
-          if (divisionFilter !== "all" && a.gender !== divisionFilter) return false;
           if (countryFilter && !a.countries.includes(countryFilter)) return false;
           if (levelFilter === "foundations" && !a.foundations?.earned) return false;
           if (levelFilter && levelFilter !== "foundations") {
@@ -484,7 +478,6 @@ export const APWLeaderboardTable: React.FC<APWLeaderboardTableProps> = ({
     setters,
     coaches,
     deferredQuery,
-    divisionFilter,
     levelFilter,
     setterTrackFilter,
     setterRoleFilter,
@@ -558,7 +551,7 @@ export const APWLeaderboardTable: React.FC<APWLeaderboardTableProps> = ({
       window.removeEventListener("resize", measure);
       ro?.disconnect();
     };
-  }, [mode, filtersOpen, isMobile, hasTicker]);
+  }, [mode, filtersOpen, isMobile]);
 
   const isCompactMobileRow =
     isMobile &&
@@ -586,7 +579,6 @@ export const APWLeaderboardTable: React.FC<APWLeaderboardTableProps> = ({
   }, [virtualizer, isCompactMobileRow, isMobile, mode]);
 
   const activeFilterCount =
-    (mode === "players" && divisionFilter !== "all" ? 1 : 0) +
     (mode === "players" && levelFilter ? 1 : 0) +
     (mode === "setters" && setterTrackFilter !== "all" ? 1 : 0) +
     (mode === "setters" && setterRoleFilter !== "all" ? 1 : 0) +
@@ -596,13 +588,6 @@ export const APWLeaderboardTable: React.FC<APWLeaderboardTableProps> = ({
 
   const activeFilterChips = useMemo<ActiveFilterChip[]>(() => {
     const chips: ActiveFilterChip[] = [];
-    if (mode === "players" && divisionFilter !== "all") {
-      chips.push({
-        key: "div",
-        label: divisionFilter === "men" ? "Division: Men" : "Division: Women",
-        onClear: () => startTransition(() => updateParam("div", null)),
-      });
-    }
     if (mode === "setters" && setterTrackFilter !== "all") {
       chips.push({
         key: "track",
@@ -670,7 +655,6 @@ export const APWLeaderboardTable: React.FC<APWLeaderboardTableProps> = ({
     return chips;
   }, [
     mode,
-    divisionFilter,
     setterTrackFilter,
     setterRoleFilter,
     certFilter,
@@ -695,7 +679,6 @@ export const APWLeaderboardTable: React.FC<APWLeaderboardTableProps> = ({
         filtersOpen={filtersOpen}
         activeFilterCount={activeFilterCount}
         activeFilterChips={activeFilterChips}
-        divisionFilter={divisionFilter}
         levelFilter={levelFilter}
         setterTrackFilter={setterTrackFilter}
         setterRoleFilter={setterRoleFilter}
@@ -714,9 +697,6 @@ export const APWLeaderboardTable: React.FC<APWLeaderboardTableProps> = ({
         onResetFilters={resetAllFilters}
         onSearchChange={handleSearchChange}
         onToggleFilters={() => setFiltersOpen((v) => !v)}
-        onDivisionChange={(div) =>
-          startTransition(() => updateParam("div", div === "all" ? null : div))
-        }
         onLevelChange={(val) =>
           startTransition(() => updateParam("level", val || null))
         }

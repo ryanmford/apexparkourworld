@@ -5,10 +5,12 @@ import {
   type RawAPWPayloads,
 } from "../apw-compute";
 import {
+  buildAuditPostTemplate,
   buildLevelUpGoalPlan,
   buildHeadToHeadCourseMatrix,
   buildHeadToHeadSetterMatrix,
   buildPassTargetSummary,
+  computeActivityStreaks,
   doesRunMatchSpot,
   getCollidingSpotNameKeys,
   hydrateSnapshot,
@@ -18,6 +20,8 @@ import {
 import {
   buildSpotJsonLd,
   describeSpot,
+  getStaticRouteTitle,
+  isKnownAppRoute,
   resolveSpotLookup,
 } from "../apw-meta";
 import fs from "node:fs";
@@ -861,6 +865,144 @@ describe("Mapbox static OG backdrops, viewport recovery, Level-Up Planner & H2H 
       fs.rmSync(tmpCache, { recursive: true, force: true });
     }
   });
+
+  it("rejects non-raster image/svg+xml backdrop payloads even when >= 512 bytes", async () => {
+    resetMapboxBackdropCacheForTests();
+    const svgPayload = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg">${"a".repeat(600)}</svg>`);
+    const svgFetch: typeof fetch = async () =>
+      new Response(svgPayload, {
+        status: 200,
+        headers: { "content-type": "image/svg+xml" },
+      });
+
+    const result = await fetchMapboxSpotBackdropWithMeta(
+      makeSpot({ lat: 51.5074, lng: -0.1278 }),
+      { token: "pk.test_token", fetchImpl: svgFetch },
+    );
+    expect(result.dataUri).toBeNull();
+    expect(result.source).toBe("none");
+    resetMapboxBackdropCacheForTests();
+  });
 });
+
+describe("Route validation & Skool audit template helpers", () => {
+  it("distinguishes known APW routes from unknown 404 paths", () => {
+    expect(isKnownAppRoute("/")).toBe(true);
+    expect(isKnownAppRoute("/home")).toBe(true);
+    expect(isKnownAppRoute("/players/ryan-ford")).toBe(true);
+    expect(isKnownAppRoute("/map/central-plaza")).toBe(true);
+    expect(isKnownAppRoute("/does-not-exist")).toBe(false);
+    expect(isKnownAppRoute("/players/ryan-ford/extra")).toBe(false);
+
+    expect(getStaticRouteTitle("/home")).toBe("APEX PARKOUR WORLD");
+    expect(getStaticRouteTitle("/hof")).toBe("Hall of Fame | APEX PARKOUR WORLD");
+    expect(getStaticRouteTitle("/does-not-exist")).toBe("Page Not Found | APEX PARKOUR WORLD");
+  });
+
+  it("builds formatted Skool audit post templates with optional athlete prefill", () => {
+    const speedTpl = buildAuditPostTemplate({
+      category: "speed",
+      athleteName: "Jordan",
+      location: "Boulder, USA",
+    });
+    expect(speedTpl).toContain("APW Audit — Speed Run");
+    expect(speedTpl).toContain("Athlete: Jordan");
+    expect(speedTpl).toContain("Location: Boulder, USA");
+
+    const fndTpl = buildAuditPostTemplate({ category: "foundations" });
+    expect(fndTpl).toContain("APW Audit — Foundations (26 Assignments)");
+    expect(fndTpl).toContain("Athlete: [Your Name]");
+
+    const coachTpl = buildAuditPostTemplate({ category: "coaching", athleteName: "Sam" });
+    expect(coachTpl).toContain("APW Audit — Coaching Certification");
+    expect(coachTpl).toContain("Coach: Sam");
+  });
+});
+
+describe("Activity streaks & Foundations momentum milestones", () => {
+  it("computes rolling 30d, current year, grace-window current streak, and best monthly streak including Foundations", () => {
+    const nowMs = Date.UTC(2026, 4, 15, 12, 0, 0); // 2026-05-15 UTC
+
+    // Active in Feb, Mar, Apr 2026 (3-month streak still alive via Apr grace window), plus 2-month streak in 2025
+    const activeGrace = computeActivityStreaks(
+      [
+        { date: "2025-08-10" },
+        { date: "2025-09-12" },
+        { date: "2026-02-04" },
+        { date: "2026-03-18" },
+        { date: "2026-04-25" }, // within 30d of 2026-05-15
+      ],
+      {
+        assignments: [
+          { number: 1, title: "Landing", completed: true, date: "2026-04-28" }, // within 30d
+          { number: 2, title: "Roll", completed: false, date: "2026-05-10" }, // ignored (incomplete)
+        ],
+      },
+      nowMs,
+    );
+
+    expect(activeGrace.clips30d).toBe(2);
+    expect(activeGrace.clipsYear).toBe(4);
+    expect(activeGrace.activeMonths).toBe(5);
+    expect(activeGrace.currentMonthStreak).toBe(3);
+    expect(activeGrace.bestMonthStreak).toBe(3);
+
+    // Broken streak: last clip was in Feb 2026 (more than 1 month before May 2026)
+    const broken = computeActivityStreaks(
+      [
+        { date: "2025-11-01" },
+        { date: "2025-12-01" },
+        { date: "2026-01-01" },
+        { date: "2026-02-01" },
+      ],
+      undefined,
+      nowMs,
+    );
+
+    expect(broken.clips30d).toBe(0);
+    expect(broken.clipsYear).toBe(2);
+    expect(broken.activeMonths).toBe(4);
+    expect(broken.currentMonthStreak).toBe(0);
+    expect(broken.bestMonthStreak).toBe(4);
+  });
+
+  it("emits Foundations momentum milestones (5/26, 13/26, 20/26) and preserves streak scalars in directory snapshots", () => {
+    const memberCsv = [
+      "ColA,Assignment,Done,Video Proof,Date",
+      ...Array.from({ length: 26 }, (_, i) =>
+        i < 13
+          ? `,Training Assignment ${i + 1},TRUE,https://youtu.be/fndclip${String(i + 1).padStart(4, "0")},2026-04-${String(i + 1).padStart(2, "0")}`
+          : `,Training Assignment ${i + 1},FALSE,,`,
+      ),
+    ].join("\n");
+
+    const state = computeAPWState(
+      emptyPayloads({
+        speedLiveFeedCsv: [
+          "Course,Player,Time,Division,Date,Flag,Video proof",
+          "Central Plaza,Maya Pace,14.2,F,2026-03-10,🇺🇸,https://youtu.be/spdclip0001",
+        ].join("\n"),
+        memberTabs: [{ name: "Maya Pace", csv: memberCsv }],
+      }),
+    );
+
+    const fndEvent = state.recentEvents.find(
+      (e) => e.athleteSlug === "maya-pace" && e.type === "foundations",
+    );
+    expect(fndEvent).toBeDefined();
+    expect(fndEvent?.title).toContain("13/26");
+    expect(fndEvent?.subtitle).toContain("Halfway through Foundations");
+
+    // Directory snapshot preserves streak metrics across serialize/hydrate
+    const dirSnap = serializeDirectorySnapshot(state);
+    const hydrated = hydrateSnapshot(dirSnap);
+    const maya = hydrated.allAthletes.find((a) => a.slug === "maya-pace");
+    expect(maya).toBeDefined();
+    expect(maya?.activeMonths).toBe(2);
+    expect(maya?.bestMonthStreak).toBe(2);
+  });
+});
+
+
 
 

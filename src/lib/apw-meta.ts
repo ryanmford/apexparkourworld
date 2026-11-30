@@ -47,14 +47,33 @@ export function resolveSpotLookup(
   );
 }
 
+export function isKnownAppRoute(pathname: string): boolean {
+  const clean = pathname.replace(/\/+$/, "") || "/";
+  if (
+    clean === "/" ||
+    clean === "/home" ||
+    clean === "/map" ||
+    clean === "/players" ||
+    clean === "/setters" ||
+    clean === "/coaches" ||
+    clean === "/hof"
+  ) {
+    return true;
+  }
+  if (/^\/map\/[^/?#]+$/i.test(clean)) return true;
+  if (/^\/(players|setters|coaches)\/[^/?#]+$/i.test(clean)) return true;
+  return false;
+}
+
 export function getStaticRouteTitle(pathname: string): string {
   const clean = pathname.replace(/\/+$/, "") || "/";
+  if (clean === "/" || clean === "/home") return "APEX PARKOUR WORLD";
   if (clean === "/map") return "Global Spot Map | APEX PARKOUR WORLD";
   if (clean === "/players") return "Players Leaderboard | APEX PARKOUR WORLD";
   if (clean === "/setters") return "Setters Leaderboard | APEX PARKOUR WORLD";
   if (clean === "/coaches") return "Coaches Leaderboard | APEX PARKOUR WORLD";
   if (clean === "/hof") return "Hall of Fame | APEX PARKOUR WORLD";
-  return "APEX PARKOUR WORLD";
+  return "Page Not Found | APEX PARKOUR WORLD";
 }
 
 export function escapeHtml(str: string): string {

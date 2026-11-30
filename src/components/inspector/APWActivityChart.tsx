@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { cn, parseUtcDateTimestamp } from "../../lib/apw-utils";
+import { cn, computeActivityStreaks, parseUtcDateTimestamp } from "../../lib/apw-utils";
 import type { Athlete, RunLog } from "../../types";
 
 interface APWActivityChartProps {
@@ -119,6 +119,11 @@ export const APWActivityChart: React.FC<APWActivityChartProps> = ({ runs, founda
     return { buckets: continuous, activeMonthCount: activeCount };
   }, [runs, foundations]);
 
+  const streaks = useMemo(
+    () => computeActivityStreaks(runs, foundations),
+    [runs, foundations],
+  );
+
   const [hoveredKey, setHoveredKey] = useState<string | null>(null);
   const [pinnedKey, setPinnedKey] = useState<string | null>(null);
 
@@ -140,13 +145,22 @@ export const APWActivityChart: React.FC<APWActivityChartProps> = ({ runs, founda
   return (
     <div className="rounded-2xl border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-zinc-900/40 p-4 sm:p-5 space-y-3">
       <div className="space-y-1.5">
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-zinc-500 dark:text-zinc-400">
             Monthly Activity
           </h3>
-          <span className="text-xs tabular-nums text-zinc-500 dark:text-zinc-400 shrink-0">
-            {buckets.length === 1 ? "1 active mo" : `Last ${buckets.length} mo`}
-          </span>
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 font-mono text-[11px] tabular-nums text-zinc-500 dark:text-zinc-400 shrink-0">
+            {streaks.currentMonthStreak > 0 && (
+              <span className="font-semibold text-emerald-600 dark:text-emerald-400">
+                {streaks.currentMonthStreak} mo streak
+              </span>
+            )}
+            {streaks.bestMonthStreak > 1 &&
+              streaks.bestMonthStreak > streaks.currentMonthStreak && (
+                <span>Best {streaks.bestMonthStreak} mo</span>
+              )}
+            <span>{streaks.activeMonths} active mo</span>
+          </div>
         </div>
 
         <div className="h-5 flex items-center text-xs tabular-nums whitespace-nowrap overflow-x-auto no-scrollbar">

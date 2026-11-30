@@ -1,6 +1,15 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { useLocation } from "react-router-dom";
-import { Compass, Crown, Layers, MapPin, Medal, Trophy, Video } from "lucide-react";
+import {
+  Award,
+  CalendarCheck,
+  Compass,
+  Flame,
+  Layers,
+  MapPin,
+  Trophy,
+  Video,
+} from "lucide-react";
 import { useDataStore } from "../../store/useDataStore";
 import { cancelPrefetchAthleteDetail, prefetchAthleteDetail } from "../../hooks/useAPWData";
 import {
@@ -16,6 +25,7 @@ import {
   getEarnedPlayerLevels,
   getExplorerScore,
   getLevelConfig,
+  scrollIntoViewSmooth,
 } from "../../lib/apw-utils";
 import { LeaderboardSkeleton } from "../common/Skeletons";
 import { APWEmptyState } from "../common/APWEmptyState";
@@ -41,6 +51,7 @@ interface HOFBoardSpec {
   subtitle: string;
   icon?: React.ComponentType<{ className?: string }>;
   isFoundations?: boolean;
+  isEther?: boolean;
   iconColor: string;
   section: ProfileSection | "auto";
   badgeCategory: ProfileSection | "auto";
@@ -49,6 +60,20 @@ interface HOFBoardSpec {
 }
 
 const DEFAULT_BOARD_LIMIT = 10;
+
+function computeBoardRanks(items: HOFBoardItem[]): number[] {
+  const ranks: number[] = [];
+  for (let i = 0; i < items.length; i++) {
+    if (i === 0) {
+      ranks.push(1);
+    } else if (items[i].rankKey === items[i - 1].rankKey) {
+      ranks.push(ranks[i - 1]);
+    } else {
+      ranks.push(i + 1);
+    }
+  }
+  return ranks;
+}
 
 export const HOFView: React.FC<HOFViewProps> = ({ onSelectAthlete }) => {
   const location = useLocation();
@@ -61,8 +86,72 @@ export const HOFView: React.FC<HOFViewProps> = ({ onSelectAthlete }) => {
   const errorMessage = useDataStore((s) => s.errorMessage);
   const triggerRefresh = useDataStore((s) => s.triggerRefresh);
   const [expandedBoards, setExpandedBoards] = useState<Record<string, boolean>>({});
+  const [activeWindowOverride, setActiveWindowOverride] = useState<"30d" | "year" | null>(null);
+
+  const { has30dActivity, hasYearActivity } = useMemo(
+    () => ({
+      has30dActivity: allAthletes.some((a) => (a.clips30d || 0) > 0),
+      hasYearActivity: allAthletes.some((a) => (a.clipsYear || 0) > 0),
+    }),
+    [allAthletes],
+  );
+  const activeWindow: "30d" | "year" = activeWindowOverride ?? (has30dActivity ? "30d" : "year");
+  const currentUtcYear = new Date().getUTCFullYear();
 
   const boards = useMemo<HOFBoardSpec[]>(() => {
+    const mostActive = [...allAthletes]
+      .map((athlete) => ({
+        athlete,
+        windowCount: activeWindow === "30d" ? athlete.clips30d || 0 : athlete.clipsYear || 0,
+      }))
+      .filter((item) => item.windowCount > 0)
+      .sort(
+        (a, b) =>
+          b.windowCount - a.windowCount ||
+          (b.athlete.currentMonthStreak || 0) - (a.athlete.currentMonthStreak || 0) ||
+          getAthleteTotalClips(b.athlete) - getAthleteTotalClips(a.athlete),
+      )
+      .slice(0, 10)
+      .map(({ athlete, windowCount }) => {
+        const streak = athlete.currentMonthStreak || 0;
+        const yearClips = athlete.clipsYear || 0;
+        const c30d = athlete.clips30d || 0;
+        const detail =
+          activeWindow === "30d"
+            ? `${yearClips} in ${currentUtcYear}${streak > 0 ? ` · ${streak} mo streak` : ""}`
+            : `${c30d > 0 ? `${c30d} in 30d · ` : ""}${streak > 0 ? `${streak} mo streak` : `${getAthleteTotalClips(athlete)} lifetime`}`;
+        return {
+          athlete,
+          rankKey: windowCount,
+          metric: `${windowCount}`,
+          metricColor: "text-zinc-950 dark:text-white",
+          detail,
+        };
+      });
+
+    const mostConsistent = [...allAthletes]
+      .filter((a) => (a.activeMonths || 0) > 0)
+      .sort(
+        (a, b) =>
+          (b.bestMonthStreak || 0) - (a.bestMonthStreak || 0) ||
+          (b.currentMonthStreak || 0) - (a.currentMonthStreak || 0) ||
+          (b.activeMonths || 0) - (a.activeMonths || 0) ||
+          getAthleteTotalClips(b) - getAthleteTotalClips(a),
+      )
+      .slice(0, 10)
+      .map((athlete) => {
+        const best = athlete.bestMonthStreak || 0;
+        const current = athlete.currentMonthStreak || 0;
+        const activeMo = athlete.activeMonths || 0;
+        return {
+          athlete,
+          rankKey: `${best}:${activeMo}`,
+          metric: `${best} mo`,
+          metricColor:
+            current > 0 ? "text-emerald-600 dark:text-emerald-400" : "text-zinc-950 dark:text-white",
+          detail: `Active ${activeMo} mo${current > 0 ? ` · ${current} mo current` : ""}`,
+        };
+      });
     const mostTotal = [...allAthletes]
       .filter((a) => getAthleteTotalClips(a) > 0)
       .sort((a, b) => getAthleteTotalClips(b) - getAthleteTotalClips(a) || b.totalRuns - a.totalRuns)
@@ -245,6 +334,37 @@ export const HOFView: React.FC<HOFViewProps> = ({ onSelectAthlete }) => {
       }));
 
     return [
+      ...(has30dActivity || hasYearActivity
+        ? [
+            {
+              id: "active",
+              title: "Most Active",
+              subtitle:
+                activeWindow === "30d"
+                  ? "Verified clips logged in the last 30 days — a fresh slate anyone can climb."
+                  : `Verified clips logged in ${currentUtcYear} across Speed, Skill, Style, and Foundations.`,
+              icon: Flame,
+              iconColor: "text-orange-500/90 dark:text-orange-400/90",
+              section: "auto" as const,
+              badgeCategory: "players" as const,
+              items: mostActive,
+            },
+          ]
+        : []),
+      ...(mostConsistent.length > 0
+        ? [
+            {
+              id: "consistent",
+              title: "Most Consistent",
+              subtitle: "Longest consecutive-month streak logging at least one verified clip.",
+              icon: CalendarCheck,
+              iconColor: "text-emerald-600/80 dark:text-emerald-400/80",
+              section: "auto" as const,
+              badgeCategory: "players" as const,
+              items: mostConsistent,
+            },
+          ]
+        : []),
       ...(mostComplete.length > 0
         ? [
             {
@@ -287,7 +407,7 @@ export const HOFView: React.FC<HOFViewProps> = ({ onSelectAthlete }) => {
         id: "coaches",
         title: "Top Coaches",
         subtitle: "Ranked by standalone certifications completed across LVL 1, Strength, Speed, and LVL 2.",
-        icon: Medal,
+        icon: Award,
         iconColor: "text-sky-600/80 dark:text-sky-400/80",
         section: "coaches",
         badgeCategory: "coaches",
@@ -322,11 +442,12 @@ export const HOFView: React.FC<HOFViewProps> = ({ onSelectAthlete }) => {
             {
               id: "ether",
               title: "Ether Tier (100+)",
-              subtitle: "Athletes with 100+ runs in one discipline or combined across Speed, Skill, and Style.",
-              icon: Crown,
-              iconColor: "text-zinc-400 dark:text-zinc-500",
+              subtitle: "Unranked milestone club for athletes with 100+ verified runs.",
+              isEther: true,
+              iconColor: "text-sky-500",
               section: "players" as const,
               badgeCategory: "players" as const,
+              unranked: true,
               items: etherClub,
             },
           ]
@@ -347,7 +468,7 @@ export const HOFView: React.FC<HOFViewProps> = ({ onSelectAthlete }) => {
           ]
         : []),
     ];
-  }, [players, setters, coaches, allAthletes]);
+  }, [players, setters, coaches, allAthletes, activeWindow, currentUtcYear, has30dActivity, hasYearActivity]);
 
   useEffect(() => {
     const hashId = location.hash.replace(/^#/, "");
@@ -355,7 +476,7 @@ export const HOFView: React.FC<HOFViewProps> = ({ onSelectAthlete }) => {
     const timer = window.setTimeout(() => {
       const target = document.getElementById(hashId);
       if (target) {
-        target.scrollIntoView({ behavior: "smooth", block: "start" });
+        scrollIntoViewSmooth(target, { block: "start" });
       }
     }, 60);
     return () => window.clearTimeout(timer);
@@ -383,150 +504,178 @@ export const HOFView: React.FC<HOFViewProps> = ({ onSelectAthlete }) => {
         <LeaderboardSkeleton />
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-          {boards.map((board) => {
-            const Icon = board.icon;
-            const isExpanded = Boolean(expandedBoards[board.id]);
-            const canExpand = board.items.length > DEFAULT_BOARD_LIMIT;
-            const visibleItems =
-              canExpand && !isExpanded
-                ? board.items.slice(0, DEFAULT_BOARD_LIMIT)
-                : board.items;
+            {boards.map((board) => {
+              const Icon = board.icon;
+              const isExpanded = Boolean(expandedBoards[board.id]);
+              const canExpand = board.items.length > DEFAULT_BOARD_LIMIT;
+              const visibleItems =
+                canExpand && !isExpanded
+                  ? board.items.slice(0, DEFAULT_BOARD_LIMIT)
+                  : board.items;
 
-            // Compute standard competition ranks (1, 2, 2, 4) across the board
-            const ranks: number[] = [];
-            for (let i = 0; i < board.items.length; i++) {
-              if (i === 0) {
-                ranks.push(1);
-              } else if (board.items[i].rankKey === board.items[i - 1].rankKey) {
-                ranks.push(ranks[i - 1]);
-              } else {
-                ranks.push(i + 1);
-              }
-            }
+              const ranks = computeBoardRanks(board.items);
 
-            return (
-              <section
-                key={board.id}
-                id={board.id}
-                className="scroll-mt-24 rounded-2xl border border-zinc-200 dark:border-white/[0.09] bg-white dark:bg-[#09090b] overflow-hidden flex flex-col"
-              >
-                <div className="px-5 py-4 border-b border-zinc-200 dark:border-white/[0.08] flex items-start justify-between gap-3">
-                  <div>
-                    <h2 className="font-display text-base font-bold text-zinc-950 dark:text-white">
-                      {board.title}
-                    </h2>
-                    <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-0.5">
-                      {board.subtitle}
-                    </p>
-                  </div>
-                  {board.isFoundations ? (
-                    <FoundationsMark size="sm" className="mt-0.5" />
-                  ) : (
-                    Icon && <Icon className={cn("w-4 h-4 shrink-0 mt-1", board.iconColor)} />
-                  )}
-                </div>
-
-                <div className="divide-y divide-zinc-100 dark:divide-white/[0.05]">
-                  {visibleItems.map((entry, idx) => {
-                    const rank = ranks[idx] ?? idx + 1;
-                    const earnedLevels =
-                      board.badgeCategory === "coaches" ? [] : getEarnedPlayerLevels(entry.athlete);
-                    const targetSection =
-                      board.section === "auto"
-                        ? getAthleteDefaultSection(entry.athlete)
-                        : board.section;
-
-                    return (
-                      <button
-                        key={`${board.id}-${entry.athlete.id}`}
-                        type="button"
-                        onMouseEnter={() => prefetchAthleteDetail(entry.athlete.slug)}
-                        onMouseLeave={() => cancelPrefetchAthleteDetail(entry.athlete.slug)}
-                        onFocus={() => prefetchAthleteDetail(entry.athlete.slug)}
-                        onClick={() => onSelectAthlete(entry.athlete, targetSection)}
-                        className="w-full min-h-[52px] px-5 py-3 flex items-center justify-between gap-3 text-left hover:bg-zinc-50 dark:hover:bg-white/[0.03] transition-colors cursor-pointer"
+              return (
+                <section
+                  key={board.id}
+                  id={board.id}
+                  className="scroll-mt-24 rounded-2xl border border-zinc-200 dark:border-white/[0.09] bg-white dark:bg-[#09090b] overflow-hidden flex flex-col"
+                >
+                  <div className="px-5 py-4 border-b border-zinc-200 dark:border-white/[0.08] flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <h2 className="font-display text-base font-bold text-zinc-950 dark:text-white">
+                        {board.title}
+                      </h2>
+                      <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-0.5">
+                        {board.subtitle}
+                      </p>
+                    </div>
+                    {board.id === "active" ? (
+                      <div
+                        className="inline-flex items-center p-0.5 rounded-xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-white/10 shrink-0"
+                        role="group"
+                        aria-label="Activity window"
                       >
-                        <div className="flex items-center gap-3 min-w-0">
-                          {board.unranked ? (
-                            <span className="w-5 flex items-center justify-center shrink-0">
-                              <FoundationsMark size="xs" />
-                            </span>
-                          ) : (
-                            <span
-                              className={cn(
-                                "font-mono text-xs font-bold tabular-nums w-5 text-right shrink-0",
-                                rank === 1
-                                  ? "text-amber-600 dark:text-amber-400"
-                                  : rank === 2 || rank === 3
-                                    ? "text-zinc-700 dark:text-zinc-200"
-                                    : "text-zinc-400 dark:text-zinc-500",
-                              )}
-                            >
-                              {rank}
-                            </span>
-                          )}
-                          <div className="flex items-center gap-[0.35em] min-w-0 text-sm">
-                            {entry.athlete.flag && (
-                              <span className="emoji-font text-base leading-none shrink-0">
-                                {entry.athlete.flag.split(" ")[0]}
+                        {(
+                          [
+                            { id: "30d", label: "30d" },
+                            { id: "year", label: `${currentUtcYear}` },
+                          ] as const
+                        ).map((opt) => (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            aria-pressed={activeWindow === opt.id}
+                            onClick={() => setActiveWindowOverride(opt.id)}
+                            className={cn(
+                              "min-h-[44px] sm:min-h-[36px] px-3 sm:px-2.5 rounded-lg font-mono text-[11px] font-semibold transition-colors cursor-pointer",
+                              activeWindow === opt.id
+                                ? "bg-white dark:bg-zinc-800 text-zinc-950 dark:text-white shadow-sm"
+                                : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white",
+                            )}
+                          >
+                            {opt.label}
+                          </button>
+                        ))}
+                      </div>
+                    ) : board.isFoundations ? (
+                      <FoundationsMark size="sm" className="mt-0.5" />
+                    ) : board.isEther ? (
+                      <LevelMark level={100} size="sm" className="mt-0.5" />
+                    ) : (
+                      Icon && <Icon className={cn("w-4 h-4 shrink-0 mt-1", board.iconColor)} />
+                    )}
+                  </div>
+
+                  <div className="divide-y divide-zinc-100 dark:divide-white/[0.05]">
+                    {visibleItems.length === 0 ? (
+                      <div className="px-5 py-8 text-center text-xs text-zinc-500 dark:text-zinc-400">
+                        No verified clips logged in this window yet.
+                      </div>
+                    ) : visibleItems.map((entry, idx) => {
+                      const rank = ranks[idx] ?? idx + 1;
+                      const earnedLevels =
+                        board.badgeCategory === "coaches" ? [] : getEarnedPlayerLevels(entry.athlete);
+                      const targetSection =
+                        board.section === "auto"
+                          ? getAthleteDefaultSection(entry.athlete)
+                          : board.section;
+
+                      return (
+                        <button
+                          key={`${board.id}-${entry.athlete.id}`}
+                          type="button"
+                          onMouseEnter={() => prefetchAthleteDetail(entry.athlete.slug)}
+                          onMouseLeave={() => cancelPrefetchAthleteDetail(entry.athlete.slug)}
+                          onFocus={() => prefetchAthleteDetail(entry.athlete.slug)}
+                          onClick={() => onSelectAthlete(entry.athlete, targetSection)}
+                          className="w-full min-h-[52px] px-5 py-3 flex items-center justify-between gap-3 text-left hover:bg-zinc-50 dark:hover:bg-white/[0.03] transition-colors cursor-pointer"
+                        >
+                          <div className="flex items-center gap-3 min-w-0">
+                            {board.unranked ? (
+                              <span className="w-5 flex items-center justify-center shrink-0">
+                                {board.isEther ? (
+                                  <LevelMark level={100} size="xs" />
+                                ) : (
+                                  <FoundationsMark size="xs" />
+                                )}
+                              </span>
+                            ) : (
+                              <span
+                                className={cn(
+                                  "font-mono text-xs font-bold tabular-nums w-5 text-right shrink-0",
+                                  rank === 1
+                                    ? "text-amber-600 dark:text-amber-400"
+                                    : rank === 2 || rank === 3
+                                      ? "text-zinc-700 dark:text-zinc-200"
+                                      : "text-zinc-400 dark:text-zinc-500",
+                                )}
+                              >
+                                {rank}
                               </span>
                             )}
-                            <div className="min-w-0">
-                              <div className="flex items-center gap-[0.35em] min-w-0">
-                                <span className="font-medium text-zinc-900 dark:text-zinc-100 truncate">
-                                  {entry.athlete.name}
+                            <div className="flex items-center gap-[0.35em] min-w-0 text-sm">
+                              {entry.athlete.flag && (
+                                <span className="emoji-font text-base leading-none shrink-0">
+                                  {entry.athlete.flag.split(" ")[0]}
                                 </span>
-                                {earnedLevels.length > 0 && (
-                                  <span className="inline-flex items-center gap-1 shrink-0">
-                                    {earnedLevels.map((badge) => (
-                                      <LevelMark
-                                        key={badge.trackLabel}
-                                        level={badge.level}
-                                        size="xs"
-                                        title={`${badge.trackLabel}: ${badge.config.label} (LVL ${badge.level})`}
-                                      />
-                                    ))}
+                              )}
+                              <div className="min-w-0">
+                                <div className="flex items-center gap-[0.35em] min-w-0">
+                                  <span className="font-medium text-zinc-900 dark:text-zinc-100 truncate">
+                                    {entry.athlete.name}
                                   </span>
-                                )}
-                              </div>
-                              <div className="text-xs text-zinc-500 dark:text-zinc-400 tabular-nums truncate">
-                                {entry.detail}
+                                  {earnedLevels.length > 0 && (
+                                    <span className="inline-flex items-center gap-1 shrink-0">
+                                      {earnedLevels.map((badge) => (
+                                        <LevelMark
+                                          key={badge.trackLabel}
+                                          level={badge.level}
+                                          size="xs"
+                                          title={`${badge.trackLabel}: ${badge.config.label} (LVL ${badge.level})`}
+                                        />
+                                      ))}
+                                    </span>
+                                  )}
+                                </div>
+                                <div className="text-xs text-zinc-500 dark:text-zinc-400 tabular-nums truncate">
+                                  {entry.detail}
+                                </div>
                               </div>
                             </div>
                           </div>
-                        </div>
-                        <span
-                          className={cn(
-                            "inline-flex items-center gap-1.5 font-mono text-sm font-bold tabular-nums shrink-0",
-                            entry.metricColor || "text-zinc-950 dark:text-white",
-                          )}
-                        >
-                          {typeof entry.metricLevel === "number" && (
-                            <LevelMark level={entry.metricLevel} size="xs" />
-                          )}
-                          <span>{entry.metric}</span>
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
+                          <span
+                            className={cn(
+                              "inline-flex items-center gap-1.5 font-mono text-sm font-bold tabular-nums shrink-0",
+                              entry.metricColor || "text-zinc-950 dark:text-white",
+                            )}
+                          >
+                            {typeof entry.metricLevel === "number" && (
+                              <LevelMark level={entry.metricLevel} size="xs" />
+                            )}
+                            <span>{entry.metric}</span>
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
 
-                {canExpand && (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setExpandedBoards((prev) => ({ ...prev, [board.id]: !prev[board.id] }))
-                    }
-                    className="w-full min-h-[44px] px-5 border-t border-zinc-200 dark:border-white/[0.08] bg-zinc-50/70 dark:bg-zinc-900/50 hover:bg-zinc-100/80 dark:hover:bg-white/[0.05] text-xs font-medium text-zinc-700 dark:text-zinc-300 transition-colors cursor-pointer"
-                  >
-                    {isExpanded
-                      ? `Show top ${DEFAULT_BOARD_LIMIT}`
-                      : `Show all (${board.items.length})`}
-                  </button>
-                )}
-              </section>
-            );
-          })}
+                  {canExpand && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setExpandedBoards((prev) => ({ ...prev, [board.id]: !prev[board.id] }))
+                      }
+                      className="w-full min-h-[44px] px-5 border-t border-zinc-200 dark:border-white/[0.08] bg-zinc-50/70 dark:bg-zinc-900/50 hover:bg-zinc-100/80 dark:hover:bg-white/[0.05] text-xs font-medium text-zinc-700 dark:text-zinc-300 transition-colors cursor-pointer"
+                    >
+                      {isExpanded
+                        ? `Show top ${DEFAULT_BOARD_LIMIT}`
+                        : `Show all (${board.items.length})`}
+                    </button>
+                  )}
+                </section>
+              );
+            })}
         </div>
       )}
     </div>
