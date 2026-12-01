@@ -56,6 +56,7 @@ export const MapView: React.FC<MapViewProps> = ({ onSelectAthlete }) => {
 
   const theme = useAppStore((s) => s.theme);
   const pinnedAthleteSlug = useAppStore((s) => s.pinnedAthleteSlug);
+  const setPinnedAthleteSlug = useAppStore((s) => s.setPinnedAthleteSlug);
   const openVideo = useAppStore((s) => s.openVideo);
   const setIsMapInspectorOpen = useAppStore((s) => s.setIsMapInspectorOpen);
   const isOnline = useOnlineStatus();
@@ -998,6 +999,7 @@ export const MapView: React.FC<MapViewProps> = ({ onSelectAthlete }) => {
         userCoords={userCoords}
         onClearNearMe={handleClearNearMe}
         pinnedAthlete={pinnedAthlete}
+        onUnpinAthlete={() => setPinnedAthleteSlug(null)}
         clearedFilter={clearedFilter}
         onClearedFilterChange={setClearedFilter}
         geoError={geoError}

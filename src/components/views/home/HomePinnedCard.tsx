@@ -1,5 +1,5 @@
 import React, { useMemo } from "react";
-import { ArrowLeftRight, ArrowUpRight, MapPin, Pin } from "lucide-react";
+import { ArrowLeftRight, ArrowUpRight, MapPin, Pin, X } from "lucide-react";
 import { cancelPrefetchAthleteDetail, prefetchAthleteDetail } from "../../../hooks/useAPWData";
 import {
   cn,
@@ -17,6 +17,7 @@ interface HomePinnedCardProps {
   onSelectAthlete: (athlete: Athlete, section?: ProfileSection) => void;
   onCompareAthlete?: (athlete: Athlete, section?: ProfileSection) => void;
   onFindSpots?: (track: "speed" | "skill") => void;
+  onUnpin?: () => void;
 }
 
 export const HomePinnedCard: React.FC<HomePinnedCardProps> = ({
@@ -24,6 +25,7 @@ export const HomePinnedCard: React.FC<HomePinnedCardProps> = ({
   onSelectAthlete,
   onCompareAthlete,
   onFindSpots,
+  onUnpin,
 }) => {
   const nextTrack = useMemo(() => {
     if (athlete.totalRuns === 0) return null;
@@ -58,18 +60,43 @@ export const HomePinnedCard: React.FC<HomePinnedCardProps> = ({
   const totalClips = getAthleteTotalClips(athlete);
   const defaultSection = getAthleteDefaultSection(athlete);
 
+  const primaryStats: string[] = [];
+  if (athlete.totalRuns > 0) {
+    primaryStats.push(
+      `Spd ${athlete.speedLevel} · Skl ${athlete.skillLevel}${
+        athlete.styleLevel > 0 ? ` · Stl ${athlete.styleLevel}` : ""
+      } · ${athlete.totalRuns} ${athlete.totalRuns === 1 ? "run" : "runs"}`,
+    );
+  } else if (totalClips > 0) {
+    primaryStats.push(`${totalClips} ${totalClips === 1 ? "clip" : "clips"}`);
+  }
+  if (athlete.setterStats && athlete.setterStats.totalSets > 0) {
+    primaryStats.push(
+      `${athlete.setterStats.totalSets} ${athlete.setterStats.totalSets === 1 ? "set" : "sets"}`,
+    );
+  }
+  const coachSummaryText = athlete.coaching
+    ? formatCoachCredentials(athlete.coaching, {
+        compact: true,
+        includeInProgress: true,
+      })
+    : "";
+
+  const hasMomentumRow =
+    (athlete.currentMonthStreak ?? 0) > 0 || (athlete.clips30d ?? 0) > 0 || Boolean(nextTrack);
+
   return (
     <section aria-label="Your pinned record">
-      <div className="rounded-2xl border border-zinc-900/25 dark:border-white/25 bg-zinc-900/[0.03] dark:bg-white/[0.04] hover:border-zinc-900/45 dark:hover:border-white/45 transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 sm:p-5">
+      <div className="relative rounded-2xl border border-zinc-900/25 dark:border-white/25 bg-zinc-900/[0.03] dark:bg-white/[0.04] hover:border-zinc-900/45 dark:hover:border-white/45 hover:bg-zinc-900/[0.05] dark:hover:bg-white/[0.06] transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 sm:p-5">
         <button
           type="button"
           onMouseEnter={() => prefetchAthleteDetail(athlete.slug)}
           onMouseLeave={() => cancelPrefetchAthleteDetail(athlete.slug)}
           onFocus={() => prefetchAthleteDetail(athlete.slug)}
           onClick={() => onSelectAthlete(athlete, defaultSection)}
-          className="group flex-1 text-left space-y-1 min-w-0 cursor-pointer"
+          className="group flex-1 text-left space-y-1.5 min-w-0 cursor-pointer focus-visible:outline-none after:content-[''] after:absolute after:inset-0 after:rounded-2xl focus-visible:after:ring-2 focus-visible:after:ring-zinc-900 dark:focus-visible:after:ring-white"
         >
-          <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-zinc-600 dark:text-zinc-400">
+          <div className="inline-flex items-center gap-1.5 pr-11 sm:pr-0 text-[11px] font-semibold uppercase tracking-[0.08em] text-zinc-600 dark:text-zinc-400">
             <Pin
               className="w-3 h-3 text-zinc-900 dark:text-white"
               fill="currentColor"
@@ -77,7 +104,7 @@ export const HomePinnedCard: React.FC<HomePinnedCardProps> = ({
             />
             <span>Your Pinned Record</span>
           </div>
-          <div className="flex items-center gap-[0.35em] flex-wrap text-lg sm:text-xl">
+          <div className="flex items-center gap-[0.35em] flex-wrap pr-11 sm:pr-0 text-lg sm:text-xl">
             {athlete.flag && (
               <span className="emoji-font text-xl leading-none shrink-0">
                 {athlete.flag.split(" ")[0]}
@@ -102,60 +129,38 @@ export const HomePinnedCard: React.FC<HomePinnedCardProps> = ({
               <FoundationsMark size="sm" decorative={false} />
             )}
           </div>
-          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs font-mono tabular-nums text-zinc-600 dark:text-zinc-400">
-            {athlete.totalRuns > 0 ? (
-              <span>
-                Spd {athlete.speedLevel} · Skl {athlete.skillLevel}
-                {athlete.styleLevel > 0 ? ` · Stl ${athlete.styleLevel}` : ""} ·{" "}
-                {athlete.totalRuns} {athlete.totalRuns === 1 ? "run" : "runs"}
-              </span>
-            ) : totalClips > 0 ? (
-              <span>
-                {totalClips} {totalClips === 1 ? "clip" : "clips"}
-              </span>
-            ) : null}
-            {athlete.setterStats && athlete.setterStats.totalSets > 0 && (
-              <span>
-                {athlete.totalRuns > 0 || totalClips > 0 ? "· " : ""}
-                {athlete.setterStats.totalSets}{" "}
-                {athlete.setterStats.totalSets === 1 ? "set" : "sets"}
-              </span>
-            )}
-            {athlete.coaching && (
-              <span>
-                {totalClips > 0 || (athlete.setterStats?.totalSets || 0) > 0 ? "· " : ""}
-                {formatCoachCredentials(athlete.coaching, {
-                  compact: true,
-                  includeInProgress: true,
-                })}
-              </span>
-            )}
-            {(athlete.currentMonthStreak ?? 0) > 0 && (
-              <span className="font-semibold text-emerald-600 dark:text-emerald-400">
-                <span aria-hidden="true">· </span>
-                {athlete.currentMonthStreak} mo streak
-              </span>
-            )}
-            {(athlete.clips30d ?? 0) > 0 && (
-              <span>
-                <span aria-hidden="true">· </span>
-                {athlete.clips30d} in 30d
-              </span>
-            )}
-            {nextTrack && (
-              <span
-                className={cn(
-                  "inline-flex items-center gap-1 font-semibold",
-                  nextTrack.target.nextTier.textColor,
+          <div className="space-y-0.5 text-xs font-mono tabular-nums text-zinc-600 dark:text-zinc-400">
+            {(primaryStats.length > 0 || coachSummaryText) && (
+              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
+                {primaryStats.length > 0 && <span>{primaryStats.join(" · ")}</span>}
+                {coachSummaryText && (
+                  <span className="text-zinc-500 dark:text-zinc-400">{coachSummaryText}</span>
                 )}
-              >
-                <span aria-hidden="true">·</span>
-                <span>
-                  {nextTrack.target.remaining} {nextTrack.label} to
-                </span>
-                <LevelMark level={nextTrack.target.nextThreshold} size="xs" />
-                <span>{nextTrack.target.nextTier.label}</span>
-              </span>
+              </div>
+            )}
+            {hasMomentumRow && (
+              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
+                {(athlete.currentMonthStreak ?? 0) > 0 && (
+                  <span className="font-semibold text-emerald-600 dark:text-emerald-400">
+                    {athlete.currentMonthStreak} mo streak
+                  </span>
+                )}
+                {(athlete.clips30d ?? 0) > 0 && <span>{athlete.clips30d} in 30d</span>}
+                {nextTrack && (
+                  <span
+                    className={cn(
+                      "inline-flex items-center gap-1 font-semibold",
+                      nextTrack.target.nextTier.textColor,
+                    )}
+                  >
+                    <span>
+                      {nextTrack.target.remaining} {nextTrack.label} to
+                    </span>
+                    <LevelMark level={nextTrack.target.nextThreshold} size="xs" />
+                    <span>{nextTrack.target.nextTier.label}</span>
+                  </span>
+                )}
+              </div>
             )}
           </div>
         </button>
@@ -166,7 +171,7 @@ export const HomePinnedCard: React.FC<HomePinnedCardProps> = ({
               type="button"
               onClick={() => onFindSpots(mapSpotTrack)}
               title={`Find uncleared ${mapSpotTrack === "speed" ? "Speed" : "Skill"} spots on map`}
-              className="inline-flex items-center gap-1.5 min-h-[44px] px-3.5 rounded-xl border border-zinc-300 dark:border-white/15 bg-white/80 dark:bg-white/[0.04] hover:bg-zinc-100 dark:hover:bg-white/10 active:scale-[0.98] text-xs font-medium text-zinc-800 dark:text-zinc-200 transition-all cursor-pointer"
+              className="relative z-10 inline-flex items-center gap-1.5 min-h-[44px] px-3.5 rounded-xl border border-zinc-300 dark:border-white/15 bg-white/80 dark:bg-white/[0.04] hover:bg-zinc-100 dark:hover:bg-white/10 active:scale-[0.98] text-xs font-medium text-zinc-800 dark:text-zinc-200 transition-all cursor-pointer"
             >
               <MapPin
                 className={cn(
@@ -184,7 +189,7 @@ export const HomePinnedCard: React.FC<HomePinnedCardProps> = ({
             <button
               type="button"
               onClick={() => onCompareAthlete(athlete, defaultSection)}
-              className="inline-flex items-center gap-1.5 min-h-[44px] px-3.5 rounded-xl border border-zinc-300 dark:border-white/15 bg-white/80 dark:bg-white/[0.04] hover:bg-zinc-100 dark:hover:bg-white/10 active:scale-[0.98] text-xs font-medium text-zinc-800 dark:text-zinc-200 transition-all cursor-pointer"
+              className="relative z-10 inline-flex items-center gap-1.5 min-h-[44px] px-3.5 rounded-xl border border-zinc-300 dark:border-white/15 bg-white/80 dark:bg-white/[0.04] hover:bg-zinc-100 dark:hover:bg-white/10 active:scale-[0.98] text-xs font-medium text-zinc-800 dark:text-zinc-200 transition-all cursor-pointer"
             >
               <ArrowLeftRight className="w-3.5 h-3.5" aria-hidden="true" />
               <span>Compare</span>
@@ -195,7 +200,7 @@ export const HomePinnedCard: React.FC<HomePinnedCardProps> = ({
             onMouseEnter={() => prefetchAthleteDetail(athlete.slug)}
             onMouseLeave={() => cancelPrefetchAthleteDetail(athlete.slug)}
             onClick={() => onSelectAthlete(athlete, defaultSection)}
-            className="group inline-flex items-center gap-1.5 min-h-[44px] px-4 rounded-xl bg-zinc-950 text-white dark:bg-white dark:text-zinc-950 text-xs font-semibold hover:opacity-90 active:scale-[0.98] transition-all cursor-pointer"
+            className="relative z-10 group inline-flex items-center gap-1.5 min-h-[44px] px-4 rounded-xl bg-zinc-950 text-white dark:bg-white dark:text-zinc-950 text-xs font-semibold hover:opacity-90 active:scale-[0.98] transition-all cursor-pointer"
           >
             <span>Passport</span>
             <ArrowUpRight
@@ -203,6 +208,17 @@ export const HomePinnedCard: React.FC<HomePinnedCardProps> = ({
               aria-hidden="true"
             />
           </button>
+          {onUnpin && (
+            <button
+              type="button"
+              onClick={onUnpin}
+              aria-label={`Unpin ${athlete.name}`}
+              title={`Unpin ${athlete.name} (resets Map & Compare defaults)`}
+              className="absolute top-2 right-2 sm:relative sm:top-auto sm:right-auto z-10 inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-xl text-zinc-500 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-200/70 dark:hover:bg-white/10 active:scale-[0.96] transition-all cursor-pointer"
+            >
+              <X className="w-4 h-4" aria-hidden="true" />
+            </button>
+          )}
         </div>
       </div>
     </section>

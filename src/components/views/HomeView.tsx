@@ -40,6 +40,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
   const setOnboardingOpen = useAppStore((s) => s.setIsOnboardingOpen);
   const pinnedAthleteSlug = useAppStore((s) => s.pinnedAthleteSlug);
+  const setPinnedAthleteSlug = useAppStore((s) => s.setPinnedAthleteSlug);
   const theme = useAppStore((s) => s.theme);
 
   const pinnedAthlete = pinnedAthleteSlug ? bySlug[pinnedAthleteSlug] || null : null;
@@ -109,6 +110,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
             onSelectAthlete={onSelectAthlete}
             onCompareAthlete={onCompareAthlete}
             onFindSpots={(track) => navigate(`/map?track=${track}&cleared=uncleared`)}
+            onUnpin={() => setPinnedAthleteSlug(null)}
           />
         )}
 
