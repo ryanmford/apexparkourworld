@@ -1,5 +1,6 @@
 import React, { useRef } from "react";
 import { useModalBehavior } from "../../hooks/useModalBehavior";
+import { useSwipeSheet } from "../../hooks/useSwipeSheet";
 import { cn } from "../../lib/apw-utils";
 
 interface APWModalShellProps {
@@ -22,14 +23,27 @@ export const APWModalShell: React.FC<APWModalShellProps> = ({
   children,
 }) => {
   const dialogRef = useRef<HTMLDivElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const backdropRef = useRef<HTMLDivElement>(null);
   useModalBehavior(isOpen, onClose, dialogRef);
+
+  const swipeHandlers = useSwipeSheet({
+    panelRef: dialogRef,
+    scrollRef,
+    backdropRef,
+    enabled: isOpen,
+    maxWidthPx: 640,
+    dismissDistancePx: 90,
+    dismissVelocityPxPerMs: 0.45,
+    onDismiss: onClose,
+  });
 
   if (!isOpen) return null;
 
   return (
     <div
       className={cn(
-        "fixed inset-0 flex items-center justify-center p-4",
+        "fixed inset-0 flex items-end sm:items-center justify-center p-0 sm:p-4 overflow-hidden",
         zLayer === "overlay" ? "z-[150]" : "z-[140]",
       )}
       role="dialog"
@@ -37,6 +51,7 @@ export const APWModalShell: React.FC<APWModalShellProps> = ({
       aria-label={ariaLabel}
     >
       <div
+        ref={backdropRef}
         onClick={onClose}
         className="apw-backdrop-in absolute inset-0 bg-black/65 backdrop-blur-sm"
       />
@@ -44,13 +59,26 @@ export const APWModalShell: React.FC<APWModalShellProps> = ({
         ref={dialogRef}
         tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
+        {...swipeHandlers}
         className={cn(
-          "apw-dialog-in relative w-full max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain rounded-2xl border border-zinc-200 dark:border-white/12 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 shadow-2xl outline-none",
+          "apw-sheet-in relative w-full max-h-[92dvh] sm:max-h-[calc(100dvh-2rem)] flex flex-col rounded-t-3xl sm:rounded-2xl border border-zinc-200 dark:border-white/12 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 shadow-2xl overflow-hidden outline-none",
           maxWidthClass,
           panelClassName,
         )}
       >
-        {children}
+        <div
+          data-swipe-handle="true"
+          className="sm:hidden flex justify-center pt-2.5 pb-1 shrink-0 touch-none"
+          aria-hidden="true"
+        >
+          <div className="w-10 h-1.5 rounded-full bg-zinc-300 dark:bg-zinc-700" />
+        </div>
+        <div
+          ref={scrollRef}
+          className="flex-1 overflow-y-auto overscroll-contain pb-[var(--safe-bottom)] sm:pb-0"
+        >
+          {children}
+        </div>
       </div>
     </div>
   );

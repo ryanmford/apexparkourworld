@@ -19,7 +19,7 @@ import {
 import type { CoachCertSummary } from "../../../lib/apw-utils";
 import { useAppStore } from "../../../store/useAppStore";
 import { LevelMark, FoundationsMark } from "../../common/LevelMark";
-import type { Athlete, SetterStats } from "../../../types";
+import type { Athlete, SetterStats, Track } from "../../../types";
 
 const InstagramGlyph: React.FC<{ className?: string }> = ({ className }) => (
   <svg
@@ -137,7 +137,8 @@ interface PassportHeaderProps {
   hasMappedSpots?: boolean;
   preferCoachReadout: boolean;
   preferSetterReadout: boolean;
-  onSelectTab?: (tab: "foundations" | "coaching") => void;
+  onSelectTab?: (tab: "foundations" | "coaching" | "sets") => void;
+  onInspectTrack?: (track: Track) => void;
   onViewOnMap?: (params: {
     setterSlug?: string;
     spotId?: string;
@@ -157,6 +158,7 @@ export const PassportHeader: React.FC<PassportHeaderProps> = ({
   preferCoachReadout,
   preferSetterReadout,
   onSelectTab,
+  onInspectTrack,
   onViewOnMap,
 }) => {
   const theme = useAppStore((s) => s.theme);
@@ -172,7 +174,9 @@ export const PassportHeader: React.FC<PassportHeaderProps> = ({
   const instagramUrl = buildInstagramUrl(instagramHandle);
   const hometown = athlete.hometown?.trim() || undefined;
   const hasBioRow = Boolean(hometown || instagramUrl);
-  const hasCredentialsRow = Boolean((coaching && coachSummary) || athlete.foundations?.earned);
+  const hasCredentialsRow = Boolean(
+    (coaching && coachSummary) || athlete.foundations?.earned || (hasSets && !showSetterTiles),
+  );
 
   const totalClips = getAthleteTotalClips(athlete);
   const effectiveLatestDate = (() => {
@@ -319,7 +323,7 @@ export const PassportHeader: React.FC<PassportHeaderProps> = ({
                   target="_blank"
                   rel="noopener noreferrer"
                   title={`Open @${instagramHandle} on Instagram`}
-                  className="inline-flex items-center gap-1 py-1 -my-1 font-medium text-zinc-700 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white transition-colors"
+                  className="inline-flex items-center gap-1 min-h-[44px] -my-2.5 sm:min-h-0 sm:my-0 sm:py-1 font-medium text-zinc-700 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white transition-colors"
                 >
                   <InstagramGlyph className="w-3.5 h-3.5 shrink-0 text-zinc-500 dark:text-zinc-400" />
                   <span>@{instagramHandle}</span>
@@ -335,7 +339,7 @@ export const PassportHeader: React.FC<PassportHeaderProps> = ({
                   type="button"
                   onClick={() => onSelectTab?.("coaching")}
                   className={cn(
-                    "inline-flex items-center gap-1 py-0.5 font-medium transition-opacity hover:opacity-80 cursor-pointer",
+                    "inline-flex items-center gap-1 min-h-[44px] -my-2.5 sm:min-h-0 sm:my-0 sm:py-0.5 font-medium transition-opacity hover:opacity-80 cursor-pointer",
                     coachSummary.earnedCount > 0
                       ? "text-sky-600 dark:text-sky-400"
                       : "font-mono tabular-nums text-zinc-600 dark:text-zinc-400",
@@ -352,11 +356,27 @@ export const PassportHeader: React.FC<PassportHeaderProps> = ({
                 <button
                   type="button"
                   onClick={() => onSelectTab?.("foundations")}
-                  className="inline-flex items-center gap-1 py-0.5 font-medium text-emerald-600 dark:text-emerald-400 transition-opacity hover:opacity-80 cursor-pointer"
+                  className="inline-flex items-center gap-1 min-h-[44px] -my-2.5 sm:min-h-0 sm:my-0 sm:py-0.5 font-medium text-emerald-600 dark:text-emerald-400 transition-opacity hover:opacity-80 cursor-pointer"
                 >
                   <FoundationsMark size="xs" />
                   <span>
                     Foundations {athlete.foundations.completedCount}/{athlete.foundations.totalCount}
+                  </span>
+                </button>
+              )}
+
+              {hasSets && setterStats && !showSetterTiles && (
+                <button
+                  type="button"
+                  onClick={() => onSelectTab?.("sets")}
+                  className="inline-flex items-center gap-1 min-h-[44px] -my-2.5 sm:min-h-0 sm:my-0 sm:py-0.5 font-medium text-zinc-700 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white transition-colors cursor-pointer"
+                >
+                  <MapPin className="w-3.5 h-3.5 shrink-0 text-zinc-500 dark:text-zinc-400" aria-hidden="true" />
+                  <span>
+                    Setter ·{" "}
+                    <span className="font-mono tabular-nums">
+                      {setterStats.totalSets} {setterStats.totalSets === 1 ? "set" : "sets"}
+                    </span>
                   </span>
                 </button>
               )}
@@ -371,23 +391,23 @@ export const PassportHeader: React.FC<PassportHeaderProps> = ({
           <SetterReadout stats={setterStats} />
         ) : hasRuns ? (
           <div className="grid grid-cols-3 sm:flex sm:items-center gap-2 shrink-0 w-full sm:w-auto">
-            {[
-              { label: "Speed", level: athlete.speedLevel },
-              { label: "Skill", level: athlete.skillLevel },
-              { label: "Style", level: athlete.styleLevel },
-            ].map(({ label, level }) => {
+            {(
+              [
+                { id: "speed", label: "Speed", level: athlete.speedLevel },
+                { id: "skill", label: "Skill", level: athlete.skillLevel },
+                { id: "style", label: "Style", level: athlete.styleLevel },
+              ] as const
+            ).map(({ id, label, level }) => {
               const cfg = getLevelConfig(level);
-              return (
-                <div
-                  key={label}
-                  title={`${label}: ${cfg.label} (LVL ${level})`}
-                  className={cn(
-                    "flex flex-col items-center justify-center sm:min-w-[74px] px-2.5 py-2 rounded-xl border",
-                    level === 0
-                      ? "border-zinc-200 dark:border-white/10 text-zinc-500 dark:text-zinc-400 bg-transparent"
-                      : cfg.color,
-                  )}
-                >
+              const isInteractive = level > 0 && Boolean(onInspectTrack);
+              const tileClass = cn(
+                "flex flex-col items-center justify-center sm:min-w-[74px] px-2.5 py-2 rounded-xl border transition-all",
+                level === 0
+                  ? "border-zinc-200 dark:border-white/10 text-zinc-500 dark:text-zinc-400 bg-transparent"
+                  : cn(cfg.color, isInteractive && "hover:opacity-90 active:scale-[0.98] cursor-pointer"),
+              );
+              const content = (
+                <>
                   <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] opacity-90">
                     <LevelMark level={level} size="xs" title={cfg.label} />
                     <span>{label}</span>
@@ -395,6 +415,31 @@ export const PassportHeader: React.FC<PassportHeaderProps> = ({
                   <span className="font-mono text-2xl font-bold tabular-nums leading-tight mt-0.5">
                     {level}
                   </span>
+                </>
+              );
+
+              if (isInteractive) {
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => onInspectTrack!(id)}
+                    title={`View ${label} clips (${cfg.label} · LVL ${level})`}
+                    aria-label={`Filter clips by ${label} (${cfg.label}, level ${level})`}
+                    className={tileClass}
+                  >
+                    {content}
+                  </button>
+                );
+              }
+
+              return (
+                <div
+                  key={id}
+                  title={`${label}: ${cfg.label} (LVL ${level})`}
+                  className={tileClass}
+                >
+                  {content}
                 </div>
               );
             })}

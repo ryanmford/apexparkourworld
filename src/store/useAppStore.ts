@@ -1,11 +1,22 @@
 import { create } from "zustand";
+import type { UserLocationState } from "../components/views/map/map-utils";
 import { CONFIG, type AuditPostTemplateInput } from "../lib/apw-utils";
 import type { ProfileSection, ThemeMode } from "../types";
 
 const PINNED_ATHLETE_KEY = "apw_pinned_athlete_v1";
 const RECENT_SEARCHES_KEY = "apw_recent_searches_v1";
 const LAST_RANKINGS_MODE_KEY = "apw_last_rankings_mode_v1";
+const MAP_VIEWPORT_KEY = "apw_map_viewport_v1";
 const MAX_RECENT_SEARCHES = 6;
+
+export type RecentSearchItem =
+  | { kind: "athlete"; slug: string }
+  | { kind: "spot"; slug: string };
+
+export interface MapViewportState {
+  center: [number, number];
+  zoom: number;
+}
 
 export function syncThemeDom(theme: ThemeMode) {
   if (typeof document === "undefined") return;
@@ -38,13 +49,24 @@ interface AppStoreState {
   setCompareOpponentSlug: (slug: string | null) => void;
   pinnedAthleteSlug: string | null;
   setPinnedAthleteSlug: (slug: string | null) => void;
+  recentSearches: RecentSearchItem[];
   recentSearchSlugs: string[];
+  addRecentSearch: (item: RecentSearchItem) => void;
   addRecentSearchSlug: (slug: string) => void;
   clearRecentSearches: () => void;
   lastRankingsMode: ProfileSection;
   setLastRankingsMode: (mode: ProfileSection) => void;
   isMapInspectorOpen: boolean;
   setIsMapInspectorOpen: (open: boolean) => void;
+  mapViewport: MapViewportState | null;
+  setMapViewport: (viewport: MapViewportState | null) => void;
+  userLocation: UserLocationState | null;
+  setUserLocation: (
+    next:
+      | UserLocationState
+      | null
+      | ((prev: UserLocationState | null) => UserLocationState | null),
+  ) => void;
 }
 
 const getInitialTheme = (): ThemeMode => {
@@ -73,15 +95,35 @@ const getInitialPinnedSlug = (): string | null => {
   }
 };
 
-const getInitialRecentSearches = (): string[] => {
+const getInitialRecentSearches = (): RecentSearchItem[] => {
   try {
     const raw = localStorage.getItem(RECENT_SEARCHES_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
-    return parsed
-      .filter((item): item is string => typeof item === "string" && item.length > 0)
-      .slice(0, MAX_RECENT_SEARCHES);
+    const items: RecentSearchItem[] = [];
+    const seen = new Set<string>();
+    for (const entry of parsed) {
+      let item: RecentSearchItem | null = null;
+      if (typeof entry === "string" && entry.length > 0) {
+        item = { kind: "athlete", slug: entry };
+      } else if (
+        entry &&
+        typeof entry === "object" &&
+        (entry.kind === "athlete" || entry.kind === "spot") &&
+        typeof entry.slug === "string" &&
+        entry.slug.length > 0
+      ) {
+        item = { kind: entry.kind, slug: entry.slug };
+      }
+      if (!item) continue;
+      const key = `${item.kind}:${item.slug}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      items.push(item);
+      if (items.length >= MAX_RECENT_SEARCHES) break;
+    }
+    return items;
   } catch {
     return [];
   }
@@ -97,8 +139,37 @@ const getInitialLastRankingsMode = (): ProfileSection => {
   return "players";
 };
 
+const getInitialMapViewport = (): MapViewportState | null => {
+  try {
+    if (typeof sessionStorage === "undefined") return null;
+    const raw = sessionStorage.getItem(MAP_VIEWPORT_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (
+      parsed &&
+      Array.isArray(parsed.center) &&
+      parsed.center.length === 2 &&
+      typeof parsed.center[0] === "number" &&
+      typeof parsed.center[1] === "number" &&
+      Number.isFinite(parsed.center[0]) &&
+      Number.isFinite(parsed.center[1]) &&
+      typeof parsed.zoom === "number" &&
+      Number.isFinite(parsed.zoom)
+    ) {
+      return {
+        center: [parsed.center[0], parsed.center[1]],
+        zoom: parsed.zoom,
+      };
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return null;
+};
+
 const initialTheme = getInitialTheme();
 syncThemeDom(initialTheme);
+const initialRecentSearches = getInitialRecentSearches();
 
 export const useAppStore = create<AppStoreState>((set) => ({
   theme: initialTheme,
@@ -160,19 +231,42 @@ export const useAppStore = create<AppStoreState>((set) => ({
     }
     set({ pinnedAthleteSlug: slug });
   },
-  recentSearchSlugs: getInitialRecentSearches(),
-  addRecentSearchSlug: (slug) =>
+  recentSearches: initialRecentSearches,
+  recentSearchSlugs: initialRecentSearches
+    .filter((i) => i.kind === "athlete")
+    .map((i) => i.slug),
+  addRecentSearch: (item) =>
     set((state) => {
-      const next = [slug, ...state.recentSearchSlugs.filter((s) => s !== slug)].slice(
-        0,
-        MAX_RECENT_SEARCHES,
-      );
+      const next = [
+        item,
+        ...state.recentSearches.filter((r) => !(r.kind === item.kind && r.slug === item.slug)),
+      ].slice(0, MAX_RECENT_SEARCHES);
       try {
         localStorage.setItem(RECENT_SEARCHES_KEY, JSON.stringify(next));
       } catch {
         // ignore storage errors
       }
-      return { recentSearchSlugs: next };
+      return {
+        recentSearches: next,
+        recentSearchSlugs: next.filter((i) => i.kind === "athlete").map((i) => i.slug),
+      };
+    }),
+  addRecentSearchSlug: (slug) =>
+    set((state) => {
+      const item: RecentSearchItem = { kind: "athlete", slug };
+      const next = [
+        item,
+        ...state.recentSearches.filter((r) => !(r.kind === "athlete" && r.slug === slug)),
+      ].slice(0, MAX_RECENT_SEARCHES);
+      try {
+        localStorage.setItem(RECENT_SEARCHES_KEY, JSON.stringify(next));
+      } catch {
+        // ignore storage errors
+      }
+      return {
+        recentSearches: next,
+        recentSearchSlugs: next.filter((i) => i.kind === "athlete").map((i) => i.slug),
+      };
     }),
   clearRecentSearches: () => {
     try {
@@ -180,7 +274,7 @@ export const useAppStore = create<AppStoreState>((set) => ({
     } catch {
       // ignore storage errors
     }
-    set({ recentSearchSlugs: [] });
+    set({ recentSearches: [], recentSearchSlugs: [] });
   },
   lastRankingsMode: getInitialLastRankingsMode(),
   setLastRankingsMode: (mode) => {
@@ -193,6 +287,26 @@ export const useAppStore = create<AppStoreState>((set) => ({
   },
   isMapInspectorOpen: false,
   setIsMapInspectorOpen: (isMapInspectorOpen) => set({ isMapInspectorOpen }),
+  mapViewport: getInitialMapViewport(),
+  setMapViewport: (mapViewport) => {
+    try {
+      if (typeof sessionStorage !== "undefined") {
+        if (mapViewport) {
+          sessionStorage.setItem(MAP_VIEWPORT_KEY, JSON.stringify(mapViewport));
+        } else {
+          sessionStorage.removeItem(MAP_VIEWPORT_KEY);
+        }
+      }
+    } catch {
+      // ignore storage errors
+    }
+    set({ mapViewport });
+  },
+  userLocation: null,
+  setUserLocation: (next) =>
+    set((state) => ({
+      userLocation: typeof next === "function" ? next(state.userLocation) : next,
+    })),
 }));
 
 // Keep dark/light mode synchronized across multiple open APW tabs

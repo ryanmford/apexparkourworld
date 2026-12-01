@@ -1,4 +1,4 @@
-export type PreloadableRouteKey = "home" | "map" | "rankings" | "hof" | "submit";
+export type PreloadableRouteKey = "home" | "map" | "rankings" | "hof" | "submit" | "onboarding";
 
 const preloaded = new Set<PreloadableRouteKey>();
 
@@ -26,6 +26,9 @@ export function preloadRouteChunk(key: PreloadableRouteKey): void {
       break;
     case "submit":
       promise = import("../components/common/APWSubmitModal");
+      break;
+    case "onboarding":
+      promise = import("../components/common/APWOnboarding");
       break;
   }
 

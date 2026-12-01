@@ -2,7 +2,7 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Check, CornerUpLeft, CornerUpRight, Share2, X } from "lucide-react";
 import { useModalBehavior } from "../../hooks/useModalBehavior";
 import { useSwipeSheet } from "../../hooks/useSwipeSheet";
-import { copyTextWithFallback } from "../../lib/apw-utils";
+import { shareOrCopyUrl } from "../../lib/apw-utils";
 
 interface APWBaseModalProps {
   isOpen: boolean;
@@ -64,17 +64,12 @@ export const APWBaseModal: React.FC<APWBaseModalProps> = ({
   if (!isOpen) return null;
 
   const handleShare = async () => {
-    const url = window.location.href;
-    if (typeof navigator !== "undefined" && navigator.share) {
-      try {
-        await navigator.share({ title: `${title} | APEX PARKOUR WORLD`, url });
-        return;
-      } catch (err) {
-        if (err instanceof Error && err.name === "AbortError") return;
-      }
-    }
-    const copied = await copyTextWithFallback(url);
-    setShareState(copied ? "copied" : "failed");
+    const result = await shareOrCopyUrl({
+      title: `${title} | APEX PARKOUR WORLD`,
+      url: window.location.href,
+    });
+    if (result === "copied") setShareState("copied");
+    else if (result === "failed") setShareState("failed");
   };
 
   return (

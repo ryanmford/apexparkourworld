@@ -10,6 +10,7 @@ import type {
 } from "mapbox-gl";
 import { Layers, LocateFixed, Minus, Navigation, Plus, RotateCcw } from "lucide-react";
 import { cn } from "../../../lib/apw-utils";
+import { useAppStore } from "../../../store/useAppStore";
 import type { SpotRecord, ThemeMode } from "../../../types";
 import {
   CLUSTER_CLICK_MAX_ZOOM,
@@ -480,6 +481,8 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
       clearerCountBySpotId,
       hasPinnedAthlete,
       pinnedTargetByTrack,
+      selectedSpot,
+      hasFilterBounds,
       isAnyDrawerOpen,
       getFlyToPadding,
       onSelectSpot,
@@ -500,6 +503,8 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
       clearerCountBySpotId,
       hasPinnedAthlete,
       pinnedTargetByTrack,
+      selectedSpot,
+      hasFilterBounds,
       isAnyDrawerOpen,
       getFlyToPadding,
       onSelectSpot,
@@ -895,12 +900,16 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
         currentStyleUrlRef.current = initialStyle;
 
         try {
+          const savedViewport =
+            !latestDataRef.current.selectedSpot && !latestDataRef.current.hasFilterBounds
+              ? useAppStore.getState().mapViewport
+              : null;
           mapInstance = new mapboxgl.Map({
             container: mapContainerRef.current,
             style: initialStyle,
             projection: "globe",
-            center: DEFAULT_CENTER,
-            zoom: DEFAULT_ZOOM,
+            center: savedViewport ? savedViewport.center : DEFAULT_CENTER,
+            zoom: savedViewport ? savedViewport.zoom : DEFAULT_ZOOM,
             minZoom: 1,
             maxZoom: 19,
             attributionControl: false,
@@ -960,8 +969,17 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
         };
 
         const emitViewportBounds = () => {
+          if (!mapInstance) return;
+          const c = mapInstance.getCenter();
+          const z = mapInstance.getZoom();
+          if (c && Number.isFinite(c.lng) && Number.isFinite(c.lat) && Number.isFinite(z)) {
+            useAppStore.getState().setMapViewport({
+              center: [c.lng, c.lat],
+              zoom: z,
+            });
+          }
           const cb = latestDataRef.current.onViewportBoundsChange;
-          if (!mapInstance || !cb) return;
+          if (!cb) return;
           const b = mapInstance.getBounds();
           if (!b) return;
           cb({
@@ -1518,6 +1536,7 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
           return;
         }
       }
+      useAppStore.getState().setMapViewport(null);
       map.flyTo({
         center: DEFAULT_CENTER,
         zoom: DEFAULT_ZOOM,

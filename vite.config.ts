@@ -68,6 +68,30 @@ export default defineConfig(({ mode }) => {
           display: 'standalone',
           start_url: basePath,
           scope: basePath,
+          categories: ['sports', 'fitness'],
+          shortcuts: [
+            {
+              name: 'Spot Map',
+              short_name: 'Map',
+              description: 'Explore verified Speed courses and Skill challenges worldwide',
+              url: `${basePath}map`,
+              icons: [{ src: `${basePath}pwa-192x192.png`, sizes: '192x192', type: 'image/png' }],
+            },
+            {
+              name: 'Leaderboards',
+              short_name: 'Rankings',
+              description: 'Browse Players, Setters, and Coaches rankings',
+              url: `${basePath}players`,
+              icons: [{ src: `${basePath}pwa-192x192.png`, sizes: '192x192', type: 'image/png' }],
+            },
+            {
+              name: 'Hall of Fame',
+              short_name: 'HOF',
+              description: 'All-time cross-discipline milestones and consistency streaks',
+              url: `${basePath}hof`,
+              icons: [{ src: `${basePath}pwa-192x192.png`, sizes: '192x192', type: 'image/png' }],
+            },
+          ],
           icons: [
             {
               src: `${basePath}pwa-192x192.png`,

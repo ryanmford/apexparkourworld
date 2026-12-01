@@ -4,6 +4,7 @@ import {
   shortestAngleDelta,
   type UserLocationState,
 } from "../components/views/map/map-utils";
+import { useAppStore } from "../store/useAppStore";
 
 interface IOSDeviceOrientationEvent extends DeviceOrientationEvent {
   webkitCompassHeading?: number;
@@ -58,7 +59,8 @@ export interface UseUserLocationResult {
 }
 
 export const useUserLocation = (): UseUserLocationResult => {
-  const [userLocation, setUserLocation] = useState<UserLocationState | null>(null);
+  const userLocation = useAppStore((s) => s.userLocation);
+  const setUserLocation = useAppStore((s) => s.setUserLocation);
   const [isLocating, setIsLocating] = useState(false);
   const [geoError, setGeoError] = useState<string | null>(null);
 
@@ -116,7 +118,7 @@ export const useUserLocation = (): UseUserLocationResult => {
         headingSource: "compass",
       };
     });
-  }, []);
+  }, [setUserLocation]);
 
   const handleOrientationRef = useRef(handleOrientation);
   handleOrientationRef.current = handleOrientation;
@@ -177,7 +179,7 @@ export const useUserLocation = (): UseUserLocationResult => {
     setIsLocating(false);
     setGeoError(null);
     setUserLocation(null);
-  }, [clearWatch, detachCompass]);
+  }, [clearWatch, detachCompass, setUserLocation]);
 
   const startWatch = useCallback(
     (highAccuracy: boolean) => {
@@ -268,7 +270,7 @@ export const useUserLocation = (): UseUserLocationResult => {
         },
       );
     },
-    [clearWatch],
+    [clearWatch, setUserLocation],
   );
 
   const startTracking = useCallback(

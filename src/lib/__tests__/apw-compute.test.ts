@@ -22,6 +22,7 @@ import {
   doesRunMatchSpot,
   extractYouTubeId,
   formatCoachCredentials,
+  formatMediaTimestamp,
   getAllRounderFloor,
   getAthleteDefaultSection,
   getAthleteTotalClips,
@@ -38,6 +39,7 @@ import {
   isSafeHttpUrl,
   normalizeForSearch,
   normalizeInstagramHandle,
+  parseMediaTimestampSeconds,
   resolveCountryFlag,
   resolveCountryFromFlag,
   resolveVideoEmbed,
@@ -188,6 +190,65 @@ describe("apw-utils level-up progression & helpers", () => {
     expect(directMp4?.kind).toBe("video");
 
     expect(resolveVideoEmbed("https://www.skool.com/apexmovement/training-log-2?p=805b281a")).toBeNull();
+  });
+
+  it("preserves YouTube and Vimeo start/end timestamps across ?t=, ?start=, ?time_continue=, #t=, HMS, and colon formats", () => {
+    expect(parseMediaTimestampSeconds("121")).toBe(121);
+    expect(parseMediaTimestampSeconds("73s")).toBe(73);
+    expect(parseMediaTimestampSeconds("2m1s")).toBe(121);
+    expect(parseMediaTimestampSeconds("1h2m3s")).toBe(3723);
+    expect(parseMediaTimestampSeconds("1:47")).toBe(107);
+    expect(parseMediaTimestampSeconds("1:02:05")).toBe(3725);
+    expect(parseMediaTimestampSeconds("0")).toBeNull();
+    expect(parseMediaTimestampSeconds("invalid")).toBeNull();
+
+    expect(formatMediaTimestamp(73)).toBe("1:13");
+    expect(formatMediaTimestamp(107)).toBe("1:47");
+    expect(formatMediaTimestamp(121)).toBe("2:01");
+    expect(formatMediaTimestamp(3725)).toBe("1:02:05");
+
+    const boulder28 = resolveVideoEmbed("https://youtu.be/5jzrloWmMWg?t=121");
+    expect(boulder28).toEqual({
+      kind: "iframe",
+      src: "https://www.youtube-nocookie.com/embed/5jzrloWmMWg?autoplay=1&rel=0&playsinline=1&start=121",
+      provider: "youtube",
+      layout: "landscape",
+      startSeconds: 121,
+    });
+
+    const boulder27 = resolveVideoEmbed("https://youtu.be/XeAgNQ2dV4g?t=73");
+    expect(boulder27?.src).toContain("embed/XeAgNQ2dV4g?");
+    expect(boulder27?.src).toContain("start=73");
+    expect(boulder27?.startSeconds).toBe(73);
+
+    const boulder26 = resolveVideoEmbed("https://youtu.be/XeAgNQ2dV4g?t=107");
+    expect(boulder26?.src).toContain("start=107");
+    expect(boulder26?.startSeconds).toBe(107);
+
+    const hmsRange = resolveVideoEmbed(
+      "https://www.youtube.com/watch?v=XeAgNQ2dV4g&t=1m13s&end=1m30s",
+    );
+    expect(hmsRange?.src).toContain("start=73&end=90");
+    expect(hmsRange?.startSeconds).toBe(73);
+    expect(hmsRange?.endSeconds).toBe(90);
+
+    const hashTime = resolveVideoEmbed("https://www.youtube.com/watch?v=5jzrloWmMWg#t=2m1s");
+    expect(hashTime?.src).toContain("start=121");
+    expect(hashTime?.startSeconds).toBe(121);
+
+    const timeContinue = resolveVideoEmbed(
+      "https://m.youtube.com/watch?v=5jzrloWmMWg&time_continue=45",
+    );
+    expect(timeContinue?.src).toContain("start=45");
+
+    const vimeoTs = resolveVideoEmbed("https://vimeo.com/123456789#t=1m20s");
+    expect(vimeoTs).toEqual({
+      kind: "iframe",
+      src: "https://player.vimeo.com/video/123456789?autoplay=1#t=80s",
+      provider: "vimeo",
+      layout: "landscape",
+      startSeconds: 80,
+    });
   });
 
   it("rejects spoofed hostnames and unsafe URL schemes in extractYouTubeId and resolveVideoEmbed", () => {

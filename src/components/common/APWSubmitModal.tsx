@@ -195,7 +195,7 @@ export const APWSubmitModal: React.FC = () => {
                     }}
                     aria-pressed={active}
                     className={cn(
-                      "min-h-[36px] px-2.5 rounded-lg text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0",
+                      "min-h-[44px] sm:min-h-[36px] px-2.5 rounded-lg text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0",
                       active
                         ? "bg-white dark:bg-zinc-800 text-zinc-950 dark:text-white font-semibold shadow-sm"
                         : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white",

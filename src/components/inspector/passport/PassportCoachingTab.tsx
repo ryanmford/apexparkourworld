@@ -96,7 +96,7 @@ export const PassportCoachingTab: React.FC<PassportCoachingTabProps> = ({
                             targetName: track.label,
                           })
                         }
-                        className="min-h-[36px] px-2.5 rounded-lg border border-zinc-200 dark:border-white/12 bg-white dark:bg-zinc-900 hover:bg-zinc-950 hover:text-white dark:hover:bg-white dark:hover:text-zinc-950 text-xs font-semibold text-zinc-700 dark:text-zinc-200 transition-colors cursor-pointer"
+                        className="min-h-[44px] sm:min-h-[36px] px-2.5 rounded-lg border border-zinc-200 dark:border-white/12 bg-white dark:bg-zinc-900 hover:bg-zinc-950 hover:text-white dark:hover:bg-white dark:hover:text-zinc-950 text-xs font-semibold text-zinc-700 dark:text-zinc-200 transition-colors cursor-pointer"
                       >
                         Verify
                       </button>
@@ -143,7 +143,7 @@ export const PassportCoachingTab: React.FC<PassportCoachingTabProps> = ({
                       targetName: track.label,
                     })
                   }
-                  className="min-h-[36px] px-2.5 rounded-lg border border-zinc-200 dark:border-white/12 bg-white dark:bg-zinc-900 hover:bg-zinc-950 hover:text-white dark:hover:bg-white dark:hover:text-zinc-950 text-xs font-semibold text-zinc-700 dark:text-zinc-200 transition-colors shrink-0 cursor-pointer"
+                  className="min-h-[44px] sm:min-h-[36px] px-2.5 rounded-lg border border-zinc-200 dark:border-white/12 bg-white dark:bg-zinc-900 hover:bg-zinc-950 hover:text-white dark:hover:bg-white dark:hover:text-zinc-950 text-xs font-semibold text-zinc-700 dark:text-zinc-200 transition-colors shrink-0 cursor-pointer"
                 >
                   Verify
                 </button>

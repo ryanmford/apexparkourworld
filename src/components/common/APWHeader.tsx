@@ -16,6 +16,7 @@ import { PWAInstallButton } from "./PWAInstallButton";
 
 interface APWHeaderProps {
   activeAthleteSlug?: string | null;
+  activeAthleteName?: string | null;
   hasSpeedRuns?: boolean;
   hasSkillRuns?: boolean;
   hasSpeedSets?: boolean;
@@ -27,6 +28,7 @@ interface APWHeaderProps {
 export const APWHeader: React.FC<APWHeaderProps> = React.memo(
   ({
     activeAthleteSlug = null,
+    activeAthleteName = null,
     hasSpeedRuns = false,
     hasSkillRuns = false,
     hasSpeedSets = false,
@@ -151,6 +153,18 @@ export const APWHeader: React.FC<APWHeaderProps> = React.memo(
       ? buildSisterSpotUrl({ name: activeSpotName!, track: "skill" }, theme)
       : skillAthleteLink?.url || buildSisterAppUrl(CONFIG.LINKS.SKILL_RUN, { theme });
 
+    const speedContextHint = speedSpotMatch
+      ? activeSpotName
+      : speedAthleteLink && activeAthleteName
+        ? activeAthleteName
+        : null;
+
+    const skillContextHint = skillSpotMatch
+      ? activeSpotName
+      : skillAthleteLink && activeAthleteName
+        ? activeAthleteName
+        : null;
+
     const speedBadgeLabel = speedSpotMatch
       ? "Course"
       : speedAthleteLink
@@ -259,9 +273,16 @@ export const APWHeader: React.FC<APWHeaderProps> = React.memo(
                       className="w-1 h-4 rounded-full bg-[#3b82f6] shrink-0"
                       aria-hidden="true"
                     />
-                    <span className="font-display text-xs font-bold uppercase tracking-tight text-zinc-950 dark:text-white truncate">
-                      APEX SPEED RUN
-                    </span>
+                    <div className="min-w-0">
+                      <span className="block font-display text-xs font-bold uppercase tracking-tight text-zinc-950 dark:text-white truncate">
+                        APEX SPEED RUN
+                      </span>
+                      {speedContextHint && (
+                        <span className="block text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
+                          Opens {speedContextHint}
+                        </span>
+                      )}
+                    </div>
                   </div>
                   <span className="inline-flex items-center gap-1 shrink-0">
                     {speedBadgeLabel && (
@@ -286,9 +307,16 @@ export const APWHeader: React.FC<APWHeaderProps> = React.memo(
                       className="w-1 h-4 rounded-full bg-[#a855f7] shrink-0"
                       aria-hidden="true"
                     />
-                    <span className="font-display text-xs font-bold uppercase tracking-tight text-zinc-950 dark:text-white truncate">
-                      APEX SKILL RUN
-                    </span>
+                    <div className="min-w-0">
+                      <span className="block font-display text-xs font-bold uppercase tracking-tight text-zinc-950 dark:text-white truncate">
+                        APEX SKILL RUN
+                      </span>
+                      {skillContextHint && (
+                        <span className="block text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
+                          Opens {skillContextHint}
+                        </span>
+                      )}
+                    </div>
                   </div>
                   <span className="inline-flex items-center gap-1 shrink-0">
                     {skillBadgeLabel && (

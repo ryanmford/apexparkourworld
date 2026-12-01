@@ -1272,11 +1272,107 @@ export const extractYouTubeId = (url: string | null | undefined): string | null 
   return null;
 };
 
+const MAX_MEDIA_TIMESTAMP_SECONDS = 7 * 24 * 60 * 60;
+
+export const parseMediaTimestampSeconds = (
+  raw: string | null | undefined,
+): number | null => {
+  if (!raw) return null;
+  const trimmed = raw.trim().toLowerCase();
+  if (!trimmed) return null;
+
+  // 1. Plain seconds or "121s" (supports decimal seconds floored to whole seconds)
+  const plainMatch = trimmed.match(/^(\d+(?:\.\d+)?)s?$/);
+  if (plainMatch) {
+    const secs = Math.floor(Number(plainMatch[1]));
+    return Number.isFinite(secs) && secs > 0 && secs <= MAX_MEDIA_TIMESTAMP_SECONDS
+      ? secs
+      : null;
+  }
+
+  // 2. HMS notation: "1h2m3s", "2m1s", "2m1", "1h30s", "2m"
+  const hmsMatch = trimmed.match(
+    /^(?=.*[hms])(?:(\d+)h)?(?:(\d+)m)?(?:(\d+(?:\.\d+)?)s?)?$/,
+  );
+  if (hmsMatch) {
+    const hours = hmsMatch[1] ? Number(hmsMatch[1]) : 0;
+    const minutes = hmsMatch[2] ? Number(hmsMatch[2]) : 0;
+    const seconds = hmsMatch[3] ? Number(hmsMatch[3]) : 0;
+    const total = Math.floor(hours * 3600 + minutes * 60 + seconds);
+    return Number.isFinite(total) && total > 0 && total <= MAX_MEDIA_TIMESTAMP_SECONDS
+      ? total
+      : null;
+  }
+
+  // 3. Colon clock notation: "2:01" or "1:02:03"
+  const colonMatch = trimmed.match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?$/);
+  if (colonMatch) {
+    const total =
+      colonMatch[3] !== undefined
+        ? Number(colonMatch[1]) * 3600 + Number(colonMatch[2]) * 60 + Number(colonMatch[3])
+        : Number(colonMatch[1]) * 60 + Number(colonMatch[2]);
+    return Number.isFinite(total) && total > 0 && total <= MAX_MEDIA_TIMESTAMP_SECONDS
+      ? total
+      : null;
+  }
+
+  return null;
+};
+
+export const formatMediaTimestamp = (seconds: number): string => {
+  if (!Number.isFinite(seconds) || seconds < 0) return "0:00";
+  const whole = Math.floor(seconds);
+  const h = Math.floor(whole / 3600);
+  const m = Math.floor((whole % 3600) / 60);
+  const s = whole % 60;
+  if (h > 0) {
+    return `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+  }
+  return `${m}:${String(s).padStart(2, "0")}`;
+};
+
+const extractMediaTimeRange = (
+  parsed: URL,
+): { startSeconds?: number; endSeconds?: number } => {
+  const hashParams = parsed.hash ? new URLSearchParams(parsed.hash.replace(/^#/, "")) : null;
+
+  const startCandidates = [
+    parsed.searchParams.get("start"),
+    parsed.searchParams.get("t"),
+    parsed.searchParams.get("time_continue"),
+    hashParams?.get("start"),
+    hashParams?.get("t"),
+  ];
+
+  let startSeconds: number | undefined;
+  for (const candidate of startCandidates) {
+    const parsedSecs = parseMediaTimestampSeconds(candidate);
+    if (parsedSecs !== null) {
+      startSeconds = parsedSecs;
+      break;
+    }
+  }
+
+  const endCandidates = [parsed.searchParams.get("end"), hashParams?.get("end")];
+  let endSeconds: number | undefined;
+  for (const candidate of endCandidates) {
+    const parsedSecs = parseMediaTimestampSeconds(candidate);
+    if (parsedSecs !== null && (startSeconds === undefined || parsedSecs > startSeconds)) {
+      endSeconds = parsedSecs;
+      break;
+    }
+  }
+
+  return { startSeconds, endSeconds };
+};
+
 export interface VideoEmbedSpec {
   kind: "iframe" | "video";
   src: string;
   provider: "youtube" | "instagram" | "gdrive-file" | "gdrive-folder" | "vimeo" | "tiktok" | "direct";
   layout: "landscape" | "portrait" | "card";
+  startSeconds?: number;
+  endSeconds?: number;
 }
 
 export const resolveVideoEmbed = (url: string | null | undefined): VideoEmbedSpec | null => {
@@ -1286,15 +1382,29 @@ export const resolveVideoEmbed = (url: string | null | undefined): VideoEmbedSpe
   const host = parsed.hostname.toLowerCase();
   const pathname = parsed.pathname;
 
-  // 1. YouTube (watch, youtu.be, shorts, embed, live)
+  // 1. YouTube (watch, youtu.be, shorts, embed, live — preserves start/end timestamps)
   const ytId = extractYouTubeId(parsed.href);
   if (ytId) {
     const isShort = YOUTUBE_HOSTS.has(host) && /^\/shorts\//i.test(pathname);
+    const { startSeconds, endSeconds } = extractMediaTimeRange(parsed);
+    const params = new URLSearchParams({
+      autoplay: "1",
+      rel: "0",
+      playsinline: "1",
+    });
+    if (startSeconds !== undefined) {
+      params.set("start", String(startSeconds));
+    }
+    if (endSeconds !== undefined) {
+      params.set("end", String(endSeconds));
+    }
     return {
       kind: "iframe",
-      src: `https://www.youtube-nocookie.com/embed/${ytId}?autoplay=1&rel=0&playsinline=1`,
+      src: `https://www.youtube-nocookie.com/embed/${ytId}?${params.toString()}`,
       provider: "youtube",
       layout: isShort ? "portrait" : "landscape",
+      ...(startSeconds !== undefined ? { startSeconds } : {}),
+      ...(endSeconds !== undefined ? { endSeconds } : {}),
     };
   }
 
@@ -1335,15 +1445,18 @@ export const resolveVideoEmbed = (url: string | null | undefined): VideoEmbedSpe
     }
   }
 
-  // 4. Vimeo
+  // 4. Vimeo (preserves optional #t / ?t start timestamp)
   if (VIMEO_HOSTS.has(host)) {
     const vimeoMatch = pathname.match(/^\/(?:video\/)?(\d+)(?:\/|$)/i);
     if (vimeoMatch && vimeoMatch[1]) {
+      const { startSeconds } = extractMediaTimeRange(parsed);
+      const hashSuffix = startSeconds !== undefined ? `#t=${startSeconds}s` : "";
       return {
         kind: "iframe",
-        src: `https://player.vimeo.com/video/${vimeoMatch[1]}?autoplay=1`,
+        src: `https://player.vimeo.com/video/${vimeoMatch[1]}?autoplay=1${hashSuffix}`,
         provider: "vimeo",
         layout: "landscape",
+        ...(startSeconds !== undefined ? { startSeconds } : {}),
       };
     }
   }
@@ -2306,3 +2419,69 @@ export function computeActivityStreaks(
     bestMonthStreak,
   };
 }
+
+/**
+ * 4-tier diacritic-insensitive search match ranker:
+ * 0 = exact match, 1 = prefix match, 2 = word-boundary match, 3 = substring match, 4 = no match.
+ */
+export function rankSearchMatch(text: string, query: string): number {
+  const normQuery = normalizeForSearch(query);
+  if (!normQuery) return 4;
+  const normText = normalizeForSearch(text);
+  if (!normText) return 4;
+  if (normText === normQuery) return 0;
+  if (normText.startsWith(normQuery)) return 1;
+  const idx = normText.indexOf(normQuery);
+  if (idx === -1) return 4;
+  const prevChar = normText[idx - 1];
+  if (prevChar === " " || prevChar === "-" || prevChar === "/" || prevChar === "(") {
+    return 2;
+  }
+  // Check any later word-boundary occurrence
+  const words = normText.split(/[\s\-/(),]+/);
+  for (let i = 1; i < words.length; i++) {
+    if (words[i].startsWith(normQuery)) return 2;
+  }
+  return 3;
+}
+
+export type ShareOrCopyResult = "shared" | "copied" | "cancelled" | "failed";
+
+/**
+ * Uses the native Web Share API when available on touch/mobile browsers, falling back
+ * to copyTextWithFallback on desktop or when navigator.share is unsupported.
+ */
+export async function shareOrCopyUrl(payload: {
+  title: string;
+  text?: string;
+  url: string;
+}): Promise<ShareOrCopyResult> {
+  const isCoarsePointer =
+    typeof window !== "undefined" &&
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(pointer: coarse)").matches;
+
+  if (
+    isCoarsePointer &&
+    typeof navigator !== "undefined" &&
+    typeof navigator.share === "function"
+  ) {
+    try {
+      await navigator.share({
+        title: payload.title,
+        text: payload.text,
+        url: payload.url,
+      });
+      return "shared";
+    } catch (err) {
+      if (err instanceof DOMException && err.name === "AbortError") {
+        return "cancelled";
+      }
+      // Fall through to clipboard copy if native share fails for non-cancellation reasons
+    }
+  }
+
+  const copied = await copyTextWithFallback(payload.url);
+  return copied ? "copied" : "failed";
+}
+

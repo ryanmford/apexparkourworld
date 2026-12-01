@@ -81,6 +81,8 @@ interface SnapshotCacheEntry {
 
 const serverStartedAt = Date.now();
 let degradedSnapshotFallbacks = 0;
+let lastDegradedReason: string | null = null;
+let lastDegradedAt: number | null = null;
 let snapshotCache: SnapshotCacheEntry | null = null;
 let inflightSnapshot: Promise<SnapshotCacheEntry> | null = null;
 let inflightSnapshotForcesMembers = false;
@@ -446,6 +448,31 @@ async function buildFreshSnapshot(forceMemberRefresh = false): Promise<SnapshotC
 
     if (degraded) {
       degradedSnapshotFallbacks += 1;
+      lastDegradedAt = Date.now();
+      const reasons: string[] = [];
+      if (failedCritical.length > 0) reasons.push(`failed:${failedCritical.join(",")}`);
+      if (nextCount === 0 || (prevCount >= 10 && nextCount < Math.floor(prevCount * 0.5))) {
+        reasons.push(`athletes:${nextCount}/${prevCount}`);
+      }
+      if (prevRuns >= 20 && nextRuns < Math.floor(prevRuns * 0.5)) {
+        reasons.push(`runs:${nextRuns}/${prevRuns}`);
+      }
+      if (prevSpeed >= 20 && nextSpeed < Math.floor(prevSpeed * 0.5)) {
+        reasons.push(`speed:${nextSpeed}/${prevSpeed}`);
+      }
+      if (prevSkill >= 10 && nextSkill < Math.floor(prevSkill * 0.5)) {
+        reasons.push(`skill:${nextSkill}/${prevSkill}`);
+      }
+      if (prevCoaches >= 5 && nextCoaches < Math.floor(prevCoaches * 0.5)) {
+        reasons.push(`coaches:${nextCoaches}/${prevCoaches}`);
+      }
+      if (prevSpots >= 20 && nextSpots < Math.floor(prevSpots * 0.5)) {
+        reasons.push(`spots:${nextSpots}/${prevSpots}`);
+      }
+      if (prevSetters >= 10 && nextSetters < Math.floor(prevSetters * 0.5)) {
+        reasons.push(`setters:${nextSetters}/${prevSetters}`);
+      }
+      lastDegradedReason = reasons.join("; ") || "threshold_drop";
       console.warn(
         `Retaining previous healthy snapshot (${prevCount} athletes, ${prevRuns} runs, ${prevSpeed} speed, ${prevSkill} skill, ${prevCoaches} coaches, ${prevSpots} spots, ${prevSetters} setters); discarded degraded fetch (${nextCount} athletes, ${nextRuns} runs, ${nextSpeed} speed, ${nextSkill} skill, ${nextCoaches} coaches, ${nextSpots} spots, ${nextSetters} setters, failed: ${failedCritical.join(",") || "none"}).`,
       );
@@ -1119,6 +1146,8 @@ async function startServer() {
       athletes: snapshotCache?.data.allAthletes.length ?? 0,
       spots: snapshotCache?.data.spots.length ?? 0,
       degradedFallbacks: degradedSnapshotFallbacks,
+      lastDegradedReason,
+      lastDegradedAt,
       ogCache: {
         entries: ogPngCache.size,
         bytes: ogCacheBytes,
@@ -1131,6 +1160,17 @@ async function startServer() {
 
   app.all("/api/*", (_req, res) => {
     return res.status(404).json({ error: "API route not found" });
+  });
+
+  // Canonicalize legacy /home path to / with a permanent HTTP 301 redirect (query preserved safely)
+  app.get(["/home", "/home/"], (req, res) => {
+    let search = "";
+    try {
+      search = new URL(req.originalUrl, "http://localhost").search;
+    } catch {
+      // Keep empty search string if URL parsing fails
+    }
+    return res.redirect(301, `/${search}`);
   });
 
   app.get("/robots.txt", (req, res) => {

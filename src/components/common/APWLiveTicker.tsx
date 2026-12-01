@@ -103,6 +103,12 @@ export const APWLiveTicker: React.FC<APWLiveTickerProps> = ({
             onMouseLeave={() => {
               if (!isSpotEvent || !ev.spotId) cancelPrefetchAthleteDetail(ev.athleteSlug);
             }}
+            onFocus={() => {
+              if (!isSpotEvent || !ev.spotId) prefetchAthleteDetail(ev.athleteSlug);
+            }}
+            onBlur={() => {
+              if (!isSpotEvent || !ev.spotId) cancelPrefetchAthleteDetail(ev.athleteSlug);
+            }}
             onClick={() => {
               if (isSpotEvent && ev.spotId && onSelectSpot) {
                 onSelectSpot(ev.spotId, { setterSlug: ev.athleteSlug, isMultiSpot });

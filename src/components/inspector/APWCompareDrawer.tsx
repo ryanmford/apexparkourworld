@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useSearchParams } from "react-router-dom";
-import { ArrowLeftRight, ArrowRight, Check, Link2, Map as MapIcon, X } from "lucide-react";
+import { ArrowLeftRight, ArrowRight, Check, Link2, Map as MapIcon, Pin, X } from "lucide-react";
 import { useDataStore } from "../../store/useDataStore";
 import { useAppStore } from "../../store/useAppStore";
 import { fetchAthleteDetail } from "../../hooks/useAPWData";
@@ -9,7 +9,6 @@ import {
   buildHeadToHeadSetterMatrix,
   buildPassTargetSummary,
   cn,
-  copyTextWithFallback,
   getAthleteTotalClips,
   getCoachCertSummary,
   getEarnedCoachCertCount,
@@ -17,6 +16,8 @@ import {
   getLevelConfig,
   normalizeForSearch,
   normalizeSpotKey,
+  rankSearchMatch,
+  shareOrCopyUrl,
 } from "../../lib/apw-utils";
 import { APWSearchInput } from "../common/APWSearchInput";
 import { LevelMark } from "../common/LevelMark";
@@ -26,6 +27,7 @@ interface APWCompareDrawerProps {
   athlete: Athlete;
   section?: ProfileSection;
   onSelectOpponentProfile: (opponent: Athlete) => void;
+  onSwapComparison?: (nextPrimary: Athlete, nextOpponentSlug: string) => void;
   onViewOnMap?: (params: {
     setterSlug?: string;
     spotId?: string;
@@ -41,6 +43,7 @@ export const APWCompareDrawer: React.FC<APWCompareDrawerProps> = ({
   athlete,
   section,
   onSelectOpponentProfile,
+  onSwapComparison,
   onViewOnMap,
 }) => {
   const allAthletes = useDataStore((s) => s.allAthletes);
@@ -51,6 +54,7 @@ export const APWCompareDrawer: React.FC<APWCompareDrawerProps> = ({
   const setIsOpen = useAppStore((s) => s.setIsCompareOpen);
   const opponentSlug = useAppStore((s) => s.compareOpponentSlug);
   const setOpponentSlug = useAppStore((s) => s.setCompareOpponentSlug);
+  const pinnedAthleteSlug = useAppStore((s) => s.pinnedAthleteSlug);
   const openSubmitModal = useAppStore((s) => s.openSubmitModal);
   const location = useLocation();
   const [, setSearchParams] = useSearchParams();
@@ -114,8 +118,19 @@ export const APWCompareDrawer: React.FC<APWCompareDrawerProps> = ({
   };
 
   const handleCopyMatchupLink = async () => {
-    const ok = await copyTextWithFallback(window.location.href);
-    setCopyState(ok ? "copied" : "failed");
+    const result = await shareOrCopyUrl({
+      title: opponent
+        ? `${athlete.name} vs ${opponent.name} | APEX PARKOUR WORLD`
+        : `${athlete.name} | APEX PARKOUR WORLD`,
+      url: window.location.href,
+    });
+    if (result === "copied") {
+      setCopyState("copied");
+    } else if (result === "failed") {
+      setCopyState("failed");
+    } else {
+      return;
+    }
     if (copyTimerRef.current !== null) {
       window.clearTimeout(copyTimerRef.current);
     }
@@ -125,6 +140,13 @@ export const APWCompareDrawer: React.FC<APWCompareDrawerProps> = ({
   const isSetterContext =
     (section === "setters" && Boolean(athlete.setterStats && athlete.setterStats.totalSets > 0)) ||
     (athlete.totalRuns === 0 && Boolean(athlete.setterStats && athlete.setterStats.totalSets > 0));
+
+  const isCoachContext =
+    (section === "coaches" && Boolean(athlete.coaching)) ||
+    (athlete.totalRuns === 0 && !isSetterContext && Boolean(athlete.coaching));
+
+  const pinnedCandidate =
+    pinnedAthleteSlug && pinnedAthleteSlug !== athlete.slug ? bySlug[pinnedAthleteSlug] || null : null;
 
   const candidates = useMemo<Array<{ athlete: Athlete; sharedCount: number }>>(() => {
     const norm = normalizeForSearch(query);
@@ -145,6 +167,27 @@ export const APWCompareDrawer: React.FC<APWCompareDrawerProps> = ({
     };
 
     if (!norm) {
+      if (isCoachContext) {
+        const coachPool = pool.filter((a) => Boolean(a.coaching));
+        const selfCerts = getEarnedCoachCertCount(athlete.coaching);
+        const selfTotal = athlete.coaching?.total || 0;
+        return coachPool
+          .map((cand) => ({ athlete: cand, sharedCount: countShared(cand) }))
+          .sort((a, b) => {
+            const distA =
+              Math.abs(getEarnedCoachCertCount(a.athlete.coaching) - selfCerts) * 100 +
+              Math.abs((a.athlete.coaching?.total || 0) - selfTotal);
+            const distB =
+              Math.abs(getEarnedCoachCertCount(b.athlete.coaching) - selfCerts) * 100 +
+              Math.abs((b.athlete.coaching?.total || 0) - selfTotal);
+            return (
+              distA - distB ||
+              (b.athlete.coaching?.total || 0) - (a.athlete.coaching?.total || 0) ||
+              a.athlete.name.localeCompare(b.athlete.name)
+            );
+          })
+          .slice(0, 6);
+      }
       if (isSetterContext) {
         const setterPool = pool.filter((a) => a.setterStats && a.setterStats.totalSets > 0);
         const selfSets = athlete.setterStats?.totalSets || 0;
@@ -194,9 +237,24 @@ export const APWCompareDrawer: React.FC<APWCompareDrawerProps> = ({
           Boolean(a.setterSearchKey && terms.every((t) => a.setterSearchKey!.includes(t))) ||
           Boolean(a.coachSearchKey && terms.every((t) => a.coachSearchKey!.includes(t))),
       )
+      .sort((a, b) => {
+        const rankDiff = rankSearchMatch(a.name, norm) - rankSearchMatch(b.name, norm);
+        if (rankDiff !== 0) return rankDiff;
+        const scoreA =
+          a.totalRuns +
+          (a.setterStats?.totalSets || 0) * 5 +
+          getEarnedCoachCertCount(a.coaching) * 100 +
+          (a.coaching?.total || 0);
+        const scoreB =
+          b.totalRuns +
+          (b.setterStats?.totalSets || 0) * 5 +
+          getEarnedCoachCertCount(b.coaching) * 100 +
+          (b.coaching?.total || 0);
+        return scoreB - scoreA || a.name.localeCompare(b.name);
+      })
       .slice(0, 8)
       .map((cand) => ({ athlete: cand, sharedCount: countShared(cand) }));
-  }, [allAthletes, athlete, isSetterContext, query]);
+  }, [allAthletes, athlete, isCoachContext, isSetterContext, query]);
 
   const passSummary = useMemo(
     () => (opponent ? buildPassTargetSummary(athlete, opponent, { isSetterContext }) : []),
@@ -409,6 +467,22 @@ export const APWCompareDrawer: React.FC<APWCompareDrawerProps> = ({
 
       {!opponent ? (
         <div className="space-y-3">
+          {pinnedCandidate && !query.trim() && (
+            <button
+              type="button"
+              onClick={() => {
+                updateCompareParam(pinnedCandidate.slug);
+                setQuery("");
+              }}
+              className="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-zinc-300 dark:border-white/20 bg-zinc-950 text-white dark:bg-white dark:text-zinc-950 flex items-center justify-between gap-2 text-xs font-semibold hover:opacity-90 transition-opacity cursor-pointer"
+            >
+              <span className="inline-flex items-center gap-2 min-w-0">
+                <Pin className="w-3.5 h-3.5 shrink-0" fill="currentColor" aria-hidden="true" />
+                <span className="truncate">Compare vs {pinnedCandidate.name} (Pinned)</span>
+              </span>
+              <ArrowRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+            </button>
+          )}
           <APWSearchInput
             value={query}
             onValueChange={setQuery}
@@ -513,10 +587,22 @@ export const APWCompareDrawer: React.FC<APWCompareDrawerProps> = ({
                 </span>
               )}
             </span>
-            <ArrowLeftRight
-              className="w-3.5 h-3.5 text-zinc-400 dark:text-zinc-500 shrink-0"
-              aria-hidden="true"
-            />
+            {onSwapComparison ? (
+              <button
+                type="button"
+                onClick={() => onSwapComparison(opponent, athlete.slug)}
+                aria-label={`Swap comparison to view ${opponent.name} vs ${athlete.name}`}
+                title="Swap primary & opponent"
+                className="min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center text-zinc-500 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-200/70 dark:hover:bg-white/10 transition-colors shrink-0 cursor-pointer"
+              >
+                <ArrowLeftRight className="w-3.5 h-3.5" aria-hidden="true" />
+              </button>
+            ) : (
+              <ArrowLeftRight
+                className="w-3.5 h-3.5 text-zinc-400 dark:text-zinc-500 shrink-0"
+                aria-hidden="true"
+              />
+            )}
             <div className="flex items-center gap-1.5 min-w-0">
               <button
                 type="button"
@@ -837,7 +923,7 @@ export const APWCompareDrawer: React.FC<APWCompareDrawerProps> = ({
                             <button
                               type="button"
                               onClick={() => onViewOnMap({ spotId: matchedSpot.id })}
-                              className="flex-1 min-h-[36px] flex items-center justify-between gap-2 text-left min-w-0 cursor-pointer group"
+                              className="flex-1 min-h-[44px] sm:min-h-[36px] flex items-center justify-between gap-2 text-left min-w-0 cursor-pointer group"
                             >
                               <div className="flex items-center gap-2 min-w-0">
                                 <span
@@ -867,7 +953,7 @@ export const APWCompareDrawer: React.FC<APWCompareDrawerProps> = ({
                               <button
                                 type="button"
                                 onClick={handleVerifyUnlock}
-                                className="min-h-[36px] px-2.5 rounded-lg border border-zinc-200 dark:border-white/12 bg-zinc-50 dark:bg-zinc-900 hover:bg-zinc-950 hover:text-white dark:hover:bg-white dark:hover:text-zinc-950 text-[11px] font-semibold text-zinc-800 dark:text-zinc-200 transition-colors shrink-0 cursor-pointer"
+                                className="min-h-[44px] sm:min-h-[36px] px-2.5 rounded-lg border border-zinc-200 dark:border-white/12 bg-zinc-50 dark:bg-zinc-900 hover:bg-zinc-950 hover:text-white dark:hover:bg-white dark:hover:text-zinc-950 text-[11px] font-semibold text-zinc-800 dark:text-zinc-200 transition-colors shrink-0 cursor-pointer"
                               >
                                 Verify
                               </button>
@@ -903,7 +989,7 @@ export const APWCompareDrawer: React.FC<APWCompareDrawerProps> = ({
                               <button
                                 type="button"
                                 onClick={handleVerifyUnlock}
-                                className="min-h-[36px] px-2.5 rounded-lg border border-zinc-200 dark:border-white/12 bg-zinc-50 dark:bg-zinc-900 hover:bg-zinc-950 hover:text-white dark:hover:bg-white dark:hover:text-zinc-950 text-[11px] font-semibold text-zinc-800 dark:text-zinc-200 transition-colors cursor-pointer"
+                                className="min-h-[44px] sm:min-h-[36px] px-2.5 rounded-lg border border-zinc-200 dark:border-white/12 bg-zinc-50 dark:bg-zinc-900 hover:bg-zinc-950 hover:text-white dark:hover:bg-white dark:hover:text-zinc-950 text-[11px] font-semibold text-zinc-800 dark:text-zinc-200 transition-colors cursor-pointer"
                               >
                                 Verify
                               </button>

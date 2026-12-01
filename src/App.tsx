@@ -613,6 +613,7 @@ export default function App() {
 
         <APWHeader
           activeAthleteSlug={activeAthlete?.slug ?? null}
+          activeAthleteName={activeAthlete?.name ?? null}
           hasSpeedRuns={Boolean(activeAthlete && activeAthlete.speedRuns > 0)}
           hasSkillRuns={Boolean(activeAthlete && activeAthlete.skillRuns > 0)}
           hasSpeedSets={Boolean(activeAthlete?.setterStats && activeAthlete.setterStats.speedSets > 0)}
@@ -696,7 +697,10 @@ export default function App() {
       </div>
 
       {/* Global Command Palette Search Modal (Cmd+K / /) */}
-      <APWGlobalSearch onSelectAthlete={handleSelectAthlete} />
+      <APWGlobalSearch
+        onSelectAthlete={handleSelectAthlete}
+        onCompareAthlete={handleCompareAthlete}
+      />
 
       {/* Deep-linkable Profile Passport Modal */}
       <APWBaseModal
@@ -809,6 +813,17 @@ export default function App() {
                         : profileMatch?.section === "setters" && target.setterStats
                           ? "setters"
                           : undefined),
+                  )
+                }
+                onSwapComparison={(nextPrimary, nextOpponentSlug) =>
+                  openProfile(
+                    nextPrimary.slug,
+                    profileMatch?.section === "coaches" && nextPrimary.coaching
+                      ? "coaches"
+                      : profileMatch?.section === "setters" && nextPrimary.setterStats
+                        ? "setters"
+                        : getAthleteDefaultSection(nextPrimary),
+                    { openCompare: true, compareSlug: nextOpponentSlug },
                   )
                 }
               />

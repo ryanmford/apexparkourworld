@@ -21,9 +21,10 @@ import {
   buildGlobalOgSvg,
   buildSpotOgSvg,
   fetchMapboxSpotBackdropWithMeta,
-  fetchTwemojiFlagDataUri,
+  fetchTwemojiFlagWithMeta,
   getMapboxOgToken,
   pruneUnusedBackdropCacheFiles,
+  pruneUnusedFlagCacheFiles,
   renderSvgToPng,
 } from "../src/lib/apw-og.ts";
 import type { Athlete, ComputedAPWState } from "../src/types.ts";
@@ -209,10 +210,31 @@ async function run() {
         );
       }
       await fs.writeFile(path.join(DIST_DIR, "404.html"), fallbackHtml);
+
+      // Lightweight canonical redirect stub for legacy /home bookmarks on static hosts
+      const homeStubHtml = `<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="robots" content="noindex, follow" />
+    <link rel="canonical" href="${siteBaseUrl}/" />
+    <meta http-equiv="refresh" content="0;url=../" />
+    <title>Redirecting to APEX PARKOUR WORLD</title>
+    <script>window.location.replace("../" + window.location.search + window.location.hash);</script>
+  </head>
+  <body>
+    <p>Redirecting to <a href="../">APEX PARKOUR WORLD</a>...</p>
+  </body>
+</html>
+`;
+      const homeDir = path.join(DIST_DIR, view.routeDir);
+      await fs.mkdir(homeDir, { recursive: true });
+      await fs.writeFile(path.join(homeDir, "index.html"), homeStubHtml);
+    } else {
+      const dir = path.join(DIST_DIR, view.routeDir);
+      await fs.mkdir(dir, { recursive: true });
+      await fs.writeFile(path.join(dir, "index.html"), html);
     }
-    const dir = path.join(DIST_DIR, view.routeDir);
-    await fs.mkdir(dir, { recursive: true });
-    await fs.writeFile(path.join(dir, "index.html"), html);
   }
 
   // Pre-render all player, setter & coach profile pages + OG share cards
@@ -230,6 +252,26 @@ async function run() {
   }
 
   const flagCacheDir = path.join(ROOT, ".cache", "og-flags");
+  const assetsDirtyMarker = path.join(ROOT, ".cache", "og-assets.dirty");
+  await fs.rm(assetsDirtyMarker, { force: true }).catch(() => {});
+
+  const flagStats = {
+    cacheHits: 0,
+    fetched: 0,
+    failed: 0,
+  };
+  const activeFlagFilenames = new Set<string>();
+  const recordFlagResult = (res: Awaited<ReturnType<typeof fetchTwemojiFlagWithMeta>>) => {
+    if (res.cacheFilename) activeFlagFilenames.add(res.cacheFilename);
+    if (res.source === "disk" || res.source === "memory") {
+      flagStats.cacheHits++;
+    } else if (res.source === "network") {
+      flagStats.fetched++;
+    } else if (res.cacheFilename) {
+      flagStats.failed++;
+    }
+  };
+
   const courseClearerCounts = new Map<number, number>();
   for (const athlete of data.allAthletes) {
     if (athlete.courseIds) {
@@ -251,8 +293,11 @@ async function run() {
     const ogType: "player" | "setter" | "coach" =
       section === "coaches" ? "coach" : section === "setters" ? "setter" : "player";
     const ogFile = `${ogType}-${athlete.slug}.png`;
-    const flagDataUri = await fetchTwemojiFlagDataUri(athlete.flag, { cacheDir: flagCacheDir });
-    const png = renderSvgToPng(buildAthleteOgSvg(athlete, ogType, siteHost, { flagDataUri }));
+    const flagRes = await fetchTwemojiFlagWithMeta(athlete.flag, { cacheDir: flagCacheDir });
+    recordFlagResult(flagRes);
+    const png = renderSvgToPng(
+      buildAthleteOgSvg(athlete, ogType, siteHost, { flagDataUri: flagRes.dataUri }),
+    );
     await fs.writeFile(path.join(ogDir, ogFile), png);
 
     const imageUrl = `${siteBaseUrl}/og/${ogFile}`;
@@ -293,12 +338,13 @@ async function run() {
   await runWithConcurrency(data.spots, hasMapboxToken ? 6 : 12, async (spot) => {
     const ogFile = `spot-${spot.slug}.png`;
     let backdropDataUri: string | null = null;
-    const [backdropRes, flagDataUri] = await Promise.all([
+    const [backdropRes, flagRes] = await Promise.all([
       hasMapboxToken
         ? fetchMapboxSpotBackdropWithMeta(spot, { cacheDir: backdropCacheDir })
         : Promise.resolve(null),
-      fetchTwemojiFlagDataUri(spot.flag, { cacheDir: flagCacheDir }),
+      fetchTwemojiFlagWithMeta(spot.flag, { cacheDir: flagCacheDir }),
     ]);
+    recordFlagResult(flagRes);
     if (backdropRes) {
       backdropDataUri = backdropRes.dataUri;
       if (backdropRes.cacheFilename) {
@@ -316,7 +362,11 @@ async function run() {
     }
     const clearerCount = clearerCountBySpotId.get(spot.id) ?? 0;
     const png = renderSvgToPng(
-      buildSpotOgSvg(spot, siteHost, { backdropDataUri, flagDataUri, clearerCount }),
+      buildSpotOgSvg(spot, siteHost, {
+        backdropDataUri,
+        flagDataUri: flagRes.dataUri,
+        clearerCount,
+      }),
     );
     await fs.writeFile(path.join(ogDir, ogFile), png);
 
@@ -337,18 +387,33 @@ async function run() {
     await fs.writeFile(path.join(routeDir, "index.html"), html);
   });
 
+  const prunedFlags = await pruneUnusedFlagCacheFiles(flagCacheDir, activeFlagFilenames);
+  let prunedBackdrops = 0;
   if (hasMapboxToken) {
-    const pruned = await pruneUnusedBackdropCacheFiles(backdropCacheDir, activeBackdropFilenames);
-    if (backdropStats.fetched > 0 || pruned > 0) {
-      await fs.mkdir(path.dirname(backdropDirtyMarker), { recursive: true });
-      await fs.writeFile(
-        backdropDirtyMarker,
-        JSON.stringify({ fetched: backdropStats.fetched, pruned, at: new Date().toISOString() }),
-        "utf-8",
-      );
-    }
+    prunedBackdrops = await pruneUnusedBackdropCacheFiles(backdropCacheDir, activeBackdropFilenames);
     console.log(
-      `Mapbox OG backdrops: ${backdropStats.cacheHits} cache hits, ${backdropStats.fetched} fetched, ${pruned} pruned, ${backdropStats.failed} failed${backdropStats.authBlocked ? `, ${backdropStats.authBlocked} auth-blocked` : ""}`,
+      `Mapbox OG backdrops: ${backdropStats.cacheHits} cache hits, ${backdropStats.fetched} fetched, ${prunedBackdrops} pruned, ${backdropStats.failed} failed${backdropStats.authBlocked ? `, ${backdropStats.authBlocked} auth-blocked` : ""}`,
+    );
+  }
+  console.log(
+    `Twemoji OG flags: ${flagStats.cacheHits} cache hits, ${flagStats.fetched} fetched, ${prunedFlags} pruned, ${flagStats.failed} failed`,
+  );
+
+  if (
+    backdropStats.fetched > 0 ||
+    prunedBackdrops > 0 ||
+    flagStats.fetched > 0 ||
+    prunedFlags > 0
+  ) {
+    await fs.mkdir(path.dirname(assetsDirtyMarker), { recursive: true });
+    await fs.writeFile(
+      assetsDirtyMarker,
+      JSON.stringify({
+        backdrops: { fetched: backdropStats.fetched, pruned: prunedBackdrops },
+        flags: { fetched: flagStats.fetched, pruned: prunedFlags },
+        at: new Date().toISOString(),
+      }),
+      "utf-8",
     );
   }
 

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { ChevronDown, Map as MapIcon, Target } from "lucide-react";
+import { ChevronDown, Map as MapIcon, Plus, Target } from "lucide-react";
 import {
   PROGRESSION_LEVELS,
   buildLevelUpGoalPlan,
@@ -8,6 +8,7 @@ import {
   getNextLevelTarget,
   type CoachCertSummary,
 } from "../../../lib/apw-utils";
+import { useAppStore } from "../../../store/useAppStore";
 import { LevelMark } from "../../common/LevelMark";
 import type { Athlete, Track } from "../../../types";
 
@@ -29,16 +30,23 @@ export const PassportGoalPlanner: React.FC<PassportGoalPlannerProps> = ({
   isPinned,
   onViewOnMap,
 }) => {
-  const defaultTrack: PlannerTrack =
-    athlete.speedLevel >= athlete.skillLevel && athlete.speedLevel >= athlete.styleLevel
-      ? "speed"
-      : athlete.skillLevel >= athlete.styleLevel
-        ? "skill"
-        : athlete.styleLevel > 0
-          ? "style"
-          : coachSummary
-            ? "coaching"
-            : "speed";
+  const openSubmitModal = useAppStore((s) => s.openSubmitModal);
+
+  const defaultTrack: PlannerTrack = useMemo(() => {
+    const candidates: Array<{ track: Track; level: number; target: ReturnType<typeof getNextLevelTarget> }> = [
+      { track: "speed", level: athlete.speedLevel, target: getNextLevelTarget(athlete.speedLevel) },
+      { track: "skill", level: athlete.skillLevel, target: getNextLevelTarget(athlete.skillLevel) },
+      ...(athlete.styleLevel > 0
+        ? [{ track: "style" as const, level: athlete.styleLevel, target: getNextLevelTarget(athlete.styleLevel) }]
+        : []),
+    ];
+    const activeOpen = candidates
+      .filter((c) => c.level > 0 && !c.target.isMax)
+      .sort((a, b) => a.target.remaining - b.target.remaining || b.level - a.level);
+    if (activeOpen.length > 0) return activeOpen[0].track;
+    if (athlete.totalRuns === 0 && coachSummary) return "coaching";
+    return athlete.speedLevel >= athlete.skillLevel ? "speed" : "skill";
+  }, [athlete.skillLevel, athlete.speedLevel, athlete.styleLevel, athlete.totalRuns, coachSummary]);
 
   const [isExpanded, setIsExpanded] = useState(false);
   const [selectedTrack, setSelectedTrack] = useState<PlannerTrack>(defaultTrack);
@@ -46,6 +54,7 @@ export const PassportGoalPlanner: React.FC<PassportGoalPlannerProps> = ({
 
   useEffect(() => {
     setSelectedTrack(defaultTrack);
+    setSelectedTarget(0);
   }, [athlete.slug, defaultTrack]);
 
   const currentLevel =
@@ -130,7 +139,10 @@ export const PassportGoalPlanner: React.FC<PassportGoalPlannerProps> = ({
                 <button
                   key={tab.id}
                   type="button"
-                  onClick={() => setSelectedTrack(tab.id)}
+                  onClick={() => {
+                    setSelectedTrack(tab.id);
+                    setSelectedTarget(0);
+                  }}
                   className={cn(
                     "inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-[40px] px-3 rounded-xl text-xs font-semibold border transition-colors cursor-pointer",
                     active
@@ -171,6 +183,24 @@ export const PassportGoalPlanner: React.FC<PassportGoalPlannerProps> = ({
               <p className="text-xs text-zinc-600 dark:text-zinc-400">
                 Complete remaining curriculum modules across L1, Strength, Speed, and L2 to reach 100% per certification track.
               </p>
+              {remainingCoachPoints > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const nextTrack =
+                      coachSummary.inProgress[0]?.label || coachSummary.notStarted[0]?.label;
+                    openSubmitModal({
+                      category: "coaching",
+                      athleteName: isPinned ? athlete.name : undefined,
+                      targetName: nextTrack,
+                    });
+                  }}
+                  className="inline-flex items-center gap-2 min-h-[44px] px-3.5 rounded-xl bg-zinc-950 text-white dark:bg-white dark:text-zinc-950 text-xs font-semibold hover:opacity-90 transition-opacity cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Verify coaching progress</span>
+                </button>
+              )}
             </div>
           ) : availableTargets.length === 0 ? (
             <div className="rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#09090b] p-3.5 flex items-center justify-between gap-3">
@@ -264,6 +294,24 @@ export const PassportGoalPlanner: React.FC<PassportGoalPlannerProps> = ({
                           ? `Find uncleared ${selectedTrack === "speed" ? "Speed" : "Skill"} spots on map`
                           : `Explore ${selectedTrack === "speed" ? "Speed" : "Skill"} spots on map`}
                       </span>
+                    </button>
+                  </div>
+                )}
+
+                {selectedTrack === "style" && (
+                  <div className="pt-1">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        openSubmitModal({
+                          category: "style",
+                          athleteName: isPinned ? athlete.name : undefined,
+                        })
+                      }
+                      className="inline-flex items-center gap-2 min-h-[44px] px-3.5 rounded-xl bg-zinc-950 text-white dark:bg-white dark:text-zinc-950 text-xs font-semibold hover:opacity-90 transition-opacity cursor-pointer"
+                    >
+                      <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>Verify Style clip</span>
                     </button>
                   </div>
                 )}

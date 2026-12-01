@@ -1,6 +1,7 @@
 import React, { startTransition, useCallback, useDeferredValue, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
+  ArrowLeftRight,
   ArrowRight,
   Clock,
   Globe,
@@ -27,6 +28,7 @@ import {
   getEarnedPlayerLevels,
   getSearchShortcutLabel,
   normalizeForSearch,
+  rankSearchMatch,
   resolveCountryFlag,
 } from "../../lib/apw-utils";
 import { APWSearchInput } from "./APWSearchInput";
@@ -35,6 +37,7 @@ import type { Athlete, ProfileSection } from "../../types";
 
 interface APWGlobalSearchProps {
   onSelectAthlete: (athlete: Athlete, preferredSection?: ProfileSection) => void;
+  onCompareAthlete?: (athlete: Athlete, preferredSection?: ProfileSection) => void;
 }
 
 interface SearchItem {
@@ -60,13 +63,16 @@ interface SearchItem {
   actionIcon?: React.ComponentType<{ className?: string }>;
 }
 
-export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({ onSelectAthlete }) => {
+export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({
+  onSelectAthlete,
+  onCompareAthlete,
+}) => {
   const isOpen = useAppStore((s) => s.isSearchOpen);
   const setIsOpen = useAppStore((s) => s.setIsSearchOpen);
   const openSubmitModal = useAppStore((s) => s.openSubmitModal);
   const pinnedAthleteSlug = useAppStore((s) => s.pinnedAthleteSlug);
-  const recentSearchSlugs = useAppStore((s) => s.recentSearchSlugs);
-  const addRecentSearchSlug = useAppStore((s) => s.addRecentSearchSlug);
+  const recentSearches = useAppStore((s) => s.recentSearches);
+  const addRecentSearch = useAppStore((s) => s.addRecentSearch);
   const clearRecentSearches = useAppStore((s) => s.clearRecentSearches);
 
   const allAthletes = useDataStore((s) => s.allAthletes);
@@ -137,13 +143,19 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({ onSelectAthlet
 
   const selectAthlete = useCallback(
     (athlete: Athlete, preferredSection?: ProfileSection) => {
-      addRecentSearchSlug(athlete.slug);
+      addRecentSearch({ kind: "athlete", slug: athlete.slug });
       setIsOpen(false);
       setQuery("");
       onSelectAthlete(athlete, preferredSection || getAthleteDefaultSection(athlete));
     },
-    [addRecentSearchSlug, onSelectAthlete, setIsOpen],
+    [addRecentSearch, onSelectAthlete, setIsOpen],
   );
+
+  const spotBySlug = useMemo(() => {
+    const map = new Map<string, (typeof spots)[number]>();
+    for (const s of spots) map.set(s.slug, s);
+    return map;
+  }, [spots]);
 
   const indexedSpots = useMemo(
     () =>
@@ -270,18 +282,61 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({ onSelectAthlet
           athlete: pinned,
           section: getAthleteDefaultSection(pinned),
         });
+        list.push({
+          key: `pinned-map-uncleared-${pinned.slug}`,
+          group: "Pinned",
+          actionLabel: "My Uncleared Spots on Map",
+          actionMeta: `Filter map to spots ${pinned.name} hasn't logged yet`,
+          actionIcon: MapPin,
+          actionRun: () => {
+            handleClose();
+            startTransition(() => navigate("/map?cleared=uncleared"));
+          },
+        });
+        if (onCompareAthlete) {
+          list.push({
+            key: `pinned-compare-${pinned.slug}`,
+            group: "Pinned",
+            actionLabel: "Compare My Stats",
+            actionMeta: `Open ${pinned.name} in Side-by-Side Compare`,
+            actionIcon: ArrowLeftRight,
+            actionRun: () => {
+              handleClose();
+              onCompareAthlete(pinned, getAthleteDefaultSection(pinned));
+            },
+          });
+        }
       }
 
-      for (const slug of recentSearchSlugs) {
-        if (slug === pinnedAthleteSlug) continue;
-        const recent = bySlug[slug];
-        if (!recent) continue;
-        list.push({
-          key: `recent-${recent.slug}`,
-          group: "Recent",
-          athlete: recent,
-          section: getAthleteDefaultSection(recent),
-        });
+      for (const recentEntry of recentSearches) {
+        if (recentEntry.kind === "athlete") {
+          if (recentEntry.slug === pinnedAthleteSlug) continue;
+          const recent = bySlug[recentEntry.slug];
+          if (!recent) continue;
+          list.push({
+            key: `recent-athlete-${recent.slug}`,
+            group: "Recent",
+            athlete: recent,
+            section: getAthleteDefaultSection(recent),
+          });
+        } else {
+          const spot = spotBySlug.get(recentEntry.slug);
+          if (!spot) continue;
+          const loc = [spot.city, spot.country].filter(Boolean).join(", ");
+          const trackLabel = spot.track === "speed" ? "Speed" : "Skill";
+          list.push({
+            key: `recent-spot-${spot.slug}`,
+            group: "Recent",
+            actionLabel: spot.name,
+            actionMeta: `${trackLabel}${loc ? ` · ${loc}` : ""}`,
+            actionIcon: MapPin,
+            actionRun: () => {
+              addRecentSearch({ kind: "spot", slug: spot.slug });
+              handleClose();
+              navigate(`/map/${encodeURIComponent(spot.slug)}`);
+            },
+          });
+        }
       }
 
       const quickJumps: SearchItem[] = [
@@ -529,6 +584,7 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({ onSelectAthlet
               actionMeta: `${trackLabel}${loc ? ` · ${loc}` : ""}`,
               actionIcon: MapPin,
               actionRun: () => {
+                addRecentSearch({ kind: "spot", slug: spot.slug });
                 handleClose();
                 navigate(`/map/${encodeURIComponent(spot.slug)}`);
               },
@@ -595,9 +651,8 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({ onSelectAthlet
     const rankSort = (a: SearchItem, b: SearchItem) => {
       const aa = a.athlete!;
       const bb = b.athlete!;
-      const aStarts = aa.name.toLowerCase().startsWith(norm) ? 1 : 0;
-      const bStarts = bb.name.toLowerCase().startsWith(norm) ? 1 : 0;
-      if (aStarts !== bStarts) return bStarts - aStarts;
+      const rankDiff = rankSearchMatch(aa.name, norm) - rankSearchMatch(bb.name, norm);
+      if (rankDiff !== 0) return rankDiff;
       return (
         bb.totalRuns +
         (bb.setterStats?.totalSets || 0) * 5 +
@@ -613,9 +668,8 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({ onSelectAthlet
     const setterRankSort = (a: SearchItem, b: SearchItem) => {
       const aa = a.athlete!;
       const bb = b.athlete!;
-      const aStarts = aa.name.toLowerCase().startsWith(norm) ? 1 : 0;
-      const bStarts = bb.name.toLowerCase().startsWith(norm) ? 1 : 0;
-      if (aStarts !== bStarts) return bStarts - aStarts;
+      const rankDiff = rankSearchMatch(aa.name, norm) - rankSearchMatch(bb.name, norm);
+      if (rankDiff !== 0) return rankDiff;
       return (bb.setterStats?.totalSets || 0) - (aa.setterStats?.totalSets || 0) || rankSort(a, b);
     };
 
@@ -670,6 +724,7 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({ onSelectAthlet
       ...courseMatches.sort(rankSort).slice(0, 4),
     ];
   }, [
+    addRecentSearch,
     allAthletes,
     bySlug,
     courseIndex,
@@ -678,10 +733,12 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({ onSelectAthlet
     handleClose,
     indexedLocations,
     navigate,
+    onCompareAthlete,
     openSubmitModal,
     pinnedAthleteSlug,
-    recentSearchSlugs,
+    recentSearches,
     selectAthlete,
+    spotBySlug,
     indexedSpots,
     indexedUnmappedCourses,
   ]);
@@ -698,6 +755,20 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({ onSelectAthlet
       optionRefs.current[activeIndex]?.scrollIntoView({ block: "nearest" });
     }
   }, [activeIndex]);
+
+  // Debounced prefetch of the keyboard-highlighted athlete so pressing Enter feels instant
+  useEffect(() => {
+    if (!isOpen || activeIndex < 0) return;
+    const activeSlug = items[activeIndex]?.athlete?.slug;
+    if (!activeSlug) return;
+    const timer = window.setTimeout(() => {
+      prefetchAthleteDetail(activeSlug);
+    }, 120);
+    return () => {
+      window.clearTimeout(timer);
+      cancelPrefetchAthleteDetail(activeSlug);
+    };
+  }, [activeIndex, isOpen, items]);
 
   const executeItem = useCallback(
     (item: SearchItem) => {

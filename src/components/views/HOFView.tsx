@@ -484,13 +484,48 @@ export const HOFView: React.FC<HOFViewProps> = ({ onSelectAthlete }) => {
 
   return (
     <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8 sm:py-12 space-y-8">
-      <div className="space-y-2 max-w-2xl">
-        <h1 className="font-display text-2xl sm:text-4xl font-bold tracking-tight text-zinc-950 dark:text-white">
-          Hall of Fame
-        </h1>
-        <p className="text-sm sm:text-base text-zinc-600 dark:text-zinc-400">
-          Cross-discipline progression records across Speed, Skill, Style, Course Setters, Coaching, video proofs, and global travel.
-        </p>
+      <div className="space-y-4">
+        <div className="space-y-2 max-w-2xl">
+          <h1 className="font-display text-2xl sm:text-4xl font-bold tracking-tight text-zinc-950 dark:text-white">
+            Hall of Fame
+          </h1>
+          <p className="text-sm sm:text-base text-zinc-600 dark:text-zinc-400">
+            Cross-discipline progression records across Speed, Skill, Style, Course Setters, Coaching, video proofs, and global travel.
+          </p>
+        </div>
+
+        {!isLoading && allAthletes.length > 0 && boards.length > 1 && (
+          <nav
+            aria-label="Jump to Hall of Fame board"
+            className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1 -mx-1 px-1"
+          >
+            {boards.map((board) => (
+              <button
+                key={board.id}
+                type="button"
+                onClick={() => {
+                  const target = document.getElementById(board.id);
+                  if (target) {
+                    scrollIntoViewSmooth(target, { block: "start" });
+                  }
+                  if (typeof window !== "undefined") {
+                    window.history.replaceState(null, "", `#${board.id}`);
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-[36px] px-3 rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#09090b] hover:border-zinc-400 dark:hover:border-white/25 hover:bg-zinc-50 dark:hover:bg-white/[0.05] text-xs font-medium text-zinc-700 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+              >
+                {board.isFoundations ? (
+                  <FoundationsMark size="xs" />
+                ) : board.isEther ? (
+                  <LevelMark level={100} size="xs" />
+                ) : board.icon ? (
+                  <board.icon className={cn("w-3.5 h-3.5 shrink-0", board.iconColor)} />
+                ) : null}
+                <span>{board.title}</span>
+              </button>
+            ))}
+          </nav>
+        )}
       </div>
 
       {hasError && allAthletes.length === 0 ? (

@@ -5,6 +5,7 @@ import type { Athlete, RunLog } from "../../types";
 interface APWActivityChartProps {
   runs: RunLog[];
   foundations?: Athlete["foundations"];
+  onInspectMonth?: (monthKey: string) => void;
 }
 
 interface MonthBucket {
@@ -19,7 +20,11 @@ interface MonthBucket {
   total: number;
 }
 
-export const APWActivityChart: React.FC<APWActivityChartProps> = ({ runs, foundations }) => {
+export const APWActivityChart: React.FC<APWActivityChartProps> = ({
+  runs,
+  foundations,
+  onInspectMonth,
+}) => {
   const { buckets, activeMonthCount } = useMemo<{
     buckets: MonthBucket[];
     activeMonthCount: number;
@@ -163,26 +168,37 @@ export const APWActivityChart: React.FC<APWActivityChartProps> = ({ runs, founda
           </div>
         </div>
 
-        <div className="h-5 flex items-center text-xs tabular-nums whitespace-nowrap overflow-x-auto no-scrollbar">
+        <div className="min-h-6 flex items-center justify-between gap-2 text-xs tabular-nums">
           {activeBucket ? (
-            <div className="flex items-center gap-2 text-zinc-700 dark:text-zinc-200">
-              <span className="font-bold">{activeBucket.label}:</span>
-              <span>
-                {activeBucket.total} {activeBucket.total === 1 ? "clip" : "clips"}
-              </span>
-              {activeBucket.speed > 0 && (
-                <span className="text-blue-600 dark:text-blue-400">{activeBucket.speed} Spd</span>
-              )}
-              {activeBucket.skill > 0 && (
-                <span className="text-purple-600 dark:text-purple-400">{activeBucket.skill} Skl</span>
-              )}
-              {activeBucket.style > 0 && (
-                <span className="text-orange-600 dark:text-orange-400">{activeBucket.style} Stl</span>
-              )}
-              {activeBucket.foundations > 0 && (
-                <span className="text-emerald-600 dark:text-emerald-400">
-                  {activeBucket.foundations} Fnd
+            <div className="flex items-center justify-between gap-2 w-full min-w-0">
+              <div className="flex items-center gap-2 text-zinc-700 dark:text-zinc-200 whitespace-nowrap overflow-x-auto no-scrollbar">
+                <span className="font-bold">{activeBucket.label}:</span>
+                <span>
+                  {activeBucket.total} {activeBucket.total === 1 ? "clip" : "clips"}
                 </span>
+                {activeBucket.speed > 0 && (
+                  <span className="text-blue-600 dark:text-blue-400">{activeBucket.speed} Spd</span>
+                )}
+                {activeBucket.skill > 0 && (
+                  <span className="text-purple-600 dark:text-purple-400">{activeBucket.skill} Skl</span>
+                )}
+                {activeBucket.style > 0 && (
+                  <span className="text-orange-600 dark:text-orange-400">{activeBucket.style} Stl</span>
+                )}
+                {activeBucket.foundations > 0 && (
+                  <span className="text-emerald-600 dark:text-emerald-400">
+                    {activeBucket.foundations} Fnd
+                  </span>
+                )}
+              </div>
+              {pinnedKey === activeBucket.key && activeBucket.total > 0 && onInspectMonth && (
+                <button
+                  type="button"
+                  onClick={() => onInspectMonth(activeBucket.key)}
+                  className="inline-flex items-center min-h-[44px] -my-3 px-2 -mr-2 rounded-lg text-xs font-semibold text-zinc-950 dark:text-white hover:bg-zinc-200/70 dark:hover:bg-white/10 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  View clips →
+                </button>
               )}
             </div>
           ) : (

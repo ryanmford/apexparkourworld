@@ -23,6 +23,7 @@ import {
   doesRunMatchSpot,
   getNextLevelTarget,
   isSafeHttpUrl,
+  shareOrCopyUrl,
 } from "../../../lib/apw-utils";
 import {
   cancelPrefetchAthleteDetail,
@@ -174,8 +175,12 @@ export const SpotInspectorDrawer: React.FC<SpotInspectorDrawerProps> = ({
 
   const handleCopyShareLink = async () => {
     const url = buildSpotShareUrl(spot);
-    const ok = await copyTextWithFallback(url);
-    if (ok) {
+    const outcome = await shareOrCopyUrl({
+      title: `${spot.name} — APEX PARKOUR WORLD`,
+      text: spotLocationLabel ? `${spot.name} (${spotLocationLabel})` : spot.name,
+      url,
+    });
+    if (outcome === "copied" || outcome === "shared") {
       setCopiedShare(true);
       if (copyShareTimerRef.current !== null) window.clearTimeout(copyShareTimerRef.current);
       copyShareTimerRef.current = window.setTimeout(() => setCopiedShare(false), 1800);

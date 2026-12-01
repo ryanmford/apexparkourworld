@@ -46,6 +46,7 @@ interface PlayerPassportProps {
     cleared?: "cleared" | "uncleared";
   }) => void;
   onSelectAthlete: (athlete: Athlete, preferredSection?: ProfileSection) => void;
+  onSwapComparison?: (nextPrimary: Athlete, nextOpponentSlug: string) => void;
 }
 
 export const PlayerPassport: React.FC<PlayerPassportProps> = ({
@@ -56,6 +57,7 @@ export const PlayerPassport: React.FC<PlayerPassportProps> = ({
   onRetryDetail,
   onViewOnMap,
   onSelectAthlete,
+  onSwapComparison,
 }) => {
   const openVideo = useAppStore((s) => s.openVideo);
   const pinnedAthleteSlug = useAppStore((s) => s.pinnedAthleteSlug);
@@ -140,10 +142,15 @@ export const PlayerPassport: React.FC<PlayerPassportProps> = ({
 
   const urlCompareSlug = searchParams.get("compare");
 
-  // Hydrate shareable ?compare=<slug> deep link
+  // Hydrate shareable ?compare=<slug> (or ?compare=open) deep link
   useEffect(() => {
-    if (urlCompareSlug && urlCompareSlug !== athlete.slug) {
-      setCompareOpponentSlug(urlCompareSlug.toLowerCase());
+    if (!urlCompareSlug) return;
+    const normalizedCompare = urlCompareSlug.trim().toLowerCase();
+    if (normalizedCompare === "open") {
+      setCompareOpponentSlug(null);
+      setIsCompareOpen(true);
+    } else if (normalizedCompare !== athlete.slug) {
+      setCompareOpponentSlug(normalizedCompare);
       setIsCompareOpen(true);
     }
   }, [urlCompareSlug, athlete.slug, setCompareOpponentSlug, setIsCompareOpen]);
@@ -258,6 +265,26 @@ export const PlayerPassport: React.FC<PlayerPassportProps> = ({
     });
   };
 
+  const handleInspectMonth = (monthKey: string) => {
+    if (!hasClips) return;
+    setUiTab("clips");
+    setLocationFilter(null);
+    setRunQuery(monthKey);
+    setProofOnly(false);
+    setVisibleRunsCount(RUNS_PAGE_SIZE);
+    startTransition(() => {
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          next.set("tab", "clips");
+          next.delete("track");
+          return next;
+        },
+        { replace: true, preventScrollReset: true, state: location.state },
+      );
+    });
+  };
+
   const handleInspectLocation = (filter: LocationFilter) => {
     if (filter.source === "sets" || !hasClips) {
       if (hasSets) {
@@ -314,6 +341,7 @@ export const PlayerPassport: React.FC<PlayerPassportProps> = ({
         preferCoachReadout={preferCoachReadout}
         preferSetterReadout={preferSetterReadout}
         onSelectTab={(tab) => setActiveTab(tab)}
+        onInspectTrack={hasClips ? handleInspectTrack : undefined}
         onViewOnMap={onViewOnMap}
       />
 
@@ -322,6 +350,7 @@ export const PlayerPassport: React.FC<PlayerPassportProps> = ({
         athlete={athlete}
         section={section}
         onViewOnMap={onViewOnMap}
+        onSwapComparison={onSwapComparison}
         onSelectOpponentProfile={(opp) => {
           setIsCompareOpen(false);
           onSelectAthlete(
@@ -389,6 +418,7 @@ export const PlayerPassport: React.FC<PlayerPassportProps> = ({
             onRetryDetail={onRetryDetail}
             onSelectTab={(tab) => setActiveTab(tab)}
             onInspectTrack={handleInspectTrack}
+            onInspectMonth={hasClips ? handleInspectMonth : undefined}
             onInspectLocation={handleInspectLocation}
             onViewOnMap={onViewOnMap}
           />

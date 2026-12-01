@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useRef } from "react";
 import { ChevronDown, Crosshair, SlidersHorizontal, X } from "lucide-react";
 import {
   PROGRESSION_LEVELS,
@@ -123,6 +123,19 @@ export const LeaderboardToolbar: React.FC<LeaderboardToolbarProps> = ({
     { id: "setters", label: "Setters", count: settersCount },
     { id: "coaches", label: "Coaches", count: coachesCount },
   ];
+  const roleTabRefs = useRef<Array<HTMLButtonElement | null>>([]);
+
+  const handleRoleTabKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>, idx: number) => {
+    let nextIndex: number | null = null;
+    if (e.key === "ArrowRight") nextIndex = (idx + 1) % modeTabs.length;
+    else if (e.key === "ArrowLeft") nextIndex = (idx - 1 + modeTabs.length) % modeTabs.length;
+    else if (e.key === "Home") nextIndex = 0;
+    else if (e.key === "End") nextIndex = modeTabs.length - 1;
+    if (nextIndex === null) return;
+    e.preventDefault();
+    onModeChange(modeTabs[nextIndex].id);
+    roleTabRefs.current[nextIndex]?.focus();
+  };
 
   return (
     <div
@@ -179,14 +192,19 @@ export const LeaderboardToolbar: React.FC<LeaderboardToolbarProps> = ({
           aria-label="Leaderboard roles"
           className="inline-flex bg-zinc-100 dark:bg-zinc-900/80 border border-zinc-200 dark:border-white/10 rounded-xl p-1 w-full sm:w-auto"
         >
-          {modeTabs.map((tab) => {
+          {modeTabs.map((tab, idx) => {
             const active = mode === tab.id;
             return (
               <button
                 key={tab.id}
+                ref={(el) => {
+                  roleTabRefs.current[idx] = el;
+                }}
                 type="button"
                 role="tab"
                 aria-selected={active}
+                tabIndex={active ? 0 : -1}
+                onKeyDown={(e) => handleRoleTabKeyDown(e, idx)}
                 onClick={() => onModeChange(tab.id)}
                 className={cn(
                   "flex-1 sm:flex-initial min-h-[44px] sm:min-h-[38px] px-3 sm:px-4 text-xs font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap inline-flex items-center justify-center gap-1.5",

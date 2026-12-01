@@ -95,9 +95,15 @@ function truncateText(str: string, maxLen: number): string {
   return `${str.slice(0, Math.max(0, maxLen - 1)).trimEnd()}...`;
 }
 
+export interface TwemojiFlagFetchResult {
+  dataUri: string | null;
+  source: "memory" | "disk" | "network" | "none";
+  cacheFilename: string | null;
+}
+
 const MAX_FLAG_CACHE = 300;
 const twemojiFlagCache = new Map<string, string | null>();
-const inflightFlagFetches = new Map<string, Promise<string | null>>();
+const inflightFlagFetches = new Map<string, Promise<TwemojiFlagFetchResult>>();
 
 export function resetTwemojiFlagCacheForTests(): void {
   twemojiFlagCache.clear();
@@ -149,26 +155,30 @@ function isValidTwemojiSvgPayload(text: string): boolean {
   return true;
 }
 
-export async function fetchTwemojiFlagDataUri(
+export async function fetchTwemojiFlagWithMeta(
   flagEmoji?: string | null,
   options?: { cacheDir?: string; timeoutMs?: number; fetchImpl?: typeof fetch },
-): Promise<string | null> {
+): Promise<TwemojiFlagFetchResult> {
   const codepoint = emojiToTwemojiCodepoint(flagEmoji);
-  if (!codepoint) return null;
+  if (!codepoint) return { dataUri: null, source: "none", cacheFilename: null };
 
+  const filename = `${codepoint}.svg`;
   const cacheKey = `${options?.cacheDir || ""}:${codepoint}`;
   if (twemojiFlagCache.has(cacheKey)) {
     const cached = twemojiFlagCache.get(cacheKey) ?? null;
     twemojiFlagCache.delete(cacheKey);
     twemojiFlagCache.set(cacheKey, cached);
-    return cached;
+    return {
+      dataUri: cached,
+      source: cached ? "memory" : "none",
+      cacheFilename: filename,
+    };
   }
 
   const inflight = inflightFlagFetches.get(cacheKey);
   if (inflight) return inflight;
 
-  const task = (async (): Promise<string | null> => {
-    const filename = `${codepoint}.svg`;
+  const task = (async (): Promise<TwemojiFlagFetchResult> => {
     if (options?.cacheDir) {
       const diskPath = resolveSafeCachePath(options.cacheDir, filename);
       if (diskPath) {
@@ -181,7 +191,7 @@ export async function fetchTwemojiFlagDataUri(
               if (oldest !== undefined) twemojiFlagCache.delete(oldest);
             }
             twemojiFlagCache.set(cacheKey, dataUri);
-            return dataUri;
+            return { dataUri, source: "disk", cacheFilename: filename };
           }
         } catch {
           // Cache miss — fall through to CDN fetch
@@ -195,9 +205,11 @@ export async function fetchTwemojiFlagDataUri(
     try {
       const url = `https://cdn.jsdelivr.net/gh/twitter/twemoji@14.0.2/assets/svg/${codepoint}.svg`;
       const res = await fetchFn(url, { signal: controller.signal });
-      if (!res.ok) return null;
+      if (!res.ok) return { dataUri: null, source: "none", cacheFilename: filename };
       const svgText = await res.text();
-      if (!isValidTwemojiSvgPayload(svgText)) return null;
+      if (!isValidTwemojiSvgPayload(svgText)) {
+        return { dataUri: null, source: "none", cacheFilename: filename };
+      }
 
       const dataUri = `data:image/svg+xml;base64,${Buffer.from(svgText, "utf-8").toString("base64")}`;
       if (twemojiFlagCache.size >= MAX_FLAG_CACHE) {
@@ -219,9 +231,9 @@ export async function fetchTwemojiFlagDataUri(
           }
         }
       }
-      return dataUri;
+      return { dataUri, source: "network", cacheFilename: filename };
     } catch {
-      return null;
+      return { dataUri: null, source: "none", cacheFilename: filename };
     } finally {
       clearTimeout(timer);
     }
@@ -232,6 +244,39 @@ export async function fetchTwemojiFlagDataUri(
     return await task;
   } finally {
     inflightFlagFetches.delete(cacheKey);
+  }
+}
+
+export async function fetchTwemojiFlagDataUri(
+  flagEmoji?: string | null,
+  options?: { cacheDir?: string; timeoutMs?: number; fetchImpl?: typeof fetch },
+): Promise<string | null> {
+  const res = await fetchTwemojiFlagWithMeta(flagEmoji, options);
+  return res.dataUri;
+}
+
+export async function pruneUnusedFlagCacheFiles(
+  cacheDir: string,
+  keepFilenames: ReadonlySet<string>,
+): Promise<number> {
+  try {
+    const entries = await fs.promises.readdir(cacheDir);
+    let pruned = 0;
+    for (const entry of entries) {
+      if (!entry.endsWith(".svg") && !entry.endsWith(".tmp")) continue;
+      if (keepFilenames.has(entry)) continue;
+      const safePath = resolveSafeCachePath(cacheDir, entry);
+      if (!safePath) continue;
+      try {
+        await fs.promises.unlink(safePath);
+        pruned += 1;
+      } catch {
+        // Ignore individual deletion failures
+      }
+    }
+    return pruned;
+  } catch {
+    return 0;
   }
 }
 

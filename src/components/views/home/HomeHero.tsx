@@ -1,6 +1,7 @@
 import React from "react";
 import { ArrowRight, ArrowUpRight, Globe, HelpCircle, Users } from "lucide-react";
 import { CONFIG, buildSisterAppUrl } from "../../../lib/apw-utils";
+import { preloadRouteChunk } from "../../../lib/route-preload";
 import type { KpiStats, ThemeMode } from "../../../types";
 
 interface HomeHeroProps {
@@ -77,6 +78,9 @@ export const HomeHero: React.FC<HomeHeroProps> = ({
             <button
               type="button"
               onClick={onExploreLeaderboards}
+              onPointerEnter={() => preloadRouteChunk("rankings")}
+              onTouchStart={() => preloadRouteChunk("rankings")}
+              onFocus={() => preloadRouteChunk("rankings")}
               className="inline-flex items-center gap-2 min-h-[44px] px-5 py-2.5 rounded-xl bg-zinc-950 text-white dark:bg-white dark:text-zinc-950 text-sm font-semibold hover:opacity-90 active:scale-[0.98] transition-all cursor-pointer"
             >
               <Users className="w-4 h-4" aria-hidden="true" />
@@ -87,6 +91,9 @@ export const HomeHero: React.FC<HomeHeroProps> = ({
             <button
               type="button"
               onClick={onExploreMap}
+              onPointerEnter={() => preloadRouteChunk("map")}
+              onTouchStart={() => preloadRouteChunk("map")}
+              onFocus={() => preloadRouteChunk("map")}
               className="inline-flex items-center gap-2 min-h-[44px] px-4 py-2.5 rounded-xl border border-zinc-200 dark:border-white/12 bg-zinc-50/90 dark:bg-[#0b0b0e] text-zinc-800 dark:text-zinc-200 text-sm font-medium hover:bg-zinc-100 dark:hover:bg-white/[0.06] active:scale-[0.98] transition-all cursor-pointer"
             >
               <Globe className="w-4 h-4" aria-hidden="true" />
@@ -96,6 +103,9 @@ export const HomeHero: React.FC<HomeHeroProps> = ({
             <button
               type="button"
               onClick={onOpenOnboarding}
+              onPointerEnter={() => preloadRouteChunk("onboarding")}
+              onTouchStart={() => preloadRouteChunk("onboarding")}
+              onFocus={() => preloadRouteChunk("onboarding")}
               className="inline-flex items-center gap-1.5 min-h-[44px] px-3 py-2 text-zinc-500 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white text-sm font-medium transition-colors cursor-pointer"
             >
               <HelpCircle className="w-4 h-4" aria-hidden="true" />

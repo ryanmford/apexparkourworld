@@ -1,16 +1,23 @@
 import React, { useMemo } from "react";
-import { ArrowLeftRight, ArrowUpRight, MapPin, Pin, X } from "lucide-react";
+import { useNavigate } from "react-router-dom";
+import { ArrowLeftRight, ArrowUpRight, MapPin, Navigation, Pin, Plus, X } from "lucide-react";
 import { cancelPrefetchAthleteDetail, prefetchAthleteDetail } from "../../../hooks/useAPWData";
+import { useAppStore } from "../../../store/useAppStore";
+import { useDataStore } from "../../../store/useDataStore";
 import {
   cn,
+  doesRunMatchSpot,
   formatCoachCredentials,
   getAthleteDefaultSection,
   getAthleteTotalClips,
+  getCollidingSpotNameKeys,
   getEarnedPlayerLevels,
   getNextLevelTarget,
+  normalizeSpotKey,
 } from "../../../lib/apw-utils";
+import { formatDistance, haversineKm } from "../map/map-utils";
 import { LevelMark, FoundationsMark } from "../../common/LevelMark";
-import type { Athlete, ProfileSection } from "../../../types";
+import type { Athlete, ProfileSection, SpotRecord } from "../../../types";
 
 interface HomePinnedCardProps {
   athlete: Athlete;
@@ -27,6 +34,11 @@ export const HomePinnedCard: React.FC<HomePinnedCardProps> = ({
   onFindSpots,
   onUnpin,
 }) => {
+  const navigate = useNavigate();
+  const userLocation = useAppStore((s) => s.userLocation);
+  const openSubmitModal = useAppStore((s) => s.openSubmitModal);
+  const spots = useDataStore((s) => s.spots);
+
   const nextTrack = useMemo(() => {
     if (athlete.totalRuns === 0) return null;
     const candidates: Array<{
@@ -55,6 +67,55 @@ export const HomePinnedCard: React.FC<HomePinnedCardProps> = ({
 
   const mapSpotTrack: "speed" | "skill" | null =
     nextTrack?.key === "speed" || nextTrack?.key === "skill" ? nextTrack.key : null;
+
+  const nearestUncleared = useMemo<{ spot: SpotRecord; distanceKm: number } | null>(() => {
+    if (!userLocation || spots.length === 0) return null;
+
+    const clearedIds = new Set<string>();
+    if (athlete.runs.length > 0) {
+      const collidingKeys = getCollidingSpotNameKeys(spots);
+      const runsByTrackAndKey = new Map<string, Athlete["runs"]>();
+      for (const run of athlete.runs) {
+        if (run.track !== "speed" && run.track !== "skill") continue;
+        const key = `${run.track}:${normalizeSpotKey(run.course)}`;
+        const bucket = runsByTrackAndKey.get(key);
+        if (bucket) bucket.push(run);
+        else runsByTrackAndKey.set(key, [run]);
+      }
+      for (const spot of spots) {
+        const bucket = runsByTrackAndKey.get(`${spot.track}:${normalizeSpotKey(spot.name)}`);
+        if (bucket && bucket.some((run) => doesRunMatchSpot(run, spot, collidingKeys))) {
+          clearedIds.add(spot.id);
+        }
+      }
+    } else if (athlete.courseIds && athlete.courseIds.length > 0) {
+      const courseIdSet = new Set<number>(athlete.courseIds);
+      for (const spot of spots) {
+        if (typeof spot.courseId === "number" && courseIdSet.has(spot.courseId)) {
+          clearedIds.add(spot.id);
+        }
+      }
+    }
+
+    const userCoords = { lat: userLocation.lat, lng: userLocation.lng };
+    let bestPreferred: { spot: SpotRecord; distanceKm: number } | null = null;
+    let bestAny: { spot: SpotRecord; distanceKm: number } | null = null;
+
+    for (const spot of spots) {
+      if (clearedIds.has(spot.id)) continue;
+      const dist = haversineKm(userCoords, { lat: spot.lat, lng: spot.lng });
+      if (!bestAny || dist < bestAny.distanceKm) {
+        bestAny = { spot, distanceKm: dist };
+      }
+      if (mapSpotTrack && spot.track === mapSpotTrack) {
+        if (!bestPreferred || dist < bestPreferred.distanceKm) {
+          bestPreferred = { spot, distanceKm: dist };
+        }
+      }
+    }
+
+    return bestPreferred || bestAny;
+  }, [athlete, mapSpotTrack, spots, userLocation]);
 
   const earnedLevels = getEarnedPlayerLevels(athlete);
   const totalClips = getAthleteTotalClips(athlete);
@@ -166,7 +227,29 @@ export const HomePinnedCard: React.FC<HomePinnedCardProps> = ({
         </button>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
-          {onFindSpots && mapSpotTrack && (
+          {nearestUncleared && (
+            <button
+              type="button"
+              onClick={() => navigate(`/map/${encodeURIComponent(nearestUncleared.spot.slug)}`)}
+              title={`Open nearest uncleared spot: ${nearestUncleared.spot.name}`}
+              className="relative z-10 inline-flex items-center gap-1.5 min-h-[44px] max-w-[240px] px-3.5 rounded-xl border border-zinc-300 dark:border-white/15 bg-white/80 dark:bg-white/[0.04] hover:bg-zinc-100 dark:hover:bg-white/10 active:scale-[0.98] text-xs font-medium text-zinc-800 dark:text-zinc-200 transition-all cursor-pointer"
+            >
+              <Navigation
+                className={cn(
+                  "w-3.5 h-3.5 shrink-0",
+                  nearestUncleared.spot.track === "speed"
+                    ? "text-blue-600 dark:text-blue-400"
+                    : "text-purple-600 dark:text-purple-400",
+                )}
+                aria-hidden="true"
+              />
+              <span className="truncate">{nearestUncleared.spot.name}</span>
+              <span className="font-mono text-[11px] tabular-nums text-zinc-500 dark:text-zinc-400 shrink-0">
+                {formatDistance(nearestUncleared.distanceKm)}
+              </span>
+            </button>
+          )}
+          {!nearestUncleared && onFindSpots && mapSpotTrack && (
             <button
               type="button"
               onClick={() => onFindSpots(mapSpotTrack)}
@@ -185,6 +268,22 @@ export const HomePinnedCard: React.FC<HomePinnedCardProps> = ({
               <span>Find spots</span>
             </button>
           )}
+          {nextTrack?.key === "style" && (
+            <button
+              type="button"
+              onClick={() =>
+                openSubmitModal({
+                  category: "style",
+                  athleteName: athlete.name,
+                })
+              }
+              title="Submit a Style clip for verification"
+              className="relative z-10 inline-flex items-center gap-1.5 min-h-[44px] px-3.5 rounded-xl border border-orange-500/35 bg-orange-500/[0.08] hover:bg-orange-500/[0.14] active:scale-[0.98] text-xs font-medium text-orange-700 dark:text-orange-300 transition-all cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Verify Style</span>
+            </button>
+          )}
           {onCompareAthlete && (
             <button
               type="button"
@@ -195,19 +294,13 @@ export const HomePinnedCard: React.FC<HomePinnedCardProps> = ({
               <span>Compare</span>
             </button>
           )}
-          <button
-            type="button"
-            onMouseEnter={() => prefetchAthleteDetail(athlete.slug)}
-            onMouseLeave={() => cancelPrefetchAthleteDetail(athlete.slug)}
-            onClick={() => onSelectAthlete(athlete, defaultSection)}
-            className="relative z-10 group inline-flex items-center gap-1.5 min-h-[44px] px-4 rounded-xl bg-zinc-950 text-white dark:bg-white dark:text-zinc-950 text-xs font-semibold hover:opacity-90 active:scale-[0.98] transition-all cursor-pointer"
+          <span
+            aria-hidden="true"
+            className="pointer-events-none inline-flex items-center gap-1.5 min-h-[44px] px-4 rounded-xl bg-zinc-950 text-white dark:bg-white dark:text-zinc-950 text-xs font-semibold"
           >
             <span>Passport</span>
-            <ArrowUpRight
-              className="w-4 h-4 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5"
-              aria-hidden="true"
-            />
-          </button>
+            <ArrowUpRight className="w-4 h-4" />
+          </span>
           {onUnpin && (
             <button
               type="button"

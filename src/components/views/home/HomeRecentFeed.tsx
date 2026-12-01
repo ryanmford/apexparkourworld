@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useMemo, useState } from "react";
 import { MapPin } from "lucide-react";
 import { cancelPrefetchAthleteDetail, prefetchAthleteDetail } from "../../../hooks/useAPWData";
 import {
@@ -31,6 +31,16 @@ const getEventExtraLabel = (subtitle: string): { badge: string | null; isMultiSp
   return { badge: null, isMultiSpot: false };
 };
 
+type FeedFilter = "all" | "speed" | "skill" | "style" | "spot";
+
+const FEED_FILTER_OPTIONS: Array<{ id: FeedFilter; label: string; dotClass?: string }> = [
+  { id: "all", label: "All" },
+  { id: "speed", label: "Speed", dotClass: "bg-blue-500" },
+  { id: "skill", label: "Skill", dotClass: "bg-purple-500" },
+  { id: "style", label: "Style", dotClass: "bg-orange-500" },
+  { id: "spot", label: "Spots", dotClass: "bg-zinc-400 dark:bg-zinc-500" },
+];
+
 export const HomeRecentFeed: React.FC<HomeRecentFeedProps> = ({
   recentEvents,
   bySlug,
@@ -38,14 +48,77 @@ export const HomeRecentFeed: React.FC<HomeRecentFeedProps> = ({
   onSelectSpot,
   onExploreLeaderboard,
 }) => {
+  const [feedFilter, setFeedFilter] = useState<FeedFilter>("all");
+
+  const availableFilters = useMemo(() => {
+    const present = new Set<FeedFilter>(["all"]);
+    for (const ev of recentEvents) {
+      if (ev.type === "spot") {
+        present.add("spot");
+      } else if (ev.track === "speed" || ev.track === "skill" || ev.track === "style") {
+        present.add(ev.track);
+      }
+    }
+    return FEED_FILTER_OPTIONS.filter((opt) => present.has(opt.id));
+  }, [recentEvents]);
+
+  const effectiveFilter: FeedFilter = availableFilters.some((f) => f.id === feedFilter)
+    ? feedFilter
+    : "all";
+
+  const visibleEvents = useMemo(() => {
+    const filtered =
+      effectiveFilter === "all"
+        ? recentEvents
+        : effectiveFilter === "spot"
+          ? recentEvents.filter((ev) => ev.type === "spot")
+          : recentEvents.filter((ev) => ev.type !== "spot" && ev.track === effectiveFilter);
+    return filtered.slice(0, 6);
+  }, [effectiveFilter, recentEvents]);
+
   if (recentEvents.length === 0) return null;
 
   return (
     <section aria-label="Recent public record activity" className="space-y-3.5">
-      <div className="flex items-center justify-between gap-4">
-        <h2 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-zinc-500 dark:text-zinc-400">
-          Latest Public Record
-        </h2>
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <div className="flex flex-wrap items-center gap-3">
+          <h2 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-zinc-500 dark:text-zinc-400">
+            Latest Public Record
+          </h2>
+          {availableFilters.length > 2 && (
+            <div
+              role="group"
+              aria-label="Filter recent activity"
+              className="inline-flex items-center p-0.5 rounded-xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-white/10"
+            >
+              {availableFilters.map((opt) => {
+                const active = effectiveFilter === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => setFeedFilter(opt.id)}
+                    className={cn(
+                      "inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-[32px] px-2.5 rounded-lg text-xs font-medium transition-colors cursor-pointer",
+                      active
+                        ? "bg-white dark:bg-zinc-800 text-zinc-950 dark:text-white shadow-sm font-semibold"
+                        : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white",
+                    )}
+                  >
+                    {opt.dotClass && (
+                      <span
+                        className={cn("w-1.5 h-1.5 rounded-full shrink-0", opt.dotClass)}
+                        aria-hidden="true"
+                      />
+                    )}
+                    <span>{opt.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
         <button
           type="button"
           onClick={onExploreLeaderboard}
@@ -55,7 +128,7 @@ export const HomeRecentFeed: React.FC<HomeRecentFeedProps> = ({
         </button>
       </div>
       <div className="rounded-2xl border border-zinc-200 dark:border-white/[0.09] bg-white dark:bg-[#09090b] divide-y divide-zinc-100 dark:divide-white/[0.05] overflow-hidden">
-        {recentEvents.slice(0, 6).map((ev) => {
+        {visibleEvents.map((ev) => {
           const athlete = bySlug[ev.athleteSlug];
           const trackBadge = athlete ? getTrackLevelBadge(athlete, ev.track) : null;
           const milestoneLevel = getEventMilestoneLevel(ev);

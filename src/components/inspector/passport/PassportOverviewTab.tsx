@@ -1,7 +1,8 @@
 import React from "react";
-import { Check, MapPin, Medal } from "lucide-react";
+import { Check, MapPin, Medal, Plus } from "lucide-react";
 import { cn, getLevelConfig, getNextLevelTarget } from "../../../lib/apw-utils";
 import type { CoachCertSummary } from "../../../lib/apw-utils";
+import { useAppStore } from "../../../store/useAppStore";
 import { APWActivityChart } from "../APWActivityChart";
 import { APWLocationsCard } from "../APWLocationsCard";
 import { LevelMark, FoundationsMark } from "../../common/LevelMark";
@@ -19,6 +20,7 @@ interface PassportOverviewTabProps {
   onRetryDetail?: () => void;
   onSelectTab: (tab: "foundations" | "sets" | "coaching") => void;
   onInspectTrack?: (track: Track) => void;
+  onInspectMonth?: (monthKey: string) => void;
   onInspectLocation: (filter: { country?: string; city?: string; source?: "runs" | "sets" }) => void;
   onViewOnMap?: (params: {
     setterSlug?: string;
@@ -42,9 +44,11 @@ export const PassportOverviewTab: React.FC<PassportOverviewTabProps> = ({
   onRetryDetail,
   onSelectTab,
   onInspectTrack,
+  onInspectMonth,
   onInspectLocation,
   onViewOnMap,
 }) => {
+  const openSubmitModal = useAppStore((s) => s.openSubmitModal);
   const foundations = athlete.foundations;
   const coaching = athlete.coaching;
   const setterStats = athlete.setterStats;
@@ -173,11 +177,38 @@ export const PassportOverviewTab: React.FC<PassportOverviewTabProps> = ({
                     );
                   }
 
+                  if (isUnstartedStyle) {
+                    return (
+                      <div key={id} className="space-y-1.5">
+                        <div className="flex items-center justify-between text-xs gap-2">
+                          <span className="inline-flex items-center gap-1.5 font-medium text-zinc-700 dark:text-zinc-300">
+                            <LevelMark level={level} size="xs" title={target.currentTier.label} />
+                            <span>{label}</span>
+                            <span className="font-mono tabular-nums text-zinc-500 dark:text-zinc-400">
+                              (0)
+                            </span>
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              openSubmitModal({
+                                category: "style",
+                                athleteName: isPinned ? athlete.name : undefined,
+                              })
+                            }
+                            className="inline-flex items-center gap-1 min-h-[44px] -my-2.5 px-2 -mr-2 rounded-lg text-xs font-semibold text-orange-600 dark:text-orange-400 hover:bg-orange-500/10 transition-colors cursor-pointer"
+                          >
+                            <Plus className="w-3 h-3" aria-hidden="true" />
+                            <span>Verify Style clip</span>
+                          </button>
+                        </div>
+                        <div className="w-full h-2 rounded-full bg-zinc-200 dark:bg-zinc-800 overflow-hidden opacity-75" />
+                      </div>
+                    );
+                  }
+
                   return (
-                    <div
-                      key={id}
-                      className={cn("space-y-1.5", isUnstartedStyle && "opacity-75")}
-                    >
+                    <div key={id} className="space-y-1.5">
                       {rowContent}
                     </div>
                   );
@@ -352,7 +383,11 @@ export const PassportOverviewTab: React.FC<PassportOverviewTabProps> = ({
             )}
           </div>
         ) : (
-          <APWActivityChart runs={athlete.runs} foundations={athlete.foundations} />
+          <APWActivityChart
+            runs={athlete.runs}
+            foundations={athlete.foundations}
+            onInspectMonth={onInspectMonth}
+          />
         ))}
 
       {/* Recorded Geography — Passport Stamps & Ranked Cities */}

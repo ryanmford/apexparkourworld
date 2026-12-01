@@ -1,5 +1,6 @@
 import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { Crosshair } from "lucide-react";
 import { useDataStore } from "../../store/useDataStore";
 import { useAppStore } from "../../store/useAppStore";
 import { useOnlineStatus } from "../../hooks/useOnlineStatus";
@@ -907,6 +908,66 @@ export const MapView: React.FC<MapViewProps> = ({ onSelectAthlete }) => {
     [clearedFilter, setSearchParams, trackFilter],
   );
 
+  const handleFocusNextTierUp = useCallback(() => {
+    if (!levelRadar) return;
+    const speedRemaining = levelRadar.speedTarget.isMax
+      ? Number.POSITIVE_INFINITY
+      : levelRadar.speedTarget.remaining;
+    const skillRemaining = levelRadar.skillTarget.isMax
+      ? Number.POSITIVE_INFINITY
+      : levelRadar.skillTarget.remaining;
+
+    let targetTrack: "speed" | "skill" | null = null;
+    if (levelRadar.unclearedSpeed > 0 && levelRadar.unclearedSkill > 0) {
+      targetTrack = speedRemaining <= skillRemaining ? "speed" : "skill";
+    } else if (levelRadar.unclearedSpeed > 0) {
+      targetTrack = "speed";
+    } else if (levelRadar.unclearedSkill > 0) {
+      targetTrack = "skill";
+    }
+    if (!targetTrack) return;
+
+    const candidates = spots.filter(
+      (s) => s.track === targetTrack && !clearedSpotIdSet.has(s.id),
+    );
+    if (candidates.length === 0) return;
+
+    if (userCoords) {
+      let nearest = candidates[0];
+      let nearestDist = haversineKm(userCoords, { lat: nearest.lat, lng: nearest.lng });
+      for (let i = 1; i < candidates.length; i += 1) {
+        const d = haversineKm(userCoords, { lat: candidates[i].lat, lng: candidates[i].lng });
+        if (d < nearestDist) {
+          nearest = candidates[i];
+          nearestDist = d;
+        }
+      }
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          next.set("track", targetTrack);
+          next.set("cleared", "uncleared");
+          next.set("spot", nearest.id);
+          return next;
+        },
+        { replace: true },
+      );
+      mapCanvasRef.current?.scheduleFlyToSpot(nearest.id);
+      return;
+    }
+
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        next.set("track", targetTrack);
+        next.set("cleared", "uncleared");
+        return next;
+      },
+      { replace: true },
+    );
+    mapCanvasRef.current?.fitToSpots(candidates);
+  }, [clearedSpotIdSet, levelRadar, setSearchParams, spots, userCoords]);
+
   return (
     <div className="relative w-full h-[calc(100dvh-3.5rem-var(--safe-top))] sm:h-[calc(100dvh-4rem-var(--safe-top))] overflow-hidden bg-[#fafafa] dark:bg-[#030303]">
       <div className="sr-only" role="status" aria-live="polite">
@@ -1145,6 +1206,25 @@ export const MapView: React.FC<MapViewProps> = ({ onSelectAthlete }) => {
                     : `${levelRadar.skillTarget.remaining} to ${levelRadar.skillTarget.nextTier.label} · ${levelRadar.unclearedSkill} open`}
                 </span>
               </button>
+
+              {(levelRadar.unclearedSpeed > 0 || levelRadar.unclearedSkill > 0) && (
+                <>
+                  <span className="h-4 w-px bg-zinc-200 dark:bg-white/10 shrink-0" aria-hidden="true" />
+                  <button
+                    type="button"
+                    onClick={handleFocusNextTierUp}
+                    title={
+                      userCoords
+                        ? "Jump to your nearest uncleared next tier-up spot"
+                        : "Focus uncleared spots for your closest tier-up"
+                    }
+                    className="inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-[40px] px-2.5 rounded-xl bg-zinc-950 text-white dark:bg-white dark:text-zinc-950 text-[11px] font-semibold whitespace-nowrap hover:opacity-90 active:scale-[0.98] transition-all cursor-pointer shrink-0"
+                  >
+                    <Crosshair className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    <span>{userCoords ? "Nearest" : "Focus next"}</span>
+                  </button>
+                </>
+              )}
             </div>
           </div>
         )}

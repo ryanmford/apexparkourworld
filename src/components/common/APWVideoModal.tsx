@@ -1,8 +1,9 @@
-import React, { useEffect, useRef, useState } from "react";
-import { ExternalLink, Loader2, Play, X } from "lucide-react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { ExternalLink, Loader2, Play, RotateCcw, X } from "lucide-react";
 import { useAppStore } from "../../store/useAppStore";
 import { useModalBehavior } from "../../hooks/useModalBehavior";
-import { cn, isSafeHttpUrl, resolveVideoEmbed } from "../../lib/apw-utils";
+import { useSwipeSheet } from "../../hooks/useSwipeSheet";
+import { cn, formatMediaTimestamp, isSafeHttpUrl, resolveVideoEmbed } from "../../lib/apw-utils";
 
 export const APWVideoModal: React.FC = () => {
   const url = useAppStore((s) => s.playingVideoUrl);
@@ -11,14 +12,63 @@ export const APWVideoModal: React.FC = () => {
   const [isFrameLoaded, setIsFrameLoaded] = useState(false);
   const [frameTimedOut, setFrameTimedOut] = useState(false);
   const [videoError, setVideoError] = useState(false);
+  const [replayNonce, setReplayNonce] = useState(0);
   const dialogRef = useRef<HTMLDivElement>(null);
+  const backdropRef = useRef<HTMLDivElement>(null);
+  const pushedHistoryRef = useRef(false);
 
   const safeUrl = isSafeHttpUrl(url) ? url : null;
   const embed = safeUrl ? resolveVideoEmbed(safeUrl) : null;
   const embedKind = embed?.kind;
   const embedSrc = embed?.src;
 
-  useModalBehavior(Boolean(safeUrl), closeVideo, dialogRef);
+  const handleClose = useCallback(() => {
+    if (pushedHistoryRef.current && typeof window !== "undefined") {
+      pushedHistoryRef.current = false;
+      closeVideo();
+      window.history.back();
+      return;
+    }
+    closeVideo();
+  }, [closeVideo]);
+
+  useModalBehavior(Boolean(safeUrl), handleClose, dialogRef);
+
+  const swipeHandlers = useSwipeSheet({
+    panelRef: dialogRef,
+    backdropRef,
+    enabled: Boolean(safeUrl),
+    maxWidthPx: 640,
+    dismissDistancePx: 90,
+    dismissVelocityPxPerMs: 0.45,
+    onDismiss: handleClose,
+  });
+
+  // Intercept hardware/browser Back button on mobile so Back dismisses the video instead of leaving the page
+  useEffect(() => {
+    if (!safeUrl || typeof window === "undefined") return;
+    const prevState =
+      window.history.state && typeof window.history.state === "object"
+        ? window.history.state
+        : {};
+    window.history.pushState({ ...prevState, apwVideoModal: true }, "");
+    pushedHistoryRef.current = true;
+
+    const handlePopState = () => {
+      if (!pushedHistoryRef.current) return;
+      pushedHistoryRef.current = false;
+      closeVideo();
+    };
+
+    window.addEventListener("popstate", handlePopState);
+    return () => {
+      window.removeEventListener("popstate", handlePopState);
+    };
+  }, [closeVideo, safeUrl]);
+
+  useEffect(() => {
+    setReplayNonce(0);
+  }, [safeUrl, embedSrc]);
 
   useEffect(() => {
     setIsFrameLoaded(false);
@@ -29,7 +79,7 @@ export const APWVideoModal: React.FC = () => {
       setFrameTimedOut(true);
     }, 7000);
     return () => window.clearTimeout(timer);
-  }, [safeUrl, embedKind, embedSrc]);
+  }, [safeUrl, embedKind, embedSrc, replayNonce]);
 
   if (!safeUrl) return null;
 
@@ -39,21 +89,23 @@ export const APWVideoModal: React.FC = () => {
 
   return (
     <div
-      className="fixed inset-0 z-[150] flex items-center justify-center p-3 sm:p-4"
+      className="fixed inset-0 z-[150] flex items-end sm:items-center justify-center p-0 sm:p-4 overflow-hidden"
       role="dialog"
       aria-modal="true"
       aria-label={title || "Video Proof"}
     >
       <div
-        onClick={closeVideo}
+        ref={backdropRef}
+        onClick={handleClose}
         className="apw-backdrop-in absolute inset-0 bg-black/80 backdrop-blur-sm"
       />
       <div
         ref={dialogRef}
         tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
+        {...swipeHandlers}
         className={cn(
-          "apw-dialog-in relative w-full rounded-2xl border border-white/15 bg-zinc-950 text-white shadow-2xl overflow-hidden flex flex-col max-h-[92dvh] outline-none",
+          "apw-sheet-in relative w-full rounded-t-2xl sm:rounded-2xl border border-white/15 bg-zinc-950 text-white shadow-2xl overflow-hidden flex flex-col max-h-[92dvh] pb-[var(--safe-bottom)] sm:pb-0 outline-none",
           isPortrait
             ? "max-w-[420px]"
             : isInstagram
@@ -61,32 +113,37 @@ export const APWVideoModal: React.FC = () => {
               : "max-w-3xl",
         )}
       >
-        <div className="flex items-center justify-between gap-2.5 px-4 sm:px-5 py-2.5 border-b border-white/10 shrink-0">
-          <div className="min-w-0">
-            <p className="font-display text-sm font-bold truncate">
-              {title || "Video Proof"}
-            </p>
+        <div data-swipe-handle="true" className="shrink-0 touch-none">
+          <div className="sm:hidden flex justify-center pt-2.5 pb-1" aria-hidden="true">
+            <div className="w-10 h-1.5 rounded-full bg-zinc-700" />
           </div>
-          <div className="flex items-center gap-1.5 shrink-0">
-            <a
-              href={safeUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label="Open original video source in new tab"
-              className="inline-flex items-center gap-1.5 min-h-[44px] px-3 rounded-lg text-xs font-medium bg-white/10 hover:bg-white/15 text-zinc-100 transition-colors"
-            >
-              <span className="sm:hidden">Source</span>
-              <span className="hidden sm:inline">Open source</span>
-              <ExternalLink className="w-3.5 h-3.5" />
-            </a>
-            <button
-              type="button"
-              onClick={closeVideo}
-              aria-label="Close video proof"
-              className="min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center text-zinc-300 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
-            >
-              <X className="w-5 h-5" />
-            </button>
+          <div className="flex items-center justify-between gap-2.5 px-4 sm:px-5 py-2.5 border-b border-white/10">
+            <div className="min-w-0">
+              <p className="font-display text-sm font-bold truncate">
+                {title || "Video Proof"}
+              </p>
+            </div>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <a
+                href={safeUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="Open original video source in new tab"
+                className="inline-flex items-center gap-1.5 min-h-[44px] px-3 rounded-lg text-xs font-medium bg-white/10 hover:bg-white/15 text-zinc-100 transition-colors"
+              >
+                <span className="sm:hidden">Source</span>
+                <span className="hidden sm:inline">Open source</span>
+                <ExternalLink className="w-3.5 h-3.5" />
+              </a>
+              <button
+                type="button"
+                onClick={handleClose}
+                aria-label="Close video proof"
+                className="min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center text-zinc-300 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
           </div>
         </div>
 
@@ -160,7 +217,7 @@ export const APWVideoModal: React.FC = () => {
                   </div>
                 )}
                 <iframe
-                  key={embed.src}
+                  key={`${embed.src}#${replayNonce}`}
                   src={embed.src}
                   title={title || "Video proof player"}
                   allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
@@ -174,7 +231,23 @@ export const APWVideoModal: React.FC = () => {
                 />
               </div>
               <div className="flex items-center justify-between gap-2 px-4 py-1.5 border-t border-white/10 bg-zinc-950 text-[11px] text-zinc-400 shrink-0">
-                <span>Blocked or not playing?</span>
+                {embed.startSeconds !== undefined ? (
+                  <button
+                    type="button"
+                    onClick={() => setReplayNonce((n) => n + 1)}
+                    aria-label={`Replay clip from ${formatMediaTimestamp(embed.startSeconds)}`}
+                    className="inline-flex items-center gap-1.5 min-h-[44px] px-2 -ml-2 font-mono tabular-nums text-zinc-200 hover:text-white transition-colors cursor-pointer"
+                  >
+                    <RotateCcw className="w-3 h-3 text-zinc-400" />
+                    <span>
+                      {embed.endSeconds !== undefined
+                        ? `Clip ${formatMediaTimestamp(embed.startSeconds)}–${formatMediaTimestamp(embed.endSeconds)}`
+                        : `Starts at ${formatMediaTimestamp(embed.startSeconds)}`}
+                    </span>
+                  </button>
+                ) : (
+                  <span>Blocked or not playing?</span>
+                )}
                 <a
                   href={safeUrl}
                   target="_blank"
