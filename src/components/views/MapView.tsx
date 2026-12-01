@@ -649,9 +649,90 @@ export const MapView: React.FC<MapViewProps> = ({ onSelectAthlete }) => {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [handleSelectSpot, selectedSpot, stackedSpots.length]);
 
+  // Count how many athletes have cleared each mapped spot (works on both lean directory snapshots and hydrated logs)
+  const clearerCountBySpotId = useMemo(() => {
+    const countsByCourseId = new Map<number, number>();
+    const spotLookupByTrackKey = new Map<string, SpotRecord[]>();
+    for (const spot of spots) {
+      const key = `${spot.track}:${normalizeSpotKey(spot.name)}`;
+      const bucket = spotLookupByTrackKey.get(key);
+      if (bucket) bucket.push(spot);
+      else spotLookupByTrackKey.set(key, [spot]);
+    }
+
+    const countsBySpotId = new Map<string, number>();
+    for (const athlete of allAthletes) {
+      if (athlete.courseIds && athlete.courseIds.length > 0) {
+        for (const cid of athlete.courseIds) {
+          countsByCourseId.set(cid, (countsByCourseId.get(cid) || 0) + 1);
+        }
+      } else if (athlete.runs.length > 0) {
+        const matched = new Set<string>();
+        for (const run of athlete.runs) {
+          if (run.track !== "speed" && run.track !== "skill") continue;
+          const candidates = spotLookupByTrackKey.get(
+            `${run.track}:${normalizeSpotKey(run.course)}`,
+          );
+          if (!candidates) continue;
+          for (const spot of candidates) {
+            if (!matched.has(spot.id) && doesRunMatchSpot(run, spot, collidingSpotKeys)) {
+              matched.add(spot.id);
+              countsBySpotId.set(spot.id, (countsBySpotId.get(spot.id) || 0) + 1);
+            }
+          }
+        }
+      }
+    }
+
+    for (const spot of spots) {
+      if (typeof spot.courseId === "number") {
+        const fromCourseId = countsByCourseId.get(spot.courseId) || 0;
+        if (fromCourseId > 0) {
+          countsBySpotId.set(spot.id, (countsBySpotId.get(spot.id) || 0) + fromCourseId);
+        }
+      }
+    }
+
+    return countsBySpotId;
+  }, [allAthletes, collidingSpotKeys, spots]);
+
+  const { nextTierTargetTracks, pinnedTargetByTrack } = useMemo(() => {
+    const tracks = new Set<"speed" | "skill">();
+    if (!pinnedAthlete) {
+      return {
+        nextTierTargetTracks: tracks,
+        pinnedTargetByTrack: undefined,
+      };
+    }
+    const speedTarget = getNextLevelTarget(pinnedAthlete.speedLevel);
+    const skillTarget = getNextLevelTarget(pinnedAthlete.skillLevel);
+    if (!speedTarget.isMax && speedTarget.remaining <= 3) tracks.add("speed");
+    if (!skillTarget.isMax && skillTarget.remaining <= 3) tracks.add("skill");
+
+    return {
+      nextTierTargetTracks: tracks,
+      pinnedTargetByTrack: {
+        speed: {
+          remaining: speedTarget.remaining,
+          nextTierLabel: speedTarget.nextTier.label,
+          isMax: speedTarget.isMax,
+        },
+        skill: {
+          remaining: skillTarget.remaining,
+          nextTierLabel: skillTarget.nextTier.label,
+          isMax: skillTarget.isMax,
+        },
+      },
+    };
+  }, [pinnedAthlete]);
+
   const spotsGeoJson = useMemo(
-    () => buildSpotsGeoJson(filteredSpots, clearedSpotIdSet),
-    [clearedSpotIdSet, filteredSpots],
+    () =>
+      buildSpotsGeoJson(filteredSpots, clearedSpotIdSet, {
+        clearerCountBySpotId,
+        nextTierTargetTracks,
+      }),
+    [clearedSpotIdSet, clearerCountBySpotId, filteredSpots, nextTierTargetTracks],
   );
 
   const selectedGeoJson = useMemo(
@@ -711,53 +792,6 @@ export const MapView: React.FC<MapViewProps> = ({ onSelectAthlete }) => {
     }
     return map;
   }, [filteredSpots, userCoords]);
-
-  // Count how many athletes have cleared each mapped spot (works on both lean directory snapshots and hydrated logs)
-  const clearerCountBySpotId = useMemo(() => {
-    const countsByCourseId = new Map<number, number>();
-    const spotLookupByTrackKey = new Map<string, SpotRecord[]>();
-    for (const spot of spots) {
-      const key = `${spot.track}:${normalizeSpotKey(spot.name)}`;
-      const bucket = spotLookupByTrackKey.get(key);
-      if (bucket) bucket.push(spot);
-      else spotLookupByTrackKey.set(key, [spot]);
-    }
-
-    const countsBySpotId = new Map<string, number>();
-    for (const athlete of allAthletes) {
-      if (athlete.courseIds && athlete.courseIds.length > 0) {
-        for (const cid of athlete.courseIds) {
-          countsByCourseId.set(cid, (countsByCourseId.get(cid) || 0) + 1);
-        }
-      } else if (athlete.runs.length > 0) {
-        const matched = new Set<string>();
-        for (const run of athlete.runs) {
-          if (run.track !== "speed" && run.track !== "skill") continue;
-          const candidates = spotLookupByTrackKey.get(
-            `${run.track}:${normalizeSpotKey(run.course)}`,
-          );
-          if (!candidates) continue;
-          for (const spot of candidates) {
-            if (!matched.has(spot.id) && doesRunMatchSpot(run, spot, collidingSpotKeys)) {
-              matched.add(spot.id);
-              countsBySpotId.set(spot.id, (countsBySpotId.get(spot.id) || 0) + 1);
-            }
-          }
-        }
-      }
-    }
-
-    for (const spot of spots) {
-      if (typeof spot.courseId === "number") {
-        const fromCourseId = countsByCourseId.get(spot.courseId) || 0;
-        if (fromCourseId > 0) {
-          countsBySpotId.set(spot.id, (countsBySpotId.get(spot.id) || 0) + fromCourseId);
-        }
-      }
-    }
-
-    return countsBySpotId;
-  }, [allAthletes, collidingSpotKeys, spots]);
 
   // Build sorted list for accessible virtualized List view
   const sortedListSpots = useMemo(() => {
@@ -899,6 +933,9 @@ export const MapView: React.FC<MapViewProps> = ({ onSelectAthlete }) => {
         filteredSpots={filteredSpots}
         filteredSpotById={filteredSpotById}
         spotById={spotById}
+        clearerCountBySpotId={clearerCountBySpotId}
+        hasPinnedAthlete={Boolean(pinnedAthlete)}
+        pinnedTargetByTrack={pinnedTargetByTrack}
         selectedSpot={selectedSpot}
         activeFitKey={activeFitKey}
         hasFilterBounds={hasFilterBounds}
@@ -1115,6 +1152,7 @@ export const MapView: React.FC<MapViewProps> = ({ onSelectAthlete }) => {
         <StackedSpotPicker
           stackedSpots={stackedSpots}
           clearedSpotIdSet={clearedSpotIdSet}
+          clearerCountBySpotId={clearerCountBySpotId}
           onSelectFromStack={(spot) => {
             setPreviousStackedSpots(stackedSpots);
             handleSelectSpot(spot, { keepStackBack: true });

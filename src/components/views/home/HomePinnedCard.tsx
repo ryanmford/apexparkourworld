@@ -1,5 +1,5 @@
 import React, { useMemo } from "react";
-import { ArrowLeftRight, ArrowUpRight, Pin } from "lucide-react";
+import { ArrowLeftRight, ArrowUpRight, MapPin, Pin } from "lucide-react";
 import { cancelPrefetchAthleteDetail, prefetchAthleteDetail } from "../../../hooks/useAPWData";
 import {
   cn,
@@ -16,21 +16,29 @@ interface HomePinnedCardProps {
   athlete: Athlete;
   onSelectAthlete: (athlete: Athlete, section?: ProfileSection) => void;
   onCompareAthlete?: (athlete: Athlete, section?: ProfileSection) => void;
+  onFindSpots?: (track: "speed" | "skill") => void;
 }
 
 export const HomePinnedCard: React.FC<HomePinnedCardProps> = ({
   athlete,
   onSelectAthlete,
   onCompareAthlete,
+  onFindSpots,
 }) => {
   const nextTrack = useMemo(() => {
     if (athlete.totalRuns === 0) return null;
-    const candidates = [
-      { label: "Speed", level: athlete.speedLevel, target: getNextLevelTarget(athlete.speedLevel) },
-      { label: "Skill", level: athlete.skillLevel, target: getNextLevelTarget(athlete.skillLevel) },
+    const candidates: Array<{
+      key: "speed" | "skill" | "style";
+      label: string;
+      level: number;
+      target: ReturnType<typeof getNextLevelTarget>;
+    }> = [
+      { key: "speed" as const, label: "Speed", level: athlete.speedLevel, target: getNextLevelTarget(athlete.speedLevel) },
+      { key: "skill" as const, label: "Skill", level: athlete.skillLevel, target: getNextLevelTarget(athlete.skillLevel) },
       ...(athlete.styleLevel > 0
         ? [
             {
+              key: "style" as const,
               label: "Style",
               level: athlete.styleLevel,
               target: getNextLevelTarget(athlete.styleLevel),
@@ -42,6 +50,9 @@ export const HomePinnedCard: React.FC<HomePinnedCardProps> = ({
     candidates.sort((a, b) => a.target.remaining - b.target.remaining);
     return candidates[0];
   }, [athlete]);
+
+  const mapSpotTrack: "speed" | "skill" | null =
+    nextTrack?.key === "speed" || nextTrack?.key === "skill" ? nextTrack.key : null;
 
   const earnedLevels = getEarnedPlayerLevels(athlete);
   const totalClips = getAthleteTotalClips(athlete);
@@ -149,7 +160,26 @@ export const HomePinnedCard: React.FC<HomePinnedCardProps> = ({
           </div>
         </button>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {onFindSpots && mapSpotTrack && (
+            <button
+              type="button"
+              onClick={() => onFindSpots(mapSpotTrack)}
+              title={`Find uncleared ${mapSpotTrack === "speed" ? "Speed" : "Skill"} spots on map`}
+              className="inline-flex items-center gap-1.5 min-h-[44px] px-3.5 rounded-xl border border-zinc-300 dark:border-white/15 bg-white/80 dark:bg-white/[0.04] hover:bg-zinc-100 dark:hover:bg-white/10 active:scale-[0.98] text-xs font-medium text-zinc-800 dark:text-zinc-200 transition-all cursor-pointer"
+            >
+              <MapPin
+                className={cn(
+                  "w-3.5 h-3.5",
+                  mapSpotTrack === "speed"
+                    ? "text-blue-600 dark:text-blue-400"
+                    : "text-purple-600 dark:text-purple-400",
+                )}
+                aria-hidden="true"
+              />
+              <span>Find spots</span>
+            </button>
+          )}
           {onCompareAthlete && (
             <button
               type="button"

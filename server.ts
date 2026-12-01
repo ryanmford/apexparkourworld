@@ -26,6 +26,7 @@ import {
   buildGlobalOgSvg,
   buildSpotOgSvg,
   fetchMapboxSpotBackdropDataUri,
+  fetchTwemojiFlagDataUri,
   renderSvgToPng,
 } from "./src/lib/apw-og.ts";
 import type { Athlete, ComputedAPWState, SpotRecord } from "./src/types.ts";
@@ -71,12 +72,15 @@ interface SnapshotCacheEntry {
   data: ComputedAPWState;
   bySlug: Map<string, Athlete>;
   bySpotId: Map<string, SpotRecord>;
+  spotClearerCounts: Map<string, number>;
   directory: CompressedPayload;
   full?: CompressedPayload;
   rawPayloadHash: string;
   fetchedAt: number;
 }
 
+const serverStartedAt = Date.now();
+let degradedSnapshotFallbacks = 0;
 let snapshotCache: SnapshotCacheEntry | null = null;
 let inflightSnapshot: Promise<SnapshotCacheEntry> | null = null;
 let inflightSnapshotForcesMembers = false;
@@ -441,6 +445,7 @@ async function buildFreshSnapshot(forceMemberRefresh = false): Promise<SnapshotC
       (prevSetters >= 10 && nextSetters < Math.floor(prevSetters * 0.5));
 
     if (degraded) {
+      degradedSnapshotFallbacks += 1;
       console.warn(
         `Retaining previous healthy snapshot (${prevCount} athletes, ${prevRuns} runs, ${prevSpeed} speed, ${prevSkill} skill, ${prevCoaches} coaches, ${prevSpots} spots, ${prevSetters} setters); discarded degraded fetch (${nextCount} athletes, ${nextRuns} runs, ${nextSpeed} speed, ${nextSkill} skill, ${nextCoaches} coaches, ${nextSpots} spots, ${nextSetters} setters, failed: ${failedCritical.join(",") || "none"}).`,
       );
@@ -460,12 +465,23 @@ async function buildFreshSnapshot(forceMemberRefresh = false): Promise<SnapshotC
   }
 
   const bySlug = new Map<string, Athlete>();
+  const courseClearerCounts = new Map<number, number>();
   for (const athlete of data.allAthletes) {
     bySlug.set(athlete.slug, athlete);
+    if (athlete.courseIds) {
+      for (const cid of athlete.courseIds) {
+        courseClearerCounts.set(cid, (courseClearerCounts.get(cid) || 0) + 1);
+      }
+    }
   }
   const bySpotId = new Map<string, SpotRecord>();
+  const spotClearerCounts = new Map<string, number>();
   for (const spot of data.spots) {
     bySpotId.set(spot.id, spot);
+    if (typeof spot.courseId === "number") {
+      const count = courseClearerCounts.get(spot.courseId) || 0;
+      if (count > 0) spotClearerCounts.set(spot.id, count);
+    }
   }
 
   // Only compress the lean directory payload eagerly; full payload compresses lazily on `?full=1`
@@ -475,6 +491,7 @@ async function buildFreshSnapshot(forceMemberRefresh = false): Promise<SnapshotC
     data,
     bySlug,
     bySpotId,
+    spotClearerCounts,
     directory,
     rawPayloadHash,
     fetchedAt: Date.now(),
@@ -693,7 +710,7 @@ function getDynamicMeta(
     description: "This page could not be found on the APEX PARKOUR WORLD public record.",
     imagePath: "/api/og.png",
     imageAlt: "APEX PARKOUR WORLD public progression record",
-    canonicalPath: "/home",
+    canonicalPath: "/",
     notFound: true,
   };
 
@@ -707,7 +724,7 @@ function getDynamicMeta(
       "Track level-up progressions across Speed, Skill, and Style, Foundations video proofs, and Coaching Certifications on the public record.",
     imagePath: "/api/og.png",
     imageAlt: "APEX PARKOUR WORLD public progression record",
-    canonicalPath: cleanPath === "/" ? "/home" : cleanPath,
+    canonicalPath: cleanPath === "/home" ? "/" : cleanPath,
   };
 
   if (!cache) return defaultMeta;
@@ -871,7 +888,10 @@ function renderHtmlWithMeta(template: string, meta: DynamicMeta, origin: string)
     jsonLd,
   });
   if (meta.notFound && !html.includes('name="robots"')) {
-    html = html.replace("</head>", () => '    <meta name="robots" content="noindex" />\n  </head>');
+    html = html.replace(
+      "</head>",
+      () => '    <meta name="robots" content="noindex, nofollow" />\n  </head>',
+    );
   }
   return html;
 }
@@ -1058,13 +1078,20 @@ async function startServer() {
 
       const png = await getCachedOgPngAsync(cacheKey, currentEtag, async () => {
         if (spot) {
-          const backdropDataUri = await fetchMapboxSpotBackdropDataUri(spot);
-          return renderSvgToPng(buildSpotOgSvg(spot, siteHost, { backdropDataUri }));
+          const [backdropDataUri, flagDataUri] = await Promise.all([
+            fetchMapboxSpotBackdropDataUri(spot),
+            fetchTwemojiFlagDataUri(spot.flag),
+          ]);
+          const clearerCount = cache.spotClearerCounts.get(spot.id) ?? 0;
+          return renderSvgToPng(
+            buildSpotOgSvg(spot, siteHost, { backdropDataUri, flagDataUri, clearerCount }),
+          );
         }
-        const svg = athlete
-          ? buildAthleteOgSvg(athlete, preferredType, siteHost)
-          : buildGlobalOgSvg(cache.data, safeView, siteHost);
-        return renderSvgToPng(svg);
+        if (athlete) {
+          const flagDataUri = await fetchTwemojiFlagDataUri(athlete.flag);
+          return renderSvgToPng(buildAthleteOgSvg(athlete, preferredType, siteHost, { flagDataUri }));
+        }
+        return renderSvgToPng(buildGlobalOgSvg(cache.data, safeView, siteHost));
       });
 
       const ogEtag = `"og-${currentEtag.replace(/"/g, "")}-${cacheKey}"`;
@@ -1087,8 +1114,18 @@ async function startServer() {
     return res.status(200).json({
       ok: true,
       warmed: Boolean(snapshotCache),
+      uptimeSec: Math.floor((Date.now() - serverStartedAt) / 1000),
       fetchedAt: snapshotCache?.fetchedAt ?? null,
       athletes: snapshotCache?.data.allAthletes.length ?? 0,
+      spots: snapshotCache?.data.spots.length ?? 0,
+      degradedFallbacks: degradedSnapshotFallbacks,
+      ogCache: {
+        entries: ogPngCache.size,
+        bytes: ogCacheBytes,
+      },
+      athleteCache: {
+        entries: athletePayloadCache.size,
+      },
     });
   });
 
@@ -1107,7 +1144,7 @@ async function startServer() {
     const origin = getRequestOrigin(req);
     const cache = await getSnapshotWithShortWait(2000);
     const urls: string[] = [
-      `${origin}/home`,
+      `${origin}/`,
       `${origin}/map`,
       `${origin}/players`,
       `${origin}/setters`,

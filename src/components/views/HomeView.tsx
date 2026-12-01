@@ -95,6 +95,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
       {/* Full-bleed editorial Hero + Broadcast Lower-Third Live Ticker Seam */}
       <HomeHero
         theme={theme}
+        kpiStats={kpiStats}
         onExploreLeaderboards={() => navigate("/players")}
         onExploreMap={() => navigate("/map")}
         onOpenOnboarding={() => setOnboardingOpen(true)}
@@ -107,6 +108,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
             athlete={pinnedAthlete}
             onSelectAthlete={onSelectAthlete}
             onCompareAthlete={onCompareAthlete}
+            onFindSpots={(track) => navigate(`/map?track=${track}&cleared=uncleared`)}
           />
         )}
 

@@ -51,6 +51,7 @@ export const APWCompareDrawer: React.FC<APWCompareDrawerProps> = ({
   const setIsOpen = useAppStore((s) => s.setIsCompareOpen);
   const opponentSlug = useAppStore((s) => s.compareOpponentSlug);
   const setOpponentSlug = useAppStore((s) => s.setCompareOpponentSlug);
+  const openSubmitModal = useAppStore((s) => s.openSubmitModal);
   const location = useLocation();
   const [, setSearchParams] = useSearchParams();
   const [query, setQuery] = useState("");
@@ -816,45 +817,69 @@ export const APWCompareDrawer: React.FC<APWCompareDrawerProps> = ({
                               ? "Lead"
                               : "Assist";
 
+                      const canVerifyUnlock =
+                        matrixTab === "onlyB" && !isSetterContext && "course" in item;
+                      const handleVerifyUnlock = () => {
+                        if (!("course" in item)) return;
+                        openSubmitModal({
+                          category: item.track,
+                          targetName: item.course,
+                          location: item.location || undefined,
+                        });
+                      };
+
                       if (matchedSpot && onViewOnMap) {
                         return (
-                          <button
+                          <div
                             key={item.key}
-                            type="button"
-                            onClick={() => onViewOnMap({ spotId: matchedSpot.id })}
-                            className="w-full min-h-[44px] flex items-center justify-between gap-2 px-3 py-2 rounded-xl border border-zinc-200/70 dark:border-white/[0.06] bg-white/80 dark:bg-[#09090b]/70 hover:border-zinc-400 dark:hover:border-white/25 hover:bg-white dark:hover:bg-zinc-900 text-left text-xs transition-colors cursor-pointer group"
+                            className="w-full min-h-[44px] flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl border border-zinc-200/70 dark:border-white/[0.06] bg-white/80 dark:bg-[#09090b]/70 hover:border-zinc-400 dark:hover:border-white/25 hover:bg-white dark:hover:bg-zinc-900 text-xs transition-colors"
                           >
-                            <div className="flex items-center gap-2 min-w-0">
-                              <span
-                                className={cn("w-1.5 h-1.5 rounded-full shrink-0", dotColor)}
-                                aria-hidden="true"
-                              />
-                              <span className="font-medium text-zinc-900 dark:text-zinc-100 truncate group-hover:underline">
-                                {title}
-                              </span>
-                              {item.location && (
-                                <span className="hidden sm:inline text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
-                                  · {item.location}
+                            <button
+                              type="button"
+                              onClick={() => onViewOnMap({ spotId: matchedSpot.id })}
+                              className="flex-1 min-h-[36px] flex items-center justify-between gap-2 text-left min-w-0 cursor-pointer group"
+                            >
+                              <div className="flex items-center gap-2 min-w-0">
+                                <span
+                                  className={cn("w-1.5 h-1.5 rounded-full shrink-0", dotColor)}
+                                  aria-hidden="true"
+                                />
+                                <span className="font-medium text-zinc-900 dark:text-zinc-100 truncate group-hover:underline">
+                                  {title}
                                 </span>
-                              )}
-                            </div>
-                            <span className="inline-flex items-center gap-2 shrink-0">
-                              <span className="font-mono text-[11px] tabular-nums text-zinc-600 dark:text-zinc-400">
-                                {metricText}
+                                {item.location && (
+                                  <span className="hidden sm:inline text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
+                                    · {item.location}
+                                  </span>
+                                )}
+                              </div>
+                              <span className="inline-flex items-center gap-2 shrink-0">
+                                <span className="font-mono text-[11px] tabular-nums text-zinc-600 dark:text-zinc-400">
+                                  {metricText}
+                                </span>
+                                <span className="inline-flex items-center gap-1 text-[11px] font-medium text-zinc-500 dark:text-zinc-400 group-hover:text-zinc-950 dark:group-hover:text-white">
+                                  <MapIcon className="w-3 h-3" aria-hidden="true" />
+                                  <span className="hidden sm:inline">Map</span>
+                                </span>
                               </span>
-                              <span className="inline-flex items-center gap-1 text-[11px] font-medium text-zinc-500 dark:text-zinc-400 group-hover:text-zinc-950 dark:group-hover:text-white">
-                                <MapIcon className="w-3 h-3" aria-hidden="true" />
-                                <span className="hidden sm:inline">Map</span>
-                              </span>
-                            </span>
-                          </button>
+                            </button>
+                            {canVerifyUnlock && (
+                              <button
+                                type="button"
+                                onClick={handleVerifyUnlock}
+                                className="min-h-[36px] px-2.5 rounded-lg border border-zinc-200 dark:border-white/12 bg-zinc-50 dark:bg-zinc-900 hover:bg-zinc-950 hover:text-white dark:hover:bg-white dark:hover:text-zinc-950 text-[11px] font-semibold text-zinc-800 dark:text-zinc-200 transition-colors shrink-0 cursor-pointer"
+                              >
+                                Verify
+                              </button>
+                            )}
+                          </div>
                         );
                       }
 
                       return (
                         <div
                           key={item.key}
-                          className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl border border-zinc-200/70 dark:border-white/[0.06] bg-white/80 dark:bg-[#09090b]/70 text-xs"
+                          className="min-h-[44px] flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl border border-zinc-200/70 dark:border-white/[0.06] bg-white/80 dark:bg-[#09090b]/70 text-xs"
                         >
                           <div className="flex items-center gap-2 min-w-0">
                             <span
@@ -870,9 +895,20 @@ export const APWCompareDrawer: React.FC<APWCompareDrawerProps> = ({
                               </span>
                             )}
                           </div>
-                          <span className="font-mono text-[11px] tabular-nums text-zinc-600 dark:text-zinc-400 shrink-0">
-                            {metricText}
-                          </span>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <span className="font-mono text-[11px] tabular-nums text-zinc-600 dark:text-zinc-400">
+                              {metricText}
+                            </span>
+                            {canVerifyUnlock && (
+                              <button
+                                type="button"
+                                onClick={handleVerifyUnlock}
+                                className="min-h-[36px] px-2.5 rounded-lg border border-zinc-200 dark:border-white/12 bg-zinc-50 dark:bg-zinc-900 hover:bg-zinc-950 hover:text-white dark:hover:bg-white dark:hover:text-zinc-950 text-[11px] font-semibold text-zinc-800 dark:text-zinc-200 transition-colors cursor-pointer"
+                              >
+                                Verify
+                              </button>
+                            )}
+                          </div>
                         </div>
                       );
                     })}

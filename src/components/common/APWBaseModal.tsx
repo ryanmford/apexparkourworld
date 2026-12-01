@@ -1,6 +1,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Check, CornerUpLeft, CornerUpRight, Share2, X } from "lucide-react";
 import { useModalBehavior } from "../../hooks/useModalBehavior";
+import { useSwipeSheet } from "../../hooks/useSwipeSheet";
 import { copyTextWithFallback } from "../../lib/apw-utils";
 
 interface APWBaseModalProps {
@@ -34,17 +35,18 @@ export const APWBaseModal: React.FC<APWBaseModalProps> = ({
   const [shareState, setShareState] = useState<"idle" | "copied" | "failed">("idle");
   const [isScrolled, setIsScrolled] = useState(false);
 
-  // Mobile swipe-to-dismiss gesture refs (zero React re-renders during drag)
-  const dragYRef = useRef(0);
-  const dragStartRef = useRef<{
-    x: number;
-    y: number;
-    time: number;
-    active: boolean;
-    fromBody: boolean;
-  } | null>(null);
-
   useModalBehavior(isOpen, onClose, dialogRef, { allowGlobalSearch: true });
+
+  const swipeHandlers = useSwipeSheet({
+    panelRef: dialogRef,
+    scrollRef,
+    backdropRef,
+    enabled: isOpen,
+    maxWidthPx: 640,
+    dismissDistancePx: 95,
+    dismissVelocityPxPerMs: 0.45,
+    onDismiss: onClose,
+  });
 
   useEffect(() => {
     if (shareState === "idle") return;
@@ -56,54 +58,7 @@ export const APWBaseModal: React.FC<APWBaseModalProps> = ({
     if (isOpen && scrollRef.current) {
       scrollRef.current.scrollTop = 0;
       setIsScrolled(false);
-      dragYRef.current = 0;
-      dragStartRef.current = null;
-      if (dialogRef.current) {
-        dialogRef.current.style.transform = "";
-        dialogRef.current.style.transition = "";
-      }
-      if (backdropRef.current) {
-        backdropRef.current.style.opacity = "";
-        backdropRef.current.style.transition = "";
-      }
     }
-  }, [isOpen, historyKey]);
-
-  // Non-passive body touchmove listener so iOS Safari does not rubber-band while dragging sheet down
-  useEffect(() => {
-    const el = scrollRef.current;
-    if (!isOpen || !el) return;
-    const onNativeTouchMove = (e: TouchEvent) => {
-      const start = dragStartRef.current;
-      if (!start || !start.fromBody || !dialogRef.current) return;
-      const touch = e.touches[0];
-      if (!touch) return;
-      const deltaY = touch.clientY - start.y;
-      const deltaX = touch.clientX - start.x;
-      if (!start.active) {
-        if (Math.abs(deltaX) > Math.abs(deltaY) && Math.abs(deltaX) > 6) {
-          dragStartRef.current = null;
-          return;
-        }
-        if (deltaY < 0 || el.scrollTop > 0) {
-          dragStartRef.current = null;
-          return;
-        }
-        if (deltaY < 8) return;
-        start.active = true;
-        dialogRef.current.style.transition = "none";
-        if (backdropRef.current) backdropRef.current.style.transition = "none";
-      }
-      if (e.cancelable) e.preventDefault();
-      const clamped = deltaY > 0 ? Math.min(deltaY, 360) : 0;
-      dragYRef.current = clamped;
-      dialogRef.current.style.transform = `translate3d(0, ${clamped}px, 0)`;
-      if (backdropRef.current) {
-        backdropRef.current.style.opacity = String(Math.max(0.15, 1 - clamped / 360));
-      }
-    };
-    el.addEventListener("touchmove", onNativeTouchMove, { passive: false });
-    return () => el.removeEventListener("touchmove", onNativeTouchMove);
   }, [isOpen, historyKey]);
 
   if (!isOpen) return null;
@@ -122,78 +77,6 @@ export const APWBaseModal: React.FC<APWBaseModalProps> = ({
     setShareState(copied ? "copied" : "failed");
   };
 
-  const beginTouch = (e: React.TouchEvent<HTMLDivElement>, fromBody: boolean) => {
-    if (window.innerWidth >= 640) return;
-    if (fromBody && scrollRef.current && scrollRef.current.scrollTop > 0) return;
-    const target = e.target as HTMLElement | null;
-    if (target?.closest("button, a, input, select, textarea")) return;
-    const touch = e.touches[0];
-    if (!touch) return;
-    dragYRef.current = 0;
-    dragStartRef.current = {
-      x: touch.clientX,
-      y: touch.clientY,
-      time: performance.now(),
-      active: false,
-      fromBody,
-    };
-  };
-
-  const handleTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
-    const start = dragStartRef.current;
-    if (!start || start.fromBody || !dialogRef.current) return;
-    const touch = e.touches[0];
-    if (!touch) return;
-    const deltaY = touch.clientY - start.y;
-    const deltaX = touch.clientX - start.x;
-    if (!start.active) {
-      if (Math.abs(deltaX) > Math.abs(deltaY) && Math.abs(deltaX) > 6) {
-        dragStartRef.current = null;
-        return;
-      }
-      if (deltaY < 8) return;
-      start.active = true;
-      dialogRef.current.style.transition = "none";
-      if (backdropRef.current) backdropRef.current.style.transition = "none";
-    }
-    const clamped = deltaY > 0 ? Math.min(deltaY, 360) : 0;
-    dragYRef.current = clamped;
-    dialogRef.current.style.transform = `translate3d(0, ${clamped}px, 0)`;
-    if (backdropRef.current) {
-      backdropRef.current.style.opacity = String(Math.max(0.15, 1 - clamped / 360));
-    }
-  };
-
-  const handleTouchEnd = () => {
-    const start = dragStartRef.current;
-    if (!start) return;
-    const finalDragY = dragYRef.current;
-    const elapsed = Math.max(1, performance.now() - start.time);
-    const velocity = finalDragY / elapsed;
-    const shouldDismiss = start.active && (finalDragY > 90 || (finalDragY > 36 && velocity > 0.45));
-    dragStartRef.current = null;
-    dragYRef.current = 0;
-
-    if (shouldDismiss) {
-      if (dialogRef.current) {
-        dialogRef.current.style.transform = "";
-        dialogRef.current.style.transition = "";
-      }
-      if (backdropRef.current) {
-        backdropRef.current.style.opacity = "";
-        backdropRef.current.style.transition = "";
-      }
-      onClose();
-    } else if (start.active && dialogRef.current) {
-      dialogRef.current.style.transition = "transform 200ms cubic-bezier(0.16, 1, 0.3, 1)";
-      dialogRef.current.style.transform = "translate3d(0, 0, 0)";
-      if (backdropRef.current) {
-        backdropRef.current.style.transition = "opacity 200ms ease-out";
-        backdropRef.current.style.opacity = "1";
-      }
-    }
-  };
-
   return (
     <div
       className="fixed inset-0 z-[110] flex items-end sm:items-center justify-center sm:p-6 overflow-hidden"
@@ -210,16 +93,11 @@ export const APWBaseModal: React.FC<APWBaseModalProps> = ({
         ref={dialogRef}
         tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
+        {...swipeHandlers}
         className="apw-sheet-in relative w-full sm:max-w-3xl max-h-[92dvh] sm:max-h-[88dvh] rounded-t-2xl sm:rounded-2xl border border-zinc-200 dark:border-white/12 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 shadow-2xl flex flex-col overflow-hidden outline-none"
       >
         {/* Mobile Bottom Sheet Swipe-to-Dismiss Handle + Header */}
-        <div
-          onTouchStart={(e) => beginTouch(e, false)}
-          onTouchMove={handleTouchMove}
-          onTouchEnd={handleTouchEnd}
-          onTouchCancel={handleTouchEnd}
-          className="shrink-0 touch-none"
-        >
+        <div data-swipe-handle="true" className="shrink-0 touch-none">
           <div className="sm:hidden flex justify-center pt-2.5 pb-1" aria-hidden="true">
             <div className="w-10 h-1.5 rounded-full bg-zinc-300 dark:bg-zinc-700" />
           </div>
@@ -299,9 +177,6 @@ export const APWBaseModal: React.FC<APWBaseModalProps> = ({
         {/* Scrollable Body */}
         <div
           ref={scrollRef}
-          onTouchStart={(e) => beginTouch(e, true)}
-          onTouchEnd={handleTouchEnd}
-          onTouchCancel={handleTouchEnd}
           onScroll={(e) => {
             const next = e.currentTarget.scrollTop > 44;
             if (next !== isScrolled) setIsScrolled(next);

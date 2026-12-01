@@ -7,9 +7,8 @@ import {
   Medal,
 } from "lucide-react";
 import {
-  CONFIG,
   buildInstagramUrl,
-  buildSisterAppUrl,
+  buildSisterAthleteUrl,
   cn,
   formatCoachCredentials,
   getAthleteTotalClips,
@@ -261,7 +260,17 @@ export const PassportHeader: React.FC<PassportHeaderProps> = ({
           ? "grid-cols-2 sm:grid-cols-3"
           : "grid-cols-2 sm:grid-cols-4";
 
-  const hasSisterLinks = athlete.speedRuns > 0 || athlete.skillRuns > 0;
+  const speedSisterUrl = buildSisterAthleteUrl("speed", athlete.slug, {
+    hasRuns: athlete.speedRuns > 0,
+    hasSets: (setterStats?.speedSets || 0) > 0,
+    theme,
+  });
+  const skillSisterUrl = buildSisterAthleteUrl("skill", athlete.slug, {
+    hasRuns: athlete.skillRuns > 0,
+    hasSets: (setterStats?.skillSets || 0) > 0,
+    theme,
+  });
+  const hasSisterLinks = Boolean(speedSisterUrl || skillSisterUrl);
 
   return (
     <div className="space-y-3.5 pb-5 border-b border-zinc-200 dark:border-white/10">
@@ -443,41 +452,43 @@ export const PassportHeader: React.FC<PassportHeaderProps> = ({
           </div>
 
           {hasSisterLinks && (
-          <div className="flex items-center gap-0.5 sm:gap-1.5">
-            {athlete.speedRuns > 0 && (
-              <a
-                href={buildSisterAppUrl(CONFIG.LINKS.SPEED_RUN, {
-                  path: `/players/${encodeURIComponent(athlete.slug)}`,
-                  theme,
-                })}
-                target="_blank"
-                rel="noopener noreferrer"
-                title="Open athlete profile on Apex Speed Run"
-                className="inline-flex items-center gap-1 min-h-[44px] px-2.5 rounded-lg text-zinc-600 dark:text-zinc-300 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-zinc-100 dark:hover:bg-white/5 transition-colors"
-              >
-                <span className="sm:hidden">Speed</span>
-                <span className="hidden sm:inline">Speed Run</span>
-                <ExternalLink className="w-3 h-3" aria-hidden="true" />
-              </a>
-            )}
+            <div className="flex items-center gap-0.5 sm:gap-1.5">
+              {speedSisterUrl && (
+                <a
+                  href={speedSisterUrl.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  title={
+                    speedSisterUrl.kind === "player"
+                      ? "Open athlete profile on Apex Speed Run"
+                      : "Open setter profile on Apex Speed Run"
+                  }
+                  className="inline-flex items-center gap-1 min-h-[44px] px-2.5 rounded-lg text-zinc-600 dark:text-zinc-300 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-zinc-100 dark:hover:bg-white/5 transition-colors"
+                >
+                  <span className="sm:hidden">Speed</span>
+                  <span className="hidden sm:inline">Speed Run</span>
+                  <ExternalLink className="w-3 h-3" aria-hidden="true" />
+                </a>
+              )}
 
-            {athlete.skillRuns > 0 && (
-              <a
-                href={buildSisterAppUrl(CONFIG.LINKS.SKILL_RUN, {
-                  path: `/players/${encodeURIComponent(athlete.slug)}`,
-                  theme,
-                })}
-                target="_blank"
-                rel="noopener noreferrer"
-                title="Open athlete profile on Apex Skill Run"
-                className="inline-flex items-center gap-1 min-h-[44px] px-2.5 rounded-lg text-zinc-600 dark:text-zinc-300 hover:text-purple-600 dark:hover:text-purple-400 hover:bg-zinc-100 dark:hover:bg-white/5 transition-colors"
-              >
-                <span className="sm:hidden">Skill</span>
-                <span className="hidden sm:inline">Skill Run</span>
-                <ExternalLink className="w-3 h-3" aria-hidden="true" />
-              </a>
-            )}
-          </div>
+              {skillSisterUrl && (
+                <a
+                  href={skillSisterUrl.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  title={
+                    skillSisterUrl.kind === "player"
+                      ? "Open athlete profile on Apex Skill Run"
+                      : "Open setter profile on Apex Skill Run"
+                  }
+                  className="inline-flex items-center gap-1 min-h-[44px] px-2.5 rounded-lg text-zinc-600 dark:text-zinc-300 hover:text-purple-600 dark:hover:text-purple-400 hover:bg-zinc-100 dark:hover:bg-white/5 transition-colors"
+                >
+                  <span className="sm:hidden">Skill</span>
+                  <span className="hidden sm:inline">Skill Run</span>
+                  <ExternalLink className="w-3 h-3" aria-hidden="true" />
+                </a>
+              )}
+            </div>
           )}
         </div>
       )}

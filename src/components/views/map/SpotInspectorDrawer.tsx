@@ -10,23 +10,26 @@ import {
   ExternalLink,
   Navigation,
   Play,
+  Plus,
   Share2,
   User,
   Users,
   X,
 } from "lucide-react";
 import {
-  CONFIG,
-  buildSisterAppUrl,
+  buildSisterSpotUrl,
   cn,
   copyTextWithFallback,
   doesRunMatchSpot,
+  getNextLevelTarget,
   isSafeHttpUrl,
 } from "../../../lib/apw-utils";
 import {
   cancelPrefetchAthleteDetail,
   prefetchAthleteDetail,
 } from "../../../hooks/useAPWData";
+import { useSwipeSheet } from "../../../hooks/useSwipeSheet";
+import { useAppStore } from "../../../store/useAppStore";
 import { LevelMark } from "../../common/LevelMark";
 import type { Athlete, ProfileSection, SpotRecord, ThemeMode } from "../../../types";
 import { buildSpotShareUrl, formatDistance } from "./map-utils";
@@ -64,15 +67,27 @@ export const SpotInspectorDrawer: React.FC<SpotInspectorDrawerProps> = ({
   onSelectAthlete,
   onOpenVideo,
 }) => {
+  const openSubmitModal = useAppStore((s) => s.openSubmitModal);
   const [copiedCoords, setCopiedCoords] = useState(false);
   const [copiedShare, setCopiedShare] = useState(false);
   const [showClearers, setShowClearers] = useState(false);
   const [showAllClearers, setShowAllClearers] = useState(false);
 
   const panelRef = useRef<HTMLElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
   const openerRef = useRef<HTMLElement | null>(null);
   const copyCoordsTimerRef = useRef<number | null>(null);
   const copyShareTimerRef = useRef<number | null>(null);
+
+  const swipeHandlers = useSwipeSheet({
+    panelRef,
+    scrollRef,
+    enabled: true,
+    maxWidthPx: 768,
+    dismissDistancePx: 90,
+    dismissVelocityPxPerMs: 0.45,
+    onDismiss: onClose,
+  });
 
   useEffect(() => {
     openerRef.current =
@@ -89,6 +104,9 @@ export const SpotInspectorDrawer: React.FC<SpotInspectorDrawerProps> = ({
     setCopiedShare(false);
     setShowClearers(false);
     setShowAllClearers(false);
+    if (scrollRef.current) {
+      scrollRef.current.scrollTop = 0;
+    }
     panelRef.current?.focus({ preventScroll: true });
   }, [spot.id]);
 
@@ -126,10 +144,14 @@ export const SpotInspectorDrawer: React.FC<SpotInspectorDrawerProps> = ({
     return matched;
   }, [allAthletes, bySlug, collidingSpotKeys, spot]);
 
-  const sisterUrl = buildSisterAppUrl(
-    spot.track === "speed" ? CONFIG.LINKS.SPEED_RUN : CONFIG.LINKS.SKILL_RUN,
-    { theme },
-  );
+  const sisterUrl = buildSisterSpotUrl(spot, theme);
+  const pinnedTrackLevel = pinnedAthlete
+    ? spot.track === "speed"
+      ? pinnedAthlete.speedLevel
+      : pinnedAthlete.skillLevel
+    : 0;
+  const pinnedNextTarget = pinnedAthlete ? getNextLevelTarget(pinnedTrackLevel) : null;
+  const spotLocationLabel = [spot.city, spot.country].filter(Boolean).join(", ");
 
   const mapsUrl =
     spot.googleMapsUrl && isSafeHttpUrl(spot.googleMapsUrl)
@@ -176,20 +198,28 @@ export const SpotInspectorDrawer: React.FC<SpotInspectorDrawerProps> = ({
       ref={panelRef}
       tabIndex={-1}
       aria-label={`${spot.name} spot details`}
+      {...swipeHandlers}
       className={cn(
         "apw-sheet-in fixed md:absolute inset-x-0 bottom-0 md:inset-x-auto md:left-4 md:bottom-4 z-50",
-        "md:w-[392px] max-h-[62dvh] md:max-h-[calc(100%-8.5rem)]",
+        "md:w-[392px] max-h-[66dvh] md:max-h-[calc(100%-8.5rem)]",
         "rounded-t-2xl md:rounded-2xl border-t md:border border-zinc-200 dark:border-white/12",
         "bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 shadow-2xl shadow-black/25 dark:shadow-black/70",
         "flex flex-col overflow-hidden focus:outline-none",
       )}
     >
-      {/* Mobile sheet drag visual */}
-      <div className="md:hidden flex justify-center pt-2.5 pb-1 shrink-0" aria-hidden="true">
+      {/* Mobile sheet drag handle */}
+      <div
+        data-swipe-handle="true"
+        className="md:hidden flex justify-center pt-2.5 pb-1.5 shrink-0 touch-none"
+        aria-hidden="true"
+      >
         <span className="w-9 h-1 rounded-full bg-zinc-300 dark:bg-zinc-700" />
       </div>
 
-      <div className="overflow-y-auto overscroll-contain px-4 sm:px-5 pt-2.5 md:pt-4 pb-[calc(1.25rem+var(--safe-bottom))] md:pb-5 space-y-4">
+      <div
+        ref={scrollRef}
+        className="overflow-y-auto overscroll-contain px-4 sm:px-5 pt-2 md:pt-4 pb-[calc(1.25rem+var(--safe-bottom))] md:pb-5 space-y-4"
+      >
         {/* Optional Back to Co-Located Group Button */}
         {previousStackedSpots.length > 1 && (
           <button
@@ -295,6 +325,40 @@ export const SpotInspectorDrawer: React.FC<SpotInspectorDrawerProps> = ({
             <X className="w-4 h-4" />
           </button>
         </div>
+
+        {/* Pinned Athlete Level-Up Impact Strip */}
+        {pinnedAthlete && pinnedNextTarget && (
+          <div
+            className={cn(
+              "rounded-xl border px-3 py-2 flex items-center justify-between gap-2 text-xs",
+              isCleared
+                ? "border-emerald-500/30 bg-emerald-500/[0.06] text-emerald-700 dark:text-emerald-300"
+                : spot.track === "speed"
+                  ? "border-blue-500/25 bg-blue-500/[0.06] text-blue-700 dark:text-blue-300"
+                  : "border-purple-500/25 bg-purple-500/[0.06] text-purple-700 dark:text-purple-300",
+            )}
+          >
+            <span className="font-medium leading-snug">
+              {isCleared
+                ? `Cleared · ${spot.track === "speed" ? "Speed" : "Skill"} LVL ${pinnedTrackLevel}`
+                : pinnedNextTarget.isMax
+                  ? `Uncleared · +1 ${spot.track === "speed" ? "Speed" : "Skill"} LVL`
+                  : pinnedNextTarget.remaining === 1
+                    ? `Next run reaches ${pinnedNextTarget.nextTier.label} (${spot.track === "speed" ? "Speed" : "Skill"} LVL ${pinnedNextTarget.nextThreshold})`
+                    : `${pinnedNextTarget.remaining} ${spot.track === "speed" ? "Speed" : "Skill"} runs to ${pinnedNextTarget.nextTier.label}`}
+            </span>
+            <LevelMark
+              level={
+                isCleared
+                  ? pinnedTrackLevel
+                  : pinnedNextTarget.isMax
+                    ? 100
+                    : pinnedNextTarget.nextThreshold
+              }
+              size="xs"
+            />
+          </div>
+        )}
 
         {/* Optional Skill Challenge Description */}
         {spot.description && (
@@ -453,19 +517,37 @@ export const SpotInspectorDrawer: React.FC<SpotInspectorDrawerProps> = ({
           </div>
         )}
 
-        {/* Primary Sister App CTA + Utility Actions */}
+        {/* Primary Sister App CTA + Contextual Verify + Utility Actions */}
         <div className="space-y-2 pt-1 border-t border-zinc-200/80 dark:border-white/10">
-          <a
-            href={sisterUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="w-full min-h-[44px] px-4 rounded-xl bg-zinc-950 text-white dark:bg-white dark:text-zinc-950 text-xs font-semibold inline-flex items-center justify-center gap-2 hover:opacity-90 transition-opacity"
-          >
-            <span>
-              {spot.track === "speed" ? "Open Apex Speed Run" : "Open Apex Skill Run"}
-            </span>
-            <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
-          </a>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <a
+              href={sisterUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="w-full min-h-[44px] px-3.5 rounded-xl bg-zinc-950 text-white dark:bg-white dark:text-zinc-950 text-xs font-semibold inline-flex items-center justify-center gap-1.5 hover:opacity-90 transition-opacity whitespace-nowrap"
+            >
+              <span>
+                {spot.track === "speed" ? "Open Speed Run" : "Open Skill Run"}
+              </span>
+              <ExternalLink className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+            </a>
+
+            <button
+              type="button"
+              onClick={() =>
+                openSubmitModal({
+                  category: spot.track,
+                  athleteName: pinnedAthlete?.name,
+                  targetName: spot.name,
+                  location: spotLocationLabel || undefined,
+                })
+              }
+              className="w-full min-h-[44px] px-3.5 rounded-xl border border-zinc-300 dark:border-white/15 bg-white dark:bg-zinc-900 hover:bg-zinc-100 dark:hover:bg-white/10 text-xs font-semibold text-zinc-900 dark:text-zinc-100 inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <Plus className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span>{isCleared ? "Log PR run" : "Verify run"}</span>
+            </button>
+          </div>
 
           <div className="grid grid-cols-3 gap-2">
             <a

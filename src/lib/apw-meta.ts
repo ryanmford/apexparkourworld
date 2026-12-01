@@ -90,7 +90,6 @@ export function describeSpot(spot: SpotRecord): string {
   const loc = [spot.city, spot.state, spot.country].filter(Boolean).join(", ");
   const details: string[] = [];
   if (spot.lengthMeters) details.push(`${spot.lengthMeters}m`);
-  if (spot.points) details.push(`${spot.points} pts`);
   if (spot.courseType) details.push(spot.courseType);
   const detailStr = details.length > 0 ? ` (${details.join(" · ")})` : "";
   const setterNames =

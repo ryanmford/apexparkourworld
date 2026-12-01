@@ -1,11 +1,13 @@
 import React, { useEffect, useRef } from "react";
 import { CheckCircle2, X } from "lucide-react";
 import { cn } from "../../../lib/apw-utils";
+import { useSwipeSheet } from "../../../hooks/useSwipeSheet";
 import type { SpotRecord } from "../../../types";
 
 interface StackedSpotPickerProps {
   stackedSpots: SpotRecord[];
   clearedSpotIdSet: Set<string>;
+  clearerCountBySpotId?: Map<string, number>;
   onSelectFromStack: (spot: SpotRecord) => void;
   onClose: () => void;
 }
@@ -13,11 +15,23 @@ interface StackedSpotPickerProps {
 export const StackedSpotPicker: React.FC<StackedSpotPickerProps> = ({
   stackedSpots,
   clearedSpotIdSet,
+  clearerCountBySpotId,
   onSelectFromStack,
   onClose,
 }) => {
   const panelRef = useRef<HTMLElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
   const openerRef = useRef<HTMLElement | null>(null);
+
+  const swipeHandlers = useSwipeSheet({
+    panelRef,
+    scrollRef,
+    enabled: stackedSpots.length > 1,
+    maxWidthPx: 768,
+    dismissDistancePx: 90,
+    dismissVelocityPxPerMs: 0.45,
+    onDismiss: onClose,
+  });
 
   useEffect(() => {
     openerRef.current =
@@ -37,6 +51,7 @@ export const StackedSpotPicker: React.FC<StackedSpotPickerProps> = ({
       ref={panelRef}
       tabIndex={-1}
       aria-label="Multiple spots at this location"
+      {...swipeHandlers}
       className={cn(
         "apw-sheet-in fixed md:absolute inset-x-0 bottom-0 md:inset-x-auto md:left-4 md:bottom-4 z-50",
         "md:w-[384px] max-h-[70dvh] md:max-h-[calc(100%-8.5rem)]",
@@ -45,32 +60,38 @@ export const StackedSpotPicker: React.FC<StackedSpotPickerProps> = ({
         "flex flex-col overflow-hidden focus:outline-none",
       )}
     >
-      <div className="md:hidden flex justify-center pt-2.5 pb-1 shrink-0" aria-hidden="true">
-        <span className="w-9 h-1 rounded-full bg-zinc-300 dark:bg-zinc-700" />
-      </div>
-
-      <div className="flex items-center justify-between gap-3 px-4 sm:px-5 pt-2 md:pt-4 pb-2 border-b border-zinc-200/80 dark:border-white/10 shrink-0">
-        <div>
-          <div className="text-[11px] font-semibold uppercase tracking-[0.08em] text-zinc-500 dark:text-zinc-400">
-            Co-located spots
-          </div>
-          <h2 className="font-display text-base font-bold text-zinc-950 dark:text-white">
-            {stackedSpots.length} spots right here
-          </h2>
+      <div data-swipe-handle="true" className="shrink-0 touch-none">
+        <div className="md:hidden flex justify-center pt-2.5 pb-1" aria-hidden="true">
+          <span className="w-9 h-1 rounded-full bg-zinc-300 dark:bg-zinc-700" />
         </div>
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="Close co-located spots list"
-          className="min-w-[44px] min-h-[44px] -mr-2 rounded-xl flex items-center justify-center text-zinc-500 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors cursor-pointer"
-        >
-          <X className="w-4 h-4" />
-        </button>
+
+        <div className="flex items-center justify-between gap-3 px-4 sm:px-5 pt-2 md:pt-4 pb-2 border-b border-zinc-200/80 dark:border-white/10">
+          <div>
+            <div className="text-[11px] font-semibold uppercase tracking-[0.08em] text-zinc-500 dark:text-zinc-400">
+              Co-located spots
+            </div>
+            <h2 className="font-display text-base font-bold text-zinc-950 dark:text-white">
+              {stackedSpots.length} spots right here
+            </h2>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close co-located spots list"
+            className="min-w-[44px] min-h-[44px] -mr-2 rounded-xl flex items-center justify-center text-zinc-500 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors cursor-pointer"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
       </div>
 
-      <div className="overflow-y-auto overscroll-contain divide-y divide-zinc-100 dark:divide-white/[0.06] pb-[calc(1rem+var(--safe-bottom))] md:pb-3">
+      <div
+        ref={scrollRef}
+        className="overflow-y-auto overscroll-contain divide-y divide-zinc-100 dark:divide-white/[0.06] pb-[calc(1rem+var(--safe-bottom))] md:pb-3"
+      >
         {stackedSpots.map((spot) => {
           const isCleared = clearedSpotIdSet.has(spot.id);
+          const clearers = clearerCountBySpotId?.get(spot.id) ?? 0;
           return (
             <button
               key={spot.id}
@@ -98,9 +119,9 @@ export const StackedSpotPicker: React.FC<StackedSpotPickerProps> = ({
                   {spot.dateSet && (
                     <span className="font-mono text-[11px] tabular-nums">· {spot.dateSet}</span>
                   )}
-                  {typeof spot.points === "number" && spot.points > 0 && (
+                  {clearers > 0 && (
                     <span className="font-mono text-[11px] tabular-nums">
-                      · {spot.points} pts
+                      · {clearers} {clearers === 1 ? "clearer" : "clearers"}
                     </span>
                   )}
                 </div>

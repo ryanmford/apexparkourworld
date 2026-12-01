@@ -360,6 +360,57 @@ export const buildSisterAppUrl = (
   return url;
 };
 
+/**
+ * Deep-links an APW spot directly to its matching course page on Apex Speed Run
+ * (`/courses/:slug`) or challenge page on Apex Skill Run (`/challenges/:slug`).
+ */
+export const buildSisterSpotUrl = (
+  spot: Pick<SpotRecord, "name" | "track">,
+  theme?: ThemeMode,
+): string => {
+  const base = spot.track === "speed" ? CONFIG.LINKS.SPEED_RUN : CONFIG.LINKS.SKILL_RUN;
+  const segment = spot.track === "speed" ? "courses" : "challenges";
+  const courseSlug = createSlug(spot.name);
+  return buildSisterAppUrl(base, {
+    path: courseSlug ? `/${segment}/${encodeURIComponent(courseSlug)}` : undefined,
+    theme,
+  });
+};
+
+/**
+ * Deep-links an APW athlete or setter to their sister profile (`/players/:slug`
+ * when they have runs on that track, else `/setters/:slug` when they set courses
+ * on that track, else null).
+ */
+export const buildSisterAthleteUrl = (
+  track: "speed" | "skill",
+  slug: string,
+  opts: { hasRuns: boolean; hasSets: boolean; theme?: ThemeMode },
+): { url: string; kind: "player" | "setter" } | null => {
+  const cleanSlug = (slug || "").trim();
+  if (!cleanSlug) return null;
+  const base = track === "speed" ? CONFIG.LINKS.SPEED_RUN : CONFIG.LINKS.SKILL_RUN;
+  if (opts.hasRuns) {
+    return {
+      url: buildSisterAppUrl(base, {
+        path: `/players/${encodeURIComponent(cleanSlug)}`,
+        theme: opts.theme,
+      }),
+      kind: "player",
+    };
+  }
+  if (opts.hasSets) {
+    return {
+      url: buildSisterAppUrl(base, {
+        path: `/setters/${encodeURIComponent(cleanSlug)}`,
+        theme: opts.theme,
+      }),
+      kind: "setter",
+    };
+  }
+  return null;
+};
+
 const RESERVED_IG_SEGMENTS = new Set([
   "p",
   "reel",

@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { CONFIG } from "../lib/apw-utils";
+import { CONFIG, type AuditPostTemplateInput } from "../lib/apw-utils";
 import type { ProfileSection, ThemeMode } from "../types";
 
 const PINNED_ATHLETE_KEY = "apw_pinned_athlete_v1";
@@ -27,7 +27,9 @@ interface AppStoreState {
   isSearchOpen: boolean;
   setIsSearchOpen: (open: boolean) => void;
   isSubmitModalOpen: boolean;
+  submitPrefill: Partial<AuditPostTemplateInput> | null;
   setIsSubmitModalOpen: (open: boolean) => void;
+  openSubmitModal: (prefill?: Partial<AuditPostTemplateInput> | null) => void;
   isOnboardingOpen: boolean;
   setIsOnboardingOpen: (open: boolean) => void;
   isCompareOpen: boolean;
@@ -128,7 +130,17 @@ export const useAppStore = create<AppStoreState>((set) => ({
   isSearchOpen: false,
   setIsSearchOpen: (isSearchOpen) => set({ isSearchOpen }),
   isSubmitModalOpen: false,
-  setIsSubmitModalOpen: (isSubmitModalOpen) => set({ isSubmitModalOpen }),
+  submitPrefill: null,
+  setIsSubmitModalOpen: (isSubmitModalOpen) =>
+    set((state) => ({
+      isSubmitModalOpen,
+      submitPrefill: isSubmitModalOpen ? state.submitPrefill : null,
+    })),
+  openSubmitModal: (prefill = null) =>
+    set({
+      isSubmitModalOpen: true,
+      submitPrefill: prefill,
+    }),
   isOnboardingOpen: false,
   setIsOnboardingOpen: (isOnboardingOpen) => set({ isOnboardingOpen }),
   isCompareOpen: false,

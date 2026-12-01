@@ -114,7 +114,7 @@ export default function App() {
   useAPWData(profileMatch?.slug);
 
   const theme = useAppStore((s) => s.theme);
-  const setSubmitModalOpen = useAppStore((s) => s.setIsSubmitModalOpen);
+  const openSubmitModal = useAppStore((s) => s.openSubmitModal);
   const isCompareOpen = useAppStore((s) => s.isCompareOpen);
   const setIsCompareOpen = useAppStore((s) => s.setIsCompareOpen);
   const setCompareOpponentSlug = useAppStore((s) => s.setCompareOpponentSlug);
@@ -198,6 +198,29 @@ export default function App() {
     });
   }, [profileMatch]);
 
+  // Resolve active map spot (if viewing /map/:spotSlug or /map?spot=...) for title & sister app deep-links
+  const activeMapSpot = useMemo(() => {
+    const mapSpotMatch = location.pathname.match(/^\/map\/([^/]+)\/?$/i);
+    if (!mapSpotMatch && location.pathname !== "/map") return null;
+    const rawSlug = mapSpotMatch
+      ? (() => {
+          try {
+            return decodeURIComponent(mapSpotMatch[1]).toLowerCase();
+          } catch {
+            return mapSpotMatch[1].toLowerCase();
+          }
+        })()
+      : null;
+    const spotParam = new URLSearchParams(location.search).get("spot");
+    if (rawSlug) {
+      return spots.find((s) => s.slug.toLowerCase() === rawSlug || s.id === rawSlug) || null;
+    }
+    if (spotParam) {
+      return spots.find((s) => s.id === spotParam || s.slug === spotParam) || null;
+    }
+    return null;
+  }, [location.pathname, location.search, spots]);
+
   // Update document title dynamically on route changes (matching server/prerender titles)
   useEffect(() => {
     if (activeAthlete) {
@@ -205,30 +228,14 @@ export default function App() {
       return;
     }
 
-    const mapSpotMatch = location.pathname.match(/^\/map\/([^/]+)\/?$/i);
-    if (mapSpotMatch || location.pathname === "/map") {
-      const searchParams = new URLSearchParams(location.search);
-      const rawSlug = mapSpotMatch
-        ? (() => {
-            try {
-              return decodeURIComponent(mapSpotMatch[1]).toLowerCase();
-            } catch {
-              return mapSpotMatch[1].toLowerCase();
-            }
-          })()
-        : null;
-      const spotParam = searchParams.get("spot");
-      const matchedSpot = rawSlug
-        ? spots.find((s) => s.slug.toLowerCase() === rawSlug || s.id === rawSlug)
-        : spotParam
-          ? spots.find((s) => s.id === spotParam || s.slug === spotParam)
-          : null;
-      if (matchedSpot) {
-        const trackLabel = matchedSpot.track === "speed" ? "Speed" : "Skill";
-        document.title = `${matchedSpot.name} (${trackLabel}) | APEX PARKOUR WORLD`;
-        return;
-      }
-      const setterParam = searchParams.get("setter")?.toLowerCase();
+    if (activeMapSpot) {
+      const trackLabel = activeMapSpot.track === "speed" ? "Speed" : "Skill";
+      document.title = `${activeMapSpot.name} (${trackLabel}) | APEX PARKOUR WORLD`;
+      return;
+    }
+
+    if (location.pathname === "/map") {
+      const setterParam = new URLSearchParams(location.search).get("setter")?.toLowerCase();
       const matchedSetter = setterParam ? bySlug[setterParam] : null;
       if (matchedSetter) {
         document.title = `Spots set by ${matchedSetter.name} | APEX PARKOUR WORLD`;
@@ -237,7 +244,7 @@ export default function App() {
     }
 
     document.title = getStaticRouteTitle(location.pathname);
-  }, [activeAthlete, bySlug, location.pathname, location.search, spots]);
+  }, [activeAthlete, activeMapSpot, bySlug, location.pathname, location.search]);
 
   // Reset compare drawer ONLY when the active athlete slug changes outside an explicit openCompare launch
   const prevProfileSlugRef = useRef<string | null>(profileMatch?.slug ?? null);
@@ -293,7 +300,7 @@ export default function App() {
       clearDetailError(slug.toLowerCase());
       const bg = profileMatch
         ? resolvedBackground
-        : { pathname: location.pathname || "/home", search: location.search || "" };
+        : { pathname: location.pathname || "/", search: location.search || "" };
 
       const alreadyInModal = Boolean(profileMatch);
       if (!alreadyInModal) {
@@ -562,7 +569,7 @@ export default function App() {
   const handleNavDockSelect = useCallback(
     (key: APWNavKey) => {
       if (key === "submit") {
-        setSubmitModalOpen(true);
+        openSubmitModal(null);
         return;
       }
       const isSameTab = key === activeNavKey;
@@ -576,13 +583,13 @@ export default function App() {
         return;
       }
       startTransition(() => {
-        if (key === "home") navigate("/home");
+        if (key === "home") navigate("/");
         else if (key === "map") navigate("/map");
         else if (key === "rankings") navigate(`/${lastRankingsMode}`);
         else if (key === "hof") navigate("/hof");
       });
     },
-    [activeNavKey, lastRankingsMode, navigate, setSubmitModalOpen],
+    [activeNavKey, lastRankingsMode, navigate, openSubmitModal],
   );
 
   const hasAnyModalOpen = Boolean(
@@ -604,7 +611,15 @@ export default function App() {
           Skip to content
         </a>
 
-        <APWHeader activeAthlete={activeAthlete} />
+        <APWHeader
+          activeAthleteSlug={activeAthlete?.slug ?? null}
+          hasSpeedRuns={Boolean(activeAthlete && activeAthlete.speedRuns > 0)}
+          hasSkillRuns={Boolean(activeAthlete && activeAthlete.skillRuns > 0)}
+          hasSpeedSets={Boolean(activeAthlete?.setterStats && activeAthlete.setterStats.speedSets > 0)}
+          hasSkillSets={Boolean(activeAthlete?.setterStats && activeAthlete.setterStats.skillSets > 0)}
+          activeSpotName={activeMapSpot?.name ?? null}
+          activeSpotTrack={activeMapSpot?.track ?? null}
+        />
 
         <main id="main-content" tabIndex={-1} className="flex-1 w-full focus:outline-none">
           <ErrorBoundary resetKey={resolvedBackground.pathname}>
@@ -616,9 +631,8 @@ export default function App() {
                   search: resolvedBackground.search,
                 }}
               >
-                <Route path="/" element={<Navigate to="/home" replace />} />
                 <Route
-                  path="/home"
+                  path="/"
                   element={
                     <HomeView
                       onSelectAthlete={handleSelectAthlete}
@@ -628,6 +642,7 @@ export default function App() {
                     />
                   }
                 />
+                <Route path="/home" element={<Navigate to="/" replace />} />
                 <Route
                   path="/map"
                   element={<MapView onSelectAthlete={handleSelectAthlete} />}

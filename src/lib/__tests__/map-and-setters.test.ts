@@ -10,6 +10,8 @@ import {
   buildHeadToHeadCourseMatrix,
   buildHeadToHeadSetterMatrix,
   buildPassTargetSummary,
+  buildSisterAthleteUrl,
+  buildSisterSpotUrl,
   computeActivityStreaks,
   doesRunMatchSpot,
   getCollidingSpotNameKeys,
@@ -30,6 +32,7 @@ import path from "node:path";
 import {
   buildAthleteOgSvg,
   buildSpotOgSvg,
+  emojiToTwemojiCodepoint,
   fetchMapboxSpotBackdropWithMeta,
   getMapboxBackdropCacheFilename,
   getMapboxStaticSpotUrl,
@@ -553,7 +556,7 @@ describe("OG cards, Spot meta & JSON-LD (#13)", () => {
 
     const desc = describeSpot(spot);
     expect(desc).toContain("Skill Challenge");
-    expect(desc).toContain("25 pts");
+    expect(desc).not.toContain("25 pts");
     expect(desc).toContain("Set by Sam Helper.");
 
     const jsonLd = buildSpotJsonLd(
@@ -1002,6 +1005,157 @@ describe("Activity streaks & Foundations momentum milestones", () => {
     expect(maya?.bestMonthStreak).toBe(2);
   });
 });
+
+describe("APW-015 sister deep-links, Twemoji OG cards, next-tier target rings & contextual verify", () => {
+  it("builds exact sister spot and athlete/setter deep-links with theme handoff", () => {
+    const speedSpot = makeSpot({ name: "Central Plaza", track: "speed" });
+    const skillSpot = makeSpot({ name: "Vault Precision", track: "skill" });
+
+    expect(buildSisterSpotUrl(speedSpot, "dark")).toBe(
+      "https://apexspeedrun.com/courses/central-plaza?theme=dark",
+    );
+    expect(buildSisterSpotUrl(skillSpot, "light")).toBe(
+      "https://apexskillrun.com/challenges/vault-precision?theme=light",
+    );
+
+    expect(
+      buildSisterAthleteUrl("speed", "ryan-ford", { hasRuns: true, hasSets: true, theme: "dark" }),
+    ).toEqual({
+      url: "https://apexspeedrun.com/players/ryan-ford?theme=dark",
+      kind: "player",
+    });
+    expect(
+      buildSisterAthleteUrl("skill", "course-architect", {
+        hasRuns: false,
+        hasSets: true,
+        theme: "light",
+      }),
+    ).toEqual({
+      url: "https://apexskillrun.com/setters/course-architect?theme=light",
+      kind: "setter",
+    });
+    expect(
+      buildSisterAthleteUrl("speed", "coach-only", { hasRuns: false, hasSets: false }),
+    ).toBeNull();
+  });
+
+  it("converts regional & subdivision flag emojis to Twemoji codepoints and embeds crisp flags without points leaks in OG SVGs", () => {
+    expect(emojiToTwemojiCodepoint("🇺🇸 USA")).toBe("1f1fa-1f1f8");
+    expect(emojiToTwemojiCodepoint("🇯🇵")).toBe("1f1ef-1f1f5");
+    expect(emojiToTwemojiCodepoint("🏴󠁧󠁢󠁥󠁮󠁧󠁿")).toBe("1f3f4-e0067-e0062-e0065-e006e-e0067-e007f");
+    expect(emojiToTwemojiCodepoint("not-a-flag")).toBeNull();
+    expect(emojiToTwemojiCodepoint("")).toBeNull();
+
+    const flagUri = "data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=";
+    const skillSpot = makeSpot({
+      name: "Precision Wall",
+      track: "skill",
+      points: 45,
+      lengthMeters: undefined,
+    });
+
+    const spotSvg = buildSpotOgSvg(skillSpot, "apexparkourworld.com", {
+      flagDataUri: flagUri,
+      clearerCount: 19,
+    });
+    expect(spotSvg).not.toContain("45 PTS");
+    expect(spotSvg).not.toContain("CHALLENGE VALUE");
+    expect(spotSvg).toContain("VERIFIED CLEARERS");
+    expect(spotSvg).toContain(">19<");
+    expect(spotSvg).toContain(`href="${flagUri}"`);
+
+    const athleteSvg = buildAthleteOgSvg(
+      {
+        id: "ryan-ford",
+        slug: "ryan-ford",
+        name: "Ryan Ford",
+        gender: "men",
+        flag: "🇺🇸",
+        speedRuns: 14,
+        skillRuns: 11,
+        styleRuns: 2,
+        totalRuns: 27,
+        level: 27,
+        speedLevel: 14,
+        skillLevel: 11,
+        styleLevel: 2,
+        uniqueCountries: 3,
+        uniqueCities: 5,
+        countries: ["USA"],
+        cities: ["Boulder"],
+        latestActivityDate: "2026-05-01",
+        runs: [],
+        audits: [],
+        searchKey: "ryan ford",
+      },
+      "player",
+      "apexparkourworld.com",
+      { flagDataUri: flagUri },
+    );
+    expect(athleteSvg).toContain(`href="${flagUri}"`);
+    expect(athleteSvg).toContain('x="148"');
+  });
+
+  it("tags uncleared spots in next-tier target tracks and attaches clearer counts in GeoJSON", () => {
+    const s1 = makeSpot({ id: "spd-1", track: "speed", name: "Park Run" });
+    const s2 = makeSpot({ id: "spd-2", track: "speed", name: "Plaza Sprint" });
+    const s3 = makeSpot({ id: "skl-1", track: "skill", name: "Gap Precision" });
+
+    const geo = buildSpotsGeoJson([s1, s2, s3], new Set(["spd-1"]), {
+      clearerCountBySpotId: new Map([
+        ["spd-1", 12],
+        ["spd-2", 4],
+        ["skl-1", 7],
+      ]),
+      nextTierTargetTracks: new Set<"speed" | "skill">(["speed"]),
+    });
+
+    const byId = new Map(geo.features.map((f) => [f.properties.spotId, f.properties]));
+    // Already cleared -> never highlighted as next-tier target
+    expect(byId.get("spd-1")?.cleared).toBe(1);
+    expect(byId.get("spd-1")?.isNextTierTarget).toBe(0);
+    expect(byId.get("spd-1")?.clearerCount).toBe(12);
+    // Uncleared Speed spot when Speed is a next-tier target -> highlighted
+    expect(byId.get("spd-2")?.cleared).toBe(0);
+    expect(byId.get("spd-2")?.isNextTierTarget).toBe(1);
+    expect(byId.get("spd-2")?.clearerCount).toBe(4);
+    // Uncleared Skill spot when only Speed is a next-tier target -> not highlighted
+    expect(byId.get("skl-1")?.isNextTierTarget).toBe(0);
+    expect(byId.get("skl-1")?.clearerCount).toBe(7);
+  });
+
+  it("pre-fills Skool audit template cleanly for contextual spot, foundations, and coaching actions", () => {
+    const speedTpl = buildAuditPostTemplate({
+      category: "speed",
+      athleteName: "Maya Pace",
+      targetName: "Central Plaza",
+      location: "Denver, USA",
+    });
+    expect(speedTpl).toContain("APW Audit — Speed Run");
+    expect(speedTpl).toContain("Athlete: Maya Pace");
+    expect(speedTpl).toContain("Course: Central Plaza");
+    expect(speedTpl).toContain("Location: Denver, USA");
+
+    const fndTpl = buildAuditPostTemplate({
+      category: "foundations",
+      athleteName: "Maya Pace",
+      targetName: "#4 — Precision Stick",
+    });
+    expect(fndTpl).toContain("APW Audit — Foundations (26 Assignments)");
+    expect(fndTpl).toContain("Athlete: Maya Pace");
+    expect(fndTpl).toContain("Assignment: #4 — Precision Stick");
+
+    const coachTpl = buildAuditPostTemplate({
+      category: "coaching",
+      athleteName: "Maya Pace",
+      targetName: "LVL 1",
+    });
+    expect(coachTpl).toContain("APW Audit — Coaching Certification");
+    expect(coachTpl).toContain("Coach: Maya Pace");
+    expect(coachTpl).toContain("Track: LVL 1");
+  });
+});
+
 
 
 

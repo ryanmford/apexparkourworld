@@ -42,6 +42,7 @@ export const CLUSTER_SHADOW_LAYER_ID = "apw-clusters-shadow";
 export const CLUSTER_LAYER_ID = "apw-clusters";
 export const CLUSTER_COUNT_LAYER_ID = "apw-cluster-count";
 export const POINT_LAYER_ID = "apw-unclustered-point";
+export const TARGET_RING_LAYER_ID = "apw-unclustered-target-ring";
 export const STACK_RING_LAYER_ID = "apw-unclustered-stack-ring";
 export const STACK_COUNT_LAYER_ID = "apw-unclustered-stack-count";
 export const SELECTED_HALO_LAYER_ID = "apw-selected-halo";
@@ -125,6 +126,8 @@ export type SpotFeatureCollection = GeoJSON.FeatureCollection<
     spotId: string;
     track: "speed" | "skill";
     cleared: number;
+    clearerCount: number;
+    isNextTierTarget: number;
     stackCount: number;
     isStackTop: number;
   }
@@ -135,10 +138,19 @@ export type UserAccuracyGeoJson = GeoJSON.FeatureCollection<
   Record<string, never>
 >;
 
+export interface BuildSpotsGeoJsonOptions {
+  clearerCountBySpotId?: Map<string, number>;
+  nextTierTargetTracks?: Set<"speed" | "skill">;
+}
+
 export const buildSpotsGeoJson = (
   spots: SpotRecord[],
   clearedSet: Set<string>,
+  options?: BuildSpotsGeoJsonOptions,
 ): SpotFeatureCollection => {
+  const clearerCounts = options?.clearerCountBySpotId;
+  const targetTracks = options?.nextTierTargetTracks;
+
   const coordGroups = new Map<string, { count: number; lastIdx: number }>();
   const coordKeys: string[] = new Array(spots.length);
   for (let i = 0; i < spots.length; i++) {
@@ -157,12 +169,15 @@ export const buildSpotsGeoJson = (
     type: "FeatureCollection",
     features: spots.map((spot, idx) => {
       const group = coordGroups.get(coordKeys[idx])!;
+      const isCleared = clearedSet.has(spot.id);
       return {
         type: "Feature",
         properties: {
           spotId: spot.id,
           track: spot.track,
-          cleared: clearedSet.has(spot.id) ? 1 : 0,
+          cleared: isCleared ? 1 : 0,
+          clearerCount: clearerCounts?.get(spot.id) ?? 0,
+          isNextTierTarget: !isCleared && Boolean(targetTracks?.has(spot.track)) ? 1 : 0,
           stackCount: group.count,
           isStackTop: idx === group.lastIdx ? 1 : 0,
         },
@@ -188,6 +203,8 @@ export const buildSelectedGeoJson = (
             spotId: spot.id,
             track: spot.track,
             cleared: clearedSet.has(spot.id) ? 1 : 0,
+            clearerCount: 0,
+            isNextTierTarget: 0,
             stackCount: 1,
             isStackTop: 1,
           },

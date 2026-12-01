@@ -487,6 +487,39 @@ html.dark .apw-map-popup-stack {
   color: #a1a1aa;
 }
 
+.apw-map-popup-status {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.3;
+  padding-left: 13px;
+  margin-top: 2px;
+}
+
+.apw-map-popup-status.apw-status-cleared {
+  color: #059669;
+}
+
+html.dark .apw-map-popup-status.apw-status-cleared {
+  color: #34d399;
+}
+
+.apw-map-popup-status.apw-status-speed {
+  color: #2563eb;
+}
+
+html.dark .apw-map-popup-status.apw-status-speed {
+  color: #60a5fa;
+}
+
+.apw-map-popup-status.apw-status-skill {
+  color: #9333ea;
+}
+
+html.dark .apw-map-popup-status.apw-status-skill {
+  color: #c084fc;
+}
+
 /* Google Maps-style live user location dot, pulsing wave & POV viewing cone */
 .apw-user-marker {
   position: relative;

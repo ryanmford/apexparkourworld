@@ -95,12 +95,157 @@ function truncateText(str: string, maxLen: number): string {
   return `${str.slice(0, Math.max(0, maxLen - 1)).trimEnd()}...`;
 }
 
+const MAX_FLAG_CACHE = 300;
+const twemojiFlagCache = new Map<string, string | null>();
+const inflightFlagFetches = new Map<string, Promise<string | null>>();
+
+export function resetTwemojiFlagCacheForTests(): void {
+  twemojiFlagCache.clear();
+  inflightFlagFetches.clear();
+}
+
+export function emojiToTwemojiCodepoint(emoji?: string | null): string | null {
+  if (!emoji) return null;
+  const token = emoji.trim().split(/\s+/)[0];
+  if (!token) return null;
+
+  const cps: number[] = [];
+  for (const ch of token) {
+    const cp = ch.codePointAt(0);
+    if (cp === undefined || cp === 0xfe0f) continue;
+    cps.push(cp);
+  }
+  if (cps.length === 0) return null;
+
+  const isRegionalPair =
+    cps.length === 2 &&
+    cps[0] >= 0x1f1e6 &&
+    cps[0] <= 0x1f1ff &&
+    cps[1] >= 0x1f1e6 &&
+    cps[1] <= 0x1f1ff;
+
+  const isSubdivisionFlag =
+    cps.length >= 4 &&
+    cps[0] === 0x1f3f4 &&
+    cps[cps.length - 1] === 0xe007f &&
+    cps.slice(1, -1).every((cp) => cp >= 0xe0020 && cp <= 0xe007e);
+
+  if (!isRegionalPair && !isSubdivisionFlag) {
+    return null;
+  }
+
+  return cps.map((cp) => cp.toString(16)).join("-");
+}
+
+function isSafeFlagSvgDataUri(uri?: string | null): uri is string {
+  return typeof uri === "string" && /^data:image\/svg\+xml;base64,[A-Za-z0-9+/=]+$/.test(uri);
+}
+
+function isValidTwemojiSvgPayload(text: string): boolean {
+  const trimmed = text.trim();
+  if (trimmed.length < 32 || trimmed.length > 32_768) return false;
+  if (!trimmed.startsWith("<svg") || !trimmed.endsWith("</svg>")) return false;
+  if (/<script\b|javascript:|on[a-z]+\s*=/i.test(trimmed)) return false;
+  return true;
+}
+
+export async function fetchTwemojiFlagDataUri(
+  flagEmoji?: string | null,
+  options?: { cacheDir?: string; timeoutMs?: number; fetchImpl?: typeof fetch },
+): Promise<string | null> {
+  const codepoint = emojiToTwemojiCodepoint(flagEmoji);
+  if (!codepoint) return null;
+
+  const cacheKey = `${options?.cacheDir || ""}:${codepoint}`;
+  if (twemojiFlagCache.has(cacheKey)) {
+    const cached = twemojiFlagCache.get(cacheKey) ?? null;
+    twemojiFlagCache.delete(cacheKey);
+    twemojiFlagCache.set(cacheKey, cached);
+    return cached;
+  }
+
+  const inflight = inflightFlagFetches.get(cacheKey);
+  if (inflight) return inflight;
+
+  const task = (async (): Promise<string | null> => {
+    const filename = `${codepoint}.svg`;
+    if (options?.cacheDir) {
+      const diskPath = resolveSafeCachePath(options.cacheDir, filename);
+      if (diskPath) {
+        try {
+          const svgText = await fs.promises.readFile(diskPath, "utf-8");
+          if (isValidTwemojiSvgPayload(svgText)) {
+            const dataUri = `data:image/svg+xml;base64,${Buffer.from(svgText, "utf-8").toString("base64")}`;
+            if (twemojiFlagCache.size >= MAX_FLAG_CACHE) {
+              const oldest = twemojiFlagCache.keys().next().value;
+              if (oldest !== undefined) twemojiFlagCache.delete(oldest);
+            }
+            twemojiFlagCache.set(cacheKey, dataUri);
+            return dataUri;
+          }
+        } catch {
+          // Cache miss — fall through to CDN fetch
+        }
+      }
+    }
+
+    const fetchFn = options?.fetchImpl ?? fetch;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), options?.timeoutMs ?? 2500);
+    try {
+      const url = `https://cdn.jsdelivr.net/gh/twitter/twemoji@14.0.2/assets/svg/${codepoint}.svg`;
+      const res = await fetchFn(url, { signal: controller.signal });
+      if (!res.ok) return null;
+      const svgText = await res.text();
+      if (!isValidTwemojiSvgPayload(svgText)) return null;
+
+      const dataUri = `data:image/svg+xml;base64,${Buffer.from(svgText, "utf-8").toString("base64")}`;
+      if (twemojiFlagCache.size >= MAX_FLAG_CACHE) {
+        const oldest = twemojiFlagCache.keys().next().value;
+        if (oldest !== undefined) twemojiFlagCache.delete(oldest);
+      }
+      twemojiFlagCache.set(cacheKey, dataUri);
+
+      if (options?.cacheDir) {
+        const diskPath = resolveSafeCachePath(options.cacheDir, filename);
+        if (diskPath) {
+          try {
+            await fs.promises.mkdir(path.dirname(diskPath), { recursive: true });
+            const tmpPath = `${diskPath}.${process.pid}.${Math.random().toString(36).slice(2, 8)}.tmp`;
+            await fs.promises.writeFile(tmpPath, svgText, "utf-8");
+            await fs.promises.rename(tmpPath, diskPath);
+          } catch {
+            // Non-fatal disk cache write failure
+          }
+        }
+      }
+      return dataUri;
+    } catch {
+      return null;
+    } finally {
+      clearTimeout(timer);
+    }
+  })();
+
+  inflightFlagFetches.set(cacheKey, task);
+  try {
+    return await task;
+  } finally {
+    inflightFlagFetches.delete(cacheKey);
+  }
+}
+
 export function buildAthleteOgSvg(
   athlete: Athlete,
   preferredType: "player" | "setter" | "coach" = "player",
   siteHost = "apexparkourworld.com",
+  options?: { flagDataUri?: string | null },
 ): string {
-  const cleanName = truncateText(stripEmojiForSvg(athlete.name) || athlete.name, 30);
+  const safeFlagUri = isSafeFlagSvgDataUri(options?.flagDataUri) ? options.flagDataUri : null;
+  const cleanName = truncateText(
+    stripEmojiForSvg(athlete.name) || athlete.name,
+    safeFlagUri ? 26 : 30,
+  );
   const nameFontSize = cleanName.length > 22 ? 52 : cleanName.length > 16 ? 60 : 68;
   const hasCoaching = Boolean(athlete.coaching);
   const hasSetterSets = Boolean(athlete.setterStats && athlete.setterStats.totalSets > 0);
@@ -279,7 +424,8 @@ export function buildAthleteOgSvg(
   <line x1="72" y1="126" x2="1128" y2="126" stroke="#27272a" stroke-width="1.5" />
 
   <!-- Athlete Identity -->
-  <text x="72" y="216" fill="#ffffff" font-family="${DISPLAY_FONT_FAMILY}" font-size="${nameFontSize}" font-weight="700">${escapeXml(cleanName)}</text>
+  ${safeFlagUri ? `<image href="${safeFlagUri}" x="72" y="164" width="58" height="58" />` : ""}
+  <text x="${safeFlagUri ? 148 : 72}" y="216" fill="#ffffff" font-family="${DISPLAY_FONT_FAMILY}" font-size="${nameFontSize}" font-weight="700">${escapeXml(cleanName)}</text>
   <text x="72" y="264" fill="#a1a1aa" font-family="JetBrains Mono, DejaVu Sans Mono, monospace" font-size="18" font-weight="600" letter-spacing="1.2">${escapeXml(subtitle)}</text>
 
   <!-- Primary Progression Readout -->
@@ -593,7 +739,7 @@ export async function pruneUnusedBackdropCacheFiles(
 export function buildSpotOgSvg(
   spot: SpotRecord,
   siteHost = "apexparkourworld.com",
-  options?: { backdropDataUri?: string | null },
+  options?: { backdropDataUri?: string | null; flagDataUri?: string | null; clearerCount?: number },
 ): string {
   const cleanHost = siteHost.replace(/^https?:\/\//i, "").replace(/\/+$/, "") || "apexparkourworld.com";
   const isSpeed = spot.track === "speed";
@@ -601,12 +747,17 @@ export function buildSpotOgSvg(
   const badgeBg = isSpeed ? "#0d1829" : "#1a1026";
   const badgeLabel = isSpeed ? "SPEED COURSE" : "SKILL CHALLENGE";
   const hasBackdrop = Boolean(options?.backdropDataUri);
+  const safeFlagUri = isSafeFlagSvgDataUri(options?.flagDataUri) ? options.flagDataUri : null;
+  const clearerCount =
+    typeof options?.clearerCount === "number" && Number.isFinite(options.clearerCount) && options.clearerCount > 0
+      ? Math.floor(options.clearerCount)
+      : 0;
 
   const cleanName = truncateText(stripEmojiForSvg(spot.name) || spot.name, 28);
   const nameFontSize = cleanName.length > 22 ? 52 : cleanName.length > 16 ? 60 : 68;
   const locationText = truncateText(
     [spot.city, spot.state, spot.country].filter(Boolean).join(", ").toUpperCase() || "GLOBAL SPOT MAP",
-    64,
+    safeFlagUri ? 58 : 64,
   );
   const hasLead = spot.leadNames.length > 0;
   const hasAssist = spot.assistNames.length > 0;
@@ -622,15 +773,36 @@ export function buildSpotOgSvg(
       : hasLead || hasAssist
         ? "VERIFIED SETTER"
         : "VERIFIED SPOT";
+  const clearerSub = `${clearerCount} VERIFIED ${clearerCount === 1 ? "CLEARER" : "CLEARERS"}`;
   const secondaryMetric = isSpeed
     ? spot.lengthMeters
-      ? { label: "COURSE LENGTH", value: `${spot.lengthMeters}m`, sub: (spot.courseType || "APEX SPEED RUN").toUpperCase() }
-      : { label: "DISCIPLINE", value: "SPEED", sub: (spot.courseType || "APEX SPEED RUN").toUpperCase() }
-    : {
-        label: "CHALLENGE VALUE",
-        value: spot.points ? `${spot.points} PTS` : "SKILL",
-        sub: (spot.courseType || "APEX SKILL RUN").toUpperCase(),
-      };
+      ? {
+          label: "COURSE LENGTH",
+          value: `${spot.lengthMeters}m`,
+          sub: clearerCount > 0 ? clearerSub : (spot.courseType || "APEX SPEED RUN").toUpperCase(),
+        }
+      : clearerCount > 0
+        ? {
+            label: "VERIFIED CLEARERS",
+            value: String(clearerCount),
+            sub: (spot.courseType || "APEX SPEED RUN").toUpperCase(),
+          }
+        : {
+            label: "DISCIPLINE",
+            value: "SPEED",
+            sub: (spot.courseType || "APEX SPEED RUN").toUpperCase(),
+          }
+    : clearerCount > 0
+      ? {
+          label: "VERIFIED CLEARERS",
+          value: String(clearerCount),
+          sub: (spot.courseType || "APEX SKILL RUN").toUpperCase(),
+        }
+      : {
+          label: "DISCIPLINE",
+          value: "SKILL",
+          sub: (spot.courseType || "APEX SKILL RUN").toUpperCase(),
+        };
   const secondaryValue = truncateText(secondaryMetric.value, 14);
   const dateValue = truncateText(spot.dateSet || "VERIFIED", 12);
 
@@ -721,7 +893,8 @@ export function buildSpotOgSvg(
   <line x1="72" y1="126" x2="1128" y2="126" stroke="${hasBackdrop ? "#3f3f46" : "#27272a"}" stroke-width="1.5" />
 
   <text x="72" y="216" fill="#ffffff" font-family="${DISPLAY_FONT_FAMILY}" font-size="${nameFontSize}" font-weight="700">${escapeXml(cleanName)}</text>
-  <text x="72" y="264" fill="#d4d4d8" font-family="JetBrains Mono, DejaVu Sans Mono, monospace" font-size="18" font-weight="600" letter-spacing="1.2">${escapeXml(locationText)}</text>
+  ${safeFlagUri ? `<image href="${safeFlagUri}" x="72" y="244" width="24" height="24" />` : ""}
+  <text x="${safeFlagUri ? 106 : 72}" y="264" fill="#d4d4d8" font-family="JetBrains Mono, DejaVu Sans Mono, monospace" font-size="18" font-weight="600" letter-spacing="1.2">${escapeXml(locationText)}</text>
 
   ${boxesSvg}
 

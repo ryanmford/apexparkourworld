@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import {
   ArrowRight,
   Clock,
+  Globe,
   Map as MapIcon,
   MapPin,
   Medal,
@@ -26,6 +27,7 @@ import {
   getEarnedPlayerLevels,
   getSearchShortcutLabel,
   normalizeForSearch,
+  resolveCountryFlag,
 } from "../../lib/apw-utils";
 import { APWSearchInput } from "./APWSearchInput";
 import { LevelMark, FoundationsMark } from "./LevelMark";
@@ -37,13 +39,23 @@ interface APWGlobalSearchProps {
 
 interface SearchItem {
   key: string;
-  group: "Pinned" | "Recent" | "Players" | "Setters" | "Coaches" | "Spots" | "Courses & Spots" | "Quick Jump";
+  group:
+    | "Pinned"
+    | "Recent"
+    | "Players"
+    | "Setters"
+    | "Coaches"
+    | "Locations"
+    | "Spots"
+    | "Courses & Spots"
+    | "Quick Jump";
   athlete?: Athlete;
   section?: ProfileSection;
   matchedCourse?: string;
   matchedSetCourse?: string;
   actionLabel?: string;
   actionMeta?: string;
+  actionFlag?: string;
   actionRun?: () => void;
   actionIcon?: React.ComponentType<{ className?: string }>;
 }
@@ -51,7 +63,7 @@ interface SearchItem {
 export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({ onSelectAthlete }) => {
   const isOpen = useAppStore((s) => s.isSearchOpen);
   const setIsOpen = useAppStore((s) => s.setIsSearchOpen);
-  const setSubmitModalOpen = useAppStore((s) => s.setIsSubmitModalOpen);
+  const openSubmitModal = useAppStore((s) => s.openSubmitModal);
   const pinnedAthleteSlug = useAppStore((s) => s.pinnedAthleteSlug);
   const recentSearchSlugs = useAppStore((s) => s.recentSearchSlugs);
   const addRecentSearchSlug = useAppStore((s) => s.addRecentSearchSlug);
@@ -145,6 +157,86 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({ onSelectAthlet
       })),
     [spots],
   );
+
+  const indexedLocations = useMemo(() => {
+    const countryMap = new Map<string, { country: string; flag: string; count: number }>();
+    const cityMap = new Map<
+      string,
+      { city: string; country: string; flag: string; count: number }
+    >();
+
+    for (const spot of spots) {
+      const country = spot.country?.trim();
+      const city = spot.city?.trim();
+      const flag = spot.flag?.split(" ")[0] || resolveCountryFlag(country) || "";
+
+      if (country) {
+        const cKey = normalizeForSearch(country);
+        const existingCountry = countryMap.get(cKey);
+        if (existingCountry) {
+          existingCountry.count += 1;
+          if (!existingCountry.flag && flag) existingCountry.flag = flag;
+        } else {
+          countryMap.set(cKey, { country, flag, count: 1 });
+        }
+      }
+
+      if (city) {
+        const cityKey = `${normalizeForSearch(city)}|${normalizeForSearch(country || "")}`;
+        const existingCity = cityMap.get(cityKey);
+        if (existingCity) {
+          existingCity.count += 1;
+          if (!existingCity.flag && flag) existingCity.flag = flag;
+        } else {
+          cityMap.set(cityKey, { city, country: country || "", flag, count: 1 });
+        }
+      }
+    }
+
+    const entries: Array<{
+      key: string;
+      kind: "country" | "city";
+      label: string;
+      country: string;
+      city?: string;
+      flag: string;
+      count: number;
+      normPrimary: string;
+      hay: string;
+    }> = [];
+
+    for (const [, val] of countryMap) {
+      const normPrimary = normalizeForSearch(val.country);
+      entries.push({
+        key: `loc-country-${normPrimary}`,
+        kind: "country",
+        label: val.country,
+        country: val.country,
+        flag: val.flag,
+        count: val.count,
+        normPrimary,
+        hay: normPrimary,
+      });
+    }
+
+    for (const [, val] of cityMap) {
+      const normPrimary = normalizeForSearch(val.city);
+      const label = val.country ? `${val.city}, ${val.country}` : val.city;
+      entries.push({
+        key: `loc-city-${normPrimary}-${normalizeForSearch(val.country)}`,
+        kind: "city",
+        label,
+        country: val.country,
+        city: val.city,
+        flag: val.flag,
+        count: val.count,
+        normPrimary,
+        hay: normalizeForSearch(`${val.city} ${val.country}`),
+      });
+    }
+
+    return entries;
+  }, [spots]);
 
   const indexedUnmappedCourses = useMemo(
     () =>
@@ -256,7 +348,7 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({ onSelectAthlet
           actionIcon: Plus,
           actionRun: () => {
             handleClose();
-            setSubmitModalOpen(true);
+            openSubmitModal(null);
           },
         },
       ];
@@ -527,10 +619,53 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({ onSelectAthlet
       return (bb.setterStats?.totalSets || 0) - (aa.setterStats?.totalSets || 0) || rankSort(a, b);
     };
 
+    const scoredLocations: Array<{ score: number; count: number; item: SearchItem }> = [];
+    if (norm.length >= 2 && indexedLocations.length > 0) {
+      for (const loc of indexedLocations) {
+        if (!terms.every((t) => loc.hay.includes(t))) continue;
+        let score = 15;
+        if (loc.normPrimary === norm) score = 100;
+        else if (loc.normPrimary.startsWith(norm)) score = 70;
+        else if (terms.every((t) => loc.normPrimary.includes(t))) score = 45;
+        if (loc.kind === "country") score += 4;
+
+        scoredLocations.push({
+          score,
+          count: loc.count,
+          item: {
+            key: loc.key,
+            group: "Locations",
+            actionLabel: loc.label,
+            actionMeta: `${loc.count} ${loc.count === 1 ? "spot" : "spots"} on map`,
+            actionFlag: loc.flag || undefined,
+            actionIcon: Globe,
+            actionRun: () => {
+              handleClose();
+              const params = new URLSearchParams();
+              if (loc.country) params.set("country", loc.country);
+              if (loc.city) params.set("city", loc.city);
+              startTransition(() => navigate(`/map?${params.toString()}`));
+            },
+          },
+        });
+      }
+    }
+
+    const locationMatches = scoredLocations
+      .sort(
+        (a, b) =>
+          b.score - a.score ||
+          b.count - a.count ||
+          (a.item.actionLabel || "").localeCompare(b.item.actionLabel || ""),
+      )
+      .slice(0, 4)
+      .map((entry) => entry.item);
+
     return [
       ...playerMatches.sort(rankSort).slice(0, 6),
       ...setterMatches.sort(setterRankSort).slice(0, 4),
       ...coachMatches.sort(rankSort).slice(0, 4),
+      ...locationMatches,
       ...spotMatches,
       ...courseMatches.sort(rankSort).slice(0, 4),
     ];
@@ -541,11 +676,12 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({ onSelectAthlet
     courseLabels,
     deferredQuery,
     handleClose,
+    indexedLocations,
     navigate,
+    openSubmitModal,
     pinnedAthleteSlug,
     recentSearchSlugs,
     selectAthlete,
-    setSubmitModalOpen,
     indexedSpots,
     indexedUnmappedCourses,
   ]);
@@ -851,7 +987,13 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({ onSelectAthlet
                         >
                           <div className="flex items-center gap-2.5 min-w-0">
                             <span className="w-8 h-8 rounded-lg bg-zinc-100 dark:bg-white/[0.06] flex items-center justify-center text-zinc-700 dark:text-zinc-300 shrink-0">
-                              <ActionIcon className="w-4 h-4" />
+                              {item.actionFlag ? (
+                                <span className="emoji-font text-base leading-none">
+                                  {item.actionFlag}
+                                </span>
+                              ) : (
+                                <ActionIcon className="w-4 h-4" />
+                              )}
                             </span>
                             <div className="min-w-0">
                               <div className="text-sm font-semibold text-zinc-900 dark:text-white truncate">

@@ -428,7 +428,11 @@ export const PlayerPassport: React.FC<PlayerPassportProps> = ({
         )}
 
         {currentTab === "coaching" && coachSummary && (
-          <PassportCoachingTab coachSummary={coachSummary} />
+          <PassportCoachingTab
+            coachSummary={coachSummary}
+            athleteName={athlete.name}
+            isPinned={pinnedAthleteSlug === athlete.slug}
+          />
         )}
 
         {currentTab === "clips" && hasClips && (

@@ -19,10 +19,11 @@ export const PWAInstallButton: React.FC = () => {
           void install();
         }}
         aria-label="Install APEX PARKOUR WORLD app"
-        className="min-w-[44px] min-h-[44px] px-0 sm:px-3.5 rounded-xl border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-zinc-900/80 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 inline-flex items-center justify-center gap-1.5 text-xs font-semibold transition-colors active:scale-95 cursor-pointer whitespace-nowrap shrink-0"
+        title="Install app"
+        className="min-w-[44px] min-h-[44px] px-0 lg:px-3.5 rounded-xl border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-zinc-900/80 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 inline-flex items-center justify-center gap-1.5 text-xs font-semibold transition-colors active:scale-95 cursor-pointer whitespace-nowrap shrink-0"
       >
-        <Download className="w-3.5 h-3.5" />
-        <span className="hidden sm:inline">Install</span>
+        <Download className="w-4 h-4 lg:w-3.5 lg:h-3.5" aria-hidden="true" />
+        <span className="hidden lg:inline">Install</span>
       </button>
     );
   }
@@ -34,10 +35,11 @@ export const PWAInstallButton: React.FC = () => {
           type="button"
           onClick={() => setShowIOSGuide(true)}
           aria-label="Install on iPhone or iPad"
-          className="min-w-[44px] min-h-[44px] px-0 sm:px-3.5 rounded-xl border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-zinc-900/80 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 inline-flex items-center justify-center gap-1.5 text-xs font-semibold transition-colors active:scale-95 cursor-pointer whitespace-nowrap shrink-0"
+          title="Install on iOS"
+          className="min-w-[44px] min-h-[44px] px-0 lg:px-3.5 rounded-xl border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-zinc-900/80 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 inline-flex items-center justify-center gap-1.5 text-xs font-semibold transition-colors active:scale-95 cursor-pointer whitespace-nowrap shrink-0"
         >
-          <Download className="w-3.5 h-3.5" />
-          <span className="hidden sm:inline">Install</span>
+          <Download className="w-4 h-4 lg:w-3.5 lg:h-3.5" aria-hidden="true" />
+          <span className="hidden lg:inline">Install</span>
         </button>
 
         <APWModalShell

@@ -1,6 +1,7 @@
 import React from "react";
 import { Circle } from "lucide-react";
 import { cn } from "../../../lib/apw-utils";
+import { useAppStore } from "../../../store/useAppStore";
 import type { Athlete } from "../../../types";
 import { APWEmptyState } from "../../common/APWEmptyState";
 import { FoundationsMark } from "../../common/LevelMark";
@@ -21,8 +22,12 @@ export const PassportFoundationsTab: React.FC<PassportFoundationsTabProps> = ({
   onRetryDetail,
   onOpenVideo,
 }) => {
+  const openSubmitModal = useAppStore((s) => s.openSubmitModal);
+  const pinnedAthleteSlug = useAppStore((s) => s.pinnedAthleteSlug);
   const foundations = athlete.foundations;
   if (!foundations) return null;
+
+  const isPinned = pinnedAthleteSlug === athlete.slug;
 
   return (
     <div className="space-y-4">
@@ -91,12 +96,25 @@ export const PassportFoundationsTab: React.FC<PassportFoundationsTabProps> = ({
                         onOpenVideo(item.videoUrl!, `${athlete.name} — ${item.title}`)
                       }
                     />
-                  ) : item.checkedWithoutProof ? (
-                    <span className="text-xs text-zinc-500 dark:text-zinc-400">
-                      No link
-                    </span>
                   ) : (
-                    <span className="font-mono text-xs text-zinc-500 dark:text-zinc-400">—</span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        openSubmitModal({
+                          category: "foundations",
+                          athleteName: isPinned ? athlete.name : undefined,
+                          targetName: `#${item.number} — ${item.title}`,
+                        })
+                      }
+                      title={
+                        item.checkedWithoutProof
+                          ? "Submit video proof link for this assignment"
+                          : `Verify assignment #${item.number}`
+                      }
+                      className="min-h-[36px] px-2.5 rounded-lg border border-zinc-200 dark:border-white/12 bg-white dark:bg-zinc-900 hover:bg-zinc-950 hover:text-white dark:hover:bg-white dark:hover:text-zinc-950 text-xs font-semibold text-zinc-700 dark:text-zinc-200 transition-colors cursor-pointer"
+                    >
+                      Verify
+                    </button>
                   )}
                 </div>
               </div>

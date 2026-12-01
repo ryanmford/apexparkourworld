@@ -28,6 +28,7 @@ import {
   SPOTS_SOURCE_ID,
   STACK_COUNT_LAYER_ID,
   STACK_RING_LAYER_ID,
+  TARGET_RING_LAYER_ID,
   USER_ACCURACY_FILL_LAYER_ID,
   USER_ACCURACY_STROKE_LAYER_ID,
   USER_LOCATION_SOURCE_ID,
@@ -60,6 +61,12 @@ export interface MapCanvasHandle {
   teardownMap: () => void;
 }
 
+export interface PinnedTrackTargetInfo {
+  remaining: number;
+  nextTierLabel: string;
+  isMax: boolean;
+}
+
 interface MapCanvasProps {
   viewMode: MapDisplayMode;
   theme: ThemeMode;
@@ -78,6 +85,12 @@ interface MapCanvasProps {
   filteredSpots: SpotRecord[];
   filteredSpotById: Map<string, SpotRecord>;
   spotById: Map<string, SpotRecord>;
+  clearerCountBySpotId?: Map<string, number>;
+  hasPinnedAthlete?: boolean;
+  pinnedTargetByTrack?: {
+    speed?: PinnedTrackTargetInfo;
+    skill?: PinnedTrackTargetInfo;
+  };
   selectedSpot: SpotRecord | null;
   activeFitKey: string;
   hasFilterBounds: boolean;
@@ -92,7 +105,17 @@ interface MapCanvasProps {
   onViewportBoundsChange?: (bounds: ViewportBounds) => void;
 }
 
-const createHoverPopupNode = (spot: SpotRecord, stackCount = 1): HTMLDivElement => {
+const createHoverPopupNode = (
+  spot: SpotRecord,
+  options: {
+    stackCount: number;
+    clearerCount: number;
+    isCleared: boolean;
+    hasPinnedAthlete: boolean;
+    trackTarget?: PinnedTrackTargetInfo;
+  },
+): HTMLDivElement => {
+  const { stackCount, clearerCount, isCleared, hasPinnedAthlete, trackTarget } = options;
   const root = document.createElement("div");
   root.className = "apw-map-popup-inner";
 
@@ -115,8 +138,35 @@ const createHoverPopupNode = (spot: SpotRecord, stackCount = 1): HTMLDivElement 
   sub.className = "apw-map-popup-meta";
   const trackLabel = spot.track === "speed" ? "Speed" : "Skill";
   const loc = [spot.city, spot.country].filter(Boolean).join(", ");
-  sub.textContent = loc ? `${trackLabel} · ${loc}` : trackLabel;
+  const metaParts = [trackLabel];
+  if (loc) metaParts.push(loc);
+  if (clearerCount > 0) {
+    metaParts.push(`${clearerCount} ${clearerCount === 1 ? "clearer" : "clearers"}`);
+  }
+  sub.textContent = metaParts.join(" · ");
   root.appendChild(sub);
+
+  if (hasPinnedAthlete) {
+    const statusRow = document.createElement("div");
+    if (isCleared) {
+      statusRow.className = "apw-map-popup-status apw-status-cleared";
+      statusRow.textContent = "Cleared";
+    } else {
+      statusRow.className =
+        spot.track === "speed"
+          ? "apw-map-popup-status apw-status-speed"
+          : "apw-map-popup-status apw-status-skill";
+      if (trackTarget && !trackTarget.isMax && trackTarget.remaining <= 3) {
+        statusRow.textContent =
+          trackTarget.remaining === 1
+            ? `Uncleared · 1 ${trackLabel} to ${trackTarget.nextTierLabel}`
+            : `Uncleared · ${trackTarget.remaining} ${trackLabel} to ${trackTarget.nextTierLabel}`;
+      } else {
+        statusRow.textContent = `Uncleared · +1 ${trackLabel} LVL`;
+      }
+    }
+    root.appendChild(statusRow);
+  }
 
   if (stackCount > 1) {
     const extra = stackCount - 1;
@@ -215,6 +265,9 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
       filteredSpots,
       filteredSpotById,
       spotById,
+      clearerCountBySpotId,
+      hasPinnedAthlete = false,
+      pinnedTargetByTrack,
       selectedSpot,
       activeFitKey,
       hasFilterBounds,
@@ -424,6 +477,9 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
       basemap,
       filteredSpotById,
       spotById,
+      clearerCountBySpotId,
+      hasPinnedAthlete,
+      pinnedTargetByTrack,
       isAnyDrawerOpen,
       getFlyToPadding,
       onSelectSpot,
@@ -441,6 +497,9 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
       basemap,
       filteredSpotById,
       spotById,
+      clearerCountBySpotId,
+      hasPinnedAthlete,
+      pinnedTargetByTrack,
       isAnyDrawerOpen,
       getFlyToPadding,
       onSelectSpot,
@@ -636,6 +695,55 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
             "circle-stroke-width": 1.5,
             "circle-stroke-color": isDarkVisual ? "#ffffff" : "#09090b",
             "circle-stroke-opacity": 0.55,
+          },
+        });
+      }
+
+      if (!map.getLayer(TARGET_RING_LAYER_ID)) {
+        map.addLayer({
+          id: TARGET_RING_LAYER_ID,
+          type: "circle",
+          source: SPOTS_SOURCE_ID,
+          filter: [
+            "all",
+            ["!", ["has", "point_count"]],
+            ["==", ["get", "isNextTierTarget"], 1],
+          ],
+          paint: {
+            "circle-color": [
+              "match",
+              ["get", "track"],
+              "speed",
+              "#3b82f6",
+              "skill",
+              "#a855f7",
+              "#3b82f6",
+            ],
+            "circle-opacity": 0.16,
+            "circle-radius": [
+              "interpolate",
+              ["linear"],
+              ["zoom"],
+              2,
+              9.5,
+              8,
+              12,
+              14,
+              14.5,
+              17,
+              16,
+            ],
+            "circle-stroke-width": 1.5,
+            "circle-stroke-color": [
+              "match",
+              ["get", "track"],
+              "speed",
+              "#3b82f6",
+              "skill",
+              "#a855f7",
+              "#3b82f6",
+            ],
+            "circle-stroke-opacity": 0.72,
           },
         });
       }
@@ -1094,9 +1202,22 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
             latestDataRef.current.spotById.get(sid);
           if (!spot) return;
           const stackCount = Number(props?.stackCount) || 1;
+          const clearerCount =
+            latestDataRef.current.clearerCountBySpotId?.get(spot.id) ??
+            (Number(props?.clearerCount) || 0);
+          const isCleared = Number(props?.cleared) === 1;
+          const trackTarget = latestDataRef.current.pinnedTargetByTrack?.[spot.track];
           hoverPopup
             .setLngLat([spot.lng, spot.lat])
-            .setDOMContent(createHoverPopupNode(spot, stackCount))
+            .setDOMContent(
+              createHoverPopupNode(spot, {
+                stackCount,
+                clearerCount,
+                isCleared,
+                hasPinnedAthlete: latestDataRef.current.hasPinnedAthlete,
+                trackTarget,
+              }),
+            )
             .addTo(mapInstance);
         };
 

@@ -1,5 +1,7 @@
 import fs from "fs/promises";
 import path from "path";
+import zlib from "zlib";
+import { promisify } from "util";
 import { fileURLToPath } from "url";
 import { serializeDirectorySnapshot, serializeSnapshot } from "../src/lib/apw-utils.ts";
 import { computeAPWState, validateMinimumFeedIntegrity } from "../src/lib/apw-compute.ts";
@@ -19,16 +21,35 @@ import {
   buildGlobalOgSvg,
   buildSpotOgSvg,
   fetchMapboxSpotBackdropWithMeta,
+  fetchTwemojiFlagDataUri,
   getMapboxOgToken,
   pruneUnusedBackdropCacheFiles,
   renderSvgToPng,
 } from "../src/lib/apw-og.ts";
 import type { Athlete, ComputedAPWState } from "../src/types.ts";
 
+const gzipAsync = promisify(zlib.gzip);
+const brotliAsync = promisify(zlib.brotliCompress);
+
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const ROOT = path.join(__dirname, "..");
 const DIST_DIR = path.join(ROOT, "dist");
+
+async function writeWithCompressedSidecars(filePath: string, content: string): Promise<void> {
+  const raw = Buffer.from(content, "utf-8");
+  const [gz, br] = await Promise.all([
+    gzipAsync(raw, { level: 9 }),
+    brotliAsync(raw, {
+      params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 6 },
+    }),
+  ]);
+  await Promise.all([
+    fs.writeFile(filePath, raw),
+    fs.writeFile(`${filePath}.gz`, gz),
+    fs.writeFile(`${filePath}.br`, br),
+  ]);
+}
 
 async function fetchLiveState(): Promise<ComputedAPWState> {
   console.log("Fetching live Google Sheets data for static prerender...");
@@ -81,13 +102,13 @@ async function run() {
   const athletesDir = path.join(DIST_DIR, "athletes");
   await fs.mkdir(athletesDir, { recursive: true });
 
-  // Save deduplicated full & lean directory snapshots plus per-athlete static JSON for lazy hydration
+  // Save deduplicated full & lean directory snapshots (+ .br/.gz sidecars) plus per-athlete static JSON for lazy hydration
   await Promise.all([
-    fs.writeFile(
+    writeWithCompressedSidecars(
       path.join(DIST_DIR, "snapshot.json"),
       JSON.stringify(serializeSnapshot(data)),
     ),
-    fs.writeFile(
+    writeWithCompressedSidecars(
       path.join(DIST_DIR, "snapshot-directory.json"),
       JSON.stringify(serializeDirectorySnapshot(data)),
     ),
@@ -162,17 +183,19 @@ async function run() {
     const png = renderSvgToPng(buildGlobalOgSvg(data, view.key, siteHost));
     await fs.writeFile(path.join(ogDir, ogFile), png);
 
+    const canonicalUrl =
+      view.key === "home" ? `${siteBaseUrl}/` : `${siteBaseUrl}/${view.routeDir}`;
     const html = injectMetaTags(baseHtml, {
       title: view.title,
       description: view.description,
       imageUrl: `${siteBaseUrl}/og/${ogFile}`,
       imageAlt: view.alt,
-      canonicalUrl: `${siteBaseUrl}/${view.routeDir}`,
+      canonicalUrl,
     });
 
     if (view.key === "home") {
       await fs.writeFile(indexPath, html);
-      // Clean SPA fallback for static hosts: mark noindex so unknown paths are never indexed
+      // Clean SPA fallback for static hosts: mark noindex, nofollow so unknown paths are never indexed
       let fallbackHtml = injectMetaTags(baseHtml, {
         title: "Page Not Found | APEX PARKOUR WORLD",
         description: "This page could not be found on the APEX PARKOUR WORLD public record.",
@@ -182,7 +205,7 @@ async function run() {
       if (!fallbackHtml.includes('name="robots"')) {
         fallbackHtml = fallbackHtml.replace(
           "</head>",
-          () => '    <meta name="robots" content="noindex" />\n  </head>',
+          () => '    <meta name="robots" content="noindex, nofollow" />\n  </head>',
         );
       }
       await fs.writeFile(path.join(DIST_DIR, "404.html"), fallbackHtml);
@@ -206,12 +229,30 @@ async function run() {
     }
   }
 
+  const flagCacheDir = path.join(ROOT, ".cache", "og-flags");
+  const courseClearerCounts = new Map<number, number>();
+  for (const athlete of data.allAthletes) {
+    if (athlete.courseIds) {
+      for (const cid of athlete.courseIds) {
+        courseClearerCounts.set(cid, (courseClearerCounts.get(cid) || 0) + 1);
+      }
+    }
+  }
+  const clearerCountBySpotId = new Map<string, number>();
+  for (const spot of data.spots) {
+    if (typeof spot.courseId === "number") {
+      const count = courseClearerCounts.get(spot.courseId) || 0;
+      if (count > 0) clearerCountBySpotId.set(spot.id, count);
+    }
+  }
+
   console.log(`Pre-rendering ${targets.length} athlete/setter/coach pages and OG cards...`);
   await runWithConcurrency(targets, 12, async ({ athlete, section }) => {
     const ogType: "player" | "setter" | "coach" =
       section === "coaches" ? "coach" : section === "setters" ? "setter" : "player";
     const ogFile = `${ogType}-${athlete.slug}.png`;
-    const png = renderSvgToPng(buildAthleteOgSvg(athlete, ogType, siteHost));
+    const flagDataUri = await fetchTwemojiFlagDataUri(athlete.flag, { cacheDir: flagCacheDir });
+    const png = renderSvgToPng(buildAthleteOgSvg(athlete, ogType, siteHost, { flagDataUri }));
     await fs.writeFile(path.join(ogDir, ogFile), png);
 
     const imageUrl = `${siteBaseUrl}/og/${ogFile}`;
@@ -252,23 +293,31 @@ async function run() {
   await runWithConcurrency(data.spots, hasMapboxToken ? 6 : 12, async (spot) => {
     const ogFile = `spot-${spot.slug}.png`;
     let backdropDataUri: string | null = null;
-    if (hasMapboxToken) {
-      const result = await fetchMapboxSpotBackdropWithMeta(spot, { cacheDir: backdropCacheDir });
-      backdropDataUri = result.dataUri;
-      if (result.cacheFilename) {
-        activeBackdropFilenames.add(result.cacheFilename);
+    const [backdropRes, flagDataUri] = await Promise.all([
+      hasMapboxToken
+        ? fetchMapboxSpotBackdropWithMeta(spot, { cacheDir: backdropCacheDir })
+        : Promise.resolve(null),
+      fetchTwemojiFlagDataUri(spot.flag, { cacheDir: flagCacheDir }),
+    ]);
+    if (backdropRes) {
+      backdropDataUri = backdropRes.dataUri;
+      if (backdropRes.cacheFilename) {
+        activeBackdropFilenames.add(backdropRes.cacheFilename);
       }
-      if (result.source === "disk" || result.source === "memory") {
+      if (backdropRes.source === "disk" || backdropRes.source === "memory") {
         backdropStats.cacheHits++;
-      } else if (result.source === "network") {
+      } else if (backdropRes.source === "network") {
         backdropStats.fetched++;
-      } else if (result.source === "auth-blocked") {
+      } else if (backdropRes.source === "auth-blocked") {
         backdropStats.authBlocked++;
       } else {
         backdropStats.failed++;
       }
     }
-    const png = renderSvgToPng(buildSpotOgSvg(spot, siteHost, { backdropDataUri }));
+    const clearerCount = clearerCountBySpotId.get(spot.id) ?? 0;
+    const png = renderSvgToPng(
+      buildSpotOgSvg(spot, siteHost, { backdropDataUri, flagDataUri, clearerCount }),
+    );
     await fs.writeFile(path.join(ogDir, ogFile), png);
 
     const trackLabel = spot.track === "speed" ? "Speed Course" : "Skill Challenge";
@@ -304,7 +353,9 @@ async function run() {
   }
 
   const sitemapUrls = [
-    ...globalViews.map((v) => `${siteBaseUrl}/${v.routeDir}`),
+    ...globalViews.map((v) =>
+      v.key === "home" ? `${siteBaseUrl}/` : `${siteBaseUrl}/${v.routeDir}`,
+    ),
     ...targets.map(({ athlete, section }) => `${siteBaseUrl}/${section}/${athlete.slug}`),
     ...data.spots.map((spot) => `${siteBaseUrl}/map/${spot.slug}`),
   ];

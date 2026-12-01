@@ -9,7 +9,7 @@ export const NotFoundView: React.FC = () => {
     const existing = document.querySelector<HTMLMetaElement>('meta[name="robots"]');
     if (existing) {
       const prevContent = existing.getAttribute("content");
-      existing.setAttribute("content", "noindex");
+      existing.setAttribute("content", "noindex, nofollow");
       return () => {
         if (prevContent === null) {
           existing.removeAttribute("content");
@@ -21,7 +21,7 @@ export const NotFoundView: React.FC = () => {
 
     const meta = document.createElement("meta");
     meta.setAttribute("name", "robots");
-    meta.setAttribute("content", "noindex");
+    meta.setAttribute("content", "noindex, nofollow");
     document.head.appendChild(meta);
     return () => {
       meta.remove();
@@ -49,7 +49,7 @@ export const NotFoundView: React.FC = () => {
 
         <div className="flex flex-wrap items-center gap-2.5 pt-1">
           <Link
-            to="/home"
+            to="/"
             className="inline-flex items-center gap-2 min-h-[44px] px-5 py-2.5 rounded-xl bg-zinc-950 text-white dark:bg-white dark:text-zinc-950 text-sm font-semibold hover:opacity-90 active:scale-[0.98] transition-all whitespace-nowrap"
           >
             <Home className="w-4 h-4 shrink-0" aria-hidden="true" />

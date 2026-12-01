@@ -25,6 +25,7 @@ const SUBMISSION_CATEGORIES: Array<{
 export const APWSubmitModal: React.FC = () => {
   const isOpen = useAppStore((s) => s.isSubmitModalOpen);
   const setIsOpen = useAppStore((s) => s.setIsSubmitModalOpen);
+  const submitPrefill = useAppStore((s) => s.submitPrefill);
   const pinnedAthleteSlug = useAppStore((s) => s.pinnedAthleteSlug);
   const bySlug = useDataStore((s) => s.bySlug);
 
@@ -35,10 +36,15 @@ export const APWSubmitModal: React.FC = () => {
   const handleClose = useCallback(() => setIsOpen(false), [setIsOpen]);
 
   useEffect(() => {
-    if (!isOpen) {
+    if (isOpen) {
+      if (submitPrefill?.category) {
+        setCategory(submitPrefill.category);
+      }
+      setCopiedTemplate(false);
+    } else {
       setCopiedTemplate(false);
     }
-  }, [isOpen]);
+  }, [isOpen, submitPrefill]);
 
   useEffect(() => {
     return () => {
@@ -49,14 +55,23 @@ export const APWSubmitModal: React.FC = () => {
   }, []);
 
   const pinnedAthlete = pinnedAthleteSlug ? bySlug[pinnedAthleteSlug] : undefined;
+  const prefillAppliesToCategory = Boolean(
+    submitPrefill && (!submitPrefill.category || submitPrefill.category === category),
+  );
+  const activeTargetName = prefillAppliesToCategory ? submitPrefill?.targetName?.trim() : undefined;
+  const activeLocation = prefillAppliesToCategory
+    ? submitPrefill?.location?.trim() || pinnedAthlete?.hometown || pinnedAthlete?.homeCountry
+    : pinnedAthlete?.hometown || pinnedAthlete?.homeCountry;
+
   const auditTemplate = useMemo(
     () =>
       buildAuditPostTemplate({
         category,
-        athleteName: pinnedAthlete?.name,
-        location: pinnedAthlete?.hometown || pinnedAthlete?.homeCountry,
+        athleteName: submitPrefill?.athleteName?.trim() || pinnedAthlete?.name,
+        targetName: activeTargetName,
+        location: activeLocation,
       }),
-    [category, pinnedAthlete?.homeCountry, pinnedAthlete?.hometown, pinnedAthlete?.name],
+    [activeLocation, activeTargetName, category, pinnedAthlete?.name, submitPrefill?.athleteName],
   );
 
   const handleCopyTemplate = async () => {
@@ -192,6 +207,13 @@ export const APWSubmitModal: React.FC = () => {
               })}
             </div>
           </div>
+
+          {activeTargetName && (
+            <div className="flex items-center gap-1.5 text-xs text-zinc-600 dark:text-zinc-400">
+              <span className="font-semibold text-zinc-900 dark:text-zinc-100">Pre-filled for:</span>
+              <span className="truncate">{activeTargetName}</span>
+            </div>
+          )}
 
           <pre className="rounded-xl border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-zinc-900/70 p-3 text-xs font-mono text-zinc-800 dark:text-zinc-200 whitespace-pre-wrap leading-relaxed select-all">
             {auditTemplate}

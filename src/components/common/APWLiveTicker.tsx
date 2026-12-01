@@ -80,7 +80,7 @@ export const APWLiveTicker: React.FC<APWLiveTickerProps> = ({
     <div
       ref={duplicate ? undefined : firstGroupRef}
       aria-hidden={duplicate || undefined}
-      className="flex items-center shrink-0"
+      className="flex items-center h-11 shrink-0"
     >
       {items.map((ev, idx) => {
         const isFillerDuplicate = duplicate || idx >= uniqueCount;
@@ -110,12 +110,12 @@ export const APWLiveTicker: React.FC<APWLiveTickerProps> = ({
                 onSelectSlug(ev.athleteSlug, isSpotEvent ? "setters" : undefined);
               }
             }}
-            className="inline-flex items-center gap-2 min-h-[44px] px-4 py-2 text-xs whitespace-nowrap text-zinc-600 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white transition-colors cursor-pointer"
+            className="inline-flex items-center gap-2 h-11 px-4 text-xs leading-none whitespace-nowrap text-zinc-600 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white transition-colors cursor-pointer"
           >
-            <span className="font-mono text-xs tabular-nums text-zinc-500 dark:text-zinc-400">
+            <span className="font-mono text-xs leading-none tabular-nums text-zinc-500 dark:text-zinc-400">
               {ev.date}
             </span>
-            <span className="font-medium text-zinc-900 dark:text-zinc-100 inline-flex items-center gap-[0.35em]">
+            <span className="font-medium leading-none text-zinc-900 dark:text-zinc-100 inline-flex items-center gap-[0.35em]">
               {ev.athleteFlag && (
                 <span className="emoji-font text-xs leading-none">
                   {ev.athleteFlag.split(" ")[0]}
@@ -131,23 +131,23 @@ export const APWLiveTicker: React.FC<APWLiveTickerProps> = ({
                 </span>
               )}
             </span>
-            <span aria-hidden="true" className="text-zinc-300 dark:text-zinc-600">
+            <span aria-hidden="true" className="text-zinc-300 dark:text-zinc-600 leading-none">
               ·
             </span>
             {milestoneCfg && milestoneLevel ? (
-              <span className={cn("font-semibold inline-flex items-center gap-1.5", milestoneCfg.textColor)}>
+              <span className={cn("font-semibold leading-none inline-flex items-center gap-1.5", milestoneCfg.textColor)}>
                 <LevelMark level={milestoneLevel} size="xs" />
                 <span>{ev.title}</span>
               </span>
             ) : ev.type === "foundations" ? (
-              <span className="font-semibold text-emerald-600 dark:text-emerald-400 inline-flex items-center gap-1.5">
+              <span className="font-semibold leading-none text-emerald-600 dark:text-emerald-400 inline-flex items-center gap-1.5">
                 <FoundationsMark size="xs" />
                 <span>{ev.title}</span>
               </span>
             ) : isSpotEvent ? (
               <span
                 className={cn(
-                  "font-semibold inline-flex items-center gap-1.5",
+                  "font-semibold leading-none inline-flex items-center gap-1.5",
                   ev.track === "skill"
                     ? "text-purple-600 dark:text-purple-400"
                     : "text-blue-600 dark:text-blue-400",
@@ -157,14 +157,14 @@ export const APWLiveTicker: React.FC<APWLiveTickerProps> = ({
                 <span>{ev.title}</span>
               </span>
             ) : (
-              <span>{ev.title}</span>
+              <span className="leading-none">{ev.title}</span>
             )}
             {extraBadge && (
-              <span className="text-xs tabular-nums text-zinc-500 dark:text-zinc-400">
+              <span className="text-xs leading-none tabular-nums text-zinc-500 dark:text-zinc-400">
                 {extraBadge}
               </span>
             )}
-            <span aria-hidden="true" className="ml-2 text-zinc-200 dark:text-zinc-700">
+            <span aria-hidden="true" className="ml-2 text-zinc-200 dark:text-zinc-700 leading-none">
               /
             </span>
           </button>
@@ -177,11 +177,11 @@ export const APWLiveTicker: React.FC<APWLiveTickerProps> = ({
     <div
       role="region"
       aria-label="Recent public progression activity"
-      className="apw-marquee-root w-full border-b border-zinc-200/70 dark:border-white/[0.06] bg-zinc-50/90 dark:bg-zinc-950/90 overflow-hidden"
+      className="apw-marquee-root w-full h-11 flex items-center border-b border-zinc-200/70 dark:border-white/[0.06] bg-zinc-50/90 dark:bg-zinc-950/90 overflow-hidden"
     >
-      <div className="w-full overflow-hidden ticker-edge-mask">
+      <div className="w-full h-11 overflow-hidden ticker-edge-mask flex items-center">
         <div
-          className="apw-marquee-track"
+          className="apw-marquee-track items-center h-11"
           style={{ ["--apw-marquee-duration" as string]: `${durationSeconds}s` }}
         >
           {renderGroup("a", false)}
