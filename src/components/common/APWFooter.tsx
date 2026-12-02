@@ -89,7 +89,7 @@ export const APWFooter: React.FC = () => {
                   rel="noopener noreferrer"
                   className="inline-flex items-center gap-1 min-h-[44px] hover:text-zinc-950 dark:hover:text-white transition-colors"
                 >
-                  <span>Apex Movement</span>
+                  <span>Apex Movement CO</span>
                   <ArrowUpRight className="w-3 h-3 opacity-60" aria-hidden="true" />
                 </a>
                 <a
@@ -157,7 +157,7 @@ export const APWFooter: React.FC = () => {
                   href={CONFIG.LINKS.INSTAGRAM}
                   target="_blank"
                   rel="noopener noreferrer"
-                  aria-label="Apex Movement on Instagram"
+                  aria-label="Apex Movement CO on Instagram"
                   className="min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center text-zinc-500 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-200/60 dark:hover:bg-white/[0.06] transition-colors"
                 >
                   <Instagram className="w-4 h-4" aria-hidden="true" />
@@ -166,7 +166,7 @@ export const APWFooter: React.FC = () => {
                   href={CONFIG.LINKS.YOUTUBE}
                   target="_blank"
                   rel="noopener noreferrer"
-                  aria-label="Apex Movement on YouTube"
+                  aria-label="Apex Movement CO on YouTube"
                   className="min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center text-zinc-500 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-200/60 dark:hover:bg-white/[0.06] transition-colors"
                 >
                   <Youtube className="w-4 h-4" aria-hidden="true" />

@@ -1,7 +1,7 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Award, ChevronLeft, ChevronRight, MapPin, Shield, X } from "lucide-react";
 import { useAppStore } from "../../store/useAppStore";
-import { PROGRESSION_LEVELS, getLevelConfig } from "../../lib/apw-utils";
+import { PROGRESSION_LEVELS, cn, getLevelConfig } from "../../lib/apw-utils";
 import { APWModalShell } from "./APWModalShell";
 import { LevelMark, FoundationsMark } from "./LevelMark";
 
@@ -47,6 +47,7 @@ export const APWOnboarding: React.FC = () => {
   const setIsOpen = useAppStore((s) => s.setIsOnboardingOpen);
   const setSubmitOpen = useAppStore((s) => s.setIsSubmitModalOpen);
   const [step, setStep] = useState(0);
+  const stepTabRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
   const handleClose = useCallback(() => setIsOpen(false), [setIsOpen]);
 
@@ -55,6 +56,18 @@ export const APWOnboarding: React.FC = () => {
       setStep(0);
     }
   }, [isOpen]);
+
+  const handleStepKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>, idx: number) => {
+    let next: number | null = null;
+    if (e.key === "ArrowRight") next = (idx + 1) % STEPS.length;
+    else if (e.key === "ArrowLeft") next = (idx - 1 + STEPS.length) % STEPS.length;
+    else if (e.key === "Home") next = 0;
+    else if (e.key === "End") next = STEPS.length - 1;
+    if (next === null) return;
+    e.preventDefault();
+    setStep(next);
+    stepTabRefs.current[next]?.focus();
+  };
 
   const current = STEPS[step];
   const Icon = current.icon;
@@ -66,10 +79,46 @@ export const APWOnboarding: React.FC = () => {
       ariaLabel="How APEX PARKOUR WORLD works"
       panelClassName="p-6 space-y-6"
     >
-      <div className="flex items-center justify-between">
-        <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400 tabular-nums">
-          Step {step + 1} of {STEPS.length}
-        </span>
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400 tabular-nums">
+            Step {step + 1} of {STEPS.length}
+          </span>
+          <div
+            role="tablist"
+            aria-label="Guide steps"
+            className="flex items-center -my-2"
+          >
+            {STEPS.map((item, idx) => {
+              const active = idx === step;
+              return (
+                <button
+                  key={item.title}
+                  ref={(el) => {
+                    stepTabRefs.current[idx] = el;
+                  }}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  aria-label={`Step ${idx + 1}: ${item.title}`}
+                  tabIndex={active ? 0 : -1}
+                  onClick={() => setStep(idx)}
+                  onKeyDown={(e) => handleStepKeyDown(e, idx)}
+                  className="min-w-[44px] min-h-[44px] -mx-2.5 flex items-center justify-center cursor-pointer group focus:outline-none"
+                >
+                  <span
+                    className={cn(
+                      "h-1.5 rounded-full transition-all group-focus-visible:ring-2 group-focus-visible:ring-zinc-900 dark:group-focus-visible:ring-white group-focus-visible:ring-offset-2",
+                      active
+                        ? "w-5 bg-zinc-950 dark:bg-white"
+                        : "w-1.5 bg-zinc-300 dark:bg-zinc-700 group-hover:bg-zinc-500 dark:group-hover:bg-zinc-500",
+                    )}
+                  />
+                </button>
+              );
+            })}
+          </div>
+        </div>
         <button
           type="button"
           onClick={handleClose}

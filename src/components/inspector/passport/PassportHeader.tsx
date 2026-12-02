@@ -1,10 +1,13 @@
 import React from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import {
+  ArrowLeftRight,
   Check,
   ExternalLink,
   Map as MapIcon,
   MapPin,
   Medal,
+  Pin,
 } from "lucide-react";
 import {
   buildInstagramUrl,
@@ -161,7 +164,14 @@ export const PassportHeader: React.FC<PassportHeaderProps> = ({
   onInspectTrack,
   onViewOnMap,
 }) => {
+  const location = useLocation();
+  const navigate = useNavigate();
   const theme = useAppStore((s) => s.theme);
+  const pinnedAthleteSlug = useAppStore((s) => s.pinnedAthleteSlug);
+  const setPinnedAthleteSlug = useAppStore((s) => s.setPinnedAthleteSlug);
+  const isCompareOpen = useAppStore((s) => s.isCompareOpen);
+  const setIsCompareOpen = useAppStore((s) => s.setIsCompareOpen);
+  const isPinned = pinnedAthleteSlug === athlete.slug;
   const earnedPlayerLevels = getEarnedPlayerLevels(athlete);
   const coaching = athlete.coaching;
   const setterStats = athlete.setterStats;
@@ -479,64 +489,112 @@ export const PassportHeader: React.FC<PassportHeaderProps> = ({
         </div>
       )}
 
-      {/* Zone 3: Full-width single-row action bar (only shown when map/sister links apply) */}
-      {((hasSets && hasMappedSpots && Boolean(onViewOnMap)) || hasSisterLinks) && (
-        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-          <div className="flex items-center gap-2">
-            {hasSets && hasMappedSpots && onViewOnMap && (
-              <button
-                type="button"
-                onClick={() => onViewOnMap({ setterSlug: athlete.slug })}
-                className="inline-flex items-center gap-1.5 min-h-[44px] px-3 rounded-lg border border-zinc-200 dark:border-white/10 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/10 font-medium transition-colors cursor-pointer"
-              >
-                <MapIcon className="w-3.5 h-3.5" aria-hidden="true" />
-                <span className="sm:hidden">Map</span>
-                <span className="hidden sm:inline">Spots on map</span>
-              </button>
+      {/* Zone 3: Labeled primary profile actions (Pin & Compare) + Map / Sister App links */}
+      <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-2 text-xs">
+        <div className="grid grid-cols-2 sm:flex sm:items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setPinnedAthleteSlug(isPinned ? null : athlete.slug)}
+            aria-pressed={isPinned}
+            aria-label={isPinned ? "Unpin profile" : "Pin as my profile"}
+            title={isPinned ? "Pinned as your profile" : "Pin as your profile"}
+            className={cn(
+              "min-h-[44px] sm:min-h-[38px] px-3.5 rounded-xl inline-flex items-center justify-center gap-1.5 text-xs font-medium border transition-colors cursor-pointer",
+              isPinned
+                ? "border-zinc-900/40 dark:border-white/35 bg-zinc-900/10 dark:bg-white/15 text-zinc-950 dark:text-white font-semibold"
+                : "border-zinc-200 dark:border-white/10 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/10",
             )}
-          </div>
+          >
+            <Pin
+              className="w-3.5 h-3.5 shrink-0"
+              fill={isPinned ? "currentColor" : "none"}
+              aria-hidden="true"
+            />
+            <span>{isPinned ? "Pinned" : "Pin"}</span>
+          </button>
 
-          {hasSisterLinks && (
-            <div className="flex items-center gap-0.5 sm:gap-1.5">
-              {speedSisterUrl && (
-                <a
-                  href={speedSisterUrl.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  title={
-                    speedSisterUrl.kind === "player"
-                      ? "Open athlete profile on Apex Speed Run"
-                      : "Open setter profile on Apex Speed Run"
-                  }
-                  className="inline-flex items-center gap-1 min-h-[44px] px-2.5 rounded-lg text-zinc-600 dark:text-zinc-300 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-zinc-100 dark:hover:bg-white/5 transition-colors"
-                >
-                  <span className="sm:hidden">Speed</span>
-                  <span className="hidden sm:inline">Speed Run</span>
-                  <ExternalLink className="w-3 h-3" aria-hidden="true" />
-                </a>
-              )}
+          <button
+            type="button"
+            onClick={() => {
+              if (isCompareOpen) {
+                setIsCompareOpen(false);
+                const nextParams = new URLSearchParams(location.search);
+                if (nextParams.has("compare")) {
+                  nextParams.delete("compare");
+                  const qs = nextParams.toString();
+                  navigate(qs ? `${location.pathname}?${qs}` : location.pathname, {
+                    replace: true,
+                    state: location.state,
+                  });
+                }
+              } else {
+                setIsCompareOpen(true);
+              }
+            }}
+            aria-pressed={isCompareOpen}
+            aria-label={isCompareOpen ? "Hide comparison" : "Compare with another athlete"}
+            title={isCompareOpen ? "Hide comparison" : "Compare side-by-side"}
+            className={cn(
+              "min-h-[44px] sm:min-h-[38px] px-3.5 rounded-xl inline-flex items-center justify-center gap-1.5 text-xs font-medium border transition-colors cursor-pointer",
+              isCompareOpen
+                ? "border-zinc-900/40 dark:border-white/35 bg-zinc-900/10 dark:bg-white/15 text-zinc-950 dark:text-white font-semibold"
+                : "border-zinc-200 dark:border-white/10 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/10",
+            )}
+          >
+            <ArrowLeftRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+            <span>{isCompareOpen ? "Comparing" : "Compare"}</span>
+          </button>
 
-              {skillSisterUrl && (
-                <a
-                  href={skillSisterUrl.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  title={
-                    skillSisterUrl.kind === "player"
-                      ? "Open athlete profile on Apex Skill Run"
-                      : "Open setter profile on Apex Skill Run"
-                  }
-                  className="inline-flex items-center gap-1 min-h-[44px] px-2.5 rounded-lg text-zinc-600 dark:text-zinc-300 hover:text-purple-600 dark:hover:text-purple-400 hover:bg-zinc-100 dark:hover:bg-white/5 transition-colors"
-                >
-                  <span className="sm:hidden">Skill</span>
-                  <span className="hidden sm:inline">Skill Run</span>
-                  <ExternalLink className="w-3 h-3" aria-hidden="true" />
-                </a>
-              )}
-            </div>
+          {hasSets && hasMappedSpots && onViewOnMap && (
+            <button
+              type="button"
+              onClick={() => onViewOnMap({ setterSlug: athlete.slug })}
+              className="col-span-2 sm:col-span-1 inline-flex items-center justify-center gap-1.5 min-h-[44px] sm:min-h-[38px] px-3 rounded-xl border border-zinc-200 dark:border-white/10 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/10 font-medium transition-colors cursor-pointer"
+            >
+              <MapIcon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span>Spots on map</span>
+            </button>
           )}
         </div>
-      )}
+
+        {hasSisterLinks && (
+          <div className="flex items-center gap-0.5 sm:gap-1.5">
+            {speedSisterUrl && (
+              <a
+                href={speedSisterUrl.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                title={
+                  speedSisterUrl.kind === "player"
+                    ? "Open athlete profile on Apex Speed Run"
+                    : "Open setter profile on Apex Speed Run"
+                }
+                className="inline-flex items-center gap-1 min-h-[44px] sm:min-h-[38px] px-2.5 rounded-lg text-zinc-600 dark:text-zinc-300 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-zinc-100 dark:hover:bg-white/5 transition-colors"
+              >
+                <span>Speed Run</span>
+                <ExternalLink className="w-3 h-3" aria-hidden="true" />
+              </a>
+            )}
+
+            {skillSisterUrl && (
+              <a
+                href={skillSisterUrl.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                title={
+                  skillSisterUrl.kind === "player"
+                    ? "Open athlete profile on Apex Skill Run"
+                    : "Open setter profile on Apex Skill Run"
+                }
+                className="inline-flex items-center gap-1 min-h-[44px] sm:min-h-[38px] px-2.5 rounded-lg text-zinc-600 dark:text-zinc-300 hover:text-purple-600 dark:hover:text-purple-400 hover:bg-zinc-100 dark:hover:bg-white/5 transition-colors"
+              >
+                <span>Skill Run</span>
+                <ExternalLink className="w-3 h-3" aria-hidden="true" />
+              </a>
+            )}
+          </div>
+        )}
+      </div>
     </div>
   );
 };

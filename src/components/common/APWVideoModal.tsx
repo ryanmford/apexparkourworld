@@ -97,7 +97,7 @@ export const APWVideoModal: React.FC = () => {
       <div
         ref={backdropRef}
         onClick={handleClose}
-        className="apw-backdrop-in absolute inset-0 bg-black/80 backdrop-blur-sm"
+        className="apw-backdrop-in absolute inset-0 bg-black/85 sm:bg-black/80 sm:backdrop-blur-sm"
       />
       <div
         ref={dialogRef}
@@ -115,7 +115,7 @@ export const APWVideoModal: React.FC = () => {
       >
         <div data-swipe-handle="true" className="shrink-0 touch-none">
           <div className="sm:hidden flex justify-center pt-2.5 pb-1" aria-hidden="true">
-            <div className="w-10 h-1.5 rounded-full bg-zinc-700" />
+            <div className="w-10 h-1 rounded-full bg-zinc-700" />
           </div>
           <div className="flex items-center justify-between gap-2.5 px-4 sm:px-5 py-2.5 border-b border-white/10">
             <div className="min-w-0">

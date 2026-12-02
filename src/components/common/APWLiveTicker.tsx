@@ -38,6 +38,7 @@ export const APWLiveTicker: React.FC<APWLiveTickerProps> = ({
 }) => {
   const recentEvents = useDataStore((s) => s.recentEvents);
   const bySlug = useDataStore((s) => s.bySlug);
+  const isLoading = useDataStore((s) => s.isLoading);
   const firstGroupRef = useRef<HTMLDivElement>(null);
   const [measuredWidth, setMeasuredWidth] = useState(0);
 
@@ -69,7 +70,15 @@ export const APWLiveTicker: React.FC<APWLiveTickerProps> = ({
     return () => ro.disconnect();
   }, [items]);
 
-  if (!items.length) return null;
+  if (!items.length) {
+    if (!isLoading) return null;
+    return (
+      <div
+        aria-hidden="true"
+        className="w-full h-11 border-b border-zinc-200/70 dark:border-white/[0.06] bg-zinc-50/90 dark:bg-zinc-950/90"
+      />
+    );
+  }
 
   const durationSeconds =
     measuredWidth > 0

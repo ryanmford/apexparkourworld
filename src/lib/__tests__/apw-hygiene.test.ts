@@ -87,6 +87,43 @@ describe("APW source hygiene contracts", () => {
     }
     expect(violations).toEqual([]);
   });
+
+  it("uses standardized 'Apex Movement CO' branding in primary switcher, footer, and hero surfaces", () => {
+    const targets = [
+      path.join(SRC_ROOT, "components/common/APWHeader.tsx"),
+      path.join(SRC_ROOT, "components/common/APWFooter.tsx"),
+      path.join(SRC_ROOT, "components/views/home/HomeHero.tsx"),
+    ];
+    const violations: string[] = [];
+    for (const file of targets) {
+      const content = fs.readFileSync(file, "utf-8");
+      if (/\bApex Movement\b(?!\s+CO\b)/i.test(content)) {
+        violations.push(path.relative(process.cwd(), file));
+      }
+    }
+    expect(violations).toEqual([]);
+  });
+
+  it("keeps mobile-visible overlays and nav dock free of unprefixed backdrop-blur classes", () => {
+    const targets = [
+      path.join(SRC_ROOT, "components/common/APWNavDock.tsx"),
+      path.join(SRC_ROOT, "components/common/APWBaseModal.tsx"),
+      path.join(SRC_ROOT, "components/common/APWModalShell.tsx"),
+      path.join(SRC_ROOT, "components/common/APWVideoModal.tsx"),
+      path.join(SRC_ROOT, "components/common/APWGlobalSearch.tsx"),
+      path.join(SRC_ROOT, "components/views/map/MapTopBar.tsx"),
+      path.join(SRC_ROOT, "components/views/map/MapCanvas.tsx"),
+    ];
+    const unprefixedBlurRegex = /(?<![a-z0-9]:)backdrop-blur-(?:xs|sm|md|lg|xl|2xl|3xl)\b/;
+    const violations: string[] = [];
+    for (const file of targets) {
+      const content = fs.readFileSync(file, "utf-8");
+      if (unprefixedBlurRegex.test(content)) {
+        violations.push(path.relative(process.cwd(), file));
+      }
+    }
+    expect(violations).toEqual([]);
+  });
 });
 
 describe("rankSearchMatch", () => {

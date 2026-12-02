@@ -126,7 +126,7 @@ export const APWNavDock = React.memo<APWNavDockProps>(({ activeKey, onSelect }) 
       >
         <nav
           aria-label="Mobile Navigation"
-          className="relative grid grid-cols-5 items-center w-full rounded-full border backdrop-blur-2xl p-1 bg-white/85 border-black/[0.06] shadow-[0_20px_40px_rgba(0,0,0,0.12)] dark:bg-zinc-900/75 dark:border-white/10 dark:shadow-[0_20px_40px_rgba(0,0,0,0.55)]"
+          className="relative grid grid-cols-5 items-center w-full rounded-full border p-1 bg-white/95 border-black/[0.08] shadow-[0_20px_40px_rgba(0,0,0,0.12)] dark:bg-zinc-950/95 dark:border-white/10 dark:shadow-[0_20px_40px_rgba(0,0,0,0.55)]"
         >
           {/* Single GPU-composited linear() spring pill anchored to nav padding */}
           <span

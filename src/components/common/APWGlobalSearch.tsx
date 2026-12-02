@@ -824,7 +824,7 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({
     >
       <div
         onClick={handleClose}
-        className="apw-backdrop-in absolute inset-0 bg-black/65 backdrop-blur-sm"
+        className="apw-backdrop-in absolute inset-0 bg-black/75 sm:bg-black/65 sm:backdrop-blur-sm"
       />
       <div
         ref={dialogRef}
@@ -844,6 +844,7 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({
               activeIndex >= 0 ? `${listboxId}-opt-${activeIndex}` : undefined
             }
             value={query}
+            clearOnEscape={false}
             onKeyDown={handleInputKeyDown}
             onValueChange={setQuery}
             onClear={() => {

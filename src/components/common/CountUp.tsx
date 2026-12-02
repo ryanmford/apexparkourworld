@@ -23,7 +23,7 @@ export const CountUp: React.FC<CountUpProps> = ({
 }) => {
   const cachedStart = cacheKey ? lastValuesByKey.get(cacheKey) : undefined;
   const initialStart =
-    prefersReducedMotion() || duration <= 0
+    typeof window === "undefined" || prefersReducedMotion() || duration <= 0
       ? value
       : cachedStart !== undefined
         ? cachedStart

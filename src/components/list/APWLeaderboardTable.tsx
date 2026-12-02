@@ -526,10 +526,18 @@ export const APWLeaderboardTable: React.FC<APWLeaderboardTableProps> = ({
     getEffectiveSetterStats,
   ]);
 
+  const isPinnedInBaseList = useMemo(() => {
+    if (!pinnedAthleteSlug) return false;
+    const base = mode === "players" ? players : mode === "setters" ? setters : coaches;
+    return base.some((a) => a.slug === pinnedAthleteSlug);
+  }, [coaches, mode, pinnedAthleteSlug, players, setters]);
+
   const pinnedIndex = useMemo(() => {
     if (!pinnedAthleteSlug) return -1;
     return filteredItems.findIndex((a) => a.slug === pinnedAthleteSlug);
   }, [filteredItems, pinnedAthleteSlug]);
+
+  const pendingJumpToPinnedRef = useRef(false);
 
   // Observe the toolbar above the list (never the list's parent) so scrollMargin updates without resize feedback loops
   useLayoutEffect(() => {
@@ -577,6 +585,12 @@ export const APWLeaderboardTable: React.FC<APWLeaderboardTableProps> = ({
   useLayoutEffect(() => {
     virtualizer.measure();
   }, [virtualizer, isCompactMobileRow, isMobile, mode]);
+
+  useLayoutEffect(() => {
+    if (!pendingJumpToPinnedRef.current || pinnedIndex < 0) return;
+    pendingJumpToPinnedRef.current = false;
+    virtualizer.scrollToIndex(pinnedIndex, { align: "center" });
+  }, [pinnedIndex, virtualizer]);
 
   const activeFilterCount =
     (mode === "players" && levelFilter ? 1 : 0) +
@@ -674,6 +688,7 @@ export const APWLeaderboardTable: React.FC<APWLeaderboardTableProps> = ({
         coachesCount={coaches.length}
         filteredCount={filteredItems.length}
         pinnedRank={pinnedIndex >= 0 ? competitionRanks[pinnedIndex] : null}
+        canJumpToPinned={isPinnedInBaseList}
         hasAnyFilter={hasAnyFilter}
         searchInput={searchInput}
         filtersOpen={filtersOpen}
@@ -692,6 +707,9 @@ export const APWLeaderboardTable: React.FC<APWLeaderboardTableProps> = ({
         onJumpToPinned={() => {
           if (pinnedIndex >= 0) {
             virtualizer.scrollToIndex(pinnedIndex, { align: "center" });
+          } else if (isPinnedInBaseList) {
+            pendingJumpToPinnedRef.current = true;
+            resetAllFilters();
           }
         }}
         onResetFilters={resetAllFilters}

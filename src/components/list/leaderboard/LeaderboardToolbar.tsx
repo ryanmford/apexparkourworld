@@ -32,6 +32,7 @@ interface LeaderboardToolbarProps {
   coachesCount: number;
   filteredCount: number;
   pinnedRank: number | null;
+  canJumpToPinned: boolean;
   hasAnyFilter: boolean;
   searchInput: string;
   filtersOpen: boolean;
@@ -69,6 +70,7 @@ export const LeaderboardToolbar: React.FC<LeaderboardToolbarProps> = ({
   coachesCount,
   filteredCount,
   pinnedRank,
+  canJumpToPinned,
   hasAnyFilter,
   searchInput,
   filtersOpen,
@@ -159,7 +161,7 @@ export const LeaderboardToolbar: React.FC<LeaderboardToolbarProps> = ({
                 : mode}{" "}
               on record
             </span>
-            {pinnedRank !== null && (
+            {canJumpToPinned && (
               <>
                 <span aria-hidden="true">·</span>
                 <button
@@ -168,7 +170,9 @@ export const LeaderboardToolbar: React.FC<LeaderboardToolbarProps> = ({
                   className="inline-flex items-center gap-1 min-h-[44px] -my-2.5 font-semibold text-zinc-900 dark:text-white hover:underline cursor-pointer"
                 >
                   <Crosshair className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>Jump to my rank (#{pinnedRank})</span>
+                  <span>
+                    {pinnedRank !== null ? `Jump to my rank (#${pinnedRank})` : "Jump to my rank"}
+                  </span>
                 </button>
               </>
             )}

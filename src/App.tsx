@@ -1,10 +1,9 @@
 import React, { Suspense, lazy, startTransition, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
-import { ArrowLeftRight, Pin } from "lucide-react";
 import { syncThemeDom, useAppStore } from "./store/useAppStore";
 import { useDataStore } from "./store/useDataStore";
 import { fetchAthleteDetail, useAPWData } from "./hooks/useAPWData";
-import { cn, getAthleteDefaultSection, scrollToTopSmooth } from "./lib/apw-utils";
+import { getAthleteDefaultSection, scrollToTopSmooth } from "./lib/apw-utils";
 import { getStaticRouteTitle } from "./lib/apw-meta";
 import { APWHeader } from "./components/common/APWHeader";
 import { APWGlobalSearch } from "./components/common/APWGlobalSearch";
@@ -115,13 +114,10 @@ export default function App() {
 
   const theme = useAppStore((s) => s.theme);
   const openSubmitModal = useAppStore((s) => s.openSubmitModal);
-  const isCompareOpen = useAppStore((s) => s.isCompareOpen);
   const setIsCompareOpen = useAppStore((s) => s.setIsCompareOpen);
   const setCompareOpponentSlug = useAppStore((s) => s.setCompareOpponentSlug);
   const lastRankingsMode = useAppStore((s) => s.lastRankingsMode);
   const setLastRankingsMode = useAppStore((s) => s.setLastRankingsMode);
-  const pinnedAthleteSlug = useAppStore((s) => s.pinnedAthleteSlug);
-  const setPinnedAthleteSlug = useAppStore((s) => s.setPinnedAthleteSlug);
   const setIsMapInspectorOpen = useAppStore((s) => s.setIsMapInspectorOpen);
   const isSubmitModalOpen = useAppStore((s) => s.isSubmitModalOpen);
   const isOnboardingOpen = useAppStore((s) => s.isOnboardingOpen);
@@ -574,11 +570,17 @@ export default function App() {
       }
       const isSameTab = key === activeNavKey;
       if (isSameTab) {
-        if (key !== "map") {
-          scrollToTopSmooth();
-          if (window.scrollY < 40) {
-            useDataStore.getState().triggerRefresh();
+        if (key === "map") {
+          if (location.pathname !== "/map" || location.search !== "") {
+            startTransition(() => {
+              navigate("/map");
+            });
           }
+          return;
+        }
+        scrollToTopSmooth();
+        if (window.scrollY < 40) {
+          useDataStore.getState().triggerRefresh();
         }
         return;
       }
@@ -589,7 +591,7 @@ export default function App() {
         else if (key === "hof") navigate("/hof");
       });
     },
-    [activeNavKey, lastRankingsMode, navigate, openSubmitModal],
+    [activeNavKey, lastRankingsMode, location.pathname, location.search, navigate, openSubmitModal],
   );
 
   const hasAnyModalOpen = Boolean(
@@ -711,79 +713,8 @@ export default function App() {
         canForward={modalNav.index >= 0 && modalNav.index < modalNav.items.length - 1}
         onBack={handleModalBack}
         onForward={handleModalForward}
-        historyKey={profileMatch?.slug}
-        headerActions={
-          activeAthlete ? (
-            <>
-              <button
-                type="button"
-                onClick={() =>
-                  setPinnedAthleteSlug(
-                    pinnedAthleteSlug === activeAthlete.slug ? null : activeAthlete.slug,
-                  )
-                }
-                aria-pressed={pinnedAthleteSlug === activeAthlete.slug}
-                aria-label={
-                  pinnedAthleteSlug === activeAthlete.slug
-                    ? "Unpin profile"
-                    : "Pin as my profile"
-                }
-                title={
-                  pinnedAthleteSlug === activeAthlete.slug
-                    ? "Pinned as your profile"
-                    : "Pin as your profile"
-                }
-                className={cn(
-                  "min-h-[44px] min-w-[44px] sm:min-w-0 px-3 sm:px-3.5 rounded-xl inline-flex items-center justify-center gap-1.5 text-xs font-medium border transition-colors cursor-pointer",
-                  pinnedAthleteSlug === activeAthlete.slug
-                    ? "border-zinc-900/40 dark:border-white/35 bg-zinc-900/10 dark:bg-white/15 text-zinc-950 dark:text-white"
-                    : "border-zinc-200 dark:border-white/10 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/10",
-                )}
-              >
-                <Pin
-                  className="w-3.5 h-3.5"
-                  fill={pinnedAthleteSlug === activeAthlete.slug ? "currentColor" : "none"}
-                  aria-hidden="true"
-                />
-                <span className="hidden sm:inline">
-                  {pinnedAthleteSlug === activeAthlete.slug ? "Pinned" : "Pin"}
-                </span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  if (isCompareOpen) {
-                    setIsCompareOpen(false);
-                    const nextParams = new URLSearchParams(location.search);
-                    if (nextParams.has("compare")) {
-                      nextParams.delete("compare");
-                      const qs = nextParams.toString();
-                      navigate(qs ? `${location.pathname}?${qs}` : location.pathname, {
-                        replace: true,
-                        state: location.state,
-                      });
-                    }
-                  } else {
-                    setIsCompareOpen(true);
-                  }
-                }}
-                aria-pressed={isCompareOpen}
-                aria-label={isCompareOpen ? "Hide comparison" : "Compare with another athlete"}
-                title={isCompareOpen ? "Hide comparison" : "Compare side-by-side"}
-                className={cn(
-                  "min-h-[44px] min-w-[44px] sm:min-w-0 px-3 sm:px-3.5 rounded-xl inline-flex items-center justify-center gap-1.5 text-xs font-medium border transition-colors cursor-pointer",
-                  isCompareOpen
-                    ? "border-zinc-900/40 dark:border-white/35 bg-zinc-900/10 dark:bg-white/15 text-zinc-950 dark:text-white"
-                    : "border-zinc-200 dark:border-white/10 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/10",
-                )}
-              >
-                <ArrowLeftRight className="w-3.5 h-3.5" aria-hidden="true" />
-                <span className="hidden sm:inline">
-                  {isCompareOpen ? "Comparing" : "Compare"}
-                </span>
-              </button>
-            </>
-          ) : undefined
+        historyKey={
+          profileMatch ? `${modalNav.index}:${profileMatch.section}:${profileMatch.slug}` : undefined
         }
       >
         <ErrorBoundary resetKey={profileMatch?.slug}>

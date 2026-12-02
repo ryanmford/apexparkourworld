@@ -53,7 +53,7 @@ export const APWModalShell: React.FC<APWModalShellProps> = ({
       <div
         ref={backdropRef}
         onClick={onClose}
-        className="apw-backdrop-in absolute inset-0 bg-black/65 backdrop-blur-sm"
+        className="apw-backdrop-in absolute inset-0 bg-black/75 sm:bg-black/65 sm:backdrop-blur-sm"
       />
       <div
         ref={dialogRef}
@@ -61,7 +61,7 @@ export const APWModalShell: React.FC<APWModalShellProps> = ({
         onClick={(e) => e.stopPropagation()}
         {...swipeHandlers}
         className={cn(
-          "apw-sheet-in relative w-full max-h-[92dvh] sm:max-h-[calc(100dvh-2rem)] flex flex-col rounded-t-3xl sm:rounded-2xl border border-zinc-200 dark:border-white/12 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 shadow-2xl overflow-hidden outline-none",
+          "apw-sheet-in relative w-full max-h-[92dvh] sm:max-h-[calc(100dvh-2rem)] flex flex-col rounded-t-3xl sm:rounded-2xl border border-zinc-200 dark:border-white/[0.08] bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 shadow-2xl overflow-hidden outline-none",
           maxWidthClass,
           panelClassName,
         )}
@@ -71,7 +71,7 @@ export const APWModalShell: React.FC<APWModalShellProps> = ({
           className="sm:hidden flex justify-center pt-2.5 pb-1 shrink-0 touch-none"
           aria-hidden="true"
         >
-          <div className="w-10 h-1.5 rounded-full bg-zinc-300 dark:bg-zinc-700" />
+          <div className="w-10 h-1 rounded-full bg-zinc-300 dark:bg-zinc-700" />
         </div>
         <div
           ref={scrollRef}

@@ -32,6 +32,7 @@ import {
 import { useSwipeSheet } from "../../../hooks/useSwipeSheet";
 import { useAppStore } from "../../../store/useAppStore";
 import { LevelMark } from "../../common/LevelMark";
+import { CompactPromoFooter } from "../../common/CompactPromoFooter";
 import type { Athlete, ProfileSection, SpotRecord, ThemeMode } from "../../../types";
 import { buildSpotShareUrl, formatDistance } from "./map-utils";
 
@@ -218,7 +219,7 @@ export const SpotInspectorDrawer: React.FC<SpotInspectorDrawerProps> = ({
         className="md:hidden flex justify-center pt-2.5 pb-1.5 shrink-0 touch-none"
         aria-hidden="true"
       >
-        <span className="w-9 h-1 rounded-full bg-zinc-300 dark:bg-zinc-700" />
+        <span className="w-10 h-1 rounded-full bg-zinc-300 dark:bg-zinc-700" />
       </div>
 
       <div
@@ -619,6 +620,17 @@ export const SpotInspectorDrawer: React.FC<SpotInspectorDrawerProps> = ({
             </button>
           )}
         </div>
+
+        <CompactPromoFooter
+          scope="spot"
+          entityKey={spot.id}
+          entityName={spot.name}
+          entityCountry={spot.country}
+          entityState={spot.state}
+          entityLocation={spotLocationLabel}
+          spot={{ name: spot.name, track: spot.track }}
+          className="rounded-xl"
+        />
       </div>
     </aside>
   );

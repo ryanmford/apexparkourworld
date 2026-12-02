@@ -8,6 +8,7 @@ export interface APWSearchInputProps
   onValueChange: (value: string) => void;
   onClear?: () => void;
   clearLabel?: string;
+  clearOnEscape?: boolean;
   containerClassName?: string;
 }
 
@@ -16,6 +17,7 @@ export interface APWSearchInputProps
  * - Uses `.apw-input-text` (16px on touch/iOS to prevent Safari auto-zoom, 14px on pointer-fine desktop).
  * - Attaches a clean rounded `focus-within` ring to the full container (icon + input + clear button).
  * - Guarantees >=44px touch target height and clear button hit area.
+ * - Clears non-empty input on Escape (preventing parent modals from closing unexpectedly).
  */
 export const APWSearchInput = React.forwardRef<HTMLInputElement, APWSearchInputProps>(
   (
@@ -24,8 +26,10 @@ export const APWSearchInput = React.forwardRef<HTMLInputElement, APWSearchInputP
       onValueChange,
       onClear,
       clearLabel = "Clear search",
+      clearOnEscape = true,
       containerClassName,
       className,
+      onKeyDown,
       ...inputProps
     },
     ref,
@@ -35,6 +39,16 @@ export const APWSearchInput = React.forwardRef<HTMLInputElement, APWSearchInputP
         onClear();
       } else {
         onValueChange("");
+      }
+    };
+
+    const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+      onKeyDown?.(e);
+      if (e.defaultPrevented) return;
+      if (clearOnEscape && e.key === "Escape" && value.length > 0) {
+        e.preventDefault();
+        e.stopPropagation();
+        handleClear();
       }
     };
 
@@ -54,6 +68,7 @@ export const APWSearchInput = React.forwardRef<HTMLInputElement, APWSearchInputP
           type="text"
           value={value}
           onChange={(e) => onValueChange(e.target.value)}
+          onKeyDown={handleKeyDown}
           className={cn(
             "w-full min-w-0 min-h-[44px] bg-transparent pl-2.5 py-2 apw-input-text text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-500 dark:placeholder:text-zinc-400 outline-none focus-visible:outline-none",
             value ? "pr-1" : "pr-3.5",

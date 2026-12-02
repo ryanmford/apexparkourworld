@@ -81,7 +81,7 @@ export const APWBaseModal: React.FC<APWBaseModalProps> = ({
     >
       <div
         ref={backdropRef}
-        className="apw-backdrop-in absolute inset-0 bg-black/65 backdrop-blur-sm"
+        className="apw-backdrop-in absolute inset-0 bg-black/75 sm:bg-black/65 sm:backdrop-blur-sm"
         onClick={onClose}
       />
       <div
@@ -89,17 +89,17 @@ export const APWBaseModal: React.FC<APWBaseModalProps> = ({
         tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
         {...swipeHandlers}
-        className="apw-sheet-in relative w-full sm:max-w-3xl max-h-[92dvh] sm:max-h-[88dvh] rounded-t-2xl sm:rounded-2xl border border-zinc-200 dark:border-white/12 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 shadow-2xl flex flex-col overflow-hidden outline-none"
+        className="apw-sheet-in relative w-full sm:max-w-3xl max-h-[92dvh] sm:max-h-[88dvh] rounded-t-2xl sm:rounded-2xl border border-zinc-200 dark:border-white/[0.08] bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 shadow-2xl flex flex-col overflow-hidden outline-none"
       >
         {/* Mobile Bottom Sheet Swipe-to-Dismiss Handle + Header */}
         <div data-swipe-handle="true" className="shrink-0 touch-none">
           <div className="sm:hidden flex justify-center pt-2.5 pb-1" aria-hidden="true">
-            <div className="w-10 h-1.5 rounded-full bg-zinc-300 dark:bg-zinc-700" />
+            <div className="w-10 h-1 rounded-full bg-zinc-300 dark:bg-zinc-700" />
           </div>
 
           <div
             className={`flex items-center justify-between gap-3 px-4 sm:px-6 py-2.5 sm:py-3 border-b bg-white/95 dark:bg-zinc-950/95 transition-colors duration-150 ${
-              isScrolled ? "border-zinc-200 dark:border-white/10" : "border-transparent"
+              isScrolled ? "border-zinc-200 dark:border-white/[0.08]" : "border-transparent"
             }`}
           >
             <div className="flex items-center gap-1.5 min-w-0">

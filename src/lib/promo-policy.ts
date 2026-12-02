@@ -1,0 +1,390 @@
+import type { SpotRecord, ThemeMode } from "../types";
+import { CONFIG, buildSisterAppUrl, buildSisterSpotUrl } from "./apw-utils";
+
+export type PromoScope = "player" | "spot" | "page";
+
+export type PromoPageKind = "home" | "players" | "setters" | "coaches" | "hof";
+
+export type PromoId =
+  | "verify-progress"
+  | "parkour-skool"
+  | "setter-cert"
+  | "speed-run"
+  | "skill-run"
+  | "scaling-skool"
+  | "apex-denver"
+  | "apex-merch"
+  | "apex-co";
+
+export type PromoIcon =
+  | "upload"
+  | "network"
+  | "map-pin"
+  | "gauge"
+  | "zap"
+  | "trending-up"
+  | "dumbbell"
+  | "shopping-bag"
+  | "compass";
+
+export type PromoAccent = "zinc" | "blue" | "purple" | "emerald" | "amber" | "sky";
+
+export interface PromoContext {
+  scope: PromoScope;
+  theme: ThemeMode;
+  pageKind?: PromoPageKind;
+  entityName?: string;
+  entityCountry?: string;
+  entityState?: string;
+  entityLocation?: string;
+  spot?: Pick<SpotRecord, "name" | "track">;
+  userLocation?: { lat: number; lng: number } | [number, number] | null;
+  isCertifiedSetter?: boolean;
+}
+
+export interface ResolvedPromoItem {
+  id: PromoId;
+  tier: "free" | "paid";
+  title: string;
+  subtitle: string;
+  href?: string;
+  action?: "submit";
+  ctaLabel?: string;
+  icon: PromoIcon;
+  accent: PromoAccent;
+  weight: number;
+}
+
+const DENVER_LAT = 39.7392;
+const DENVER_LNG = -104.9903;
+const DENVER_RADIUS_KM = 150;
+
+const COLORADO_TOKENS = [
+  "colorado",
+  "denver",
+  "boulder",
+  "aurora",
+  "lakewood",
+  "arvada",
+  "littleton",
+  "thornton",
+  "westminster",
+  "centennial",
+  "englewood",
+  "golden",
+  "longmont",
+  "fort collins",
+  "colorado springs",
+  "broomfield",
+  "lafayette",
+  "louisville",
+  "superior",
+  "parker",
+];
+
+const US_COUNTRY_TOKENS = [
+  "united states",
+  "united states of america",
+  "usa",
+  "u.s.a.",
+  "u.s.",
+  "america",
+];
+
+function extractLatLng(
+  loc?: { lat: number; lng: number } | [number, number] | null,
+): [number, number] | null {
+  if (!loc) return null;
+  if (Array.isArray(loc)) {
+    if (loc.length === 2 && Number.isFinite(loc[0]) && Number.isFinite(loc[1])) {
+      return [loc[0], loc[1]];
+    }
+    return null;
+  }
+  if (Number.isFinite(loc.lat) && Number.isFinite(loc.lng)) {
+    return [loc.lat, loc.lng];
+  }
+  return null;
+}
+
+function haversineKm(lat1: number, lng1: number, lat2: number, lng2: number): number {
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+  const dLat = toRad(lat2 - lat1);
+  const dLng = toRad(lng2 - lng1);
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
+  return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+function hasGeoToken(text: string, tokens: string[]): boolean {
+  const lower = text.toLowerCase();
+  if (tokens.some((tok) => lower.includes(tok))) return true;
+  if (tokens === COLORADO_TOKENS && /(?:^|[,\s(])co(?:$|[,\s)])/i.test(text)) {
+    return true;
+  }
+  return false;
+}
+
+export function isColoradoOrNearDenver(ctx: PromoContext): boolean {
+  const coords = extractLatLng(ctx.userLocation);
+  if (coords && haversineKm(coords[0], coords[1], DENVER_LAT, DENVER_LNG) <= DENVER_RADIUS_KM) {
+    return true;
+  }
+  const combined = [ctx.entityState, ctx.entityLocation, ctx.entityName]
+    .filter(Boolean)
+    .join(" ");
+  if (!combined.trim()) return false;
+  return hasGeoToken(combined, COLORADO_TOKENS);
+}
+
+export function isDenverEligible(ctx: PromoContext): boolean {
+  const cleanName = String(ctx.entityName || "").trim().toLowerCase();
+  if (cleanName.includes("apex denver")) return false;
+  if (isColoradoOrNearDenver(ctx)) return true;
+
+  const geoContext = [ctx.entityCountry, ctx.entityState, ctx.entityLocation]
+    .filter(Boolean)
+    .join(" ")
+    .trim();
+
+  if (geoContext) {
+    return hasGeoToken(geoContext, US_COUNTRY_TOKENS) || /\bUS\b/.test(geoContext);
+  }
+
+  const coords = extractLatLng(ctx.userLocation);
+  if (coords) {
+    const [lat, lng] = coords;
+    return lat >= 24 && lat <= 50 && lng >= -126 && lng <= -66;
+  }
+
+  return true;
+}
+
+export function appendPromoUtm(
+  rawUrl: string,
+  promoId: string,
+  scope: PromoScope,
+): string {
+  if (!rawUrl || !/^https?:\/\//i.test(rawUrl)) return rawUrl;
+  try {
+    const parsed = new URL(rawUrl);
+    parsed.searchParams.set("utm_source", "apexparkourworld");
+    parsed.searchParams.set("utm_medium", "promo_footer");
+    parsed.searchParams.set("utm_campaign", promoId);
+    parsed.searchParams.set("utm_content", scope);
+    return parsed.toString();
+  } catch {
+    return rawUrl;
+  }
+}
+
+export function getEligiblePromos(ctx: PromoContext): ResolvedPromoItem[] {
+  const { scope, theme, pageKind, spot, isCertifiedSetter } = ctx;
+
+  const speedHref = appendPromoUtm(
+    spot && spot.track === "speed"
+      ? buildSisterSpotUrl(spot, theme)
+      : buildSisterAppUrl(CONFIG.LINKS.SPEED_RUN, { theme }),
+    "speed-run",
+    scope,
+  );
+
+  const skillHref = appendPromoUtm(
+    spot && spot.track === "skill"
+      ? buildSisterSpotUrl(spot, theme)
+      : buildSisterAppUrl(CONFIG.LINKS.SKILL_RUN, { theme }),
+    "skill-run",
+    scope,
+  );
+
+  const coloradoBoost = isColoradoOrNearDenver(ctx);
+  const denverAllowed = isDenverEligible(ctx);
+  const isCoachesSurface = pageKind === "coaches";
+
+  const catalog: ResolvedPromoItem[] = [
+    // --- FREE / GRASSROOTS POOL ---
+    {
+      id: "verify-progress",
+      tier: "free",
+      title: "Verify Your Progress",
+      subtitle: "Log runs, Foundations, or coaching proofs on the public record",
+      action: "submit",
+      icon: "upload",
+      accent: "zinc",
+      weight: scope === "player" ? 2 : 1,
+    },
+    {
+      id: "parkour-skool",
+      tier: "free",
+      title: "Apex Parkour Skool",
+      subtitle: "Free community, training library & verification audits",
+      href: appendPromoUtm(CONFIG.LINKS.SKOOL, "parkour-skool", scope),
+      icon: "network",
+      accent: "zinc",
+      weight: scope === "player" ? 2 : 1,
+    },
+    {
+      id: "setter-cert",
+      tier: "free",
+      title: "Course Setter Certification",
+      subtitle: "Design & validate official courses and challenges worldwide",
+      href: appendPromoUtm(CONFIG.LINKS.SKOOL, "setter-cert", scope),
+      icon: "map-pin",
+      accent: "emerald",
+      weight: 1,
+    },
+    {
+      id: "speed-run",
+      tier: "free",
+      title: "Apex Speed Run",
+      subtitle:
+        spot?.track === "speed"
+          ? "See live times & world records for this course"
+          : "Compete on timed parkour courses worldwide",
+      href: speedHref,
+      icon: "gauge",
+      accent: "blue",
+      weight: 1,
+    },
+    {
+      id: "skill-run",
+      tier: "free",
+      title: "Apex Skill Run",
+      subtitle:
+        spot?.track === "skill"
+          ? "See sends & difficulty rating for this challenge"
+          : "Test precision on 100-level skill challenges",
+      href: skillHref,
+      icon: "zap",
+      accent: "purple",
+      weight: 1,
+    },
+
+    // --- PAID / COMMERCIAL POOL (Strictly blocked on personal profiles) ---
+    {
+      id: "scaling-skool",
+      tier: "paid",
+      title: "Apex Parkour Scaling Skool",
+      subtitle: "Scale your parkour coaching, training & business",
+      href: appendPromoUtm(
+        buildSisterAppUrl(CONFIG.LINKS.SCALING_SKOOL, { theme }),
+        "scaling-skool",
+        scope,
+      ),
+      icon: "trending-up",
+      accent: "amber",
+      weight: isCoachesSurface ? 3 : 2,
+    },
+    {
+      id: "apex-denver",
+      tier: "paid",
+      title: "Apex Denver",
+      subtitle: "Train at the flagship Apex gym in Colorado",
+      href: appendPromoUtm(CONFIG.LINKS.DENVER, "apex-denver", scope),
+      icon: "dumbbell",
+      accent: "emerald",
+      weight: coloradoBoost ? 3 : 1,
+    },
+    {
+      id: "apex-merch",
+      tier: "paid",
+      title: "Apex Movement Gear",
+      subtitle: "Official Apex apparel & training essentials",
+      href: appendPromoUtm(CONFIG.LINKS.SHOP, "apex-merch", scope),
+      icon: "shopping-bag",
+      accent: "zinc",
+      weight: 1,
+    },
+    {
+      id: "apex-co",
+      tier: "paid",
+      title: "Apex Movement CO",
+      subtitle: "Coaching mentorship & the full Apex ecosystem",
+      href: appendPromoUtm(
+        buildSisterAppUrl(CONFIG.LINKS.HQ, { theme }),
+        "apex-co",
+        scope,
+      ),
+      icon: "compass",
+      accent: "zinc",
+      weight: 1,
+    },
+  ];
+
+  return catalog.filter((item) => {
+    // Hard policy gate: personal athlete/setter/coach profiles are strictly FREE-ONLY
+    // (Speed Run & Skill Run live permanently as identity links in PassportHeader)
+    if (scope === "player") {
+      if (item.tier !== "free") return false;
+      if (item.id === "speed-run" || item.id === "skill-run") return false;
+      if (item.id === "setter-cert" && isCertifiedSetter) return false;
+      return true;
+    }
+
+    // Geo-target & self-exclude Apex Denver
+    if (item.id === "apex-denver" && !denverAllowed) {
+      return false;
+    }
+
+    // Spot drawer already has top primary "Open Speed/Skill Run" and "Verify run" CTAs
+    if (scope === "spot") {
+      if (item.id === "verify-progress") return false;
+      if (spot?.track === "speed" && item.id === "speed-run") return false;
+      if (spot?.track === "skill" && item.id === "skill-run") return false;
+      return true;
+    }
+
+    return true;
+  });
+}
+
+let lastShownPromoId: PromoId | null = null;
+
+export function resetLastShownPromo(): void {
+  lastShownPromoId = null;
+}
+
+export function pickRandomPromo(
+  ctx: PromoContext,
+  options?: {
+    excludeId?: PromoId | null;
+    rng?: () => number;
+    rememberSelection?: boolean;
+  },
+): ResolvedPromoItem {
+  const eligible = getEligiblePromos(ctx);
+  if (eligible.length === 0) {
+    throw new Error(`No eligible promos configured for scope "${ctx.scope}"`);
+  }
+
+  const excludeId =
+    options && "excludeId" in options ? options.excludeId : lastShownPromoId;
+  const pool =
+    eligible.length > 1 && excludeId
+      ? eligible.filter((item) => item.id !== excludeId)
+      : eligible;
+
+  const totalWeight = pool.reduce((sum, item) => sum + Math.max(1, item.weight), 0);
+  const rand = options?.rng
+    ? options.rng()
+    : typeof window === "undefined"
+      ? 0
+      : Math.random();
+
+  let threshold = Math.max(0, Math.min(0.999999, rand)) * totalWeight;
+  let chosen = pool[pool.length - 1];
+  for (const item of pool) {
+    threshold -= Math.max(1, item.weight);
+    if (threshold < 0) {
+      chosen = item;
+      break;
+    }
+  }
+
+  if (options?.rememberSelection !== false) {
+    lastShownPromoId = chosen.id;
+  }
+
+  return chosen;
+}

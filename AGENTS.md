@@ -4,7 +4,7 @@ This file (`AGENTS.md`) serves as permanent memory for APEX PARKOUR WORLD (APW) 
 
 ## Core Directive
 * **Guide, Don't Override:** Follow these rules for new development and copy. Preserve existing working architecture unless explicitly instructed otherwise.
-* **Shared Ecosystem, Distinct Gameplay:** APW shares visual DNA with sister apps **Apex Movement** (`apexmovement.co`), **Apex Speed Run** (`apexspeedrun.com`), and **Apex Skill Run** (`apexskillrun.com`) while owning its own lane: the unified career progression ledger for Players, Setters, and Coaches across all disciplines.
+* **Shared Ecosystem, Distinct Gameplay:** APW shares visual DNA with sister apps **Apex Movement CO** (`apexmovement.co`), **Apex Speed Run** (`apexspeedrun.com`), and **Apex Skill Run** (`apexskillrun.com`) while owning its own lane: the unified career progression ledger for Players, Setters, and Coaches across all disciplines.
 
 ## Brand Voice & Copywriting
 * **Brand Name:** Always spell as **APEX PARKOUR WORLD**, Apex Parkour World, or APW.
@@ -30,7 +30,8 @@ All data aggregation and math live in `src/lib/apw-compute.ts` and `src/lib/apw-
 * **Typography:** `Space Grotesk` (`font-display`) for headings/labels, `Inter` (`font-sans`) for body copy, `JetBrains Mono` (`font-mono tabular-nums`) for all numbers, levels, dates, and percentages.
 * **iOS Safari Zoom Prevention:** Never use font sizes smaller than `16px` (`text-base`) on `<input>`, `<textarea>`, or `<select>` elements.
 * **Mobile-First Navigation:** Thumb-reachable bottom dock (`APWNavDock`), stackable modal (`APWBaseModal`), and ≥44px touch targets.
-* **UI Performance:** Avoid heavy `backdrop-blur` or animated shaders inside virtualized list rows (`APWLeaderboardTable`). Always use `Skeletons` while loading and `APWEmptyState` for empty results.
+* **UI Performance:** Avoid heavy `backdrop-blur` on mobile overlays/docks (`sm:backdrop-blur-*` desktop-only) or inside virtualized list rows (`APWLeaderboardTable`). Always use `Skeletons` while loading and `APWEmptyState` for empty results.
+* **Profile Promo & Commercialization Policy (Cross-App Standard):** Governed centrally in `src/lib/promo-policy.ts` and rendered via `CompactPromoFooter`. Personal profiles (`scope="player"` in `PlayerPassport`) are strictly **free-only** (`verify-progress`, `parkour-skool`, and `setter-cert` only for non-setters) — never place paid offers or sponsorships on an individual's personal record. Commercialized surfaces (`scope="spot"` on `SpotInspectorDrawer` and `scope="page"` on `HomeView`, `RankingsView`, `HOFView`) rotate a single-slot hairline promo card across free + paid Apex ecosystem offers (geo-targeting `Apex Denver` to US / `3×` Colorado & Denver GPS, weighting `Apex Parkour Scaling Skool` `3×` on the Coaches leaderboard, and tagging outbound URLs with `utm_source=apexparkourworld`).
 
 ## Technical Architecture
 * **Component Taxonomy:**
@@ -48,7 +49,7 @@ All data aggregation and math live in `src/lib/apw-compute.ts` and `src/lib/apw-
   * `SKILL` — **Apex Skill Run** (`https://github.com/ryanmford/apexskillrun`)
   * `SPEED` — **Apex Speed Run** (`https://github.com/ryanmford/apexspeedrun`)
   * `APW` — **Apex Parkour World** (`https://github.com/ryanmford/apexparkourworld`) — *This repo*
-  * `HQ` — **Apex Movement / HQ** (`https://github.com/ryanmford/APEX-MOVEMENT-CO`)
+  * `HQ` — **Apex Movement CO** (`https://github.com/ryanmford/APEX-MOVEMENT-CO`)
 * **Shared Ecosystem Constitution (Single Anchor):**
   * `https://raw.githubusercontent.com/ryanmford/APEX-MOVEMENT-CO/main/APEX_ECOSYSTEM.md`
 * **How to Read Sister Repos (Fast, Zero Rate-Limit, Zero Stale Cache):**

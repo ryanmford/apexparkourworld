@@ -4,6 +4,7 @@ import { useDataStore } from "../../store/useDataStore";
 import { useAppStore } from "../../store/useAppStore";
 import { getEarnedCoachCertCount, pickDeterministic } from "../../lib/apw-utils";
 import { APWLiveTicker } from "../common/APWLiveTicker";
+import { CompactPromoFooter } from "../common/CompactPromoFooter";
 import { HomeHero } from "./home/HomeHero";
 import { HomePinnedCard } from "./home/HomePinnedCard";
 import { HomeKpiGrid } from "./home/HomeKpiGrid";
@@ -143,6 +144,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
           onSelectLevel={(level) => navigate(`/players?level=${level}`)}
           onViewFoundationsGraduates={() => navigate("/hof#foundations")}
         />
+
+        <CompactPromoFooter scope="page" pageKind="home" entityKey="home" />
       </div>
     </div>
   );

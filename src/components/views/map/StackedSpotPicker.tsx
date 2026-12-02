@@ -62,7 +62,7 @@ export const StackedSpotPicker: React.FC<StackedSpotPickerProps> = ({
     >
       <div data-swipe-handle="true" className="shrink-0 touch-none">
         <div className="md:hidden flex justify-center pt-2.5 pb-1" aria-hidden="true">
-          <span className="w-9 h-1 rounded-full bg-zinc-300 dark:bg-zinc-700" />
+          <span className="w-10 h-1 rounded-full bg-zinc-300 dark:bg-zinc-700" />
         </div>
 
         <div className="flex items-center justify-between gap-3 px-4 sm:px-5 pt-2 md:pt-4 pb-2 border-b border-zinc-200/80 dark:border-white/10">

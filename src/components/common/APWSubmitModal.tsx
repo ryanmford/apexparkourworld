@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Check, Copy, ExternalLink, X } from "lucide-react";
+import { Check, Copy, ExternalLink, MapPin, X } from "lucide-react";
 import { useAppStore } from "../../store/useAppStore";
 import { useDataStore } from "../../store/useDataStore";
 import {
@@ -7,9 +7,12 @@ import {
   buildAuditPostTemplate,
   cn,
   copyTextWithFallback,
+  rankSearchMatch,
   type AuditSubmissionCategory,
 } from "../../lib/apw-utils";
+import type { SpotRecord } from "../../types";
 import { APWModalShell } from "./APWModalShell";
+import { APWSearchInput } from "./APWSearchInput";
 
 const SUBMISSION_CATEGORIES: Array<{
   id: AuditSubmissionCategory;
@@ -28,8 +31,11 @@ export const APWSubmitModal: React.FC = () => {
   const submitPrefill = useAppStore((s) => s.submitPrefill);
   const pinnedAthleteSlug = useAppStore((s) => s.pinnedAthleteSlug);
   const bySlug = useDataStore((s) => s.bySlug);
+  const spots = useDataStore((s) => s.spots);
 
   const [category, setCategory] = useState<AuditSubmissionCategory>("speed");
+  const [pickedSpot, setPickedSpot] = useState<SpotRecord | null>(null);
+  const [spotSearch, setSpotSearch] = useState("");
   const [copiedTemplate, setCopiedTemplate] = useState(false);
   const copyTimerRef = useRef<number | null>(null);
 
@@ -40,8 +46,12 @@ export const APWSubmitModal: React.FC = () => {
       if (submitPrefill?.category) {
         setCategory(submitPrefill.category);
       }
+      setPickedSpot(null);
+      setSpotSearch("");
       setCopiedTemplate(false);
     } else {
+      setPickedSpot(null);
+      setSpotSearch("");
       setCopiedTemplate(false);
     }
   }, [isOpen, submitPrefill]);
@@ -58,10 +68,43 @@ export const APWSubmitModal: React.FC = () => {
   const prefillAppliesToCategory = Boolean(
     submitPrefill && (!submitPrefill.category || submitPrefill.category === category),
   );
-  const activeTargetName = prefillAppliesToCategory ? submitPrefill?.targetName?.trim() : undefined;
-  const activeLocation = prefillAppliesToCategory
-    ? submitPrefill?.location?.trim() || pinnedAthlete?.hometown || pinnedAthlete?.homeCountry
-    : pinnedAthlete?.hometown || pinnedAthlete?.homeCountry;
+  const prefillTargetName = prefillAppliesToCategory ? submitPrefill?.targetName?.trim() : undefined;
+  const isSpotCategory = category === "speed" || category === "skill";
+  const showSpotPicker = isSpotCategory && !prefillTargetName && spots.length > 0;
+
+  const pickedSpotLocation = pickedSpot
+    ? [pickedSpot.city, pickedSpot.country].filter(Boolean).join(", ")
+    : undefined;
+
+  const activeTargetName = prefillTargetName || (isSpotCategory ? pickedSpot?.name : undefined);
+  const activeLocation =
+    (prefillAppliesToCategory ? submitPrefill?.location?.trim() : undefined) ||
+    (isSpotCategory ? pickedSpotLocation : undefined) ||
+    pinnedAthlete?.hometown ||
+    pinnedAthlete?.homeCountry;
+
+  const matchingSpots = useMemo(() => {
+    if (!showSpotPicker) return [];
+    const trackSpots = spots.filter((s) => s.track === category);
+    const trimmed = spotSearch.trim();
+    if (!trimmed) {
+      return trackSpots.slice(0, 6);
+    }
+    const scored: Array<{ spot: SpotRecord; score: number }> = [];
+    for (const spot of trackSpots) {
+      const nameRank = rankSearchMatch(spot.name, trimmed);
+      const locRank = rankSearchMatch(
+        `${spot.city} ${spot.state || ""} ${spot.country}`,
+        trimmed,
+      );
+      const score = nameRank < 4 ? nameRank : locRank < 4 ? locRank + 0.5 : 4;
+      if (score < 4) {
+        scored.push({ spot, score });
+      }
+    }
+    scored.sort((a, b) => a.score - b.score || a.spot.name.localeCompare(b.spot.name));
+    return scored.slice(0, 6).map((item) => item.spot);
+  }, [category, showSpotPicker, spotSearch, spots]);
 
   const auditTemplate = useMemo(
     () =>
@@ -191,6 +234,8 @@ export const APWSubmitModal: React.FC = () => {
                     type="button"
                     onClick={() => {
                       setCategory(item.id);
+                      setPickedSpot(null);
+                      setSpotSearch("");
                       setCopiedTemplate(false);
                     }}
                     aria-pressed={active}
@@ -208,10 +253,100 @@ export const APWSubmitModal: React.FC = () => {
             </div>
           </div>
 
-          {activeTargetName && (
+          {showSpotPicker && (
+            <div className="space-y-2">
+              {pickedSpot ? (
+                <div className="flex items-center justify-between gap-2 pl-3 pr-1 min-h-[44px] rounded-xl border border-zinc-300 dark:border-white/15 bg-zinc-50 dark:bg-zinc-900/70 text-xs">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <MapPin
+                      className={cn(
+                        "w-3.5 h-3.5 shrink-0",
+                        category === "speed"
+                          ? "text-blue-600 dark:text-blue-400"
+                          : "text-purple-600 dark:text-purple-400",
+                      )}
+                      aria-hidden="true"
+                    />
+                    <span className="font-semibold text-zinc-950 dark:text-white truncate">
+                      {pickedSpot.name}
+                    </span>
+                    {pickedSpotLocation && (
+                      <span className="text-zinc-500 dark:text-zinc-400 truncate hidden sm:inline">
+                        · {pickedSpotLocation}
+                      </span>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPickedSpot(null);
+                      setCopiedTemplate(false);
+                    }}
+                    aria-label="Clear selected spot"
+                    className="min-w-[44px] min-h-[44px] rounded-lg flex items-center justify-center text-zinc-500 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-200/70 dark:hover:bg-white/10 transition-colors cursor-pointer shrink-0"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+              ) : (
+                <div className="space-y-1.5">
+                  <APWSearchInput
+                    value={spotSearch}
+                    onValueChange={setSpotSearch}
+                    placeholder={
+                      category === "speed"
+                        ? "search speed courses..."
+                        : "search skill challenges..."
+                    }
+                    aria-label={
+                      category === "speed"
+                        ? "Search speed courses to prefill"
+                        : "Search skill challenges to prefill"
+                    }
+                  />
+                  {spotSearch.trim().length > 0 && (
+                    <div className="rounded-xl border border-zinc-200 dark:border-white/10 bg-zinc-50/70 dark:bg-zinc-900/50 divide-y divide-zinc-200/70 dark:divide-white/[0.06] overflow-hidden">
+                      {matchingSpots.length > 0 ? (
+                        matchingSpots.map((spot) => {
+                          const loc = [spot.city, spot.country].filter(Boolean).join(", ");
+                          return (
+                            <button
+                              key={spot.id}
+                              type="button"
+                              onClick={() => {
+                                setPickedSpot(spot);
+                                setSpotSearch("");
+                                setCopiedTemplate(false);
+                              }}
+                              className="w-full min-h-[44px] px-3 py-2 flex items-center justify-between gap-2 text-left text-xs hover:bg-zinc-100 dark:hover:bg-white/[0.06] transition-colors cursor-pointer"
+                            >
+                              <span className="font-medium text-zinc-900 dark:text-zinc-100 truncate">
+                                {spot.name}
+                              </span>
+                              {loc && (
+                                <span className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate shrink-0 max-w-[45%]">
+                                  {loc}
+                                </span>
+                              )}
+                            </button>
+                          );
+                        })
+                      ) : (
+                        <div className="px-3 py-2.5 text-xs text-zinc-500 dark:text-zinc-400">
+                          No matching {category === "speed" ? "speed courses" : "skill challenges"} found.
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+
+          {prefillTargetName && (
             <div className="flex items-center gap-1.5 text-xs text-zinc-600 dark:text-zinc-400">
               <span className="font-semibold text-zinc-900 dark:text-zinc-100">Pre-filled for:</span>
-              <span className="truncate">{activeTargetName}</span>
+              <span className="truncate">{prefillTargetName}</span>
             </div>
           )}
 

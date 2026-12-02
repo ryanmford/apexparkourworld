@@ -7,6 +7,7 @@ import {
 } from "../list/APWLeaderboardTable";
 import { LeaderboardSkeleton } from "../common/Skeletons";
 import { APWEmptyState } from "../common/APWEmptyState";
+import { CompactPromoFooter } from "../common/CompactPromoFooter";
 import type { Athlete } from "../../types";
 
 interface RankingsViewProps {
@@ -46,15 +47,23 @@ export const RankingsView: React.FC<RankingsViewProps> = ({
           onAction={triggerRefresh}
         />
       ) : (
-        <APWLeaderboardTable
-          mode={mode}
-          players={players}
-          setters={setters}
-          coaches={coaches}
-          onModeChange={handleModeChange}
-          onSelectAthlete={onSelectAthlete}
-          onCompareAthlete={onCompareAthlete}
-        />
+        <>
+          <APWLeaderboardTable
+            mode={mode}
+            players={players}
+            setters={setters}
+            coaches={coaches}
+            onModeChange={handleModeChange}
+            onSelectAthlete={onSelectAthlete}
+            onCompareAthlete={onCompareAthlete}
+          />
+          <CompactPromoFooter
+            scope="page"
+            pageKind={mode}
+            entityKey={`rankings-${mode}`}
+            className="mt-6 max-w-5xl mx-auto"
+          />
+        </>
       )}
     </div>
   );

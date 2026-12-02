@@ -40,6 +40,9 @@ export const CONFIG = {
   },
   LINKS: {
     HQ: "https://apexmovement.co",
+    SCALING_SKOOL: "https://apexmovement.co/coach",
+    DENVER: "https://apexdenver.com",
+    SHOP: "https://shop.apexmovement.com/",
     SPEED_RUN: "https://apexspeedrun.com",
     SKILL_RUN: "https://apexskillrun.com",
     SKOOL: "https://www.skool.com/apexmovement",

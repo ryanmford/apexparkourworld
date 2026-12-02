@@ -342,7 +342,7 @@ export const APWHeader: React.FC<APWHeaderProps> = React.memo(
                       aria-hidden="true"
                     />
                     <span className="font-display text-xs font-bold uppercase tracking-tight text-zinc-950 dark:text-white truncate">
-                      APEX MOVEMENT
+                      APEX MOVEMENT CO
                     </span>
                   </div>
                   <ArrowUpRight className="w-3.5 h-3.5 text-zinc-400 shrink-0" aria-hidden="true" />

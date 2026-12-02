@@ -9,6 +9,7 @@ import {
 import { useAppStore } from "../../store/useAppStore";
 import { useDataStore } from "../../store/useDataStore";
 import { APWCompareDrawer } from "./APWCompareDrawer";
+import { CompactPromoFooter } from "../common/CompactPromoFooter";
 import { PassportHeader } from "./passport/PassportHeader";
 import { PassportOverviewTab } from "./passport/PassportOverviewTab";
 import { PassportMilestonesTab } from "./passport/PassportMilestonesTab";
@@ -494,6 +495,17 @@ export const PlayerPassport: React.FC<PlayerPassportProps> = ({
           />
         )}
       </div>
+
+      <CompactPromoFooter
+        scope="player"
+        entityKey={athlete.slug}
+        isCertifiedSetter={hasSets}
+        onSubmitClick={() =>
+          useAppStore.getState().openSubmitModal({
+            athleteName: pinnedAthleteSlug === athlete.slug ? athlete.name : undefined,
+          })
+        }
+      />
     </div>
   );
 };

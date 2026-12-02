@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { useDataStore } from "../../store/useDataStore";
 import { cancelPrefetchAthleteDetail, prefetchAthleteDetail } from "../../hooks/useAPWData";
+import { useOnlineStatus } from "../../hooks/useOnlineStatus";
 import {
   cn,
   compareCoachesByCredentials,
@@ -30,6 +31,7 @@ import {
 import { LeaderboardSkeleton } from "../common/Skeletons";
 import { APWEmptyState } from "../common/APWEmptyState";
 import { LevelMark, FoundationsMark } from "../common/LevelMark";
+import { CompactPromoFooter } from "../common/CompactPromoFooter";
 import type { Athlete, ProfileSection } from "../../types";
 
 interface HOFViewProps {
@@ -77,6 +79,7 @@ function computeBoardRanks(items: HOFBoardItem[]): number[] {
 
 export const HOFView: React.FC<HOFViewProps> = ({ onSelectAthlete }) => {
   const location = useLocation();
+  const isOnline = useOnlineStatus();
   const players = useDataStore((s) => s.players);
   const setters = useDataStore((s) => s.setters);
   const coaches = useDataStore((s) => s.coaches);
@@ -484,51 +487,56 @@ export const HOFView: React.FC<HOFViewProps> = ({ onSelectAthlete }) => {
 
   return (
     <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8 sm:py-12 space-y-8">
-      <div className="space-y-4">
-        <div className="space-y-2 max-w-2xl">
-          <h1 className="font-display text-2xl sm:text-4xl font-bold tracking-tight text-zinc-950 dark:text-white">
-            Hall of Fame
-          </h1>
-          <p className="text-sm sm:text-base text-zinc-600 dark:text-zinc-400">
-            Cross-discipline progression records across Speed, Skill, Style, Course Setters, Coaching, video proofs, and global travel.
-          </p>
-        </div>
-
-        {!isLoading && allAthletes.length > 0 && boards.length > 1 && (
-          <nav
-            aria-label="Jump to Hall of Fame board"
-            className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1 -mx-1 px-1"
-          >
-            {boards.map((board) => (
-              <button
-                key={board.id}
-                type="button"
-                onClick={() => {
-                  const target = document.getElementById(board.id);
-                  if (target) {
-                    scrollIntoViewSmooth(target, { block: "start" });
-                  }
-                  if (typeof window !== "undefined") {
-                    window.history.replaceState(null, "", `#${board.id}`);
-                  }
-                }}
-                className="inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-[36px] px-3 rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#09090b] hover:border-zinc-400 dark:hover:border-white/25 hover:bg-zinc-50 dark:hover:bg-white/[0.05] text-xs font-medium text-zinc-700 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white whitespace-nowrap shrink-0 transition-colors cursor-pointer"
-              >
-                {board.isFoundations ? (
-                  <FoundationsMark size="xs" />
-                ) : board.isEther ? (
-                  <LevelMark level={100} size="xs" />
-                ) : board.icon ? (
-                  <board.icon className={cn("w-3.5 h-3.5 shrink-0", board.iconColor)} />
-                ) : null}
-                <span>{board.title}</span>
-              </button>
-            ))}
-          </nav>
-        )}
+      <div className="space-y-2 max-w-2xl">
+        <h1 className="font-display text-2xl sm:text-4xl font-bold tracking-tight text-zinc-950 dark:text-white">
+          Hall of Fame
+        </h1>
+        <p className="text-sm sm:text-base text-zinc-600 dark:text-zinc-400">
+          Cross-discipline progression records across Speed, Skill, Style, Course Setters, Coaching, video proofs, and global travel.
+        </p>
       </div>
 
-      {hasError && allAthletes.length === 0 ? (
+      {!isLoading && allAthletes.length > 0 && boards.length > 1 && (
+        <nav
+          aria-label="Jump to Hall of Fame board"
+          className="sticky top-[calc(3.5rem+var(--safe-top))] z-20 -mx-4 px-4 py-2 bg-[#fafafa]/95 dark:bg-[#030303]/95 border-b border-zinc-200/70 dark:border-white/[0.06] sm:static sm:mx-0 sm:px-0 sm:py-0 sm:bg-transparent sm:dark:bg-transparent sm:border-0 flex items-center gap-1.5 overflow-x-auto no-scrollbar"
+        >
+          {boards.map((board) => (
+            <button
+              key={board.id}
+              type="button"
+              onClick={() => {
+                const target = document.getElementById(board.id);
+                if (target) {
+                  scrollIntoViewSmooth(target, { block: "start" });
+                }
+                if (typeof window !== "undefined") {
+                  window.history.replaceState(null, "", `#${board.id}`);
+                }
+              }}
+              className="inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-[36px] px-3 rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#09090b] hover:border-zinc-400 dark:hover:border-white/25 hover:bg-zinc-50 dark:hover:bg-white/[0.05] text-xs font-medium text-zinc-700 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+            >
+              {board.isFoundations ? (
+                <FoundationsMark size="xs" />
+              ) : board.isEther ? (
+                <LevelMark level={100} size="xs" />
+              ) : board.icon ? (
+                <board.icon className={cn("w-3.5 h-3.5 shrink-0", board.iconColor)} />
+              ) : null}
+              <span>{board.title}</span>
+            </button>
+          ))}
+        </nav>
+      )}
+
+      {!isOnline && allAthletes.length === 0 ? (
+        <APWEmptyState
+          title="You're offline"
+          description="Reconnect to load the Hall of Fame."
+          actionLabel="Retry sync"
+          onAction={triggerRefresh}
+        />
+      ) : hasError && allAthletes.length === 0 ? (
         <APWEmptyState
           title="Unable to sync Hall of Fame"
           description={errorMessage || "Check your connection and retry."}
@@ -538,6 +546,7 @@ export const HOFView: React.FC<HOFViewProps> = ({ onSelectAthlete }) => {
       ) : isLoading && allAthletes.length === 0 ? (
         <LeaderboardSkeleton />
       ) : (
+        <>
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
             {boards.map((board) => {
               const Icon = board.icon;
@@ -554,7 +563,7 @@ export const HOFView: React.FC<HOFViewProps> = ({ onSelectAthlete }) => {
                 <section
                   key={board.id}
                   id={board.id}
-                  className="scroll-mt-24 rounded-2xl border border-zinc-200 dark:border-white/[0.09] bg-white dark:bg-[#09090b] overflow-hidden flex flex-col"
+                  className="scroll-mt-36 sm:scroll-mt-24 rounded-2xl border border-zinc-200 dark:border-white/[0.09] bg-white dark:bg-[#09090b] overflow-hidden flex flex-col"
                 >
                   <div className="px-5 py-4 border-b border-zinc-200 dark:border-white/[0.08] flex items-start justify-between gap-3">
                     <div className="min-w-0">
@@ -712,6 +721,8 @@ export const HOFView: React.FC<HOFViewProps> = ({ onSelectAthlete }) => {
               );
             })}
         </div>
+        <CompactPromoFooter scope="page" pageKind="hof" entityKey="hof" />
+        </>
       )}
     </div>
   );

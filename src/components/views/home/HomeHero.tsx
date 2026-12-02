@@ -150,7 +150,7 @@ export const HomeHero: React.FC<HomeHeroProps> = ({
                 className="w-2 h-2 rounded-full bg-zinc-400 dark:bg-zinc-500 shrink-0"
                 aria-hidden="true"
               />
-              <span>Apex Movement</span>
+              <span>Apex Movement CO</span>
               <ArrowUpRight className="w-3 h-3 opacity-60" aria-hidden="true" />
             </a>
           </div>
