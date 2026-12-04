@@ -89,7 +89,7 @@ export const APWVideoModal: React.FC = () => {
 
   return (
     <div
-      className="fixed inset-0 z-[150] flex items-end sm:items-center justify-center p-0 sm:p-4 overflow-hidden"
+      className="fixed inset-0 z-[260] flex items-end sm:items-center justify-center p-0 sm:p-4 overflow-hidden"
       role="dialog"
       aria-modal="true"
       aria-label={title || "Video Proof"}

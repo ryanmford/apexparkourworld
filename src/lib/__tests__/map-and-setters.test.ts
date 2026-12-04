@@ -509,9 +509,9 @@ describe("OG cards, Spot meta & JSON-LD (#13)", () => {
       countries: [],
       foundations: {
         earned: true,
-        completedCount: 26,
-        totalCount: 26,
-        videoProofCount: 26,
+        completedCount: 24,
+        totalCount: 24,
+        videoProofCount: 24,
         assignments: [],
       },
       setterStats: {
@@ -535,11 +535,11 @@ describe("OG cards, Spot meta & JSON-LD (#13)", () => {
     expect(setterSvg).not.toContain("4 COUNTRIES");
     expect(setterSvg).not.toContain("8 CITIES");
     // Foundations still appears in subtitle for setter card since top-right pill is SETTER RECORD
-    expect(setterSvg).toContain("FOUNDATIONS 26/26");
+    expect(setterSvg).toContain("FOUNDATIONS 24/24");
 
     const playerSvg = buildAthleteOgSvg(athlete, "player");
-    // On player card, FOUNDATIONS 26/26 appears once (top-right pill) and NOT duplicated in subtitle
-    const foundationsMatches = playerSvg.match(/FOUNDATIONS 26\/26/g) || [];
+    // On player card, FOUNDATIONS 24/24 appears once (top-right pill) and NOT duplicated in subtitle
+    const foundationsMatches = playerSvg.match(/FOUNDATIONS 24\/24/g) || [];
     expect(foundationsMatches).toHaveLength(1);
   });
 
@@ -913,7 +913,7 @@ describe("Route validation & Skool audit template helpers", () => {
     expect(speedTpl).toContain("Location: Boulder, USA");
 
     const fndTpl = buildAuditPostTemplate({ category: "foundations" });
-    expect(fndTpl).toContain("APW Audit — Foundations (26 Assignments)");
+    expect(fndTpl).toContain("APW Audit — Foundations (24 Assignments)");
     expect(fndTpl).toContain("Athlete: [Your Name]");
 
     const coachTpl = buildAuditPostTemplate({ category: "coaching", athleteName: "Sam" });
@@ -969,13 +969,13 @@ describe("Activity streaks & Foundations momentum milestones", () => {
     expect(broken.bestMonthStreak).toBe(4);
   });
 
-  it("emits Foundations momentum milestones (5/26, 13/26, 20/26) and preserves streak scalars in directory snapshots", () => {
+  it("emits Foundations momentum milestones (5/24, 12/24, 18/24) and preserves streak scalars in directory snapshots", () => {
     const memberCsv = [
       "ColA,Assignment,Done,Video Proof,Date",
-      ...Array.from({ length: 26 }, (_, i) =>
-        i < 13
-          ? `,Training Assignment ${i + 1},TRUE,https://youtu.be/fndclip${String(i + 1).padStart(4, "0")},2026-04-${String(i + 1).padStart(2, "0")}`
-          : `,Training Assignment ${i + 1},FALSE,,`,
+      ...Array.from({ length: 24 }, (_, i) =>
+        i < 12
+          ? `,${i + 1}. Foundations drill ${i + 1},TRUE,https://youtu.be/fndclip${String(i + 1).padStart(4, "0")},2026-04-${String(i + 1).padStart(2, "0")}`
+          : `,${i + 1}. Foundations drill ${i + 1},FALSE,,`,
       ),
     ].join("\n");
 
@@ -993,7 +993,7 @@ describe("Activity streaks & Foundations momentum milestones", () => {
       (e) => e.athleteSlug === "maya-pace" && e.type === "foundations",
     );
     expect(fndEvent).toBeDefined();
-    expect(fndEvent?.title).toContain("13/26");
+    expect(fndEvent?.title).toContain("12/24");
     expect(fndEvent?.subtitle).toContain("Halfway through Foundations");
 
     // Directory snapshot preserves streak metrics across serialize/hydrate
@@ -1141,7 +1141,7 @@ describe("APW-015 sister deep-links, Twemoji OG cards, next-tier target rings & 
       athleteName: "Maya Pace",
       targetName: "#4 — Precision Stick",
     });
-    expect(fndTpl).toContain("APW Audit — Foundations (26 Assignments)");
+    expect(fndTpl).toContain("APW Audit — Foundations (24 Assignments)");
     expect(fndTpl).toContain("Athlete: Maya Pace");
     expect(fndTpl).toContain("Assignment: #4 — Precision Stick");
 

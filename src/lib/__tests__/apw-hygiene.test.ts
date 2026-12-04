@@ -2,12 +2,25 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { rankSearchMatch } from "../apw-utils";
+import {
+  createFoldedSlug,
+  foldSpecialLatin,
+  normalizeForSearch,
+  rankSearchMatch,
+} from "../apw-utils";
+import { resolveAthleteLookup, resolveSpotLookup } from "../apw-meta";
+import {
+  CLUSTER_MAX_ZOOM,
+  DEFAULT_ZOOM,
+  SINGLE_SPOT_FOCUS_ZOOM,
+  buildSpotsGeoJson,
+} from "../../components/views/map/map-utils";
 import {
   fetchTwemojiFlagWithMeta,
   pruneUnusedFlagCacheFiles,
   resetTwemojiFlagCacheForTests,
 } from "../apw-og";
+import type { Athlete, SpotRecord } from "../../types";
 
 const SRC_ROOT = path.resolve(process.cwd(), "src");
 
@@ -124,9 +137,26 @@ describe("APW source hygiene contracts", () => {
     }
     expect(violations).toEqual([]);
   });
+
+  it("keeps static 404.html marked noindex without leaking Page Not Found into OG tags", () => {
+    const prerenderSrc = fs.readFileSync(
+      path.resolve(process.cwd(), "scripts/prerender.ts"),
+      "utf-8",
+    );
+    expect(prerenderSrc).toContain('name="robots" content="noindex, nofollow"');
+    expect(prerenderSrc).not.toContain("Page Not Found | APEX PARKOUR WORLD");
+  });
+
+  it("layers APWVideoModal above APWModalShell and APWBaseModal (z-[260])", () => {
+    const videoModalSrc = fs.readFileSync(
+      path.join(SRC_ROOT, "components/common/APWVideoModal.tsx"),
+      "utf-8",
+    );
+    expect(videoModalSrc).toContain("z-[260]");
+  });
 });
 
-describe("rankSearchMatch", () => {
+describe("rankSearchMatch & special-Latin diacritic parity", () => {
   it("ranks exact (0) < prefix (1) < word-boundary (2) < substring (3) < miss (4) and normalizes diacritics", () => {
     const exact = rankSearchMatch("José", "jose");
     const prefix = rankSearchMatch("Josephine", "jose");
@@ -141,10 +171,84 @@ describe("rankSearchMatch", () => {
     expect(miss).toBe(4);
   });
 
+  it("folds special Latin characters (ø, ł, ß, æ, œ, đ, þ) across search and fallback entity lookup", () => {
+    expect(foldSpecialLatin("Søren Łódź Straße Ægir Œuvre Đorđe Þór")).toBe(
+      "Soren Lódź Strasse Aegir Oeuvre Dorde Thór",
+    );
+    expect(normalizeForSearch("Søren Łódź Straße Ægir Œuvre Đorđe Þór")).toBe(
+      "soren lodz strasse aegir oeuvre dorde thor",
+    );
+    expect(normalizeForSearch("Łódź")).toBe("lodz");
+    expect(rankSearchMatch("Søren Hansen", "soren")).toBe(1);
+    expect(createFoldedSlug("ÉVRY 1")).toBe("evry-1");
+    expect(createFoldedSlug("Søren Hansen")).toBe("soren-hansen");
+
+    const athlete = {
+      slug: "sren-hansen",
+      name: "Søren Hansen",
+    } as Athlete;
+    expect(resolveAthleteLookup("soren-hansen", [athlete])).toBe(athlete);
+    expect(resolveAthleteLookup("søren-hansen", [athlete])).toBe(athlete);
+    expect(resolveAthleteLookup("sren-hansen", [athlete])).toBe(athlete);
+
+    const spot = {
+      id: "spot-evry-1",
+      slug: "evry-1",
+      name: "ÉVRY 1",
+    } as SpotRecord;
+    expect(resolveSpotLookup("évry-1", [spot])).toBe(spot);
+    expect(resolveSpotLookup("evry-1", [spot])).toBe(spot);
+  });
+
   it("returns 4 (no match) for empty queries or empty text", () => {
     expect(rankSearchMatch("Alex", "")).toBe(4);
     expect(rankSearchMatch("", "alex")).toBe(4);
     expect(rankSearchMatch("Alex", "   ")).toBe(4);
+  });
+});
+
+describe("Mapbox high-zoom labels & Denver viewport defaults", () => {
+  it("uses tuned globe zoom, cluster cutoff, and single-spot focus zoom", () => {
+    expect(DEFAULT_ZOOM).toBe(2.2);
+    expect(CLUSTER_MAX_ZOOM).toBe(12);
+    expect(SINGLE_SPOT_FOCUS_ZOOM).toBe(16);
+  });
+
+  it("builds truncated spotLabel on top stacked feature only", () => {
+    const base = {
+      track: "skill" as const,
+      city: "Denver",
+      state: "CO",
+      country: "USA",
+      flag: "🇺🇸",
+      leadNames: [],
+      leadSlugs: [],
+      assistNames: [],
+      assistSlugs: [],
+    };
+    const spots: SpotRecord[] = [
+      {
+        ...base,
+        id: "s1",
+        slug: "s1",
+        name: "Very Long Rooftop Precision Challenge Line",
+        lat: 39.7392,
+        lng: -104.9903,
+      },
+      {
+        ...base,
+        id: "s2",
+        slug: "s2",
+        name: "Civic Center Rail",
+        lat: 39.7392,
+        lng: -104.9903,
+      },
+    ];
+    const geo = buildSpotsGeoJson(spots, new Set());
+    expect(geo.features[0].properties.isStackTop).toBe(0);
+    expect(geo.features[0].properties.spotLabel).toBe("");
+    expect(geo.features[1].properties.isStackTop).toBe(1);
+    expect(geo.features[1].properties.spotLabel).toBe("Civic Center Rail +1");
   });
 });
 

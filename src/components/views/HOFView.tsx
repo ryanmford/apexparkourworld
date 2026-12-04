@@ -14,6 +14,7 @@ import { useDataStore } from "../../store/useDataStore";
 import { cancelPrefetchAthleteDetail, prefetchAthleteDetail } from "../../hooks/useAPWData";
 import { useOnlineStatus } from "../../hooks/useOnlineStatus";
 import {
+  FOUNDATIONS_REQUIRED_CLIPS,
   cn,
   compareCoachesByCredentials,
   compareSettersByRecord,
@@ -294,28 +295,31 @@ export const HOFView: React.FC<HOFViewProps> = ({ onSelectAthlete }) => {
               : `${runProofs} verified clips`,
       }));
 
-    const etherClub = [...players]
-      .filter((p) => p.totalRuns >= 100)
+    const etherClub = [...allAthletes]
+      .filter((a) => getAthleteTotalClips(a) >= 100)
       .sort(
         (a, b) =>
+          getAthleteTotalClips(b) - getAthleteTotalClips(a) ||
           b.totalRuns - a.totalRuns ||
           Math.max(b.speedLevel, b.skillLevel, b.styleLevel) -
             Math.max(a.speedLevel, a.skillLevel, a.styleLevel),
       )
       .map((athlete) => {
-        const totalLevel = athlete.totalRuns;
-        const cfg = getLevelConfig(totalLevel);
+        const totalClips = getAthleteTotalClips(athlete);
+        const fndClips = getAthleteFoundationsClips(athlete);
+        const cfg = getLevelConfig(totalClips);
         const activeTracks = [
           athlete.speedLevel > 0 ? `Spd ${athlete.speedLevel}` : null,
           athlete.skillLevel > 0 ? `Skl ${athlete.skillLevel}` : null,
           athlete.styleLevel > 0 ? `Stl ${athlete.styleLevel}` : null,
+          fndClips > 0 ? `Fnd ${fndClips}` : null,
         ].filter(Boolean);
         return {
           athlete,
-          rankKey: totalLevel,
-          metric: `LVL ${totalLevel}`,
+          rankKey: totalClips,
+          metric: `LVL ${totalClips}`,
           metricColor: cfg.textColor,
-          metricLevel: totalLevel,
+          metricLevel: totalClips,
           detail: activeTracks.join(" · "),
         };
       });
@@ -328,8 +332,8 @@ export const HOFView: React.FC<HOFViewProps> = ({ onSelectAthlete }) => {
       )
       .map((athlete) => ({
         athlete,
-        rankKey: athlete.foundations?.completedCount ?? 26,
-        metric: `${athlete.foundations?.completedCount ?? 26}/${athlete.foundations?.totalCount ?? 26}`,
+        rankKey: athlete.foundations?.completedCount ?? FOUNDATIONS_REQUIRED_CLIPS,
+        metric: `${athlete.foundations?.completedCount ?? FOUNDATIONS_REQUIRED_CLIPS}/${athlete.foundations?.totalCount ?? FOUNDATIONS_REQUIRED_CLIPS}`,
         metricColor: "text-emerald-600 dark:text-emerald-400",
         detail: athlete.coaching
           ? formatCoachCredentials(athlete.coaching, { compact: true })
@@ -337,6 +341,36 @@ export const HOFView: React.FC<HOFViewProps> = ({ onSelectAthlete }) => {
       }));
 
     return [
+      ...(foundationsGrads.length > 0
+        ? [
+            {
+              id: "foundations",
+              title: "Foundations Club",
+              subtitle: `Verified video proof on all ${FOUNDATIONS_REQUIRED_CLIPS} beginner curriculum assignments.`,
+              isFoundations: true,
+              iconColor: "text-emerald-500",
+              section: "auto" as const,
+              badgeCategory: "auto" as const,
+              unranked: true,
+              items: foundationsGrads,
+            },
+          ]
+        : []),
+      ...(etherClub.length > 0
+        ? [
+            {
+              id: "ether",
+              title: "Ether Tier (100+)",
+              subtitle: "Unranked milestone club for athletes with 100+ verified clips across Speed, Skill, Style, and Foundations.",
+              isEther: true,
+              iconColor: "text-sky-500",
+              section: "players" as const,
+              badgeCategory: "players" as const,
+              unranked: true,
+              items: etherClub,
+            },
+          ]
+        : []),
       ...(has30dActivity || hasYearActivity
         ? [
             {
@@ -437,36 +471,6 @@ export const HOFView: React.FC<HOFViewProps> = ({ onSelectAthlete }) => {
               section: "auto" as const,
               badgeCategory: "auto" as const,
               items: topVideoProofs,
-            },
-          ]
-        : []),
-      ...(etherClub.length > 0
-        ? [
-            {
-              id: "ether",
-              title: "Ether Tier (100+)",
-              subtitle: "Unranked milestone club for athletes with 100+ verified runs.",
-              isEther: true,
-              iconColor: "text-sky-500",
-              section: "players" as const,
-              badgeCategory: "players" as const,
-              unranked: true,
-              items: etherClub,
-            },
-          ]
-        : []),
-      ...(foundationsGrads.length > 0
-        ? [
-            {
-              id: "foundations",
-              title: "Foundations Club",
-              subtitle: "Verified video proof on all 26 beginner curriculum assignments.",
-              isFoundations: true,
-              iconColor: "text-emerald-500",
-              section: "auto" as const,
-              badgeCategory: "auto" as const,
-              unranked: true,
-              items: foundationsGrads,
             },
           ]
         : []),

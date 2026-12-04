@@ -59,12 +59,36 @@ export const CONFIG = {
   },
 } as const;
 
+export const FOUNDATIONS_REQUIRED_CLIPS = 24;
+
 export const cn = (...classes: (string | undefined | null | false)[]) =>
   classes.filter(Boolean).join(" ");
 
-export const normalizeForSearch = (str: string | null | undefined): string => {
+/**
+ * Folds special Latin characters that Unicode NFD decomposition does not split into ASCII
+ * (e.g. ø -> o, ł -> l, ß -> ss, æ -> ae, œ -> oe, đ/ð -> d, þ -> th).
+ */
+export const foldSpecialLatin = (str: string): string => {
   if (!str) return "";
   return str
+    .replace(/ø/g, "o")
+    .replace(/Ø/g, "O")
+    .replace(/ł/g, "l")
+    .replace(/Ł/g, "L")
+    .replace(/ß/g, "ss")
+    .replace(/æ/g, "ae")
+    .replace(/Æ/g, "Ae")
+    .replace(/œ/g, "oe")
+    .replace(/Œ/g, "Oe")
+    .replace(/[đð]/g, "d")
+    .replace(/[ĐÐ]/g, "D")
+    .replace(/þ/g, "th")
+    .replace(/Þ/g, "Th");
+};
+
+export const normalizeForSearch = (str: string | null | undefined): string => {
+  if (!str) return "";
+  return foldSpecialLatin(str)
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase()
@@ -733,6 +757,15 @@ export const createSlug = (name: string): string => {
     .replace(/[^a-z0-9\s-]/g, "")
     .trim()
     .replace(/[\s-]+/g, "-");
+};
+
+/**
+ * Special-Latin-folded slug variant (e.g., "Søren" -> "soren", "Łódź" -> "lodz")
+ * used for fallback entity lookup without breaking legacy canonical createSlug() URLs.
+ */
+export const createFoldedSlug = (name: string): string => {
+  if (!name) return "";
+  return createSlug(foldSpecialLatin(name));
 };
 
 export const calculateLevel = (totalRuns: number): number => totalRuns;
@@ -2289,9 +2322,9 @@ export function buildAuditPostTemplate(input: AuditPostTemplateInput): string {
 
   if (input.category === "foundations") {
     return [
-      "APW Audit — Foundations (26 Assignments)",
+      `APW Audit — Foundations (${FOUNDATIONS_REQUIRED_CLIPS} Assignments)`,
       `Athlete: ${name}`,
-      `Assignment: ${target || "[Assignment # & Title, or Full 26/26 Sheet]"}`,
+      `Assignment: ${target || `[Assignment # & Title, or Full ${FOUNDATIONS_REQUIRED_CLIPS}/${FOUNDATIONS_REQUIRED_CLIPS} Sheet]`}`,
       "Video / Sheet Link: [Paste public YouTube, Instagram, or Google Drive URL]",
     ].join("\n");
   }

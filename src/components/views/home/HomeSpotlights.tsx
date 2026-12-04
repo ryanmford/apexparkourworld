@@ -2,6 +2,7 @@ import React from "react";
 import { Check } from "lucide-react";
 import { cancelPrefetchAthleteDetail, prefetchAthleteDetail } from "../../../hooks/useAPWData";
 import {
+  FOUNDATIONS_REQUIRED_CLIPS,
   cn,
   getAthleteDefaultSection,
   getAthleteTotalClips,
@@ -188,8 +189,8 @@ const FoundationsSpotlightCard: React.FC<{
       </div>
       <div className="text-xs font-mono tabular-nums text-zinc-600 dark:text-zinc-400">
         <span className="font-semibold text-emerald-600 dark:text-emerald-400">
-          {athlete.foundations?.completedCount ?? 26}/{athlete.foundations?.totalCount ?? 26}{" "}
-          Verified Proofs
+          {athlete.foundations?.completedCount ?? FOUNDATIONS_REQUIRED_CLIPS}/
+          {athlete.foundations?.totalCount ?? FOUNDATIONS_REQUIRED_CLIPS} Verified Proofs
         </span>
         {totalClips > 0 ? ` · ${totalClips} ${totalClips === 1 ? "clip" : "clips"}` : ""}
       </div>

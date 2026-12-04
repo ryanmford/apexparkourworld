@@ -196,12 +196,15 @@ async function run() {
 
     if (view.key === "home") {
       await fs.writeFile(indexPath, html);
-      // Clean SPA fallback for static hosts: mark noindex, nofollow so unknown paths are never indexed
+      // Clean SPA fallback for static hosts: keep noindex, nofollow for crawlers,
+      // but use neutral brand OG tags so newly added athletes/spots shared before the
+      // next hourly rebuild never cache "Page Not Found" preview cards.
       let fallbackHtml = injectMetaTags(baseHtml, {
-        title: "Page Not Found | APEX PARKOUR WORLD",
-        description: "This page could not be found on the APEX PARKOUR WORLD public record.",
+        title: view.title,
+        description: view.description,
         imageUrl: `${siteBaseUrl}/og/${ogFile}`,
         imageAlt: view.alt,
+        canonicalUrl: `${siteBaseUrl}/`,
       });
       if (!fallbackHtml.includes('name="robots"')) {
         fallbackHtml = fallbackHtml.replace(

@@ -14,6 +14,7 @@ import {
   normalizeSpotKey,
   parseUtcDateTimestamp,
 } from "../../lib/apw-utils";
+import { resolveSpotLookup } from "../../lib/apw-meta";
 import { APWEmptyState } from "../common/APWEmptyState";
 import { LevelMark } from "../common/LevelMark";
 import { MapCanvas, type MapCanvasHandle } from "./map/MapCanvas";
@@ -60,6 +61,7 @@ export const MapView: React.FC<MapViewProps> = ({ onSelectAthlete }) => {
   const setPinnedAthleteSlug = useAppStore((s) => s.setPinnedAthleteSlug);
   const openVideo = useAppStore((s) => s.openVideo);
   const setIsMapInspectorOpen = useAppStore((s) => s.setIsMapInspectorOpen);
+  const mapResetTrigger = useAppStore((s) => s.mapResetTrigger);
   const isOnline = useOnlineStatus();
 
   const navigate = useNavigate();
@@ -437,18 +439,10 @@ export const MapView: React.FC<MapViewProps> = ({ onSelectAthlete }) => {
   const selectedSpot = useMemo(() => {
     if (spots.length === 0) return null;
     if (decodedSpotSlug) {
-      return (
-        filteredSpots.find(
-          (s) => s.slug.toLowerCase() === decodedSpotSlug || s.id === decodedSpotSlug,
-        ) || null
-      );
+      return resolveSpotLookup(decodedSpotSlug, filteredSpots, filteredSpotById);
     }
     if (spotParam) {
-      return (
-        filteredSpotById.get(spotParam) ||
-        filteredSpots.find((s) => s.slug.toLowerCase() === spotParam.toLowerCase()) ||
-        null
-      );
+      return resolveSpotLookup(spotParam, filteredSpots, filteredSpotById);
     }
     return null;
   }, [decodedSpotSlug, filteredSpotById, filteredSpots, spotParam, spots.length]);
@@ -636,6 +630,26 @@ export const MapView: React.FC<MapViewProps> = ({ onSelectAthlete }) => {
       { replace: true },
     );
   }, [setSearchParams]);
+
+  // Intentional Map reset when clicking active Map nav item (desktop header or mobile dock)
+  const prevMapResetTriggerRef = useRef(mapResetTrigger);
+  useEffect(() => {
+    if (mapResetTrigger <= prevMapResetTriggerRef.current) return;
+    prevMapResetTriggerRef.current = mapResetTrigger;
+    if (document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur();
+    }
+    setSearchQuery("");
+    setStackedSpots([]);
+    setPreviousStackedSpots([]);
+    stopTracking();
+    setFollowMode("off");
+    pushedSpotInSessionRef.current = false;
+    mapCanvasRef.current?.resetView();
+    if (decodedSpotSlug || searchParams.toString() !== "") {
+      navigate("/map", { replace: true });
+    }
+  }, [decodedSpotSlug, mapResetTrigger, navigate, searchParams, stopTracking]);
 
   // Close spot inspector or stacked picker on Escape if no higher-level modal is open
   useEffect(() => {

@@ -5,6 +5,7 @@ import { useDataStore } from "../../store/useDataStore";
 import { useAppStore } from "../../store/useAppStore";
 import { fetchAthleteDetail } from "../../hooks/useAPWData";
 import {
+  FOUNDATIONS_REQUIRED_CLIPS,
   buildHeadToHeadCourseMatrix,
   buildHeadToHeadSetterMatrix,
   buildPassTargetSummary,
@@ -292,7 +293,7 @@ export const APWCompareDrawer: React.FC<APWCompareDrawerProps> = ({
   const foundationsDenom = Math.max(
     athlete.foundations?.totalCount || 0,
     opponent?.foundations?.totalCount || 0,
-    26,
+    FOUNDATIONS_REQUIRED_CLIPS,
   );
 
   type CompareRow = {

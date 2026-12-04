@@ -60,6 +60,8 @@ interface AppStoreState {
   setIsMapInspectorOpen: (open: boolean) => void;
   mapViewport: MapViewportState | null;
   setMapViewport: (viewport: MapViewportState | null) => void;
+  mapResetTrigger: number;
+  triggerMapReset: () => void;
   userLocation: UserLocationState | null;
   setUserLocation: (
     next:
@@ -302,6 +304,8 @@ export const useAppStore = create<AppStoreState>((set) => ({
     }
     set({ mapViewport });
   },
+  mapResetTrigger: 0,
+  triggerMapReset: () => set((state) => ({ mapResetTrigger: state.mapResetTrigger + 1 })),
   userLocation: null,
   setUserLocation: (next) =>
     set((state) => ({

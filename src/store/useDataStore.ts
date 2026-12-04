@@ -123,7 +123,9 @@ export const useDataStore = create<APWDataStoreState>((set) => ({
           (existing.videoProofCount || 0) === (incoming.videoProofCount || 0) &&
           existing.latestActivityDate === incoming.latestActivityDate &&
           (existing.foundations?.completedCount || 0) === (incoming.foundations?.completedCount || 0) &&
+          (existing.foundations?.totalCount || 0) === (incoming.foundations?.totalCount || 0) &&
           (existing.foundations?.videoProofCount || 0) === (incoming.foundations?.videoProofCount || 0) &&
+          Boolean(existing.foundations?.earned) === Boolean(incoming.foundations?.earned) &&
           (existing.coaching?.total || 0) === (incoming.coaching?.total || 0) &&
           (existing.setterStats?.totalSets || 0) === (incoming.setterStats?.totalSets || 0) &&
           (existing.setterStats?.leadSets || 0) === (incoming.setterStats?.leadSets || 0) &&

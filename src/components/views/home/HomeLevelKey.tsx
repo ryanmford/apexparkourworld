@@ -1,6 +1,11 @@
 import React, { useState } from "react";
 import { ChevronDown, ChevronUp } from "lucide-react";
-import { PROGRESSION_LEVELS, cn, getLevelConfig } from "../../../lib/apw-utils";
+import {
+  FOUNDATIONS_REQUIRED_CLIPS,
+  PROGRESSION_LEVELS,
+  cn,
+  getLevelConfig,
+} from "../../../lib/apw-utils";
 import { LevelMark, FoundationsMark } from "../../common/LevelMark";
 
 const LEVEL_KEY_STORAGE = "apw_show_level_key_v1";
@@ -127,8 +132,8 @@ export const HomeLevelKey: React.FC<HomeLevelKeyProps> = ({
               </span>
               <span aria-hidden="true">·</span>
               <span>
-                Earned by completing all 26 beginner curriculum assignments with verified public
-                video proof.
+                Earned by completing all {FOUNDATIONS_REQUIRED_CLIPS} beginner curriculum
+                assignments with verified public video proof.
               </span>
             </div>
             <button

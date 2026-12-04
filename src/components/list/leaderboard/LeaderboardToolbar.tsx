@@ -1,6 +1,7 @@
 import React, { useRef } from "react";
 import { ChevronDown, Crosshair, SlidersHorizontal, X } from "lucide-react";
 import {
+  FOUNDATIONS_REQUIRED_CLIPS,
   PROGRESSION_LEVELS,
   cn,
   getLevelConfig,
@@ -366,7 +367,9 @@ export const LeaderboardToolbar: React.FC<LeaderboardToolbarProps> = ({
                         ? "All Style Tiers"
                         : "All Level-Up Tiers"}
                 </option>
-                <option value="foundations">Foundations (26/26)</option>
+                <option value="foundations">
+                  Foundations ({FOUNDATIONS_REQUIRED_CLIPS}/{FOUNDATIONS_REQUIRED_CLIPS})
+                </option>
                 {PROGRESSION_LEVELS.filter((lvl) => lvl > 0).map((lvl) => {
                   const cfg = getLevelConfig(lvl);
                   return (
@@ -397,7 +400,9 @@ export const LeaderboardToolbar: React.FC<LeaderboardToolbarProps> = ({
                 <option value="strength">Strength Certified (100%)</option>
                 <option value="speed">Speed Certified (100%)</option>
                 <option value="l2">LVL 2 Certified (100%)</option>
-                <option value="foundations">Foundations 26/26 Earned</option>
+                <option value="foundations">
+                  Foundations {FOUNDATIONS_REQUIRED_CLIPS}/{FOUNDATIONS_REQUIRED_CLIPS} Earned
+                </option>
               </select>
               <ChevronDown
                 className="pointer-events-none absolute right-3 w-4 h-4 text-zinc-500 dark:text-zinc-400"

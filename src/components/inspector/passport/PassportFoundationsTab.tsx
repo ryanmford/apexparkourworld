@@ -103,7 +103,7 @@ export const PassportFoundationsTab: React.FC<PassportFoundationsTabProps> = ({
                         openSubmitModal({
                           category: "foundations",
                           athleteName: isPinned ? athlete.name : undefined,
-                          targetName: `#${item.number} — ${item.title}`,
+                          targetName: `#${item.number} — ${item.title.replace(/^\d+\.\s+/, "")}`,
                         })
                       }
                       title={

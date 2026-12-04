@@ -20,7 +20,7 @@ All data aggregation and math live in `src/lib/apw-compute.ts` and `src/lib/apw-
 * **Player Level-Up Progression (`0` to `100+`):** Players level up independently in **Speed**, **Skill**, and **Style** based on verified completed runs/challenges (`1 run = +1 level`). Exact duplicate rows (same track, course, date, and video proof) are deduplicated; repeat PRs on a Speed/Skill course are preserved and badged (`PR #2`, etc.) in the Run Log.
   * `0`: Zero | `1–9`: White | `10–19`: Yellow | `20–29`: Orange | `30–39`: Red | `40–49`: Green | `50–59`: Blue | `60–69`: Purple | `70–79`: Brown | `80–89`: Black | `90–99`: Onyx | `100+`: Ether.
 * **Default Player Ranking:** Players default to sorting by `totalRuns` descending (`speed + skill + style`), with `speedRuns`, `skillRuns`, and `styleRuns` as discipline sorts.
-* **Foundations Badge:** Earned by completing all 26 beginner curriculum training assignments with verified video proof links (`completed === checked && Boolean(videoUrl)`).
+* **Foundations Badge:** Earned by completing all 24 beginner curriculum training assignments with verified video proof links (`completed === checked && Boolean(videoUrl)`).
 * **Coaching Certifications (`0–400 pts`):** Coaches level up across four independent certification tracks (`L1`, `Strength`, `Speed`, `L2`), each scored `0–100%` (summed to `total` out of 400). Track certification counts reflect fully certified (`>= 100%`) coaches.
 * **Milestone Audits:** Automatically generated on run `#1` and every `10th` run per track (`1, 10, 20, 30...`), ordered chronologically. Never hardcode specific athlete names as verified; reflect real recorded dates and video proof status.
 

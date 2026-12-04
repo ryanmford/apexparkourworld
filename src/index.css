@@ -487,6 +487,11 @@ html.dark .apw-map-popup-stack {
   color: #a1a1aa;
 }
 
+.apw-map-popup-meta.apw-popup-flush,
+.apw-map-popup-status.apw-popup-flush {
+  padding-left: 0;
+}
+
 .apw-map-popup-status {
   font-family: var(--font-mono);
   font-size: 10.5px;

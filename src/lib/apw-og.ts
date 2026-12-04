@@ -334,8 +334,11 @@ export function buildAthleteOgSvg(
   }
   const showFoundationsPill =
     Boolean(athlete.foundations?.earned) && !isCoachFocus && !isSetterFocus;
+  const foundationsLabel = athlete.foundations?.earned
+    ? `FOUNDATIONS ${athlete.foundations.completedCount}/${athlete.foundations.totalCount}`
+    : "";
   if (athlete.foundations?.earned && !showFoundationsPill) {
-    subParts.push("FOUNDATIONS 26/26");
+    subParts.push(foundationsLabel);
   }
   const subtitle = truncateText(subParts.join("  ·  ") || "PUBLIC PROGRESSION RECORD", 72);
 
@@ -344,7 +347,7 @@ export function buildAthleteOgSvg(
     : isSetterFocus
       ? "SETTER RECORD"
       : showFoundationsPill
-        ? "FOUNDATIONS 26/26"
+        ? foundationsLabel
         : "PLAYER PASSPORT";
   const badgeColor = showFoundationsPill ? "#4ade80" : "#a1a1aa";
   const badgeBorder = showFoundationsPill ? "#166534" : "#27272a";

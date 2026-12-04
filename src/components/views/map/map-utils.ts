@@ -45,18 +45,20 @@ export const POINT_LAYER_ID = "apw-unclustered-point";
 export const TARGET_RING_LAYER_ID = "apw-unclustered-target-ring";
 export const STACK_RING_LAYER_ID = "apw-unclustered-stack-ring";
 export const STACK_COUNT_LAYER_ID = "apw-unclustered-stack-count";
+export const SPOT_LABEL_LAYER_ID = "apw-unclustered-label";
 export const SELECTED_HALO_LAYER_ID = "apw-selected-halo";
 export const SELECTED_DOT_LAYER_ID = "apw-selected-dot";
 export const USER_ACCURACY_FILL_LAYER_ID = "apw-user-accuracy-fill";
 export const USER_ACCURACY_STROKE_LAYER_ID = "apw-user-accuracy-stroke";
 
-export const CLUSTER_MAX_ZOOM = 14;
+export const CLUSTER_MAX_ZOOM = 12;
 export const CLUSTER_CLICK_MAX_ZOOM = 16.5;
 export const CLUSTER_UNCLUSTER_ZOOM = 15.5;
 export const CLUSTER_MIN_ZOOM_JUMP = 2.25;
+export const SINGLE_SPOT_FOCUS_ZOOM = 16;
 
 export const DEFAULT_CENTER: [number, number] = [-104.9903, 39.7392]; // [lng, lat] Denver, CO
-export const DEFAULT_ZOOM = 1.65;
+export const DEFAULT_ZOOM = 2.2;
 
 export const getStyleUrl = (theme: ThemeMode, basemap: BasemapStyle): string =>
   basemap === "satellite" ? MAPBOX_STYLES.satellite : MAPBOX_STYLES[theme];
@@ -124,6 +126,7 @@ export type SpotFeatureCollection = GeoJSON.FeatureCollection<
   GeoJSON.Point,
   {
     spotId: string;
+    spotLabel: string;
     track: "speed" | "skill";
     cleared: number;
     clearerCount: number;
@@ -142,6 +145,12 @@ export interface BuildSpotsGeoJsonOptions {
   clearerCountBySpotId?: Map<string, number>;
   nextTierTargetTracks?: Set<"speed" | "skill">;
 }
+
+const formatSpotCanvasLabel = (name: string, stackCount: number): string => {
+  const trimmed = (name || "").trim();
+  const shortName = trimmed.length > 22 ? `${trimmed.slice(0, 21).trimEnd()}…` : trimmed;
+  return stackCount > 1 ? `${shortName} +${stackCount - 1}` : shortName;
+};
 
 export const buildSpotsGeoJson = (
   spots: SpotRecord[],
@@ -170,16 +179,18 @@ export const buildSpotsGeoJson = (
     features: spots.map((spot, idx) => {
       const group = coordGroups.get(coordKeys[idx])!;
       const isCleared = clearedSet.has(spot.id);
+      const isTop = idx === group.lastIdx;
       return {
         type: "Feature",
         properties: {
           spotId: spot.id,
+          spotLabel: isTop ? formatSpotCanvasLabel(spot.name, group.count) : "",
           track: spot.track,
           cleared: isCleared ? 1 : 0,
           clearerCount: clearerCounts?.get(spot.id) ?? 0,
           isNextTierTarget: !isCleared && Boolean(targetTracks?.has(spot.track)) ? 1 : 0,
           stackCount: group.count,
-          isStackTop: idx === group.lastIdx ? 1 : 0,
+          isStackTop: isTop ? 1 : 0,
         },
         geometry: {
           type: "Point",
@@ -201,6 +212,7 @@ export const buildSelectedGeoJson = (
           type: "Feature",
           properties: {
             spotId: spot.id,
+            spotLabel: formatSpotCanvasLabel(spot.name, 1),
             track: spot.track,
             cleared: clearedSet.has(spot.id) ? 1 : 0,
             clearerCount: 0,

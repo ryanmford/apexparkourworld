@@ -41,6 +41,7 @@ export const APWHeader: React.FC<APWHeaderProps> = React.memo(
     const openSubmitModal = useAppStore((s) => s.openSubmitModal);
     const setSearchOpen = useAppStore((s) => s.setIsSearchOpen);
     const lastRankingsMode = useAppStore((s) => s.lastRankingsMode);
+    const triggerMapReset = useAppStore((s) => s.triggerMapReset);
     const location = useLocation();
     const [switcherOpen, setSwitcherOpen] = useState(false);
     const switcherRef = useRef<HTMLDivElement>(null);
@@ -362,8 +363,15 @@ export const APWHeader: React.FC<APWHeaderProps> = React.memo(
                   onPointerEnter={() => preloadRouteChunk(link.key as PreloadableRouteKey)}
                   onTouchStart={() => preloadRouteChunk(link.key as PreloadableRouteKey)}
                   onFocus={() => preloadRouteChunk(link.key as PreloadableRouteKey)}
-                  onClick={() => {
+                  onClick={(e) => {
                     if (active) {
+                      if (link.key === "map") {
+                        triggerMapReset();
+                        if (location.pathname === "/map" && location.search === "") {
+                          e.preventDefault();
+                        }
+                        return;
+                      }
                       scrollToTopSmooth();
                     }
                   }}

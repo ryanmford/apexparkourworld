@@ -16,6 +16,7 @@ import type {
 import {
   buildCoachSearchKey,
   buildSetterSearchKey,
+  FOUNDATIONS_REQUIRED_CLIPS,
   calculateLevel,
   computeActivityStreaks,
   createSlug,
@@ -422,13 +423,13 @@ const parseFoundationsTab = (rows: string[][]): BeginnerCurriculum | null => {
   // Detect columns dynamically when headers exist, falling back to legacy positional layout (1..4)
   const header = findHeaderRow(rows, [
     ["assignment", "training assignment", "task", "skill", "drill", "lesson", "challenge"],
-    ["done", "completed", "complete", "status", "check", "checked", "✅", "✅ / ❌"],
+    ["done", "completed", "complete", "status", "check", "checked", "✅", "☑️", "✅ / ❌"],
   ]);
   const labelCol = header
     ? header.getCol(["assignment", "training assignment", "task", "skill", "drill", "lesson", "challenge"])
     : 1;
   const checkedCol = header
-    ? header.getCol(["done", "completed", "complete", "status", "check", "checked", "✅", "✅ / ❌"])
+    ? header.getCol(["done", "completed", "complete", "status", "check", "checked", "✅", "☑️", "✅ / ❌"])
     : 2;
   const videoCol = header
     ? header.getCol(["video proof", "video", "video url", "proof", "clip", "link", "url"])
@@ -447,19 +448,29 @@ const parseFoundationsTab = (rows: string[][]): BeginnerCurriculum | null => {
     const label = getCell(row, effLabelCol);
     if (!label) continue;
 
-    // Supports current sheet format ("Apply your quadrupedal movement (1/26)")
+    // Supports current sheet format ("1. Apply quadrupedal movement"),
+    // previous suffixed format ("Apply your quadrupedal movement (1/24)" / "(1/26)"),
     // and legacy format ("Training Assignment 1")
     const numberedSuffixMatch = label.match(/^(.+?)\s*\((\d+)\s*\/\s*(\d+)\)\s*$/);
-    const legacyMatch = !numberedSuffixMatch
+    const numberedPrefixMatch = !numberedSuffixMatch
+      ? label.match(/^(\d+)\.\s+(.+)$/)
+      : null;
+    const legacyMatch = !numberedSuffixMatch && !numberedPrefixMatch
       ? label.match(/^training assignment\s+(\d+)$/i)
       : null;
 
-    if (!numberedSuffixMatch && !legacyMatch) continue;
+    if (!numberedSuffixMatch && !numberedPrefixMatch && !legacyMatch) continue;
 
-    const number = Number(numberedSuffixMatch ? numberedSuffixMatch[2] : legacyMatch![1]);
+    const number = Number(
+      numberedSuffixMatch
+        ? numberedSuffixMatch[2]
+        : numberedPrefixMatch
+          ? numberedPrefixMatch[1]
+          : legacyMatch![1],
+    );
     if (numberedSuffixMatch) {
       const denom = Number(numberedSuffixMatch[3]);
-      if (Number.isFinite(denom) && denom >= 26) {
+      if (Number.isFinite(denom) && denom >= FOUNDATIONS_REQUIRED_CLIPS) {
         declaredTotal = Math.max(declaredTotal, denom);
       }
     }
@@ -467,7 +478,11 @@ const parseFoundationsTab = (rows: string[][]): BeginnerCurriculum | null => {
     seenNumbers.add(number);
 
     const rawChecked = getCell(row, effCheckedCol).toUpperCase();
-    const checked = rawChecked === "TRUE" || rawChecked === "YES" || rawChecked === "✅";
+    const checked =
+      rawChecked === "TRUE" ||
+      rawChecked === "YES" ||
+      rawChecked === "✅" ||
+      rawChecked === "☑️";
     const videoUrl = extractSafeHttpUrl(getCell(row, effVideoCol));
     const rawDate = getCell(row, effDateCol);
     const date = isPlaceholderValue(rawDate) ? undefined : parseSafeDate(rawDate).formatted;
@@ -494,7 +509,7 @@ const parseFoundationsTab = (rows: string[][]): BeginnerCurriculum | null => {
     completedCount,
     totalCount,
     videoProofCount,
-    earned: totalCount >= 26 && completedCount >= totalCount,
+    earned: totalCount >= FOUNDATIONS_REQUIRED_CLIPS && completedCount >= totalCount,
     assignments,
   };
 };
@@ -1079,17 +1094,21 @@ export function computeAPWState(
 
   parseCoaches(coachesRaw);
 
-  // Member Foundations tabs
+  // Member Foundations tabs (coaches, players, and standalone Foundations tabs)
   const failedTabsSet = new Set(
     (payload.failedMemberTabs || []).map((name) => normalizeNameKey(name)),
   );
   for (const tab of payload.memberTabs || []) {
     const canonicalName = findCanonicalAthleteName(tab.name) || tab.name.trim().replace(/\s+/g, " ");
-    const athlete = athleteMap.get(canonicalName);
-    if (!athlete) continue;
-
     const rows = parseCsvRows(tab.csv);
     const foundations = parseFoundationsTab(rows);
+    let athlete = athleteMap.get(canonicalName);
+
+    if (!athlete && foundations && (foundations.completedCount > 0 || foundations.videoProofCount > 0)) {
+      athlete = getOrCreateAthlete(canonicalName, "") ?? undefined;
+    }
+    if (!athlete) continue;
+
     if (foundations) {
       athlete.foundations = foundations;
     } else if (failedTabsSet.has(normalizeNameKey(tab.name)) && previousBySlug) {
@@ -1105,9 +1124,12 @@ export function computeAPWState(
     for (const failedName of payload.failedMemberTabs || []) {
       const canonicalName =
         findCanonicalAthleteName(failedName) || failedName.trim().replace(/\s+/g, " ");
-      const athlete = athleteMap.get(canonicalName);
+      let athlete = athleteMap.get(canonicalName);
+      const prev = previousBySlug.get(createSlug(canonicalName));
+      if (!athlete && prev?.foundations) {
+        athlete = getOrCreateAthlete(canonicalName, prev.flag || "") ?? undefined;
+      }
       if (!athlete || athlete.foundations) continue;
-      const prev = previousBySlug.get(athlete.slug);
       if (prev?.foundations) {
         athlete.foundations = prev.foundations;
       }
@@ -1362,7 +1384,7 @@ export function computeAPWState(
     totalSkillRuns += athlete.skillRuns;
     totalStyleRuns += athlete.styleRuns;
 
-    if (athlete.totalRuns >= 100) {
+    if (athlete.totalRuns + (athlete.foundations?.completedCount || 0) >= 100) {
       totalEtherAthletes += 1;
     }
 
@@ -1580,13 +1602,15 @@ export function computeAPWState(
         latestTs = fTs;
         latestDateStr = latestProof.parsed.formatted;
       }
+      const totalFnd = athlete.foundations.totalCount || FOUNDATIONS_REQUIRED_CLIPS;
+      const completedFnd = athlete.foundations.completedCount || totalFnd;
       tickerCandidates.push({
         id: `fnd-${athlete.slug}`,
         type: "foundations",
         athleteSlug: athlete.slug,
         athleteName: athlete.name,
         athleteFlag: athlete.flag || "",
-        title: "Earned Foundations (26/26)",
+        title: `Earned Foundations (${completedFnd}/${totalFnd})`,
         subtitle: "Verified Beginner Curriculum",
         date: latestProof?.parsed.formatted || "Verified",
         timestamp: fTs || 1,
@@ -1598,10 +1622,16 @@ export function computeAPWState(
         .map((a) => ({ a, parsed: parseSafeDate(a.date || "") }))
         .filter((x) => x.parsed.ts > 0)
         .sort((x, y) => x.parsed.ts - y.parsed.ts);
-      const totalFnd = athlete.foundations.totalCount || 26;
+      const totalFnd = athlete.foundations.totalCount || FOUNDATIONS_REQUIRED_CLIPS;
       const completedCount = athlete.foundations.completedCount;
+      const halfwayCheckpoint = Math.ceil(totalFnd / 2);
+      const finalStretchCheckpoint = Math.max(halfwayCheckpoint + 1, Math.round(totalFnd * 0.75));
       const reachedCheckpoint =
-        completedCount >= 20 ? 20 : completedCount >= 13 ? 13 : 5;
+        completedCount >= finalStretchCheckpoint
+          ? finalStretchCheckpoint
+          : completedCount >= halfwayCheckpoint
+            ? halfwayCheckpoint
+            : 5;
       const checkpointProof =
         datedCompleted[Math.min(datedCompleted.length - 1, reachedCheckpoint - 1)] ??
         datedCompleted[datedCompleted.length - 1];
@@ -1619,9 +1649,9 @@ export function computeAPWState(
           athleteFlag: athlete.flag || "",
           title: `Foundations ${completedCount}/${totalFnd}`,
           subtitle:
-            reachedCheckpoint === 20
-              ? "Final stretch to 26/26"
-              : reachedCheckpoint === 13
+            reachedCheckpoint === finalStretchCheckpoint
+              ? `Final stretch to ${totalFnd}/${totalFnd}`
+              : reachedCheckpoint === halfwayCheckpoint
                 ? "Halfway through Foundations"
                 : "Foundations momentum",
           date: checkpointProof.parsed.formatted,

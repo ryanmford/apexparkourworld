@@ -11,6 +11,7 @@ import { useSearchParams } from "react-router-dom";
 import { useWindowVirtualizer } from "@tanstack/react-virtual";
 import { ArrowUp } from "lucide-react";
 import {
+  FOUNDATIONS_REQUIRED_CLIPS,
   compareCoachesByCredentials,
   compareSettersByRecord,
   getEarnedCoachCertCount,
@@ -623,7 +624,7 @@ export const APWLeaderboardTable: React.FC<APWLeaderboardTableProps> = ({
         strength: "Strength Certified",
         speed: "Speed Certified",
         l2: "LVL 2 Certified",
-        foundations: "Foundations 26/26",
+        foundations: `Foundations ${FOUNDATIONS_REQUIRED_CLIPS}/${FOUNDATIONS_REQUIRED_CLIPS}`,
       };
       chips.push({
         key: "cert",
@@ -635,7 +636,7 @@ export const APWLeaderboardTable: React.FC<APWLeaderboardTableProps> = ({
       if (levelFilter === "foundations") {
         chips.push({
           key: "level",
-          label: "Foundations 26/26",
+          label: `Foundations ${FOUNDATIONS_REQUIRED_CLIPS}/${FOUNDATIONS_REQUIRED_CLIPS}`,
           isFoundations: true,
           onClear: () => startTransition(() => updateParam("level", null)),
         });

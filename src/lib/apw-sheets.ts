@@ -75,6 +75,72 @@ async function fetchCsvWithTimeout(
   return { ok: false, text: "" };
 }
 
+const NON_MEMBER_WORKBOOK_TABS = new Set([
+  "overall",
+  "train",
+  "social",
+  "template",
+  "instructions",
+  "readme",
+  "summary",
+  "leaderboards",
+  "leaderboard",
+  "dashboard",
+  "overview",
+  "settings",
+  "config",
+]);
+
+interface DiscoveredTab {
+  name: string;
+  gid?: string;
+}
+
+/**
+ * Discovers all sheet tabs (`{ name, gid }`) in a public Google Sheets workbook via its
+ * lightweight `htmlview` manifest so player/member tabs that are not listed on the
+ * `Overall` coaches tab (e.g. non-coach Foundations players) are still discovered and synced.
+ * Returns an empty array silently if unavailable (e.g. browser CORS fallback).
+ */
+export async function discoverWorkbookTabs(
+  sheetId: string,
+  timeoutMs = 8000,
+  cacheMode?: RequestCache,
+): Promise<DiscoveredTab[]> {
+  try {
+    const init: RequestInit = {};
+    if (cacheMode) init.cache = cacheMode;
+    if (typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function") {
+      init.signal = AbortSignal.timeout(timeoutMs);
+    }
+    const url = `https://docs.google.com/spreadsheets/d/${sheetId}/htmlview?cb=${Date.now()}`;
+    const res = await fetch(url, init);
+    if (!res.ok) return [];
+    const html = await res.text();
+    const tabs: DiscoveredTab[] = [];
+    const seen = new Set<string>();
+    const re =
+      /items\.push\(\{name:\s*"((?:\\.|[^"\\])*)"\s*,\s*pageUrl:\s*"(?:\\.|[^"\\])*"\s*,\s*gid:\s*"(\d+)"/g;
+    let match: RegExpExecArray | null;
+    while ((match = re.exec(html)) !== null) {
+      let decodedName = match[1];
+      try {
+        decodedName = JSON.parse(`"${match[1]}"`);
+      } catch {
+        // keep raw name if unescape fails
+      }
+      const cleanName = decodedName.trim();
+      const key = cleanName.toLowerCase();
+      if (!cleanName || NON_MEMBER_WORKBOOK_TABS.has(key) || seen.has(key)) continue;
+      seen.add(key);
+      tabs.push({ name: cleanName, gid: match[2] });
+    }
+    return tabs;
+  } catch {
+    return [];
+  }
+}
+
 /**
  * Shared Google Sheets CSV fetcher used by the Node server, static prerender script,
  * and client-side direct/fallback sync path.
@@ -91,7 +157,7 @@ export async function fetchAPWPayloads(
     cacheMode,
     cachedMemberTabs,
     cachedMemberTabMap,
-    memberTabTtlMs = 10 * 60 * 1000,
+    memberTabTtlMs = 2 * 60 * 1000,
     forceMemberRefresh = false,
   } = options;
 
@@ -112,6 +178,7 @@ export async function fetchAPWPayloads(
     skillLiveFeedRes,
     styleLiveFeedRes,
     coachesRes,
+    discoveredTabs,
   ] = await Promise.all([
     fetchCsvWithTimeout(exportUrl(CONFIG.SPEED_SHEET_ID, CONFIG.GIDS.COURSE_STATS), coreTimeoutMs, retries, cacheMode),
     fetchCsvWithTimeout(exportUrl(CONFIG.SPEED_SHEET_ID, CONFIG.GIDS.RANKINGS_M), coreTimeoutMs, retries, cacheMode),
@@ -123,6 +190,9 @@ export async function fetchAPWPayloads(
     fetchCsvWithTimeout(exportUrl(CONFIG.SKILL_SHEET_ID, CONFIG.GIDS.LIVE_FEED), coreTimeoutMs, retries, cacheMode),
     fetchCsvWithTimeout(exportUrl(CONFIG.SKILL_SHEET_ID, CONFIG.GIDS.STYLE_LIVE_FEED), coreTimeoutMs, retries, cacheMode),
     fetchCsvWithTimeout(exportUrl(CONFIG.COACHES_SHEET_ID, CONFIG.GIDS.COACHES_OVERALL), coreTimeoutMs, retries, cacheMode),
+    cachedMemberTabs
+      ? Promise.resolve<DiscoveredTab[]>([])
+      : discoverWorkbookTabs(CONFIG.COACHES_SHEET_ID, memberTimeoutMs, cacheMode),
   ]);
 
   const failedFeeds: string[] = [];
@@ -143,38 +213,65 @@ export async function fetchAPWPayloads(
   if (cachedMemberTabs) {
     memberTabs = cachedMemberTabs;
   } else {
+    // Merge all tabs discovered on the workbook manifest with names listed on the Overall tab
+    const targetTabMap = new Map<string, DiscoveredTab>();
+    for (const tab of discoveredTabs) {
+      const key = tab.name.trim().toLowerCase();
+      if (!targetTabMap.has(key)) {
+        targetTabMap.set(key, tab);
+      }
+    }
     const coachNames = extractCoachNamesFromCsv(coachesRes.text);
-    const now = Date.now();
-    const namesToFetch: string[] = [];
-
     for (const name of coachNames) {
       const key = name.trim().toLowerCase();
-      const cached = cachedMemberTabMap?.get(key);
-      if (!forceMemberRefresh && cached && now - cached.fetchedAt < memberTabTtlMs) {
-        memberTabs.push({ name, csv: cached.csv });
-      } else {
-        namesToFetch.push(name);
+      if (!targetTabMap.has(key)) {
+        targetTabMap.set(key, { name });
       }
     }
 
-    for (let i = 0; i < namesToFetch.length; i += batchSize) {
-      const batch = namesToFetch.slice(i, i + batchSize);
+    const now = Date.now();
+    const tabsToFetch: DiscoveredTab[] = [];
+
+    for (const tab of targetTabMap.values()) {
+      const key = tab.name.trim().toLowerCase();
+      const cached = cachedMemberTabMap?.get(key);
+      if (!forceMemberRefresh && cached && now - cached.fetchedAt < memberTabTtlMs) {
+        memberTabs.push({ name: tab.name, csv: cached.csv });
+      } else {
+        tabsToFetch.push(tab);
+      }
+    }
+
+    for (let i = 0; i < tabsToFetch.length; i += batchSize) {
+      const batch = tabsToFetch.slice(i, i + batchSize);
       const batchResults = await Promise.all(
-        batch.map(async (name) => {
-          const key = name.trim().toLowerCase();
-          const res = await fetchCsvWithTimeout(
-            namedUrl(CONFIG.COACHES_SHEET_ID, name),
-            memberTimeoutMs,
-            retries,
-            cacheMode,
-          );
+        batch.map(async (tab) => {
+          const key = tab.name.trim().toLowerCase();
+          // Prefer direct CSV export by gid when discovered (freshest uncached export),
+          // falling back to named gviz query when gid is unknown or fails.
+          let res: CsvFetchResult = tab.gid
+            ? await fetchCsvWithTimeout(
+                exportUrl(CONFIG.COACHES_SHEET_ID, tab.gid),
+                memberTimeoutMs,
+                retries,
+                cacheMode,
+              )
+            : { ok: false, text: "" };
+          if (!res.ok) {
+            res = await fetchCsvWithTimeout(
+              namedUrl(CONFIG.COACHES_SHEET_ID, tab.name),
+              memberTimeoutMs,
+              retries,
+              cacheMode,
+            );
+          }
           if (res.ok) {
             cachedMemberTabMap?.set(key, { csv: res.text, fetchedAt: Date.now() });
-            return { name, csv: res.text };
+            return { name: tab.name, csv: res.text };
           }
-          failedMemberTabs.push(name);
+          failedMemberTabs.push(tab.name);
           const stale = cachedMemberTabMap?.get(key);
-          return { name, csv: stale?.csv || "" };
+          return { name: tab.name, csv: stale?.csv || "" };
         }),
       );
       memberTabs.push(...batchResults);

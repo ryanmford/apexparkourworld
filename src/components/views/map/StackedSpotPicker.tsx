@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from "react";
-import { CheckCircle2, X } from "lucide-react";
+import { CheckCircle2, Navigation, X } from "lucide-react";
 import { cn } from "../../../lib/apw-utils";
 import { useSwipeSheet } from "../../../hooks/useSwipeSheet";
 import type { SpotRecord } from "../../../types";
@@ -92,47 +92,67 @@ export const StackedSpotPicker: React.FC<StackedSpotPickerProps> = ({
         {stackedSpots.map((spot) => {
           const isCleared = clearedSpotIdSet.has(spot.id);
           const clearers = clearerCountBySpotId?.get(spot.id) ?? 0;
+          const hasCoords = Number.isFinite(spot.lat) && Number.isFinite(spot.lng);
+          const directionsUrl = hasCoords
+            ? `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(`${spot.lat},${spot.lng}`)}&travelmode=walking`
+            : null;
           return (
-            <button
+            <div
               key={spot.id}
-              type="button"
-              onClick={() => onSelectFromStack(spot)}
-              className="w-full min-h-[56px] px-4 sm:px-5 py-3 text-left flex items-center justify-between gap-3 hover:bg-zinc-50 dark:hover:bg-white/[0.04] transition-colors cursor-pointer"
+              className="w-full flex items-center hover:bg-zinc-50 dark:hover:bg-white/[0.04] transition-colors"
             >
-              <div className="min-w-0 space-y-0.5">
-                <div className="flex items-center gap-2 min-w-0">
-                  <span
-                    className={cn(
-                      "w-2.5 h-2.5 rounded-full shrink-0",
-                      spot.track === "speed" ? "bg-blue-500" : "bg-purple-500",
-                    )}
-                    aria-hidden="true"
-                  />
-                  <span className="font-display text-sm font-bold text-zinc-950 dark:text-white truncate">
-                    {spot.name}
-                  </span>
-                </div>
-                <div className="flex items-center gap-2 text-xs text-zinc-500 dark:text-zinc-400 pl-[18px]">
-                  <span className="font-medium text-xs">
-                    {spot.track === "speed" ? "Speed" : "Skill"}
-                  </span>
-                  {spot.dateSet && (
-                    <span className="font-mono text-[11px] tabular-nums">· {spot.dateSet}</span>
-                  )}
-                  {clearers > 0 && (
-                    <span className="font-mono text-[11px] tabular-nums">
-                      · {clearers} {clearers === 1 ? "clearer" : "clearers"}
+              <button
+                type="button"
+                onClick={() => onSelectFromStack(spot)}
+                className="flex-1 min-w-0 min-h-[56px] pl-4 sm:pl-5 pr-2 py-3 text-left flex items-center justify-between gap-3 cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-zinc-900 dark:focus-visible:ring-white"
+              >
+                <div className="min-w-0 space-y-0.5">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span
+                      className={cn(
+                        "w-2.5 h-2.5 rounded-full shrink-0",
+                        spot.track === "speed" ? "bg-blue-500" : "bg-purple-500",
+                      )}
+                      aria-hidden="true"
+                    />
+                    <span className="font-display text-sm font-bold text-zinc-950 dark:text-white truncate">
+                      {spot.name}
                     </span>
-                  )}
+                  </div>
+                  <div className="flex items-center gap-2 text-xs text-zinc-500 dark:text-zinc-400 pl-[18px]">
+                    <span className="font-medium text-xs">
+                      {spot.track === "speed" ? "Speed" : "Skill"}
+                    </span>
+                    {spot.dateSet && (
+                      <span className="font-mono text-[11px] tabular-nums">· {spot.dateSet}</span>
+                    )}
+                    {clearers > 0 && (
+                      <span className="font-mono text-[11px] tabular-nums">
+                        · {clearers} {clearers === 1 ? "clearer" : "clearers"}
+                      </span>
+                    )}
+                  </div>
                 </div>
-              </div>
-              {isCleared && (
-                <CheckCircle2
-                  className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0"
-                  aria-label="Cleared"
-                />
+                {isCleared && (
+                  <CheckCircle2
+                    className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0"
+                    aria-label="Cleared"
+                  />
+                )}
+              </button>
+              {directionsUrl && (
+                <a
+                  href={directionsUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label={`Walking directions to ${spot.name}`}
+                  title="Walking directions in Google Maps"
+                  className="min-w-[44px] min-h-[44px] mr-2 sm:mr-3 rounded-xl flex items-center justify-center shrink-0 text-zinc-500 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-200/70 dark:hover:bg-white/10 transition-colors outline-none focus-visible:ring-2 focus-visible:ring-zinc-900 dark:focus-visible:ring-white"
+                >
+                  <Navigation className="w-4 h-4" />
+                </a>
               )}
-            </button>
+            </div>
           );
         })}
       </div>

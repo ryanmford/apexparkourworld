@@ -1,7 +1,12 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Award, ChevronLeft, ChevronRight, MapPin, Shield, X } from "lucide-react";
 import { useAppStore } from "../../store/useAppStore";
-import { PROGRESSION_LEVELS, cn, getLevelConfig } from "../../lib/apw-utils";
+import {
+  FOUNDATIONS_REQUIRED_CLIPS,
+  PROGRESSION_LEVELS,
+  cn,
+  getLevelConfig,
+} from "../../lib/apw-utils";
 import { APWModalShell } from "./APWModalShell";
 import { LevelMark, FoundationsMark } from "./LevelMark";
 
@@ -15,8 +20,8 @@ const STEPS: Array<{
 }> = [
   {
     useFoundationsMark: true,
-    title: "Foundations (26 Proofs)",
-    body: "Start here. Complete all 26 core parkour training assignments with public video proof to build your general movement base and earn verified Foundations.",
+    title: `Foundations (${FOUNDATIONS_REQUIRED_CLIPS} Proofs)`,
+    body: `Start here. Complete all ${FOUNDATIONS_REQUIRED_CLIPS} core parkour training assignments with public video proof to build your general movement base and earn verified Foundations.`,
     showLevels: false,
   },
   {

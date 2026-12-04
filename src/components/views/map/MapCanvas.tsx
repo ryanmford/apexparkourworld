@@ -26,6 +26,8 @@ import {
   SELECTED_DOT_LAYER_ID,
   SELECTED_HALO_LAYER_ID,
   SELECTED_SOURCE_ID,
+  SINGLE_SPOT_FOCUS_ZOOM,
+  SPOT_LABEL_LAYER_ID,
   SPOTS_SOURCE_ID,
   STACK_COUNT_LAYER_ID,
   STACK_RING_LAYER_ID,
@@ -57,6 +59,7 @@ export interface MapCanvasHandle {
   ) => void;
   focusUserLocation: (loc: UserLocationState, mode: LocationFollowMode) => void;
   fitToSpots: (spots: SpotRecord[]) => void;
+  resetView: () => void;
   scheduleFlyToSpot: (spotId: string) => void;
   clearFitTracking: () => void;
   teardownMap: () => void;
@@ -175,6 +178,60 @@ const createHoverPopupNode = (
     stackRow.className = "apw-map-popup-stack";
     stackRow.textContent = `+${extra} more ${extra === 1 ? "spot" : "spots"} here · click to pick`;
     root.appendChild(stackRow);
+  }
+
+  return root;
+};
+
+const createClusterHoverPopupNode = (options: {
+  totalCount: number;
+  speedCount: number;
+  skillCount: number;
+  clearedCount: number;
+  hasPinnedAthlete: boolean;
+}): HTMLDivElement => {
+  const { totalCount, speedCount, skillCount, clearedCount, hasPinnedAthlete } = options;
+  const root = document.createElement("div");
+  root.className = "apw-map-popup-inner";
+
+  const titleRow = document.createElement("div");
+  titleRow.className = "apw-map-popup-title";
+
+  if (speedCount > 0 && skillCount === 0) {
+    const dot = document.createElement("span");
+    dot.className = "apw-map-popup-dot apw-dot-speed";
+    titleRow.appendChild(dot);
+  } else if (skillCount > 0 && speedCount === 0) {
+    const dot = document.createElement("span");
+    dot.className = "apw-map-popup-dot apw-dot-skill";
+    titleRow.appendChild(dot);
+  }
+
+  const label = document.createElement("span");
+  label.className = "apw-map-popup-name";
+  label.textContent = `${totalCount} ${totalCount === 1 ? "spot" : "spots"}`;
+  titleRow.appendChild(label);
+  root.appendChild(titleRow);
+
+  const hasSingleDot = (speedCount > 0 && skillCount === 0) || (skillCount > 0 && speedCount === 0);
+  const metaParts: string[] = [];
+  if (speedCount > 0) metaParts.push(`${speedCount} Speed`);
+  if (skillCount > 0) metaParts.push(`${skillCount} Skill`);
+  if (metaParts.length > 0) {
+    const sub = document.createElement("div");
+    sub.className = hasSingleDot ? "apw-map-popup-meta" : "apw-map-popup-meta apw-popup-flush";
+    sub.textContent = metaParts.join(" · ");
+    root.appendChild(sub);
+  }
+
+  if (hasPinnedAthlete && clearedCount > 0) {
+    const statusRow = document.createElement("div");
+    statusRow.className = hasSingleDot
+      ? "apw-map-popup-status apw-status-cleared"
+      : "apw-map-popup-status apw-status-cleared apw-popup-flush";
+    statusRow.textContent =
+      clearedCount >= totalCount ? "All cleared" : `${clearedCount}/${totalCount} cleared`;
+    root.appendChild(statusRow);
   }
 
   return root;
@@ -300,6 +357,7 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
     const styleLoadTimeoutRef = useRef<number | null>(null);
     const contextLostCleanupRef = useRef<(() => void) | null>(null);
     const clusterClickSeqRef = useRef(0);
+    const programmaticCameraRef = useRef(false);
     const [cameraPose, setCameraPose] = useState<{ bearing: number; pitch: number }>({
       bearing: 0,
       pitch: 0,
@@ -352,6 +410,20 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
       povAngleUnwrappedRef.current = null;
       lastFollowedCoordsRef.current = null;
       if (mapRef.current) {
+        if (!programmaticCameraRef.current) {
+          try {
+            const c = mapRef.current.getCenter();
+            const z = mapRef.current.getZoom();
+            if (c && Number.isFinite(c.lng) && Number.isFinite(c.lat) && Number.isFinite(z)) {
+              useAppStore.getState().setMapViewport({
+                center: [c.lng, c.lat],
+                zoom: z,
+              });
+            }
+          } catch {
+            // Ignore viewport read failures if context is already lost
+          }
+        }
         try {
           mapRef.current.remove();
         } catch {
@@ -417,7 +489,7 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
           if (targets.length === 1) {
             map.flyTo({
               center: [targets[0].lng, targets[0].lat],
-              zoom: 12,
+              zoom: 15,
               padding: getFlyToPadding(false),
               duration: 650,
               essential: true,
@@ -428,7 +500,7 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
           if (extent?.type === "point") {
             map.flyTo({
               center: extent.center,
-              zoom: 13.5,
+              zoom: 15,
               padding: getFlyToPadding(false),
               duration: 650,
               essential: true,
@@ -438,13 +510,35 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
           if (extent?.type === "bounds" && mapboxgl) {
             map.fitBounds([extent.sw, extent.ne], {
               padding: getFlyToPadding(false),
-              maxZoom: 12,
+              maxZoom: 13.5,
               duration: 650,
               essential: true,
             });
             return;
           }
+          programmaticCameraRef.current = true;
           map.flyTo({
+            center: DEFAULT_CENTER,
+            zoom: DEFAULT_ZOOM,
+            pitch: 0,
+            bearing: 0,
+            padding: { top: 0, bottom: 0, left: 0, right: 0 },
+            duration: 650,
+            essential: true,
+          });
+        },
+        resetView: () => {
+          const map = mapRef.current;
+          latestDataRef.current.onFollowModeChange("off");
+          lastFittedKeyRef.current = "";
+          lastFocusedSpotRef.current = "";
+          pendingFlySpotIdRef.current = null;
+          programmaticCameraRef.current = true;
+          useAppStore.getState().setMapViewport({
+            center: DEFAULT_CENTER,
+            zoom: DEFAULT_ZOOM,
+          });
+          map?.flyTo({
             center: DEFAULT_CENTER,
             zoom: DEFAULT_ZOOM,
             pitch: 0,
@@ -569,10 +663,11 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
           data,
           cluster: true,
           clusterMaxZoom: CLUSTER_MAX_ZOOM,
-          clusterRadius: 48,
+          clusterRadius: 32,
           clusterProperties: {
             speedCount: ["+", ["case", ["==", ["get", "track"], "speed"], 1, 0]],
             skillCount: ["+", ["case", ["==", ["get", "track"], "skill"], 1, 0]],
+            clearedCount: ["+", ["get", "cleared"]],
           },
         });
       }
@@ -635,7 +730,7 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
           paint: {
             "circle-color": clusterShadowColor,
             "circle-opacity": clusterShadowOpacity,
-            "circle-radius": ["step", ["get", "point_count"], 21, 10, 25, 50, 29],
+            "circle-radius": ["step", ["get", "point_count"], 16.5, 10, 19, 35, 21.5, 100, 24.5],
             "circle-blur": 0.75,
             "circle-translate": [0, 2],
           },
@@ -650,10 +745,16 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
           filter: ["has", "point_count"],
           paint: {
             "circle-color": clusterFill,
-            "circle-radius": ["step", ["get", "point_count"], 17, 10, 21, 50, 25],
+            "circle-radius": ["step", ["get", "point_count"], 13, 10, 15.5, 35, 18, 100, 21],
             "circle-stroke-width": 2,
             "circle-stroke-color": [
               "case",
+              [
+                "all",
+                [">", ["get", "clearedCount"], 0],
+                ["==", ["get", "clearedCount"], ["get", "point_count"]],
+              ],
+              "#10b981",
               ["all", [">", ["get", "speedCount"], 0], ["==", ["get", "skillCount"], 0]],
               "#3b82f6",
               ["all", [">", ["get", "skillCount"], 0], ["==", ["get", "speedCount"], 0]],
@@ -673,7 +774,7 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
           layout: {
             "text-field": ["get", "point_count_abbreviated"],
             "text-font": ["DIN Offc Pro Bold", "Arial Unicode MS Bold"],
-            "text-size": 12,
+            "text-size": 11,
             "text-allow-overlap": true,
           },
           paint: {
@@ -812,6 +913,37 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
         });
       }
 
+      if (!map.getLayer(SPOT_LABEL_LAYER_ID)) {
+        map.addLayer({
+          id: SPOT_LABEL_LAYER_ID,
+          type: "symbol",
+          source: SPOTS_SOURCE_ID,
+          minzoom: 16.5,
+          filter: [
+            "all",
+            ["!", ["has", "point_count"]],
+            ["==", ["get", "isStackTop"], 1],
+          ],
+          layout: {
+            "text-field": ["get", "spotLabel"],
+            "text-font": ["DIN Offc Pro Bold", "Arial Unicode MS Bold"],
+            "text-size": 10.5,
+            "text-offset": [0, 1.35],
+            "text-anchor": "top",
+            "text-max-width": 14,
+            "text-padding": 3,
+            "text-allow-overlap": false,
+          },
+          paint: {
+            "text-color": isDarkVisual ? "#ffffff" : "#18181b",
+            "text-halo-color": isDarkVisual
+              ? "rgba(9, 9, 11, 0.92)"
+              : "rgba(255, 255, 255, 0.95)",
+            "text-halo-width": 1.6,
+          },
+        });
+      }
+
       if (!map.getLayer(SELECTED_HALO_LAYER_ID)) {
         map.addLayer({
           id: SELECTED_HALO_LAYER_ID,
@@ -911,7 +1043,7 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
             center: savedViewport ? savedViewport.center : DEFAULT_CENTER,
             zoom: savedViewport ? savedViewport.zoom : DEFAULT_ZOOM,
             minZoom: 1,
-            maxZoom: 19,
+            maxZoom: 21,
             attributionControl: false,
           });
           mapInstance.addControl(
@@ -970,6 +1102,7 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
 
         const emitViewportBounds = () => {
           if (!mapInstance) return;
+          programmaticCameraRef.current = false;
           const c = mapInstance.getCenter();
           const z = mapInstance.getZoom();
           if (c && Number.isFinite(c.lng) && Number.isFinite(c.lat) && Number.isFinite(z)) {
@@ -1019,8 +1152,8 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
           const isCoarse =
             typeof window !== "undefined" &&
             (window.matchMedia("(pointer: coarse)").matches || window.innerWidth < 768);
-          const pointLayers = [SELECTED_DOT_LAYER_ID, POINT_LAYER_ID].filter((id) =>
-            Boolean(mapInstance!.getLayer(id)),
+          const pointLayers = [SELECTED_DOT_LAYER_ID, POINT_LAYER_ID, SPOT_LABEL_LAYER_ID].filter(
+            (id) => Boolean(mapInstance!.getLayer(id)),
           );
           const clusterLayers = mapInstance.getLayer(CLUSTER_LAYER_ID) ? [CLUSTER_LAYER_ID] : [];
 
@@ -1244,6 +1377,32 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
           hideHoverPopup();
         };
 
+        const handleClusterHover = (e: MapLayerMouseEvent) => {
+          setPointer();
+          if (!hoverPopup || !mapInstance) return;
+          const feature = e.features?.[0];
+          if (!feature || feature.geometry.type !== "Point") return;
+          const props = feature.properties || {};
+          const totalCount = Number(props.point_count) || 0;
+          if (totalCount <= 0) return;
+          const speedCount = Number(props.speedCount) || 0;
+          const skillCount = Number(props.skillCount) || 0;
+          const clearedCount = Number(props.clearedCount) || 0;
+          const coords = feature.geometry.coordinates as [number, number];
+          hoverPopup
+            .setLngLat(coords)
+            .setDOMContent(
+              createClusterHoverPopupNode({
+                totalCount,
+                speedCount,
+                skillCount,
+                clearedCount,
+                hasPinnedAthlete: latestDataRef.current.hasPinnedAthlete,
+              }),
+            )
+            .addTo(mapInstance);
+        };
+
         const cancelPendingClusterClick = (ev?: { originalEvent?: unknown }) => {
           clusterClickSeqRef.current += 1;
           hideHoverPopup();
@@ -1273,14 +1432,17 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
           }
         };
 
-        mapInstance.on("mouseenter", CLUSTER_LAYER_ID, setPointer);
-        mapInstance.on("mouseleave", CLUSTER_LAYER_ID, clearPointer);
+        mapInstance.on("mouseenter", CLUSTER_LAYER_ID, handleClusterHover);
+        mapInstance.on("mousemove", CLUSTER_LAYER_ID, handleClusterHover);
+        mapInstance.on("mouseleave", CLUSTER_LAYER_ID, handlePinLeave);
         mapInstance.on("dblclick", CLUSTER_LAYER_ID, (e) => {
           e.preventDefault();
         });
         mapInstance.on("mouseenter", POINT_LAYER_ID, handlePinHover);
         mapInstance.on("mousemove", POINT_LAYER_ID, handlePinHover);
         mapInstance.on("mouseleave", POINT_LAYER_ID, handlePinLeave);
+        mapInstance.on("mouseenter", SPOT_LABEL_LAYER_ID, handlePinHover);
+        mapInstance.on("mouseleave", SPOT_LABEL_LAYER_ID, handlePinLeave);
         mapInstance.on("mouseenter", SELECTED_DOT_LAYER_ID, handlePinHover);
         mapInstance.on("mouseleave", SELECTED_DOT_LAYER_ID, handlePinLeave);
         mapInstance.on("dragstart", cancelPendingClusterClick);
@@ -1437,7 +1599,7 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
             lastFocusedSpotRef.current = target.id;
             map.flyTo({
               center: [target.lng, target.lat],
-              zoom: Math.max(map.getZoom(), 12),
+              zoom: Math.max(map.getZoom(), SINGLE_SPOT_FOCUS_ZOOM),
               padding: getFlyToPadding(true),
               duration: 650,
               essential: true,
@@ -1471,7 +1633,7 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
 
       map.flyTo({
         center: [selectedSpot.lng, selectedSpot.lat],
-        zoom: Math.max(map.getZoom(), 12),
+        zoom: Math.max(map.getZoom(), SINGLE_SPOT_FOCUS_ZOOM),
         padding: getFlyToPadding(true),
         duration: 650,
         essential: true,
@@ -1520,23 +1682,14 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
 
     const handleResetView = useCallback(() => {
       const map = mapRef.current;
-      const mapboxgl = mapboxModuleRef.current;
+      onFollowModeChange("off");
+      lastFittedKeyRef.current = "";
+      programmaticCameraRef.current = true;
+      useAppStore.getState().setMapViewport({
+        center: DEFAULT_CENTER,
+        zoom: DEFAULT_ZOOM,
+      });
       if (!map) return;
-      if (mapboxgl && filteredSpots.length > 0 && hasFilterBounds) {
-        const bounds = new mapboxgl.LngLatBounds();
-        for (const spot of filteredSpots) {
-          bounds.extend([spot.lng, spot.lat]);
-        }
-        if (!bounds.isEmpty()) {
-          map.fitBounds(bounds, {
-            padding: getFlyToPadding(Boolean(selectedSpot)),
-            maxZoom: 11.5,
-            duration: 650,
-          });
-          return;
-        }
-      }
-      useAppStore.getState().setMapViewport(null);
       map.flyTo({
         center: DEFAULT_CENTER,
         zoom: DEFAULT_ZOOM,
@@ -1544,8 +1697,9 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
         bearing: 0,
         padding: { top: 0, bottom: 0, left: 0, right: 0 },
         duration: 650,
+        essential: true,
       });
-    }, [filteredSpots, getFlyToPadding, hasFilterBounds, selectedSpot]);
+    }, [onFollowModeChange]);
 
     const handleResetNorth = useCallback(() => {
       const map = mapRef.current;

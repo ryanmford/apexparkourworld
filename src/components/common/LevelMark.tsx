@@ -197,7 +197,7 @@ interface FoundationsMarkProps {
 }
 
 /**
- * Crisp Emerald geometric check badge for the 26/26 Foundations curriculum credential,
+ * Crisp Emerald geometric check badge for the 24/24 Foundations curriculum credential,
  * replacing the OS-native ✅ emoji to match APW's Obsidian/Platinum & Emerald design system.
  */
 export const FoundationsMark: React.FC<FoundationsMarkProps> = React.memo(

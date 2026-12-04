@@ -1,5 +1,6 @@
 import type { Athlete, SpotRecord } from "../types.ts";
 import {
+  createFoldedSlug,
   formatCoachCredentials,
   formatSetterSummary,
   getAthleteTotalClips,
@@ -27,22 +28,75 @@ export function safeDecodeRouteSegment(raw: string): string | null {
 }
 
 /**
- * Resolves a spot from either a canonical spotId (`spot-...`), unprefixed id, or spot slug.
+ * Resolves a spot from a canonical spotId (`spot-...`), unprefixed id, spot slug,
+ * or diacritic/special-Latin folded fallback (e.g. `evry-1`, `malmo-park`).
  */
 export function resolveSpotLookup(
   rawSpot: string,
   spots: SpotRecord[],
   bySpotId?: Map<string, SpotRecord>,
 ): SpotRecord | null {
-  const key = (rawSpot || "").trim().toLowerCase();
-  if (!key || !/^[a-z0-9-]{1,200}$/.test(key)) return null;
-  if (bySpotId) {
-    const direct = bySpotId.get(key) || bySpotId.get(`spot-${key}`);
+  const trimmed = (rawSpot || "").trim();
+  if (!trimmed || trimmed.length > 200) return null;
+  const key = trimmed.toLowerCase();
+  if (/^[a-z0-9-]{1,200}$/.test(key)) {
+    if (bySpotId) {
+      const direct = bySpotId.get(key) || bySpotId.get(`spot-${key}`);
+      if (direct) return direct;
+    }
+    const exact = spots.find(
+      (s) => s.id === key || s.id === `spot-${key}` || s.slug.toLowerCase() === key,
+    );
+    if (exact) return exact;
+  }
+
+  const folded = createFoldedSlug(trimmed);
+  if (!folded) return null;
+  const unprefixed = folded.replace(/^spot-/, "");
+  return (
+    spots.find((s) => {
+      const sSlugFolded = createFoldedSlug(s.slug);
+      const sNameFolded = createFoldedSlug(s.name);
+      return (
+        s.id === folded ||
+        s.id === `spot-${unprefixed}` ||
+        sSlugFolded === folded ||
+        sSlugFolded === unprefixed ||
+        sNameFolded === folded ||
+        sNameFolded === unprefixed
+      );
+    }) || null
+  );
+}
+
+/**
+ * Resolves an athlete by exact slug first, then falls back to diacritic/special-Latin
+ * folded slug matching (e.g. `soren-hansen` or `søren-hansen` -> `Søren Hansen`).
+ */
+export function resolveAthleteLookup(
+  rawSlug: string,
+  athletes: Athlete[],
+  bySlug?: Map<string, Athlete> | Record<string, Athlete>,
+): Athlete | null {
+  const trimmed = (rawSlug || "").trim();
+  if (!trimmed || trimmed.length > 160) return null;
+  const key = trimmed.toLowerCase();
+  if (bySlug) {
+    const direct = bySlug instanceof Map ? bySlug.get(key) : bySlug[key];
     if (direct) return direct;
   }
+  const exact = athletes.find((a) => a.slug.toLowerCase() === key);
+  if (exact) return exact;
+
+  const folded = createFoldedSlug(trimmed);
+  if (!folded) return null;
+  if (bySlug && folded !== key) {
+    const directFolded = bySlug instanceof Map ? bySlug.get(folded) : bySlug[folded];
+    if (directFolded) return directFolded;
+  }
   return (
-    spots.find(
-      (s) => s.id === key || s.id === `spot-${key}` || s.slug.toLowerCase() === key,
+    athletes.find(
+      (a) => a.slug.toLowerCase() === folded || createFoldedSlug(a.name) === folded,
     ) || null
   );
 }

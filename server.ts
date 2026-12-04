@@ -18,6 +18,7 @@ import {
   getStaticRouteTitle,
   injectMetaTags,
   isKnownAppRoute,
+  resolveAthleteLookup,
   resolveSpotLookup,
   safeDecodeRouteSegment,
 } from "./src/lib/apw-meta.ts";
@@ -36,7 +37,7 @@ const brotliAsync = promisify(zlib.brotliCompress);
 
 const PORT = Number(process.env.PORT || 3000);
 const CACHE_TTL_MS = 60 * 1000;
-const MEMBER_TABS_TTL_MS = 10 * 60 * 1000;
+const MEMBER_TABS_TTL_MS = 2 * 60 * 1000;
 const MIN_FORCE_REFRESH_MS = 30 * 1000;
 
 const CRITICAL_CORE_FEEDS = new Set([
@@ -540,9 +541,10 @@ async function buildFreshSnapshot(forceMemberRefresh = false): Promise<SnapshotC
 async function getSnapshot(
   forceRefresh = false,
   forceMemberRefresh = false,
+  bypassCooldown = false,
 ): Promise<SnapshotCacheEntry> {
   const now = Date.now();
-  if (snapshotCache && forceRefresh && !forceMemberRefresh && now - snapshotCache.fetchedAt < MIN_FORCE_REFRESH_MS) {
+  if (snapshotCache && forceRefresh && !bypassCooldown && now - snapshotCache.fetchedAt < MIN_FORCE_REFRESH_MS) {
     return snapshotCache;
   }
   if (snapshotCache && !forceRefresh && now - snapshotCache.fetchedAt < CACHE_TTL_MS) {
@@ -756,11 +758,8 @@ function getDynamicMeta(
 
   if (!cache) return defaultMeta;
 
-  const match = cleanPath.match(/^\/(players|setters|coaches)\/([a-z0-9-]+)$/i);
+  const match = cleanPath.match(/^\/(players|setters|coaches)\/([^/?#]+)$/i);
   if (!match) {
-    if (/^\/(players|setters|coaches)\/[^/?#]+$/i.test(cleanPath)) {
-      return notFoundMeta;
-    }
     if (cleanPath === "/map" || /^\/map\/[^/?#]+$/i.test(cleanPath)) {
       const mapSlugMatch = cleanPath.match(/^\/map\/([^/?#]+)$/i);
       const decodedPathSpot = mapSlugMatch ? safeDecodeRouteSegment(mapSlugMatch[1]) : null;
@@ -803,9 +802,9 @@ function getDynamicMeta(
           };
         }
       }
-      const rawSetter = typeof query?.setter === "string" ? query.setter.trim().toLowerCase() : "";
-      if (rawSetter && /^[a-z0-9-]{1,80}$/.test(rawSetter)) {
-        const setter = cache.bySlug.get(rawSetter);
+      const rawSetter = typeof query?.setter === "string" ? query.setter.trim() : "";
+      if (rawSetter) {
+        const setter = resolveAthleteLookup(rawSetter, cache.data.allAthletes, cache.bySlug);
         if (setter?.setterStats && setter.setterStats.totalSets > 0) {
           return {
             title: `Spots set by ${setter.name} | APEX PARKOUR WORLD`,
@@ -872,8 +871,10 @@ function getDynamicMeta(
     rawSection === "coaches" ? "coach" : rawSection === "setters" ? "setter" : "player";
   const canonicalSection =
     section === "coach" ? "coaches" : section === "setter" ? "setters" : "players";
-  const slug = match[2].toLowerCase();
-  const athlete = cache.bySlug.get(slug);
+  const decodedSlug = safeDecodeRouteSegment(match[2]);
+  const athlete = decodedSlug
+    ? resolveAthleteLookup(decodedSlug, cache.data.allAthletes, cache.bySlug)
+    : null;
   if (!athlete) {
     return {
       title: "Record Not Found | APEX PARKOUR WORLD",
@@ -1007,9 +1008,9 @@ async function startServer() {
   }, async (req, res) => {
     try {
       const forceRefresh = req.query.refresh === "1" || req.query.refresh === "true";
-      const forceMemberRefresh = forceRefresh && hasValidAdminRefreshToken(req);
+      const isAdminForce = forceRefresh && hasValidAdminRefreshToken(req);
       const wantFull = req.query.full === "1" || req.query.full === "true";
-      const entry = await getSnapshot(forceRefresh, forceMemberRefresh);
+      const entry = await getSnapshot(forceRefresh, forceRefresh, isAdminForce);
       const bundle = wantFull ? await getFullSnapshotPayload(entry) : entry.directory;
       res.setHeader("ETag", bundle.etag);
       res.setHeader("Cache-Control", forceRefresh ? "no-store" : "no-cache");
@@ -1037,8 +1038,8 @@ async function startServer() {
         return res.status(400).json({ error: "Invalid athlete slug" });
       }
       const forceRefresh = req.query.refresh === "1" || req.query.refresh === "true";
-      const forceMemberRefresh = forceRefresh && hasValidAdminRefreshToken(req);
-      const entry = await getSnapshot(forceRefresh, forceMemberRefresh);
+      const isAdminForce = forceRefresh && hasValidAdminRefreshToken(req);
+      const entry = await getSnapshot(forceRefresh, forceRefresh, isAdminForce);
       const athlete = entry.bySlug.get(rawSlug);
       if (!athlete) {
         return res.status(404).json({ error: "Athlete not found" });

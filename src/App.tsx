@@ -4,7 +4,7 @@ import { syncThemeDom, useAppStore } from "./store/useAppStore";
 import { useDataStore } from "./store/useDataStore";
 import { fetchAthleteDetail, useAPWData } from "./hooks/useAPWData";
 import { getAthleteDefaultSection, scrollToTopSmooth } from "./lib/apw-utils";
-import { getStaticRouteTitle } from "./lib/apw-meta";
+import { getStaticRouteTitle, resolveAthleteLookup, resolveSpotLookup } from "./lib/apw-meta";
 import { APWHeader } from "./components/common/APWHeader";
 import { APWGlobalSearch } from "./components/common/APWGlobalSearch";
 import { APWNavDock, type APWNavKey } from "./components/common/APWNavDock";
@@ -119,10 +119,12 @@ export default function App() {
   const lastRankingsMode = useAppStore((s) => s.lastRankingsMode);
   const setLastRankingsMode = useAppStore((s) => s.setLastRankingsMode);
   const setIsMapInspectorOpen = useAppStore((s) => s.setIsMapInspectorOpen);
+  const triggerMapReset = useAppStore((s) => s.triggerMapReset);
   const isSubmitModalOpen = useAppStore((s) => s.isSubmitModalOpen);
   const isOnboardingOpen = useAppStore((s) => s.isOnboardingOpen);
   const isSearchOpen = useAppStore((s) => s.isSearchOpen);
   const playingVideoUrl = useAppStore((s) => s.playingVideoUrl);
+  const allAthletes = useDataStore((s) => s.allAthletes);
   const bySlug = useDataStore((s) => s.bySlug);
   const spots = useDataStore((s) => s.spots);
   const detailLoadingSlugs = useDataStore((s) => s.detailLoadingSlugs);
@@ -150,18 +152,23 @@ export default function App() {
   });
   const openedInAppRef = useRef(false);
 
-  const activeAthlete = profileMatch ? bySlug[profileMatch.slug] || null : null;
-  const isActiveDetailLoading = profileMatch
-    ? Boolean(detailLoadingSlugs[profileMatch.slug])
+  const activeAthlete = useMemo(
+    () => (profileMatch ? resolveAthleteLookup(profileMatch.slug, allAthletes, bySlug) : null),
+    [allAthletes, bySlug, profileMatch],
+  );
+  const activeDetailKey = activeAthlete?.slug || profileMatch?.slug || "";
+  const isActiveDetailLoading = activeDetailKey
+    ? Boolean(detailLoadingSlugs[activeDetailKey])
     : false;
-  const activeDetailError = profileMatch ? detailErrors[profileMatch.slug] || null : null;
+  const activeDetailError = activeDetailKey ? detailErrors[activeDetailKey] || null : null;
 
   // Hydrate full athlete runs/audits/foundations when opening a Passport
   useEffect(() => {
     if (!profileMatch) return;
     if (activeDetailError) return;
+    const targetSlug = activeAthlete?.slug || profileMatch.slug;
     if (!activeAthlete || !activeAthlete.detailsLoaded) {
-      void fetchAthleteDetail(profileMatch.slug, false);
+      void fetchAthleteDetail(targetSlug, false);
     }
   }, [profileMatch, activeAthlete, activeDetailError]);
 
@@ -209,10 +216,10 @@ export default function App() {
       : null;
     const spotParam = new URLSearchParams(location.search).get("spot");
     if (rawSlug) {
-      return spots.find((s) => s.slug.toLowerCase() === rawSlug || s.id === rawSlug) || null;
+      return resolveSpotLookup(rawSlug, spots);
     }
     if (spotParam) {
-      return spots.find((s) => s.id === spotParam || s.slug === spotParam) || null;
+      return resolveSpotLookup(spotParam, spots);
     }
     return null;
   }, [location.pathname, location.search, spots]);
@@ -571,6 +578,7 @@ export default function App() {
       const isSameTab = key === activeNavKey;
       if (isSameTab) {
         if (key === "map") {
+          triggerMapReset();
           if (location.pathname !== "/map" || location.search !== "") {
             startTransition(() => {
               navigate("/map");
@@ -591,7 +599,15 @@ export default function App() {
         else if (key === "hof") navigate("/hof");
       });
     },
-    [activeNavKey, lastRankingsMode, location.pathname, location.search, navigate, openSubmitModal],
+    [
+      activeNavKey,
+      lastRankingsMode,
+      location.pathname,
+      location.search,
+      navigate,
+      openSubmitModal,
+      triggerMapReset,
+    ],
   );
 
   const hasAnyModalOpen = Boolean(
