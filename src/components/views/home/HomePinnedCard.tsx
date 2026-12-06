@@ -41,20 +41,20 @@ export const HomePinnedCard: React.FC<HomePinnedCardProps> = ({
   const nextTrack = useMemo(() => {
     if (athlete.totalRuns === 0) return null;
     const candidates: Array<{
-      key: "speed" | "skill" | "style";
+      key: "speed" | "skill" | "free";
       label: string;
       level: number;
       target: ReturnType<typeof getNextLevelTarget>;
     }> = [
       { key: "speed" as const, label: "Speed", level: athlete.speedLevel, target: getNextLevelTarget(athlete.speedLevel) },
       { key: "skill" as const, label: "Skill", level: athlete.skillLevel, target: getNextLevelTarget(athlete.skillLevel) },
-      ...(athlete.styleLevel > 0
+      ...(athlete.freeLevel > 0
         ? [
             {
-              key: "style" as const,
-              label: "Style",
-              level: athlete.styleLevel,
-              target: getNextLevelTarget(athlete.styleLevel),
+              key: "free" as const,
+              label: "Free",
+              level: athlete.freeLevel,
+              target: getNextLevelTarget(athlete.freeLevel),
             },
           ]
         : []),
@@ -98,8 +98,8 @@ export const HomePinnedCard: React.FC<HomePinnedCardProps> = ({
   const primaryStats: string[] = [];
   if (athlete.totalRuns > 0) {
     primaryStats.push(
-      `Spd ${athlete.speedLevel} · Skl ${athlete.skillLevel}${
-        athlete.styleLevel > 0 ? ` · Stl ${athlete.styleLevel}` : ""
+      `Speed ${athlete.speedLevel} · Skill ${athlete.skillLevel}${
+        athlete.freeLevel > 0 ? ` · Free ${athlete.freeLevel}` : ""
       } · ${athlete.totalRuns} ${athlete.totalRuns === 1 ? "run" : "runs"}`,
     );
   } else if (totalClips > 0) {
@@ -242,20 +242,20 @@ export const HomePinnedCard: React.FC<HomePinnedCardProps> = ({
               <span>Find spots</span>
             </button>
           )}
-          {nextTrack?.key === "style" && (
+          {nextTrack?.key === "free" && (
             <button
               type="button"
               onClick={() =>
                 openSubmitModal({
-                  category: "style",
+                  category: "free",
                   athleteName: athlete.name,
                 })
               }
-              title="Submit a Style clip for verification"
+              title="Submit a Free Run clip for verification"
               className="relative z-10 inline-flex items-center gap-1.5 min-h-[44px] px-3.5 rounded-xl border border-orange-500/35 bg-orange-500/[0.08] hover:bg-orange-500/[0.14] active:scale-[0.98] text-xs font-medium text-orange-700 dark:text-orange-300 transition-all cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>Verify Style</span>
+              <span>Verify Free</span>
             </button>
           )}
           {onCompareAthlete && (

@@ -31,13 +31,13 @@ const getEventExtraLabel = (subtitle: string): { badge: string | null; isMultiSp
   return { badge: null, isMultiSpot: false };
 };
 
-type FeedFilter = "all" | "speed" | "skill" | "style" | "spot";
+type FeedFilter = "all" | "speed" | "skill" | "free" | "spot";
 
 const FEED_FILTER_OPTIONS: Array<{ id: FeedFilter; label: string; dotClass?: string }> = [
   { id: "all", label: "All" },
   { id: "speed", label: "Speed", dotClass: "bg-blue-500" },
   { id: "skill", label: "Skill", dotClass: "bg-purple-500" },
-  { id: "style", label: "Style", dotClass: "bg-orange-500" },
+  { id: "free", label: "Free", dotClass: "bg-orange-500" },
   { id: "spot", label: "Spots", dotClass: "bg-zinc-400 dark:bg-zinc-500" },
 ];
 
@@ -55,7 +55,7 @@ export const HomeRecentFeed: React.FC<HomeRecentFeedProps> = ({
     for (const ev of recentEvents) {
       if (ev.type === "spot") {
         present.add("spot");
-      } else if (ev.track === "speed" || ev.track === "skill" || ev.track === "style") {
+      } else if (ev.track === "speed" || ev.track === "skill" || ev.track === "free") {
         present.add(ev.track);
       }
     }

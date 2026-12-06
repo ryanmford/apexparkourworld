@@ -196,9 +196,9 @@ export function describeAthlete(athlete: Athlete): string {
   const parts: string[] = [];
   const totalClips = getAthleteTotalClips(athlete);
   if (athlete.totalRuns > 0) {
-    const stylePart = athlete.styleLevel > 0 ? ` · Style LVL ${athlete.styleLevel}` : "";
+    const freePart = athlete.freeLevel > 0 ? ` · Free LVL ${athlete.freeLevel}` : "";
     parts.push(
-      `Speed LVL ${athlete.speedLevel} · Skill LVL ${athlete.skillLevel}${stylePart} · ${totalClips} total ${totalClips === 1 ? "clip" : "clips"}`,
+      `Speed LVL ${athlete.speedLevel} · Skill LVL ${athlete.skillLevel}${freePart} · ${totalClips} total ${totalClips === 1 ? "clip" : "clips"}`,
     );
   } else if (totalClips > 0) {
     parts.push(`${totalClips} total ${totalClips === 1 ? "clip" : "clips"}`);

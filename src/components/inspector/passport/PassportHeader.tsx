@@ -444,7 +444,7 @@ export const PassportHeader: React.FC<PassportHeaderProps> = ({
               [
                 { id: "speed", label: "Speed", level: athlete.speedLevel },
                 { id: "skill", label: "Skill", level: athlete.skillLevel },
-                { id: "style", label: "Style", level: athlete.styleLevel },
+                { id: "free", label: "Free", level: athlete.freeLevel },
               ] as const
             ).map(({ id, label, level }) => {
               const cfg = getLevelConfig(level);

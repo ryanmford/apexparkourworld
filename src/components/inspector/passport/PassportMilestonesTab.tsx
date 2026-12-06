@@ -6,10 +6,16 @@ import {
   getTrackTextColor,
   parseUtcDateTimestamp,
 } from "../../../lib/apw-utils";
-import type { Athlete } from "../../../types";
+import type { Athlete, AuditMilestone } from "../../../types";
 import { APWEmptyState } from "../../common/APWEmptyState";
 import { LevelMark } from "../../common/LevelMark";
 import { DetailSkeletonRows, ProofButton, ProofSlotSpacer } from "./ProofButton";
+
+const TRACK_DISPLAY_LABEL: Record<AuditMilestone["track"], string> = {
+  SPE: "Speed",
+  SKI: "Skill",
+  FRE: "Free",
+};
 
 interface PassportMilestonesTabProps {
   athlete: Athlete;
@@ -78,8 +84,8 @@ export const PassportMilestonesTab: React.FC<PassportMilestonesTabProps> = ({
                   <span className={cn("font-bold tabular-nums w-[4.25rem] shrink-0", cfg.textColor)}>
                     LVL {audit.level}
                   </span>
-                  <span className={cn("font-sans font-semibold capitalize w-11 shrink-0", getTrackTextColor(audit.track))}>
-                    {audit.track}
+                  <span className={cn("font-sans font-semibold w-12 shrink-0", getTrackTextColor(audit.track))}>
+                    {TRACK_DISPLAY_LABEL[audit.track] ?? audit.track}
                   </span>
                   <span className="text-zinc-700 dark:text-zinc-300 tabular-nums">
                     {audit.date}

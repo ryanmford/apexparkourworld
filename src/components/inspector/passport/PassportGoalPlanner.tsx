@@ -38,8 +38,8 @@ export const PassportGoalPlanner: React.FC<PassportGoalPlannerProps> = ({
     const candidates: Array<{ track: Track; level: number; target: ReturnType<typeof getNextLevelTarget> }> = [
       { track: "speed", level: athlete.speedLevel, target: getNextLevelTarget(athlete.speedLevel) },
       { track: "skill", level: athlete.skillLevel, target: getNextLevelTarget(athlete.skillLevel) },
-      ...(athlete.styleLevel > 0
-        ? [{ track: "style" as const, level: athlete.styleLevel, target: getNextLevelTarget(athlete.styleLevel) }]
+      ...(athlete.freeLevel > 0
+        ? [{ track: "free" as const, level: athlete.freeLevel, target: getNextLevelTarget(athlete.freeLevel) }]
         : []),
     ];
     const activeOpen = candidates
@@ -48,7 +48,7 @@ export const PassportGoalPlanner: React.FC<PassportGoalPlannerProps> = ({
     if (activeOpen.length > 0) return activeOpen[0].track;
     if (athlete.totalRuns === 0 && coachSummary) return "coaching";
     return athlete.speedLevel >= athlete.skillLevel ? "speed" : "skill";
-  }, [athlete.skillLevel, athlete.speedLevel, athlete.styleLevel, athlete.totalRuns, coachSummary]);
+  }, [athlete.skillLevel, athlete.speedLevel, athlete.freeLevel, athlete.totalRuns, coachSummary]);
 
   const [isExpanded, setIsExpanded] = useState(false);
   const [selectedTrack, setSelectedTrack] = useState<PlannerTrack>(defaultTrack);
@@ -64,8 +64,8 @@ export const PassportGoalPlanner: React.FC<PassportGoalPlannerProps> = ({
       ? athlete.speedLevel
       : selectedTrack === "skill"
         ? athlete.skillLevel
-        : selectedTrack === "style"
-          ? athlete.styleLevel
+        : selectedTrack === "free"
+          ? athlete.freeLevel
           : 0;
 
   const availableTargets = useMemo<number[]>(() => {
@@ -89,7 +89,7 @@ export const PassportGoalPlanner: React.FC<PassportGoalPlannerProps> = ({
   const trackTabs: Array<{ id: PlannerTrack; label: string; dotClass: string }> = [
     { id: "speed", label: "Speed", dotClass: "bg-blue-500" },
     { id: "skill", label: "Skill", dotClass: "bg-purple-500" },
-    { id: "style", label: "Style", dotClass: "bg-orange-500" },
+    { id: "free", label: "Free", dotClass: "bg-orange-500" },
     ...(coachSummary ? [{ id: "coaching" as const, label: "Coaching", dotClass: "bg-sky-500" }] : []),
   ];
 
@@ -300,20 +300,20 @@ export const PassportGoalPlanner: React.FC<PassportGoalPlannerProps> = ({
                   </div>
                 )}
 
-                {selectedTrack === "style" && !isViewingOtherAthlete && (
+                {selectedTrack === "free" && !isViewingOtherAthlete && (
                   <div className="pt-1">
                     <button
                       type="button"
                       onClick={() =>
                         openSubmitModal({
-                          category: "style",
+                          category: "free",
                           athleteName: isPinned ? athlete.name : undefined,
                         })
                       }
                       className="inline-flex items-center gap-2 min-h-[44px] px-3.5 rounded-xl bg-zinc-950 text-white dark:bg-white dark:text-zinc-950 text-xs font-semibold hover:opacity-90 transition-opacity cursor-pointer"
                     >
                       <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-                      <span>Verify Style clip</span>
+                      <span>Verify Free clip</span>
                     </button>
                   </div>
                 )}

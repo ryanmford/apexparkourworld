@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { derivePlayerAndCoachLists, hydrateSnapshot } from "../lib/apw-utils";
+import { derivePlayerAndCoachLists, hydrateSnapshot, normalizeLegacyAthlete } from "../lib/apw-utils";
 import type {
   Athlete,
   ComputedAPWState,
@@ -119,7 +119,7 @@ export const useDataStore = create<APWDataStoreState>((set) => ({
           existing.totalRuns === incoming.totalRuns &&
           existing.speedRuns === incoming.speedRuns &&
           existing.skillRuns === incoming.skillRuns &&
-          existing.styleRuns === incoming.styleRuns &&
+          existing.freeRuns === incoming.freeRuns &&
           (existing.videoProofCount || 0) === (incoming.videoProofCount || 0) &&
           existing.latestActivityDate === incoming.latestActivityDate &&
           (existing.foundations?.completedCount || 0) === (incoming.foundations?.completedCount || 0) &&
@@ -179,11 +179,10 @@ export const useDataStore = create<APWDataStoreState>((set) => ({
   },
   hydrateAthleteDetail: (incoming) => {
     set((prev) => {
+      const normalized = normalizeLegacyAthlete(incoming);
       const enriched: Athlete = {
-        ...incoming,
-        runs: Array.isArray(incoming.runs) ? incoming.runs : [],
-        audits: Array.isArray(incoming.audits) ? incoming.audits : [],
-        setterCourses: Array.isArray(incoming.setterCourses) ? incoming.setterCourses : [],
+        ...normalized,
+        setterCourses: Array.isArray(normalized.setterCourses) ? normalized.setterCourses : [],
         detailsLoaded: true,
       };
       const prevExisting = prev.bySlug[enriched.slug];
@@ -201,7 +200,7 @@ export const useDataStore = create<APWDataStoreState>((set) => ({
         prevExisting.totalRuns === enriched.totalRuns &&
         prevExisting.speedRuns === enriched.speedRuns &&
         prevExisting.skillRuns === enriched.skillRuns &&
-        prevExisting.styleRuns === enriched.styleRuns &&
+        prevExisting.freeRuns === enriched.freeRuns &&
         (prevExisting.coaching?.total || 0) === (enriched.coaching?.total || 0) &&
         (prevExisting.setterStats?.totalSets || 0) === (enriched.setterStats?.totalSets || 0) &&
         (prevExisting.foundations?.completedCount || 0) ===

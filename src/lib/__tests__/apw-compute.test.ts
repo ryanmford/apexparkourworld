@@ -79,6 +79,7 @@ const emptyPayloads = (overrides: Partial<RawAPWPayloads> = {}): RawAPWPayloads 
   skillRankingsMCsv: "",
   skillRankingsFCsv: "",
   skillLiveFeedCsv: "",
+  freeLiveFeedCsv: "",
   coachesCsv: "",
   memberTabs: [],
   ...overrides,
@@ -285,7 +286,7 @@ describe("apw-utils level-up progression & helpers", () => {
         { l1: 100, strength: 100, speed: 88, l2: 0, total: 288 },
         { compact: true, includeInProgress: true },
       ),
-    ).toBe("Certified: LVL 1, Str · Spd 88%");
+    ).toBe("Certified: LVL 1, Strength · Speed 88%");
     expect(formatCoachCredentials({ l1: 65, strength: 0, speed: 0, l2: 0, total: 65 })).toBe(
       "Coaching: LVL 1 65%",
     );
@@ -301,30 +302,30 @@ describe("apw-utils level-up progression & helpers", () => {
     expect(compareCoachesByCredentials(finishedOne, dabbledFour)).toBeLessThan(0);
   });
 
-  it("returns 0, 1, 2, or 3 earned player level-up tiers in Speed -> Skill -> Style order", () => {
-    expect(getEarnedPlayerLevels({ speedLevel: 0, skillLevel: 0, styleLevel: 0 })).toEqual([]);
+  it("returns 0, 1, 2, or 3 earned player level-up tiers in Speed -> Skill -> Free order", () => {
+    expect(getEarnedPlayerLevels({ speedLevel: 0, skillLevel: 0, freeLevel: 0 })).toEqual([]);
 
-    const one = getEarnedPlayerLevels({ speedLevel: 25, skillLevel: 0, styleLevel: 0 });
+    const one = getEarnedPlayerLevels({ speedLevel: 25, skillLevel: 0, freeLevel: 0 });
     expect(one.map((b) => [b.trackLabel, b.config.emoji])).toEqual([["Speed", "🟠"]]);
 
-    const two = getEarnedPlayerLevels({ speedLevel: 25, skillLevel: 55, styleLevel: 0 });
+    const two = getEarnedPlayerLevels({ speedLevel: 25, skillLevel: 55, freeLevel: 0 });
     expect(two.map((b) => [b.trackLabel, b.config.emoji])).toEqual([
       ["Speed", "🟠"],
       ["Skill", "🔵"],
     ]);
 
-    const three = getEarnedPlayerLevels({ speedLevel: 25, skillLevel: 55, styleLevel: 12 });
+    const three = getEarnedPlayerLevels({ speedLevel: 25, skillLevel: 55, freeLevel: 12 });
     expect(three.map((b) => [b.trackLabel, b.config.emoji])).toEqual([
       ["Speed", "🟠"],
       ["Skill", "🔵"],
-      ["Style", "🟡"],
+      ["Free", "🟡"],
     ]);
 
-    expect(getAllRounderFloor({ speedLevel: 82, skillLevel: 0, styleLevel: 0 })).toBe(0);
-    expect(getAllRounderFloor({ speedLevel: 82, skillLevel: 28, styleLevel: 0 })).toBe(28);
-    expect(getAllRounderFloor({ speedLevel: 0, skillLevel: 18, styleLevel: 9 })).toBe(9);
-    expect(getAllRounderFloor({ speedLevel: 145, skillLevel: 16, styleLevel: 12 })).toBe(16);
-    expect(getAllRounderFloor({ speedLevel: 41, skillLevel: 7, styleLevel: 4 })).toBe(7);
+    expect(getAllRounderFloor({ speedLevel: 82, skillLevel: 0, freeLevel: 0 })).toBe(0);
+    expect(getAllRounderFloor({ speedLevel: 82, skillLevel: 28, freeLevel: 0 })).toBe(28);
+    expect(getAllRounderFloor({ speedLevel: 0, skillLevel: 18, freeLevel: 9 })).toBe(9);
+    expect(getAllRounderFloor({ speedLevel: 145, skillLevel: 16, freeLevel: 12 })).toBe(16);
+    expect(getAllRounderFloor({ speedLevel: 41, skillLevel: 7, freeLevel: 4 })).toBe(7);
 
     expect(getExplorerScore({ uniqueCities: 0, uniqueCountries: 0 })).toBe(0);
     expect(getExplorerScore({ uniqueCities: 12, uniqueCountries: 1 })).toBe(13);
@@ -393,7 +394,7 @@ describe("apw-utils level-up progression & helpers", () => {
       { id: "1", track: "speed", date: "2024-03-10", course: "C1", location: "Denver, CO, USA", city: "Denver", country: "USA" },
       { id: "2", track: "skill", date: "2025-07-04", course: "C2", location: "Denver, CO, USA", city: "Denver", country: "USA", videoUrl: "https://youtu.be/abcdefghijk" },
       { id: "3", track: "speed", date: "2025-01-12", course: "C3", location: "Boulder, CO, USA", city: "Boulder", country: "USA" },
-      { id: "4", track: "style", date: "2026-02-15", course: "C4", location: "Oaxaca, México", city: "Oaxaca", country: "México" },
+      { id: "4", track: "free", date: "2026-02-15", course: "C4", location: "Oaxaca, México", city: "Oaxaca", country: "México" },
       { id: "5", track: "speed", date: "2026-02-16", course: "C5", location: "Almada, Portugal", city: "Almada", country: "Portugal" },
     ]);
 
@@ -410,7 +411,9 @@ describe("apw-utils level-up progression & helpers", () => {
       ["Boulder", 1],
     ]);
     expect(summary.countries[0].cities[0].proofCount).toBe(1);
-    expect(summary.countries.find((c) => c.country === "México")?.flag).toBe("🇲🇽");
+    const mexico = summary.countries.find((c) => c.country === "México");
+    expect(mexico?.flag).toBe("🇲🇽");
+    expect(mexico?.cities[0].tracks.free).toBe(1);
 
     const fallback = buildAthleteLocations([], ["Norway", "Portugal"], ["Oslo", "Almada"]);
     expect(fallback.isFallback).toBe(true);
@@ -634,50 +637,50 @@ describe("apw-compute CSV aggregation & scoring rules", () => {
     );
 
     const athlete = state.players[0];
-    const spdAudits = athlete.audits.filter((a) => a.track === "SPD");
-    const sklAudits = athlete.audits.filter((a) => a.track === "SKL");
+    const speAudits = athlete.audits.filter((a) => a.track === "SPE");
+    const skiAudits = athlete.audits.filter((a) => a.track === "SKI");
 
-    expect(spdAudits.map((a) => a.level)).toEqual([1, 10, 20]);
-    expect(spdAudits[0].courses).toHaveLength(1);
-    expect(spdAudits[0].date).toBe("2025-01-01");
-    expect(spdAudits[1].courses).toHaveLength(10);
-    expect(spdAudits[1].date).toBe("2025-01-10");
-    expect(spdAudits[2].courses).toHaveLength(10);
-    expect(spdAudits[2].date).toBe("2025-01-20");
+    expect(speAudits.map((a) => a.level)).toEqual([1, 10, 20]);
+    expect(speAudits[0].courses).toHaveLength(1);
+    expect(speAudits[0].date).toBe("2025-01-01");
+    expect(speAudits[1].courses).toHaveLength(10);
+    expect(speAudits[1].date).toBe("2025-01-10");
+    expect(speAudits[2].courses).toHaveLength(10);
+    expect(speAudits[2].date).toBe("2025-01-20");
 
-    expect(sklAudits.map((a) => a.level)).toEqual([1]);
-    expect(sklAudits[0].courses).toHaveLength(1);
+    expect(skiAudits.map((a) => a.level)).toEqual([1]);
+    expect(skiAudits[0].courses).toHaveLength(1);
   });
 
-  it("parses STYLE LIVE FEED tab, extracts Video proof links, merges ALL-CAPS players, and generates STL audits", () => {
+  it("parses FREE LIVE FEED tab, extracts Video proof links, merges ALL-CAPS players, and generates FRE audits", () => {
     const speedCoursesCsv = "Course,City,State/Province,Country,Flag\nBoulder Rail,Boulder,CO,USA,🇺🇸";
     const speedLiveFeedCsv = [
       "Course,Player,Time,Division,Date,🏴,Video",
       "Boulder Rail,Taylor Carpenter,11.2,F,2024-05-01,🇺🇸,https://youtu.be/speedvid001",
     ].join("\n");
 
-    const styleRows = [
+    const freeRows = [
       ",,,,,,,,,,,,,,,,",
       "Date,Player,✅ / ❌,Division,Event,Video proof,City,State,Country,Filmer,Camera,Shoes,Challenge ID,Player ID,Send ID,Country,🏴",
     ];
     for (let i = 1; i <= 10; i++) {
       const day = String(i).padStart(2, "0");
-      styleRows.push(
-        `2025-06-${day},TAYLOR CARPENTER,✅,F,,https://www.youtube.com/shorts/stylevid${day}a,Golden,Colorado,USA,,,,,,,,`,
+      freeRows.push(
+        `2025-06-${day},TAYLOR CARPENTER,✅,F,,https://www.youtube.com/shorts/freevid0${day}a,Golden,Colorado,USA,,,,,,,,`,
       );
     }
-    styleRows.push(
+    freeRows.push(
       `2025-06-11,TAYLOR CARPENTER,❌,F,,https://www.youtube.com/shorts/failedvid11,Golden,Colorado,USA,,,,,,,,`,
     );
-    styleRows.push(
-      `2025-06-12,NEW STYLE PLAYER,✅,M,Summer Jam,https://www.youtube.com/shorts/newstyle012,Denver,Colorado,USA,,,,,,,,`,
+    freeRows.push(
+      `2025-06-12,NEW FREE PLAYER,✅,M,Summer Jam,https://www.youtube.com/shorts/newfree0012,Denver,Colorado,USA,,,,,,,,`,
     );
 
     const state = computeAPWState(
       emptyPayloads({
         speedCoursesCsv,
         speedLiveFeedCsv,
-        styleLiveFeedCsv: styleRows.join("\n"),
+        freeLiveFeedCsv: freeRows.join("\n"),
       }),
     );
 
@@ -685,26 +688,26 @@ describe("apw-compute CSV aggregation & scoring rules", () => {
     expect(taylor).toBeDefined();
     expect(taylor.name).toBe("Taylor Carpenter");
     expect(taylor.speedRuns).toBe(1);
-    expect(taylor.styleRuns).toBe(10);
-    expect(taylor.styleLevel).toBe(10);
+    expect(taylor.freeRuns).toBe(10);
+    expect(taylor.freeLevel).toBe(10);
     expect(taylor.totalRuns).toBe(11);
     expect(taylor.cities).toContain("Golden");
 
-    const stlAudits = taylor.audits.filter((a) => a.track === "STL");
-    expect(stlAudits.map((a) => a.level)).toEqual([1, 10]);
-    expect(stlAudits[0].courses[0].videoUrl).toBe("https://www.youtube.com/shorts/stylevid01a");
-    expect(stlAudits[0].courses[0].flag).toBe("🇺🇸");
+    const freAudits = taylor.audits.filter((a) => a.track === "FRE");
+    expect(freAudits.map((a) => a.level)).toEqual([1, 10]);
+    expect(freAudits[0].courses[0].videoUrl).toBe("https://www.youtube.com/shorts/freevid001a");
+    expect(freAudits[0].courses[0].flag).toBe("🇺🇸");
 
-    const styleOnly = state.players.find((p) => p.slug === "new-style-player")!;
-    expect(styleOnly).toBeDefined();
-    expect(styleOnly.name).toBe("New Style Player");
-    expect(styleOnly.flag).toBe("🇺🇸");
-    expect(styleOnly.runs[0].course).toBe("Summer Jam (Denver)");
+    const freeOnly = state.players.find((p) => p.slug === "new-free-player")!;
+    expect(freeOnly).toBeDefined();
+    expect(freeOnly.name).toBe("New Free Player");
+    expect(freeOnly.flag).toBe("🇺🇸");
+    expect(freeOnly.runs[0].course).toBe("Summer Jam (Denver)");
 
-    expect(state.kpiStats.totalStyleRuns).toBe(11);
+    expect(state.kpiStats.totalFreeRuns).toBe(11);
     expect(state.kpiStats.totalRuns).toBe(12);
     expect(state.kpiStats.totalVideoProofs).toBe(12);
-    // 1 Speed course ("Boulder Rail") + 1 explicit Style event ("Summer Jam (Denver)"); synthetic city fallback labels excluded
+    // 1 Speed course ("Boulder Rail") + 1 explicit Free event ("Summer Jam (Denver)"); synthetic city fallback labels excluded
     expect(state.kpiStats.totalSpots).toBe(2);
   });
 
@@ -736,7 +739,7 @@ describe("apw-compute CSV aggregation & scoring rules", () => {
 
     const state = computeAPWState(emptyPayloads({ speedLiveFeedCsv }));
     const runner = state.players[0];
-    const firstAudit = runner.audits.find((a) => a.track === "SPD" && a.level === 1)!;
+    const firstAudit = runner.audits.find((a) => a.track === "SPE" && a.level === 1)!;
 
     expect(firstAudit.date).toBe("2024-03-10");
     expect(firstAudit.courses[0].name).toBe("Actual First Course");
@@ -790,8 +793,8 @@ describe("apw-compute CSV aggregation & scoring rules", () => {
     expect(state.kpiStats.totalSpots).toBe(2);
     expect(state.kpiStats.coachesTrend).toEqual([
       { label: "LVL 1", value: 2 },
-      { label: "STR", value: 1 },
-      { label: "SPD", value: 1 },
+      { label: "Strength", value: 1 },
+      { label: "Speed", value: 1 },
       { label: "LVL 2", value: 1 },
     ]);
 
@@ -975,17 +978,17 @@ describe("apw-compute CSV aggregation & scoring rules", () => {
     expect(injected).toContain(`property="og:image:alt" content="Meta &quot;Runner&quot; card"`);
   });
 
-  it("deduplicates exact Style feed rows and excludes synthetic fallback labels from totalSpots", () => {
-    const styleLiveFeedCsv = [
+  it("deduplicates exact Free feed rows and excludes synthetic fallback labels from totalSpots", () => {
+    const freeLiveFeedCsv = [
       "Date,Player,✅ / ❌,Division,Event,Video proof,City,State,Country",
-      "2025-07-01,Style Dup,✅,M,,https://youtu.be/styledup001,Denver,CO,USA",
-      "2025-07-01,Style Dup,✅,M,,https://youtu.be/styledup001,Denver,CO,USA",
-      "2025-07-02,Style Dup,✅,M,River Jam,https://youtu.be/styledup002,Denver,CO,USA",
+      "2025-07-01,Free Dup,✅,M,,https://youtu.be/freedup0001,Denver,CO,USA",
+      "2025-07-01,Free Dup,✅,M,,https://youtu.be/freedup0001,Denver,CO,USA",
+      "2025-07-02,Free Dup,✅,M,River Jam,https://youtu.be/freedup0002,Denver,CO,USA",
     ].join("\n");
 
-    const state = computeAPWState(emptyPayloads({ styleLiveFeedCsv }));
+    const state = computeAPWState(emptyPayloads({ freeLiveFeedCsv }));
     const athlete = state.players[0];
-    expect(athlete.styleRuns).toBe(2);
+    expect(athlete.freeRuns).toBe(2);
     expect(state.kpiStats.totalSpots).toBe(1);
   });
 
@@ -1078,7 +1081,7 @@ describe("apw-compute CSV aggregation & scoring rules", () => {
     expect(mLow).toBeGreaterThan(mZero);
   });
 
-  it("counts Speed runs, Skill challenges, Style lines, and Foundations proofs in totalClips", () => {
+  it("counts Speed runs, Skill challenges, Free lines, and Foundations proofs in totalClips", () => {
     const speedLiveFeedCsv = [
       "Course,Player,Time,Division,Date",
       "Speed 1,Multi Clip,10.0,M,2025-01-10",
@@ -1087,9 +1090,9 @@ describe("apw-compute CSV aggregation & scoring rules", () => {
       "Challenge,Player,✅ / ❌,Division,Date",
       "Skill 1,Multi Clip,✅,M,2025-01-11",
     ].join("\n");
-    const styleLiveFeedCsv = [
+    const freeLiveFeedCsv = [
       "Date,Player,✅ / ❌,Division,Event,Video proof,City,State,Country",
-      "2025-01-12,Multi Clip,✅,M,Jam 1,https://youtu.be/styleclip01,Boulder,CO,USA",
+      "2025-01-12,Multi Clip,✅,M,Jam 1,https://youtu.be/freeclip001,Boulder,CO,USA",
     ].join("\n");
     const coachesCsv = ["Name,L1,Strength,Speed,L2", "Multi Clip,100%,0%,0%,0%"].join("\n");
     const memberCsv = [
@@ -1103,7 +1106,7 @@ describe("apw-compute CSV aggregation & scoring rules", () => {
       emptyPayloads({
         speedLiveFeedCsv,
         skillLiveFeedCsv,
-        styleLiveFeedCsv,
+        freeLiveFeedCsv,
         coachesCsv,
         memberTabs: [{ name: "Multi Clip", csv: memberCsv }],
       }),
@@ -1877,8 +1880,82 @@ describe("apw-compute CSV aggregation & scoring rules", () => {
     // Empty 0/24 tab for an unknown name must not pollute allAthletes
     expect(state.allAthletes.find((a) => a.name === "Empty Template")).toBeUndefined();
   });
+
+  it("migrates legacy styleRuns/styleLevel/SPD/SKL/STL snapshots cleanly in hydrateSnapshot", () => {
+    const state = computeAPWState(
+      emptyPayloads({
+        freeLiveFeedCsv: [
+          "Date,Player,✅ / ❌,Division,Event,Video proof,City,State,Country",
+          "2026-04-01,Legacy Athlete,✅,F,Spring Jam,https://youtu.be/legacyfree1,Denver,CO,USA",
+        ].join("\n"),
+      }),
+    );
+    const wire = serializeSnapshot(state);
+
+    // Simulate pre-v5 cached snapshot shape with styleRuns/styleLevel, track: "style", and STL/SPD/SKL audits
+    const legacyAthlete = {
+      ...wire.allAthletes[0],
+      styleRuns: 4,
+      styleLevel: 4,
+      runs: wire.allAthletes[0].runs.map((r) => ({ ...r, track: "style" })),
+      audits: wire.allAthletes[0].audits.map((a) => ({ ...a, track: "STL" })),
+    } as unknown as (typeof wire.allAthletes)[number];
+    delete (legacyAthlete as unknown as Record<string, unknown>).freeRuns;
+    delete (legacyAthlete as unknown as Record<string, unknown>).freeLevel;
+
+    const legacyKpi = {
+      ...wire.kpiStats,
+      totalStyleRuns: 4,
+    } as unknown as typeof wire.kpiStats;
+    delete (legacyKpi as unknown as Record<string, unknown>).totalFreeRuns;
+
+    const legacyWire = {
+      ...wire,
+      allAthletes: [legacyAthlete],
+      recentEvents: wire.recentEvents.map((ev) => ({ ...ev, track: "style" as const })),
+      kpiStats: legacyKpi,
+    } as unknown as typeof wire;
+
+    const hydrated = hydrateSnapshot(legacyWire);
+    const migrated = hydrated.players[0];
+    expect(migrated.freeRuns).toBe(4);
+    expect(migrated.freeLevel).toBe(4);
+    expect(migrated.runs[0].track).toBe("free");
+    expect(migrated.audits[0].track).toBe("FRE");
+    expect(hydrated.kpiStats.totalFreeRuns).toBe(4);
+    expect(hydrated.recentEvents[0].track).toBe("free");
+  });
+
+  it("preserves athlete gender and flag when restoring Foundations from previousBySlug without primary run feeds", () => {
+    const memberCsv = [
+      "ColA,Assignment,Done,Video Proof,Date",
+      ...Array.from({ length: 24 }, (_, i) =>
+        `,${i + 1}. Foundations drill ${i + 1},TRUE,https://youtu.be/fndrest${String(i + 1).padStart(4, "0")},2026-03-${String((i % 28) + 1).padStart(2, "0")}`,
+      ),
+    ].join("\n");
+
+    const initial = computeAPWState(
+      emptyPayloads({
+        speedLiveFeedCsv: [
+          "Course,Player,Time,Division,Date,Flag,Video proof",
+          "Boulder Plaza,Clara Vane,13.4,F,2026-03-01,🇫🇷,https://youtu.be/claraspd001",
+        ].join("\n"),
+        memberTabs: [{ name: "Clara Vane", csv: memberCsv }],
+      }),
+    );
+
+    const claraInitial = initial.allAthletes.find((a) => a.slug === "clara-vane")!;
+    expect(claraInitial.gender).toBe("women");
+    expect(claraInitial.flag).toBe("🇫🇷");
+    expect(claraInitial.foundations?.earned).toBe(true);
+
+    // Fallback compute where primary run feeds and memberTabs are omitted: gender & flag must survive intact
+    const prevMap = new Map(initial.allAthletes.map((a) => [a.slug, a]));
+    const fallback = computeAPWState(emptyPayloads({ memberTabs: [] }), prevMap);
+    const claraRestored = fallback.allAthletes.find((a) => a.slug === "clara-vane")!;
+    expect(claraRestored).toBeDefined();
+    expect(claraRestored.gender).toBe("women");
+    expect(claraRestored.flag).toBe("🇫🇷");
+    expect(claraRestored.foundations?.earned).toBe(true);
+  });
 });
-
-
-
-

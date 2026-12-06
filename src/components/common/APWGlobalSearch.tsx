@@ -420,7 +420,7 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({
           key: "jump-players",
           group: "Quick Jump",
           actionLabel: "Players Leaderboard",
-          actionMeta: "Speed, Skill & Style level-ups",
+          actionMeta: "Speed, Skill & Free level-ups",
           actionIcon: Users,
           actionRun: () => {
             handleClose();
@@ -1078,7 +1078,7 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({
                                       {athlete.totalRuns > 0 && (
                                         <span>
                                           {athlete.totalRuns} {athlete.totalRuns === 1 ? "run" : "runs"}
-                                          {foundationsCount > 0 ? ` · ${foundationsCount} fnd` : ""}
+                                          {foundationsCount > 0 ? ` · ${foundationsCount} foundations` : ""}
                                         </span>
                                       )}
                                       {setterTotal > 0 && (

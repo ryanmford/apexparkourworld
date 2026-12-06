@@ -19,7 +19,7 @@ const STATIC_SNAPSHOT_FRESH_MS = 95 * 60 * 1000;
 const ETAG_HINT_STORAGE_KEY = "apw_etag_hint_v1";
 const PREFETCH_HOVER_DEBOUNCE_MS = 130;
 const MAX_CONCURRENT_PREFETCH = 2;
-const ATHLETE_LRU_KEY = "apw_athlete_detail_lru_v1";
+const ATHLETE_LRU_KEY = "apw_athlete_detail_lru_v2";
 const MAX_CACHED_ATHLETES = 40;
 
 const inflightDetails = new Map<string, Promise<Athlete | null>>();
@@ -57,7 +57,7 @@ export function primeInitialSnapshotFetch(): void {
 }
 
 function getAthleteCacheKey(slug: string): string {
-  return `apw_athlete_detail_v1_${slug}`;
+  return `apw_athlete_detail_v2_${slug}`;
 }
 
 async function saveCachedAthleteDetail(slug: string, athlete: Athlete): Promise<void> {
@@ -128,6 +128,7 @@ export async function fetchAthleteDetail(
               Boolean(existingSummary) &&
               ((existingSummary.speedRuns > 0 && payload.athlete.speedRuns === 0) ||
                 (existingSummary.skillRuns > 0 && payload.athlete.skillRuns === 0) ||
+                (existingSummary.freeRuns > 0 && payload.athlete.freeRuns === 0) ||
                 ((existingSummary.setterStats?.totalSets || 0) > 0 &&
                   (!(payload.athlete.setterStats?.totalSets) ||
                     !Array.isArray(payload.athlete.setterCourses) ||
@@ -156,6 +157,7 @@ export async function fetchAthleteDetail(
         Boolean(cached && existingSummary) &&
         ((existingSummary.speedRuns > 0 && (cached?.speedRuns || 0) === 0) ||
           (existingSummary.skillRuns > 0 && (cached?.skillRuns || 0) === 0) ||
+          (existingSummary.freeRuns > 0 && (cached?.freeRuns || 0) === 0) ||
           ((existingSummary.setterStats?.totalSets || 0) > 0 &&
             (!(cached?.setterStats?.totalSets) ||
               !Array.isArray(cached?.setterCourses) ||
@@ -498,6 +500,7 @@ export const useAPWData = (initialProfileSlug?: string | null) => {
             (f) =>
               f === "speedLiveFeed" ||
               f === "skillLiveFeed" ||
+              f === "freeLiveFeed" ||
               f === "styleLiveFeed" ||
               f === "speedCourses" ||
               f === "skillCourses" ||
@@ -508,6 +511,7 @@ export const useAPWData = (initialProfileSlug?: string | null) => {
           const computed = await computeStateWithFallback(rawPayloads, previousAthletes);
           const prevSpeed = prevStore.kpiStats?.totalSpeedRuns || 0;
           const prevSkill = prevStore.kpiStats?.totalSkillRuns || 0;
+          const prevFree = prevStore.kpiStats?.totalFreeRuns || 0;
           const prevSpots = prevStore.spots.length;
           const prevSetters = prevStore.setters.length;
           const isDegradedFallback =
@@ -515,6 +519,7 @@ export const useAPWData = (initialProfileSlug?: string | null) => {
             (computed.kpiStats.totalSpeedRuns === 0 && computed.kpiStats.totalSkillRuns > 0) ||
             (prevSpeed >= 20 && computed.kpiStats.totalSpeedRuns < Math.floor(prevSpeed * 0.5)) ||
             (prevSkill >= 10 && computed.kpiStats.totalSkillRuns < Math.floor(prevSkill * 0.5)) ||
+            (prevFree >= 10 && computed.kpiStats.totalFreeRuns < Math.floor(prevFree * 0.5)) ||
             (prevSpots >= 20 && computed.spots.length < Math.floor(prevSpots * 0.5)) ||
             (prevSetters >= 10 && computed.setters.length < Math.floor(prevSetters * 0.5));
           if (

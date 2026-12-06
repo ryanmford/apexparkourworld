@@ -363,8 +363,8 @@ export const LeaderboardToolbar: React.FC<LeaderboardToolbarProps> = ({
                     ? "All Speed Tiers"
                     : playerSort === "skill"
                       ? "All Skill Tiers"
-                      : playerSort === "style"
-                        ? "All Style Tiers"
+                      : playerSort === "free"
+                        ? "All Free Tiers"
                         : "All Level-Up Tiers"}
                 </option>
                 <option value="foundations">
@@ -447,7 +447,7 @@ export const LeaderboardToolbar: React.FC<LeaderboardToolbarProps> = ({
                   { id: "total", label: "Runs" },
                   { id: "speed", label: "Speed" },
                   { id: "skill", label: "Skill" },
-                  { id: "style", label: "Style" },
+                  { id: "free", label: "Free" },
                 ] as const
               ).map((opt) => (
                 <button
@@ -495,8 +495,8 @@ export const LeaderboardToolbar: React.FC<LeaderboardToolbarProps> = ({
                   [
                     { id: "certs", label: "Certs" },
                     { id: "l1", label: "LVL 1" },
-                    { id: "strength", label: "Str" },
-                    { id: "speed", label: "Spd" },
+                    { id: "strength", label: "Strength" },
+                    { id: "speed", label: "Speed" },
                     { id: "l2", label: "LVL 2" },
                   ] as const
                 ).map((opt) => (

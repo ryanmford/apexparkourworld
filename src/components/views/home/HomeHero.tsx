@@ -48,7 +48,7 @@ export const HomeHero: React.FC<HomeHeroProps> = ({
                 <span className="w-3.5 h-[2px] rounded-full bg-[#a855f7]" />
                 <span className="w-3.5 h-[2px] rounded-full bg-[#f97316]" />
               </span>
-              <span>Speed · Skill · Style · Coaching</span>
+              <span>Speed · Skill · Free · Coaching</span>
             </span>
             {hasGeoStats && kpiStats && (
               <>
@@ -70,7 +70,7 @@ export const HomeHero: React.FC<HomeHeroProps> = ({
 
           <p className="text-base sm:text-[17px] text-zinc-600 dark:text-zinc-400 leading-relaxed max-w-2xl">
             1 verified run = +1 level, no matter how fast you run or how big you jump. Earn your
-            record through reps, consistency, and showing up across Speed, Skill, Style, Foundations,
+            record through reps, consistency, and showing up across Speed, Skill, Free, Foundations,
             Course Setting, and Coaching.
           </p>
 

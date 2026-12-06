@@ -11,7 +11,7 @@ import {
 import type { Athlete, SetterCourseMeta, SetterStats, SpotRecord } from "../../../types";
 
 export type LeaderboardMode = "players" | "setters" | "coaches";
-export type PlayerSortColumn = "speed" | "skill" | "style" | "total";
+export type PlayerSortColumn = "speed" | "skill" | "free" | "total";
 export type SetterSortColumn = "total" | "leads" | "speed" | "skill" | "countries" | "cities";
 export type CoachSortColumn = "certs" | "l1" | "strength" | "speed" | "l2";
 export type DivisionFilter = "all" | "men" | "women";
@@ -136,7 +136,7 @@ export const getSortMetric = (
   if (mode === "players") {
     if (playerSort === "speed") return athlete.speedRuns;
     if (playerSort === "skill") return athlete.skillRuns;
-    if (playerSort === "style") return athlete.styleRuns;
+    if (playerSort === "free") return athlete.freeRuns;
     return athlete.totalRuns;
   }
   if (mode === "setters") {

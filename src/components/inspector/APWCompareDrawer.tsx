@@ -338,8 +338,8 @@ export const APWCompareDrawer: React.FC<APWCompareDrawerProps> = ({
       ? [
           { label: "Speed Level", aVal: athlete.speedLevel, bVal: opponent.speedLevel, isLevel: true },
           { label: "Skill Level", aVal: athlete.skillLevel, bVal: opponent.skillLevel, isLevel: true },
-          ...(athlete.styleLevel > 0 || opponent.styleLevel > 0
-            ? [{ label: "Style Level", aVal: athlete.styleLevel, bVal: opponent.styleLevel, isLevel: true }]
+          ...(athlete.freeLevel > 0 || opponent.freeLevel > 0
+            ? [{ label: "Free Level", aVal: athlete.freeLevel, bVal: opponent.freeLevel, isLevel: true }]
             : []),
           { label: "Total Runs", aVal: athlete.totalRuns, bVal: opponent.totalRuns },
           ...((athlete.foundations?.completedCount || 0) > 0 ||

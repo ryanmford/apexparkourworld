@@ -26,9 +26,9 @@ const PlayerSpotlightCard: React.FC<{
   athlete: Athlete;
   onSelect: () => void;
 }> = ({ athlete, onSelect }) => {
-  const spdCfg = getLevelConfig(athlete.speedLevel);
-  const sklCfg = getLevelConfig(athlete.skillLevel);
-  const stlCfg = getLevelConfig(athlete.styleLevel);
+  const speCfg = getLevelConfig(athlete.speedLevel);
+  const skiCfg = getLevelConfig(athlete.skillLevel);
+  const freCfg = getLevelConfig(athlete.freeLevel);
 
   return (
     <button
@@ -53,21 +53,21 @@ const PlayerSpotlightCard: React.FC<{
         </span>
       </div>
       <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs font-mono tabular-nums text-zinc-600 dark:text-zinc-400">
-        <span className={cn("inline-flex items-center gap-1 font-semibold", spdCfg.textColor)}>
+        <span className={cn("inline-flex items-center gap-1 font-semibold", speCfg.textColor)}>
           <LevelMark level={athlete.speedLevel} size="xs" />
-          <span>Spd {athlete.speedLevel}</span>
+          <span>Speed {athlete.speedLevel}</span>
         </span>
         <span aria-hidden="true">·</span>
-        <span className={cn("inline-flex items-center gap-1 font-semibold", sklCfg.textColor)}>
+        <span className={cn("inline-flex items-center gap-1 font-semibold", skiCfg.textColor)}>
           <LevelMark level={athlete.skillLevel} size="xs" />
-          <span>Skl {athlete.skillLevel}</span>
+          <span>Skill {athlete.skillLevel}</span>
         </span>
-        {athlete.styleLevel > 0 && (
+        {athlete.freeLevel > 0 && (
           <>
             <span aria-hidden="true">·</span>
-            <span className={cn("inline-flex items-center gap-1 font-semibold", stlCfg.textColor)}>
-              <LevelMark level={athlete.styleLevel} size="xs" />
-              <span>Stl {athlete.styleLevel}</span>
+            <span className={cn("inline-flex items-center gap-1 font-semibold", freCfg.textColor)}>
+              <LevelMark level={athlete.freeLevel} size="xs" />
+              <span>Free {athlete.freeLevel}</span>
             </span>
           </>
         )}

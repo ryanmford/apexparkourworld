@@ -21,7 +21,7 @@ const SUBMISSION_CATEGORIES: Array<{
 }> = [
   { id: "speed", label: "Speed" },
   { id: "skill", label: "Skill" },
-  { id: "style", label: "Style" },
+  { id: "free", label: "Free" },
   { id: "foundations", label: "Foundations" },
   { id: "coaching", label: "Coaching" },
 ];
@@ -167,7 +167,7 @@ export const APWSubmitModal: React.FC = () => {
                 Film clear, uncut proof
               </h3>
               <p className="text-xs sm:text-sm text-zinc-600 dark:text-zinc-400 mt-1 leading-relaxed">
-                Show clean start/stop touches for Speed runs, full execution for Skill challenges and Style lines, or complete movement reps for Foundations assignments.
+                Show clean start/stop touches for Speed runs, full execution for Skill runs and Free runs, or complete movement reps for Foundations assignments.
               </p>
             </div>
           </div>

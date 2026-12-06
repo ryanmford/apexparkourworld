@@ -70,6 +70,7 @@ const emptyPayloads = (overrides: Partial<RawAPWPayloads> = {}): RawAPWPayloads 
   skillRankingsMCsv: "",
   skillRankingsFCsv: "",
   skillLiveFeedCsv: "",
+  freeLiveFeedCsv: "",
   coachesCsv: "",
   memberTabs: [],
   ...overrides,
@@ -542,12 +543,12 @@ describe("OG cards, Spot meta & JSON-LD (#13)", () => {
       audits: [],
       speedRuns: 10,
       skillRuns: 5,
-      styleRuns: 0,
+      freeRuns: 0,
       totalRuns: 15,
       level: 15,
       speedLevel: 10,
       skillLevel: 5,
-      styleLevel: 0,
+      freeLevel: 0,
       uniqueCities: 8,
       uniqueCountries: 4,
       cities: [],
@@ -719,12 +720,12 @@ describe("Mapbox static OG backdrops, viewport recovery, Level-Up Planner & H2H 
       audits: [],
       speedRuns: 0,
       skillRuns: 0,
-      styleRuns: 0,
+      freeRuns: 0,
       totalRuns: 0,
       level: 0,
       speedLevel: 0,
       skillLevel: 0,
-      styleLevel: 0,
+      freeLevel: 0,
       uniqueCities: 0,
       uniqueCountries: 0,
       cities: [],
@@ -772,7 +773,7 @@ describe("Mapbox static OG backdrops, viewport recovery, Level-Up Planner & H2H 
       totalRuns: 15,
       runs: [
         { id: "b1", track: "speed", date: "2026-01-02", timestamp: 1, course: "Central Plaza!", location: "Boulder, USA", city: "Boulder", country: "USA" },
-        { id: "b2", track: "style", date: "2026-01-07", timestamp: 2, course: "Paris Flow", location: "Paris, France", city: "Paris", country: "France" },
+        { id: "b2", track: "free", date: "2026-01-07", timestamp: 2, course: "Paris Flow", location: "Paris, France", city: "Paris", country: "France" },
       ],
       setterCourses: [
         { spotId: "s1", track: "speed", name: "Civic Sprint", city: "Boulder", country: "USA", flag: "🇺🇸", dateSet: "2026-01-01", role: "assist", timestamp: 1 },
@@ -957,6 +958,22 @@ describe("Route validation & Skool audit template helpers", () => {
     expect(speedTpl).toContain("Athlete: Jordan");
     expect(speedTpl).toContain("Location: Boulder, USA");
 
+    const skillTpl = buildAuditPostTemplate({
+      category: "skill",
+      athleteName: "Jordan",
+      targetName: "Boulder Tech Rail",
+    });
+    expect(skillTpl).toContain("APW Audit — Skill Run");
+    expect(skillTpl).toContain("Challenge: Boulder Tech Rail");
+
+    const freeTpl = buildAuditPostTemplate({
+      category: "free",
+      athleteName: "Jordan",
+      targetName: "Summer Jam",
+    });
+    expect(freeTpl).toContain("APW Audit — Free Run");
+    expect(freeTpl).toContain("Line / Spot: Summer Jam");
+
     const fndTpl = buildAuditPostTemplate({ category: "foundations" });
     expect(fndTpl).toContain("APW Audit — Foundations (24 Assignments)");
     expect(fndTpl).toContain("Athlete: [Your Name]");
@@ -1080,6 +1097,9 @@ describe("APW-015 sister deep-links, Twemoji OG cards, next-tier target rings & 
       kind: "setter",
     });
     expect(
+      buildSisterAthleteUrl("free", "ryan-ford", { hasRuns: true, theme: "dark" }),
+    ).toBeNull();
+    expect(
       buildSisterAthleteUrl("speed", "coach-only", { hasRuns: false, hasSets: false }),
     ).toBeNull();
   });
@@ -1118,12 +1138,12 @@ describe("APW-015 sister deep-links, Twemoji OG cards, next-tier target rings & 
         flag: "🇺🇸",
         speedRuns: 14,
         skillRuns: 11,
-        styleRuns: 2,
+        freeRuns: 2,
         totalRuns: 27,
         level: 27,
         speedLevel: 14,
         skillLevel: 11,
-        styleLevel: 2,
+        freeLevel: 2,
         uniqueCountries: 3,
         uniqueCities: 5,
         countries: ["USA"],

@@ -17,13 +17,16 @@ import type {
 } from "../types.ts";
 
 export const CONFIG = {
-  SNAPSHOT_KEY: "apw_snapshot_vault_v4",
-  ETAG_KEY: "apw_snapshot_etag_v4",
+  SNAPSHOT_KEY: "apw_snapshot_vault_v5",
+  ETAG_KEY: "apw_snapshot_etag_v5",
   LEGACY_CACHE_KEYS: [
     "apw_snapshot_vault_v2",
     "apw_snapshot_etag_v2",
     "apw_snapshot_vault_v3",
     "apw_snapshot_etag_v3",
+    "apw_snapshot_vault_v4",
+    "apw_snapshot_etag_v4",
+    "apw_athlete_detail_lru_v1",
   ],
   THEME_KEY: "apw_theme_v1",
   REFRESH_INTERVAL_MS: 2 * 60 * 1000,
@@ -35,7 +38,7 @@ export const CONFIG = {
     RANKINGS_M: "595214914",
     RANKINGS_F: "566627843",
     LIVE_FEED: "623600169",
-    STYLE_LIVE_FEED: "31311793",
+    FREE_LIVE_FEED: "31311793",
     COACHES_OVERALL: "655032807",
   },
   LINKS: {
@@ -425,15 +428,15 @@ export const buildSisterSpotUrl = (
 /**
  * Deep-links an APW athlete or setter to their sister profile (`/players/:slug`
  * when they have runs on that track, else `/setters/:slug` when they set courses
- * on that track, else null).
+ * on Speed or Skill, else null).
  */
 export const buildSisterAthleteUrl = (
-  track: "speed" | "skill",
+  track: Track,
   slug: string,
-  opts: { hasRuns: boolean; hasSets: boolean; theme?: ThemeMode },
+  opts: { hasRuns: boolean; hasSets?: boolean; theme?: ThemeMode },
 ): { url: string; kind: "player" | "setter" } | null => {
   const cleanSlug = (slug || "").trim();
-  if (!cleanSlug) return null;
+  if (!cleanSlug || track === "free") return null;
   const base = track === "speed" ? CONFIG.LINKS.SPEED_RUN : CONFIG.LINKS.SKILL_RUN;
   if (opts.hasRuns) {
     return {
@@ -520,7 +523,7 @@ export interface LocationCitySummary {
   tracks: {
     speed: number;
     skill: number;
-    style: number;
+    free: number;
   };
   proofCount: number;
 }
@@ -566,7 +569,7 @@ export const buildAthleteLocations = (
       country: "",
       flag: "",
       runCount: 0,
-      tracks: { speed: 0, skill: 0, style: 0 },
+      tracks: { speed: 0, skill: 0, free: 0 },
       proofCount: 0,
     }));
     return {
@@ -602,6 +605,8 @@ export const buildAthleteLocations = (
     geolocatedRuns += 1;
     const flag = resolveCountryFlag(country, run.flag);
     const validDate = isValidIsoDate(run.date) ? run.date : undefined;
+    const trackKey: Track =
+      run.track === "speed" || run.track === "skill" ? run.track : "free";
 
     if (country) {
       let cEntry = countryMap.get(country);
@@ -633,14 +638,14 @@ export const buildAthleteLocations = (
             runCount: 0,
             firstDate: validDate,
             lastDate: validDate,
-            tracks: { speed: 0, skill: 0, style: 0 },
+            tracks: { speed: 0, skill: 0, free: 0 },
             proofCount: 0,
           };
           cEntry.cityMap.set(city, cityEntry);
         }
         if (!cityEntry.flag && flag) cityEntry.flag = flag;
         cityEntry.runCount += 1;
-        cityEntry.tracks[run.track] += 1;
+        cityEntry.tracks[trackKey] += 1;
         if (run.videoUrl) cityEntry.proofCount += 1;
         if (validDate) {
           if (!cityEntry.firstDate || validDate < cityEntry.firstDate) cityEntry.firstDate = validDate;
@@ -660,14 +665,14 @@ export const buildAthleteLocations = (
           runCount: 0,
           firstDate: validDate,
           lastDate: validDate,
-          tracks: { speed: 0, skill: 0, style: 0 },
+          tracks: { speed: 0, skill: 0, free: 0 },
           proofCount: 0,
         };
         globalCityMap.set(globalKey, gCity);
       }
       if (!gCity.flag && flag) gCity.flag = flag;
       gCity.runCount += 1;
-      gCity.tracks[run.track] += 1;
+      gCity.tracks[trackKey] += 1;
       if (run.videoUrl) gCity.proofCount += 1;
       if (validDate) {
         if (!gCity.firstDate || validDate < gCity.firstDate) gCity.firstDate = validDate;
@@ -797,9 +802,9 @@ export const getAthleteTotalClips = (
 ): number => athlete.totalRuns + getAthleteFoundationsClips(athlete);
 
 export const getAllRounderFloor = (
-  athlete: Pick<Athlete, "speedLevel" | "skillLevel" | "styleLevel">,
+  athlete: Pick<Athlete, "speedLevel" | "skillLevel" | "freeLevel">,
 ): number => {
-  const sorted = [athlete.speedLevel, athlete.skillLevel, athlete.styleLevel].sort(
+  const sorted = [athlete.speedLevel, athlete.skillLevel, athlete.freeLevel].sort(
     (a, b) => b - a,
   );
   return sorted[1] ?? 0;
@@ -972,12 +977,12 @@ export interface LevelUpBadge {
 }
 
 export const getEarnedPlayerLevels = (
-  athlete: Pick<Athlete, "speedLevel" | "skillLevel" | "styleLevel">,
+  athlete: Pick<Athlete, "speedLevel" | "skillLevel" | "freeLevel">,
 ): LevelUpBadge[] => {
   const tracks = [
     { level: athlete.speedLevel, trackLabel: "Speed" },
     { level: athlete.skillLevel, trackLabel: "Skill" },
-    { level: athlete.styleLevel, trackLabel: "Style" },
+    { level: athlete.freeLevel, trackLabel: "Free" },
   ];
   return tracks
     .filter((t) => t.level > 0)
@@ -989,7 +994,7 @@ export const getEarnedPlayerLevels = (
 };
 
 export const getTrackLevelBadge = (
-  athlete: Pick<Athlete, "speedLevel" | "skillLevel" | "styleLevel">,
+  athlete: Pick<Athlete, "speedLevel" | "skillLevel" | "freeLevel">,
   track?: Track,
 ): LevelUpBadge | null => {
   if (!track) return null;
@@ -998,9 +1003,9 @@ export const getTrackLevelBadge = (
       ? athlete.speedLevel
       : track === "skill"
         ? athlete.skillLevel
-        : athlete.styleLevel;
+        : athlete.freeLevel;
   if (level <= 0) return null;
-  const trackLabel = track === "speed" ? "Speed" : track === "skill" ? "Skill" : "Style";
+  const trackLabel = track === "speed" ? "Speed" : track === "skill" ? "Skill" : "Free";
   return {
     level,
     trackLabel,
@@ -1047,14 +1052,14 @@ const COACH_CERT_META: ReadonlyArray<{
     id: "strength",
     label: "Strength",
     shortLabel: "Strength",
-    compactLabel: "Str",
+    compactLabel: "Strength",
     description: "Applied parkour strength & physical preparation.",
   },
   {
     id: "speed",
     label: "Speed",
     shortLabel: "Speed",
-    compactLabel: "Spd",
+    compactLabel: "Speed",
     description: "Speed course programming & locomotion mechanics.",
   },
   {
@@ -1296,11 +1301,11 @@ export const getEventMilestoneLevel = (ev: Pick<TickerEvent, "type" | "milestone
 };
 
 export const getTrackTextColor = (
-  track?: Track | "foundations" | "SPD" | "SKL" | "STL" | "FND",
+  track?: Track | "foundations" | "SPE" | "SKI" | "FRE" | "FND",
 ): string => {
-  if (track === "speed" || track === "SPD") return "text-blue-600 dark:text-blue-400";
-  if (track === "skill" || track === "SKL") return "text-purple-600 dark:text-purple-400";
-  if (track === "style" || track === "STL") return "text-orange-600 dark:text-orange-400";
+  if (track === "speed" || track === "SPE") return "text-blue-600 dark:text-blue-400";
+  if (track === "skill" || track === "SKI") return "text-purple-600 dark:text-purple-400";
+  if (track === "free" || track === "FRE") return "text-orange-600 dark:text-orange-400";
   if (track === "foundations" || track === "FND") return "text-emerald-600 dark:text-emerald-400";
   return "text-zinc-500 dark:text-zinc-400";
 };
@@ -1638,7 +1643,7 @@ export function derivePlayerAndCoachLists(allAthletes: Athlete[]): {
         b.totalRuns - a.totalRuns ||
         b.speedRuns - a.speedRuns ||
         b.skillRuns - a.skillRuns ||
-        b.styleRuns - a.styleRuns,
+        b.freeRuns - a.freeRuns,
     );
 
   const setters = allAthletes
@@ -1868,6 +1873,42 @@ export function hasAthleteClearedSpot(
   );
 }
 
+export function normalizeLegacyAthlete(rawAthlete: Athlete): Athlete {
+  const legacy = rawAthlete as Athlete & { styleRuns?: number; styleLevel?: number };
+  const freeRuns =
+    typeof rawAthlete.freeRuns === "number" ? rawAthlete.freeRuns : legacy.styleRuns || 0;
+  const freeLevel =
+    typeof rawAthlete.freeLevel === "number"
+      ? rawAthlete.freeLevel
+      : legacy.styleLevel ?? calculateLevel(freeRuns);
+  const runs = Array.isArray(rawAthlete.runs)
+    ? rawAthlete.runs.map((r) =>
+        (r.track as string) === "style" ? { ...r, track: "free" as const } : r,
+      )
+    : [];
+  const audits = Array.isArray(rawAthlete.audits)
+    ? rawAthlete.audits.map((aud) => {
+        const rawCode = aud.track as string;
+        const mapped =
+          rawCode === "SPD"
+            ? "SPE"
+            : rawCode === "SKL"
+              ? "SKI"
+              : rawCode === "STL"
+                ? "FRE"
+                : aud.track;
+        return mapped !== aud.track ? { ...aud, track: mapped } : aud;
+      })
+    : [];
+  return {
+    ...rawAthlete,
+    freeRuns,
+    freeLevel,
+    runs,
+    audits,
+  };
+}
+
 export function hydrateSnapshot(
   raw: ComputedAPWState | SerializedAPWSnapshot,
 ): ComputedAPWState {
@@ -1926,9 +1967,10 @@ export function hydrateSnapshot(
   }
 
   const rawAthletes = Array.isArray(raw.allAthletes) ? raw.allAthletes : [];
-  const allAthletes: Athlete[] = rawAthletes.map((a) => {
-    const runs = Array.isArray(a.runs) ? a.runs : [];
-    const audits = Array.isArray(a.audits) ? a.audits : [];
+  const allAthletes: Athlete[] = rawAthletes.map((rawItem) => {
+    const a = normalizeLegacyAthlete(rawItem);
+    const runs = a.runs;
+    const audits = a.audits;
     const setterCourses = Array.isArray(a.setterCourses) ? a.setterCourses : [];
     const detailsLoaded =
       typeof a.detailsLoaded === "boolean" ? a.detailsLoaded : !isDirectory;
@@ -1992,6 +2034,21 @@ export function hydrateSnapshot(
     };
   });
   const { players, setters, coaches } = derivePlayerAndCoachLists(allAthletes);
+  const normalizedEvents: TickerEvent[] = Array.isArray(raw.recentEvents)
+    ? raw.recentEvents.map((ev) =>
+        (ev.track as string) === "style" ? { ...ev, track: "free" as const } : ev,
+      )
+    : [];
+  const legacyKpi = raw.kpiStats as KpiStats & { totalStyleRuns?: number };
+  const normalizedKpi: KpiStats = raw.kpiStats
+    ? {
+        ...raw.kpiStats,
+        totalFreeRuns:
+          typeof raw.kpiStats.totalFreeRuns === "number"
+            ? raw.kpiStats.totalFreeRuns
+            : legacyKpi.totalStyleRuns || 0,
+      }
+    : raw.kpiStats;
   return {
     players,
     setters,
@@ -2001,8 +2058,8 @@ export function hydrateSnapshot(
     unmappedCourses,
     courseIndex,
     courseLabels,
-    recentEvents: Array.isArray(raw.recentEvents) ? raw.recentEvents : [],
-    kpiStats: raw.kpiStats,
+    recentEvents: normalizedEvents,
+    kpiStats: normalizedKpi,
     generatedAt: raw.generatedAt || Date.now(),
   };
 }
@@ -2057,7 +2114,7 @@ export interface HeadToHeadCourseMatrix {
   onlyB: HeadToHeadCourseItem[];
 }
 
-const TRACK_SORT_ORDER: Record<Track, number> = { speed: 0, skill: 1, style: 2 };
+const TRACK_SORT_ORDER: Record<Track, number> = { speed: 0, skill: 1, free: 2 };
 
 export function buildHeadToHeadCourseMatrix(
   athleteA: Athlete,
@@ -2355,8 +2412,8 @@ export function buildPassTargetSummary(
     if (athleteA.skillLevel > 0 || athleteB.skillLevel > 0) {
       metrics.push(makeMetric("skill", "Skill", "run", athleteA.skillLevel, athleteB.skillLevel));
     }
-    if (athleteA.styleLevel > 0 || athleteB.styleLevel > 0) {
-      metrics.push(makeMetric("style", "Style", "run", athleteA.styleLevel, athleteB.styleLevel));
+    if (athleteA.freeLevel > 0 || athleteB.freeLevel > 0) {
+      metrics.push(makeMetric("free", "Free", "run", athleteA.freeLevel, athleteB.freeLevel));
     }
   } else if (athleteA.coaching || athleteB.coaching) {
     metrics.push(
@@ -2398,7 +2455,7 @@ export function scrollIntoViewSmooth(
 export type AuditSubmissionCategory =
   | "speed"
   | "skill"
-  | "style"
+  | "free"
   | "foundations"
   | "coaching";
 
@@ -2439,8 +2496,8 @@ export function buildAuditPostTemplate(input: AuditPostTemplateInput): string {
     input.category === "speed"
       ? "Speed Run"
       : input.category === "skill"
-        ? "Skill Challenge"
-        : "Style Line";
+        ? "Skill Run"
+        : "Free Run";
   const courseField =
     input.category === "speed"
       ? `Course: ${target || "[Course Name]"}`

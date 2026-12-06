@@ -199,7 +199,7 @@ export async function fetchAPWPayloads(
     skillRankingsMRes,
     skillRankingsFRes,
     skillLiveFeedRes,
-    styleLiveFeedRes,
+    freeLiveFeedRes,
     coachesRes,
     discoveredTabs,
   ] = await Promise.all([
@@ -211,7 +211,7 @@ export async function fetchAPWPayloads(
     fetchCsvWithTimeout(exportUrl(CONFIG.SKILL_SHEET_ID, CONFIG.GIDS.RANKINGS_M), coreTimeoutMs, retries, cacheMode),
     fetchCsvWithTimeout(exportUrl(CONFIG.SKILL_SHEET_ID, CONFIG.GIDS.RANKINGS_F), coreTimeoutMs, retries, cacheMode),
     fetchCsvWithTimeout(exportUrl(CONFIG.SKILL_SHEET_ID, CONFIG.GIDS.LIVE_FEED), coreTimeoutMs, retries, cacheMode),
-    fetchCsvWithTimeout(exportUrl(CONFIG.SKILL_SHEET_ID, CONFIG.GIDS.STYLE_LIVE_FEED), coreTimeoutMs, retries, cacheMode),
+    fetchCsvWithTimeout(exportUrl(CONFIG.SKILL_SHEET_ID, CONFIG.GIDS.FREE_LIVE_FEED), coreTimeoutMs, retries, cacheMode),
     fetchCsvWithTimeout(exportUrl(CONFIG.COACHES_SHEET_ID, CONFIG.GIDS.COACHES_OVERALL), coreTimeoutMs, retries, cacheMode),
     cachedMemberTabs || skipMemberTabs
       ? Promise.resolve<DiscoveredTab[]>([])
@@ -227,7 +227,7 @@ export async function fetchAPWPayloads(
   if (!skillRankingsMRes.ok) failedFeeds.push("skillRankingsM");
   if (!skillRankingsFRes.ok) failedFeeds.push("skillRankingsF");
   if (!skillLiveFeedRes.ok) failedFeeds.push("skillLiveFeed");
-  if (!styleLiveFeedRes.ok) failedFeeds.push("styleLiveFeed");
+  if (!freeLiveFeedRes.ok) failedFeeds.push("freeLiveFeed");
   if (!coachesRes.ok) failedFeeds.push("coaches");
 
   const failedMemberTabs: string[] = [];
@@ -310,7 +310,7 @@ export async function fetchAPWPayloads(
     skillRankingsMCsv: skillRankingsMRes.text,
     skillRankingsFCsv: skillRankingsFRes.text,
     skillLiveFeedCsv: skillLiveFeedRes.text,
-    styleLiveFeedCsv: styleLiveFeedRes.text,
+    freeLiveFeedCsv: freeLiveFeedRes.text,
     coachesCsv: coachesRes.text,
     memberTabs,
     failedFeeds,

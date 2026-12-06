@@ -51,6 +51,7 @@ export function validateMinimumFeedIntegrity(
     "skillCourses",
     "speedLiveFeed",
     "skillLiveFeed",
+    "freeLiveFeed",
     "styleLiveFeed",
     "coaches",
   ].filter((feed) => failed.has(feed));
@@ -119,6 +120,8 @@ export interface RawAPWPayloads {
   skillRankingsMCsv: string;
   skillRankingsFCsv: string;
   skillLiveFeedCsv: string;
+  freeLiveFeedCsv?: string;
+  /** @deprecated Legacy alias accepted for backward-compatible test/caller payloads. */
   styleLiveFeedCsv?: string;
   coachesCsv: string;
   memberTabs: Array<{ name: string; csv: string }>;
@@ -594,7 +597,7 @@ export function computeAPWState(
   const skillRankingsMRaw = parseCsvRows(payload.skillRankingsMCsv);
   const skillRankingsFRaw = parseCsvRows(payload.skillRankingsFCsv);
   const skillLiveFeedRaw = parseCsvRows(payload.skillLiveFeedCsv);
-  const styleLiveFeedRaw = parseCsvRows(payload.styleLiveFeedCsv || "");
+  const freeLiveFeedRaw = parseCsvRows(payload.freeLiveFeedCsv ?? payload.styleLiveFeedCsv ?? "");
   const coachesRaw = parseCsvRows(payload.coachesCsv);
 
   const athleteMap = new Map<string, Athlete>();
@@ -655,8 +658,8 @@ export function computeAPWState(
         speedLevel: 0,
         skillRuns: 0,
         skillLevel: 0,
-        styleRuns: 0,
-        styleLevel: 0,
+        freeRuns: 0,
+        freeLevel: 0,
         uniqueCities: 0,
         uniqueCountries: 0,
         cities: [],
@@ -953,7 +956,7 @@ export function computeAPWState(
     }
   };
 
-  const processStyleFeed = (feed: string[][]) => {
+  const processFreeFeed = (feed: string[][]) => {
     const header = findHeaderRow(feed, [["player"], ["✅ / ❌", "status", "completed"]]);
     if (!header) return;
 
@@ -968,7 +971,7 @@ export function computeAPWState(
     const countryCol = header.getCol(["country"]);
     const flagCol = header.getCol(["🏴", "flag"]);
 
-    const seenExactStyleRows = new Set<string>();
+    const seenExactFreeRows = new Set<string>();
 
     for (let i = header.headerIdx + 1; i < feed.length; i++) {
       const row = feed[i];
@@ -1001,26 +1004,26 @@ export function computeAPWState(
           ? `${event} (${city})`
           : event
         : city
-          ? `Style Line — ${city}`
+          ? `Free Run — ${city}`
           : country
-            ? `Style Line — ${country}`
-            : "Style Line";
+            ? `Free Run — ${country}`
+            : "Free Run";
 
-      // Only count explicit Style events/spots toward the global Spots KPI (avoid inflating with generic city fallback labels)
+      // Only count explicit Free Run events/spots toward the global Spots KPI (avoid inflating with generic city fallback labels)
       if (event) {
         const normSpot = normalizeSpotKey(course);
-        if (normSpot) uniqueSpots.add(`style:${normSpot}`);
+        if (normSpot) uniqueSpots.add(`free:${normSpot}`);
       }
 
       const athlete = getOrCreateAthlete(player, division);
       if (athlete) {
-        // Deduplicate exact identical Style feed rows per AGENTS.md rules
+        // Deduplicate exact identical Free Run feed rows per AGENTS.md rules
         if (formattedDate !== "?" || videoUrl) {
-          const exactKey = `${athlete.slug}|style|${course.trim().toLowerCase()}|${formattedDate}|${videoUrl || ""}|${status.toLowerCase()}`;
-          if (seenExactStyleRows.has(exactKey)) {
+          const exactKey = `${athlete.slug}|free|${course.trim().toLowerCase()}|${formattedDate}|${videoUrl || ""}|${status.toLowerCase()}`;
+          if (seenExactFreeRows.has(exactKey)) {
             continue;
           }
-          seenExactStyleRows.add(exactKey);
+          seenExactFreeRows.add(exactKey);
         }
 
         if (resolvedFlag && !athlete.flag) {
@@ -1028,8 +1031,8 @@ export function computeAPWState(
         }
 
         athlete.runs.push({
-          id: `run-style-${i}-${createSlug(course) || i}`,
-          track: "style",
+          id: `run-free-${i}-${createSlug(course) || i}`,
+          track: "free",
           date: formattedDate,
           timestamp: ts,
           course,
@@ -1045,7 +1048,7 @@ export function computeAPWState(
 
   processFeed(speedLiveFeedRaw, "speed");
   processFeed(skillLiveFeedRaw, "skill");
-  processStyleFeed(styleLiveFeedRaw);
+  processFreeFeed(freeLiveFeedRaw);
 
   // Coaches leaderboard
   const parseCoaches = (rows: string[][]) => {
@@ -1125,6 +1128,19 @@ export function computeAPWState(
   // Also restore prior Foundations when a failed member tab was omitted from memberTabs entirely,
   // or when browser fallback skipped member tab discovery (`skipMemberTabs: true`).
   if (previousBySlug) {
+    const divisionFromGender = (gender?: Athlete["gender"]): string =>
+      gender === "women" ? "F" : gender === "men" ? "M" : "";
+
+    const hydratePriorIdentity = (target: Athlete, prev: Athlete) => {
+      if (!target.flag && prev.flag) target.flag = prev.flag;
+      if (!target.homeCountry && prev.homeCountry) target.homeCountry = prev.homeCountry;
+      if (!target.hometown && prev.hometown) target.hometown = prev.hometown;
+      if (!target.instagram && prev.instagram) target.instagram = prev.instagram;
+      for (const c of prev.countries || []) {
+        if (!target.countries.includes(c)) target.countries.push(c);
+      }
+    };
+
     if (!payload.memberTabs || payload.memberTabs.length === 0) {
       for (const prev of previousBySlug.values()) {
         if (!prev.foundations) continue;
@@ -1132,10 +1148,13 @@ export function computeAPWState(
           findCanonicalAthleteName(prev.name) || prev.name.trim().replace(/\s+/g, " ");
         let athlete = athleteMap.get(canonicalName);
         if (!athlete) {
-          athlete = getOrCreateAthlete(canonicalName, prev.flag || "") ?? undefined;
+          athlete = getOrCreateAthlete(canonicalName, divisionFromGender(prev.gender)) ?? undefined;
         }
-        if (athlete && !athlete.foundations) {
-          athlete.foundations = prev.foundations;
+        if (athlete) {
+          hydratePriorIdentity(athlete, prev);
+          if (!athlete.foundations) {
+            athlete.foundations = prev.foundations;
+          }
         }
       }
     } else if ((payload.failedMemberTabs?.length || 0) > 0) {
@@ -1145,10 +1164,11 @@ export function computeAPWState(
         let athlete = athleteMap.get(canonicalName);
         const prev = previousBySlug.get(createSlug(canonicalName));
         if (!athlete && prev?.foundations) {
-          athlete = getOrCreateAthlete(canonicalName, prev.flag || "") ?? undefined;
+          athlete = getOrCreateAthlete(canonicalName, divisionFromGender(prev.gender)) ?? undefined;
         }
-        if (!athlete || athlete.foundations) continue;
-        if (prev?.foundations) {
+        if (!athlete || !prev?.foundations) continue;
+        hydratePriorIdentity(athlete, prev);
+        if (!athlete.foundations) {
           athlete.foundations = prev.foundations;
         }
       }
@@ -1396,37 +1416,37 @@ export function computeAPWState(
 
   let totalSpeedRuns = 0;
   let totalSkillRuns = 0;
-  let totalStyleRuns = 0;
+  let totalFreeRuns = 0;
   let totalFoundationsProofs = 0;
   let totalFoundationsEarned = 0;
   let totalEtherAthletes = 0;
   let totalVideoProofs = 0;
 
   Array.from(athleteMap.values()).forEach((athlete) => {
-    let spdCount = 0;
-    let sklCount = 0;
-    let stlCount = 0;
+    let speCount = 0;
+    let skiCount = 0;
+    let freCount = 0;
     for (let i = 0; i < athlete.runs.length; i++) {
       const t = athlete.runs[i].track;
-      if (t === "speed") spdCount += 1;
-      else if (t === "skill") sklCount += 1;
-      else stlCount += 1;
+      if (t === "speed") speCount += 1;
+      else if (t === "skill") skiCount += 1;
+      else freCount += 1;
     }
-    athlete.speedRuns = spdCount;
-    athlete.speedLevel = calculateLevel(spdCount);
+    athlete.speedRuns = speCount;
+    athlete.speedLevel = calculateLevel(speCount);
 
-    athlete.skillRuns = sklCount;
-    athlete.skillLevel = calculateLevel(sklCount);
+    athlete.skillRuns = skiCount;
+    athlete.skillLevel = calculateLevel(skiCount);
 
-    athlete.styleRuns = stlCount;
-    athlete.styleLevel = calculateLevel(stlCount);
+    athlete.freeRuns = freCount;
+    athlete.freeLevel = calculateLevel(freCount);
 
-    athlete.totalRuns = spdCount + sklCount + stlCount;
+    athlete.totalRuns = speCount + skiCount + freCount;
     athlete.level = calculateLevel(athlete.totalRuns);
 
     totalSpeedRuns += athlete.speedRuns;
     totalSkillRuns += athlete.skillRuns;
-    totalStyleRuns += athlete.styleRuns;
+    totalFreeRuns += athlete.freeRuns;
 
     if (athlete.totalRuns + (athlete.foundations?.completedCount || 0) >= 100) {
       totalEtherAthletes += 1;
@@ -1470,7 +1490,7 @@ export function computeAPWState(
 
     const speedHistory: { name: string; date: string; track: Track; flag?: string; videoUrl?: string }[] = [];
     const skillHistory: { name: string; date: string; track: Track; flag?: string; videoUrl?: string }[] = [];
-    const styleHistory: { name: string; date: string; track: Track; flag?: string; videoUrl?: string }[] = [];
+    const freeHistory: { name: string; date: string; track: Track; flag?: string; videoUrl?: string }[] = [];
     const courseRepeatCounts = new Map<string, number>();
     const audits: AuditMilestone[] = [];
 
@@ -1631,27 +1651,27 @@ export function computeAPWState(
 
       let trackLevelBefore: number;
       let trackLevelAfter: number;
-      let trackAbbr: "SPD" | "SKL" | "STL";
+      let trackAbbr: "SPE" | "SKI" | "FRE";
       let currentHistory: typeof speedHistory;
 
       if (run.track === "speed") {
         trackLevelBefore = speedHistory.length;
         speedHistory.push({ name: run.course, date: formatted, track: "speed", flag: run.flag, videoUrl: run.videoUrl });
         trackLevelAfter = speedHistory.length;
-        trackAbbr = "SPD";
+        trackAbbr = "SPE";
         currentHistory = speedHistory;
       } else if (run.track === "skill") {
         trackLevelBefore = skillHistory.length;
         skillHistory.push({ name: run.course, date: formatted, track: "skill", flag: run.flag, videoUrl: run.videoUrl });
         trackLevelAfter = skillHistory.length;
-        trackAbbr = "SKL";
+        trackAbbr = "SKI";
         currentHistory = skillHistory;
       } else {
-        trackLevelBefore = styleHistory.length;
-        styleHistory.push({ name: run.course, date: formatted, track: "style", flag: run.flag, videoUrl: run.videoUrl });
-        trackLevelAfter = styleHistory.length;
-        trackAbbr = "STL";
-        currentHistory = styleHistory;
+        trackLevelBefore = freeHistory.length;
+        freeHistory.push({ name: run.course, date: formatted, track: "free", flag: run.flag, videoUrl: run.videoUrl });
+        trackLevelAfter = freeHistory.length;
+        trackAbbr = "FRE";
+        currentHistory = freeHistory;
       }
 
       if (trackLevelAfter > trackLevelBefore && (trackLevelAfter === 1 || trackLevelAfter % 10 === 0)) {
@@ -1967,12 +1987,12 @@ export function computeAPWState(
 
   const coachesTrend: TrendPoint[] = [
     { label: "LVL 1", value: coaches.filter((c) => (c.coaching?.l1 || 0) >= 100).length },
-    { label: "STR", value: coaches.filter((c) => (c.coaching?.strength || 0) >= 100).length },
-    { label: "SPD", value: coaches.filter((c) => (c.coaching?.speed || 0) >= 100).length },
+    { label: "Strength", value: coaches.filter((c) => (c.coaching?.strength || 0) >= 100).length },
+    { label: "Speed", value: coaches.filter((c) => (c.coaching?.speed || 0) >= 100).length },
     { label: "LVL 2", value: coaches.filter((c) => (c.coaching?.l2 || 0) >= 100).length },
   ];
 
-  const totalRuns = totalSpeedRuns + totalSkillRuns + totalStyleRuns;
+  const totalRuns = totalSpeedRuns + totalSkillRuns + totalFreeRuns;
   const totalClips = totalRuns + totalFoundationsProofs;
 
   const kpiStats: KpiStats = {
@@ -1983,7 +2003,7 @@ export function computeAPWState(
     totalClips,
     totalSpeedRuns,
     totalSkillRuns,
-    totalStyleRuns,
+    totalFreeRuns,
     totalFoundationsProofs,
     totalCountries: globalCountries.size,
     totalCities: globalCities.size,

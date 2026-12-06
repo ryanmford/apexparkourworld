@@ -22,12 +22,13 @@ export type PromoIcon =
   | "map-pin"
   | "gauge"
   | "zap"
+  | "flame"
   | "trending-up"
   | "dumbbell"
   | "shopping-bag"
   | "compass";
 
-export type PromoAccent = "zinc" | "blue" | "purple" | "emerald" | "amber" | "sky";
+export type PromoAccent = "zinc" | "blue" | "purple" | "orange" | "emerald" | "amber" | "sky";
 
 export interface PromoContext {
   scope: PromoScope;
@@ -317,7 +318,9 @@ export function getEligiblePromos(ctx: PromoContext): ResolvedPromoItem[] {
     // (Speed Run & Skill Run live permanently as identity links in PassportHeader)
     if (scope === "player") {
       if (item.tier !== "free") return false;
-      if (item.id === "speed-run" || item.id === "skill-run") return false;
+      if (item.id === "speed-run" || item.id === "skill-run") {
+        return false;
+      }
       if (item.id === "setter-cert" && isCertifiedSetter) return false;
       return true;
     }

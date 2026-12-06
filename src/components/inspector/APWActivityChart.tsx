@@ -15,7 +15,7 @@ interface MonthBucket {
   label: string;
   speed: number;
   skill: number;
-  style: number;
+  free: number;
   foundations: number;
   total: number;
 }
@@ -56,7 +56,7 @@ export const APWActivityChart: React.FC<APWActivityChartProps> = ({
           label: `${monthShort} ${yearShort}`,
           speed: 0,
           skill: 0,
-          style: 0,
+          free: 0,
           foundations: 0,
           total: 0,
         };
@@ -71,7 +71,7 @@ export const APWActivityChart: React.FC<APWActivityChartProps> = ({
       const b = getOrCreateBucket(ts);
       if (run.track === "speed") b.speed += 1;
       else if (run.track === "skill") b.skill += 1;
-      else b.style += 1;
+      else b.free += 1;
       b.total += 1;
     }
 
@@ -114,7 +114,7 @@ export const APWActivityChart: React.FC<APWActivityChartProps> = ({
           label: `${monthShort} ${yearShort}`,
           speed: 0,
           skill: 0,
-          style: 0,
+          free: 0,
           foundations: 0,
           total: 0,
         });
@@ -142,7 +142,7 @@ export const APWActivityChart: React.FC<APWActivityChartProps> = ({
   const maxTotal = Math.max(...buckets.map((b) => b.total), 1);
   const hasSpeed = buckets.some((b) => b.speed > 0);
   const hasSkill = buckets.some((b) => b.skill > 0);
-  const hasStyle = buckets.some((b) => b.style > 0);
+  const hasFree = buckets.some((b) => b.free > 0);
   const hasFoundations = buckets.some((b) => b.foundations > 0);
   const activeKey = hoveredKey ?? pinnedKey;
   const activeBucket = activeKey ? buckets.find((b) => b.key === activeKey) || null : null;
@@ -177,17 +177,17 @@ export const APWActivityChart: React.FC<APWActivityChartProps> = ({
                   {activeBucket.total} {activeBucket.total === 1 ? "clip" : "clips"}
                 </span>
                 {activeBucket.speed > 0 && (
-                  <span className="text-blue-600 dark:text-blue-400">{activeBucket.speed} Spd</span>
+                  <span className="text-blue-600 dark:text-blue-400">{activeBucket.speed} Speed</span>
                 )}
                 {activeBucket.skill > 0 && (
-                  <span className="text-purple-600 dark:text-purple-400">{activeBucket.skill} Skl</span>
+                  <span className="text-purple-600 dark:text-purple-400">{activeBucket.skill} Skill</span>
                 )}
-                {activeBucket.style > 0 && (
-                  <span className="text-orange-600 dark:text-orange-400">{activeBucket.style} Stl</span>
+                {activeBucket.free > 0 && (
+                  <span className="text-orange-600 dark:text-orange-400">{activeBucket.free} Free</span>
                 )}
                 {activeBucket.foundations > 0 && (
                   <span className="text-emerald-600 dark:text-emerald-400">
-                    {activeBucket.foundations} Fnd
+                    {activeBucket.foundations} Foundations
                   </span>
                 )}
               </div>
@@ -215,10 +215,10 @@ export const APWActivityChart: React.FC<APWActivityChartProps> = ({
                   <span>Skill</span>
                 </span>
               )}
-              {hasStyle && (
+              {hasFree && (
                 <span className="inline-flex items-center gap-1">
                   <span className="w-2 h-2 rounded-[2px] bg-orange-500" aria-hidden="true" />
-                  <span>Style</span>
+                  <span>Free</span>
                 </span>
               )}
               {hasFoundations && (
@@ -243,7 +243,7 @@ export const APWActivityChart: React.FC<APWActivityChartProps> = ({
             b.total > 0 ? Math.max(12, Math.round((b.total / maxTotal) * 100)) : 0;
           const speedShare = b.total > 0 ? (b.speed / b.total) * 100 : 0;
           const skillShare = b.total > 0 ? (b.skill / b.total) * 100 : 0;
-          const styleShare = b.total > 0 ? (b.style / b.total) * 100 : 0;
+          const freeShare = b.total > 0 ? (b.free / b.total) * 100 : 0;
           const foundationsShare = b.total > 0 ? (b.foundations / b.total) * 100 : 0;
           const isActive = activeKey === b.key;
           const prevYear = idx > 0 ? buckets[idx - 1].yearShort : null;
@@ -258,7 +258,7 @@ export const APWActivityChart: React.FC<APWActivityChartProps> = ({
                 if (e.pointerType === "mouse") setHoveredKey(b.key);
               }}
               aria-pressed={pinnedKey === b.key}
-              aria-label={`${b.label}: ${b.total} ${b.total === 1 ? "clip" : "clips"} (${b.speed} Speed, ${b.skill} Skill${b.style ? `, ${b.style} Style` : ""}${b.foundations ? `, ${b.foundations} Foundations` : ""})`}
+              aria-label={`${b.label}: ${b.total} ${b.total === 1 ? "clip" : "clips"} (${b.speed} Speed, ${b.skill} Skill${b.free ? `, ${b.free} Free` : ""}${b.foundations ? `, ${b.foundations} Foundations` : ""})`}
               className={cn(
                 "flex flex-col items-center gap-1 h-full min-w-0 group rounded-lg py-1 px-0.5 sm:px-1 transition-colors duration-100 cursor-pointer",
                 isActive ? "bg-zinc-200/70 dark:bg-white/10" : "bg-transparent",
@@ -292,8 +292,8 @@ export const APWActivityChart: React.FC<APWActivityChartProps> = ({
                         style={{ height: `${foundationsShare}%` }}
                       />
                     )}
-                    {b.style > 0 && (
-                      <div className="w-full bg-orange-500" style={{ height: `${styleShare}%` }} />
+                    {b.free > 0 && (
+                      <div className="w-full bg-orange-500" style={{ height: `${freeShare}%` }} />
                     )}
                     {b.skill > 0 && (
                       <div className="w-full bg-purple-500" style={{ height: `${skillShare}%` }} />

@@ -139,7 +139,7 @@ async function run() {
       routeDir: "home",
       title: getStaticRouteTitle("/home"),
       description:
-        "Track level-up progressions across Speed, Skill, and Style, Foundations video proofs, and Coaching Certifications on the public record.",
+        "Track level-up progressions across Speed, Skill, and Free, Foundations video proofs, and Coaching Certifications on the public record.",
       alt: "APEX PARKOUR WORLD public progression record",
     },
     {

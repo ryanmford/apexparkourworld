@@ -3,6 +3,7 @@ import {
   ArrowUpRight,
   Compass,
   Dumbbell,
+  Flame,
   Gauge,
   MapPin,
   Network,
@@ -44,6 +45,7 @@ const PROMO_ICON_MAP: Record<PromoIcon, React.ReactNode> = {
   "map-pin": <MapPin className="w-4 h-4" aria-hidden="true" />,
   gauge: <Gauge className="w-4 h-4" aria-hidden="true" />,
   zap: <Zap className="w-4 h-4" aria-hidden="true" />,
+  flame: <Flame className="w-4 h-4" aria-hidden="true" />,
   "trending-up": <TrendingUp className="w-4 h-4" aria-hidden="true" />,
   dumbbell: <Dumbbell className="w-4 h-4" aria-hidden="true" />,
   "shopping-bag": <ShoppingBag className="w-4 h-4" aria-hidden="true" />,
@@ -62,6 +64,10 @@ const PROMO_ACCENT_STYLES: Record<PromoAccent, { badge: string; hover: string }>
   purple: {
     badge: "bg-purple-500/12 text-purple-600 dark:bg-purple-500/15 dark:text-purple-400",
     hover: "hover:border-purple-500/40 dark:hover:border-purple-400/35",
+  },
+  orange: {
+    badge: "bg-orange-500/12 text-orange-600 dark:bg-orange-500/15 dark:text-orange-400",
+    hover: "hover:border-orange-500/40 dark:hover:border-orange-400/35",
   },
   emerald: {
     badge: "bg-emerald-500/12 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-400",

@@ -393,7 +393,7 @@ export async function renderAthleteStoryCardBlob(
     const disciplines = [
       { label: "SPEED", dot: "#3b82f6", level: athlete.speedLevel, runs: athlete.speedRuns },
       { label: "SKILL", dot: "#a855f7", level: athlete.skillLevel, runs: athlete.skillRuns },
-      { label: "STYLE", dot: "#f97316", level: athlete.styleLevel, runs: athlete.styleRuns },
+      { label: "FREE", dot: "#f97316", level: athlete.freeLevel, runs: athlete.freeRuns },
     ];
     const rowH = 224;
     const rowGap = 24;

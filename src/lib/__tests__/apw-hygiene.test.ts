@@ -107,7 +107,7 @@ describe("APW source hygiene contracts", () => {
     expect(violations).toEqual([]);
   });
 
-  it("uses standardized 'Apex Movement CO' branding in primary switcher, footer, and hero surfaces", () => {
+  it("uses standardized 'Apex Movement CO' branding and omits unbuilt apexfreerun.com outbound links", () => {
     const targets = [
       path.join(SRC_ROOT, "components/common/APWHeader.tsx"),
       path.join(SRC_ROOT, "components/common/APWFooter.tsx"),
@@ -117,6 +117,29 @@ describe("APW source hygiene contracts", () => {
     for (const file of targets) {
       const content = fs.readFileSync(file, "utf-8");
       if (/\bApex Movement\b(?!\s+CO\b)/i.test(content)) {
+        violations.push(`${path.relative(process.cwd(), file)}: missing CO`);
+      }
+    }
+    for (const file of allSrcFiles) {
+      const content = fs.readFileSync(file, "utf-8");
+      if (/apexfreerun\.com/i.test(content)) {
+        violations.push(`${path.relative(process.cwd(), file)}: premature apexfreerun.com link`);
+      }
+    }
+    expect(violations).toEqual([]);
+  });
+
+  it("eliminates legacy SPD/SKL/STL/Spd/Skl/Stl discipline abbreviations across UI, meta, OG, and story cards", () => {
+    const targets = [
+      ...componentFiles,
+      path.join(SRC_ROOT, "lib/apw-meta.ts"),
+      path.join(SRC_ROOT, "lib/apw-og.ts"),
+      path.join(SRC_ROOT, "lib/apw-story-card.ts"),
+    ];
+    const violations: string[] = [];
+    for (const file of targets) {
+      const content = fs.readFileSync(file, "utf-8");
+      if (/\b(SPD|SKL|STL|Spd|Skl|Stl)\b/.test(content)) {
         violations.push(path.relative(process.cwd(), file));
       }
     }
@@ -286,8 +309,8 @@ describe("rankSearchMatch & special-Latin diacritic parity", () => {
         speedLevel: 0,
         skillRuns: 0,
         skillLevel: 0,
-        styleRuns: 0,
-        styleLevel: 0,
+        freeRuns: 0,
+        freeLevel: 0,
         uniqueCountries: 1,
         uniqueCities: 1,
         countries: ["USA"],

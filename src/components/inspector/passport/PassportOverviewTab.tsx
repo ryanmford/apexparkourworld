@@ -64,7 +64,7 @@ export const PassportOverviewTab: React.FC<PassportOverviewTabProps> = ({
   }> = [
     { id: "speed", label: "Speed", level: athlete.speedLevel, target: getNextLevelTarget(athlete.speedLevel) },
     { id: "skill", label: "Skill", level: athlete.skillLevel, target: getNextLevelTarget(athlete.skillLevel) },
-    { id: "style", label: "Style", level: athlete.styleLevel, target: getNextLevelTarget(athlete.styleLevel) },
+    { id: "free", label: "Free", level: athlete.freeLevel, target: getNextLevelTarget(athlete.freeLevel) },
   ];
 
   return (
@@ -117,7 +117,7 @@ export const PassportOverviewTab: React.FC<PassportOverviewTabProps> = ({
             {hasRuns && (
               <>
                 {trackProgress.map(({ id, label, level, target }) => {
-                  const isUnstartedStyle = id === "style" && level === 0;
+                  const isUnstartedFree = id === "free" && level === 0;
                   const canInspect = level > 0 && Boolean(onInspectTrack);
                   const rowContent = (
                     <>
@@ -179,7 +179,7 @@ export const PassportOverviewTab: React.FC<PassportOverviewTabProps> = ({
                     );
                   }
 
-                  if (isUnstartedStyle) {
+                  if (isUnstartedFree) {
                     return (
                       <div key={id} className="space-y-1.5">
                         <div className="flex items-center justify-between text-xs gap-2">
@@ -195,14 +195,14 @@ export const PassportOverviewTab: React.FC<PassportOverviewTabProps> = ({
                               type="button"
                               onClick={() =>
                                 openSubmitModal({
-                                  category: "style",
+                                  category: "free",
                                   athleteName: isPinned ? athlete.name : undefined,
                                 })
                               }
                               className="inline-flex items-center gap-1 min-h-[44px] -my-2.5 px-2 -mr-2 rounded-lg text-xs font-semibold text-orange-600 dark:text-orange-400 hover:bg-orange-500/10 transition-colors cursor-pointer"
                             >
                               <Plus className="w-3 h-3" aria-hidden="true" />
-                              <span>Verify Style clip</span>
+                              <span>Verify Free clip</span>
                             </button>
                           ) : (
                             <span className="font-mono tabular-nums text-zinc-500 dark:text-zinc-400">
@@ -241,9 +241,9 @@ export const PassportOverviewTab: React.FC<PassportOverviewTabProps> = ({
                     </span>
                   </div>
                   <div className="text-[11px] font-mono tabular-nums text-zinc-500 dark:text-zinc-400 pl-5">
-                    <span className="text-blue-600 dark:text-blue-400">Spd {setterStats.speedSets}</span>
+                    <span className="text-blue-600 dark:text-blue-400">Speed {setterStats.speedSets}</span>
                     {" · "}
-                    <span className="text-purple-600 dark:text-purple-400">Skl {setterStats.skillSets}</span>
+                    <span className="text-purple-600 dark:text-purple-400">Skill {setterStats.skillSets}</span>
                     {" · "}
                     {setterStats.leadSets} lead
                     {setterStats.assistSets > 0 ? ` · ${setterStats.assistSets} assist` : ""}

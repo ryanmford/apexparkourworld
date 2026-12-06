@@ -52,7 +52,7 @@ const TRACK_LABELS: Record<ClipTrackFilter, string> = {
   all: "All",
   speed: "Speed",
   skill: "Skill",
-  style: "Style",
+  free: "Free",
   foundations: "Foundations",
 };
 
@@ -78,7 +78,7 @@ export const PassportRunsTab: React.FC<PassportRunsTabProps> = ({
   const activeClipTracks: ClipTrack[] = [
     ...(athlete.speedRuns > 0 ? (["speed"] as const) : []),
     ...(athlete.skillRuns > 0 ? (["skill"] as const) : []),
-    ...(athlete.styleRuns > 0 ? (["style"] as const) : []),
+    ...(athlete.freeRuns > 0 ? (["free"] as const) : []),
     ...(foundationsClipsCount > 0 ? (["foundations"] as const) : []),
   ];
 

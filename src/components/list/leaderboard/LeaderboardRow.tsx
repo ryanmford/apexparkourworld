@@ -101,7 +101,7 @@ export const LeaderboardRow: React.FC<LeaderboardRowProps> = React.memo(
           ? athlete.speedRuns
           : playerSort === "skill"
             ? athlete.skillRuns
-            : athlete.styleRuns
+            : athlete.freeRuns
         : mode === "setters"
           ? setterSort === "leads"
             ? displayedLeadSets
@@ -124,12 +124,12 @@ export const LeaderboardRow: React.FC<LeaderboardRowProps> = React.memo(
         ? "lead"
         : setterSort === "speed"
           ? setterRoleFilter === "lead"
-            ? "spd lead"
-            : "spd"
+            ? "speed lead"
+            : "speed"
           : setterSort === "skill"
             ? setterRoleFilter === "lead"
-              ? "skl lead"
-              : "skl"
+              ? "skill lead"
+              : "skill"
             : setterSort === "countries"
               ? singleTrackValue === 1
                 ? "country"
@@ -244,22 +244,22 @@ export const LeaderboardRow: React.FC<LeaderboardRowProps> = React.memo(
               <div className="flex flex-wrap items-center gap-1.5 pl-8 min-h-[24px]">
                 {mode === "players" ? (
                   <>
-                    <MobileStatChip label="Spd" value={athlete.speedRuns} />
-                    <MobileStatChip label="Skl" value={athlete.skillRuns} />
-                    {athlete.styleRuns > 0 && (
-                      <MobileStatChip label="Stl" value={athlete.styleRuns} />
+                    <MobileStatChip label="Speed" value={athlete.speedRuns} />
+                    <MobileStatChip label="Skill" value={athlete.skillRuns} />
+                    {athlete.freeRuns > 0 && (
+                      <MobileStatChip label="Free" value={athlete.freeRuns} />
                     )}
                   </>
                 ) : mode === "setters" && setter ? (
                   <div className="flex items-center flex-wrap gap-x-2 gap-y-0.5 text-[11px] font-mono tabular-nums text-zinc-600 dark:text-zinc-400">
                     <span className="text-blue-600 dark:text-blue-400 font-semibold">
-                      Spd {displayedSpeedSets}
+                      Speed {displayedSpeedSets}
                     </span>
                     <span aria-hidden="true" className="text-zinc-300 dark:text-zinc-700">
                       ·
                     </span>
                     <span className="text-purple-600 dark:text-purple-400 font-semibold">
-                      Skl {displayedSkillSets}
+                      Skill {displayedSkillSets}
                     </span>
                     <span aria-hidden="true" className="text-zinc-300 dark:text-zinc-700">
                       ·
@@ -366,7 +366,7 @@ export const LeaderboardRow: React.FC<LeaderboardRowProps> = React.memo(
                   <StatCircle value={athlete.skillRuns} />
                 </div>
                 <div className="flex justify-center">
-                  <StatCircle value={athlete.styleRuns} />
+                  <StatCircle value={athlete.freeRuns} />
                 </div>
                 <div
                   className={cn(

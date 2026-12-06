@@ -168,19 +168,19 @@ export const HOFView: React.FC<HOFViewProps> = ({ onSelectAthlete }) => {
           athlete,
           rankKey: totalClips,
           metric: `${totalClips}`,
-          detail: `Spd ${athlete.speedRuns} · Skl ${athlete.skillRuns}${athlete.styleRuns > 0 ? ` · Stl ${athlete.styleRuns}` : ""}${fndClips > 0 ? ` · Fnd ${fndClips}` : ""}`,
+          detail: `Speed ${athlete.speedRuns} · Skill ${athlete.skillRuns}${athlete.freeRuns > 0 ? ` · Free ${athlete.freeRuns}` : ""}${fndClips > 0 ? ` · Foundations ${fndClips}` : ""}`,
         };
       });
 
-    // Balanced multi-discipline mastery: highest level reached across at least 2 categories (Speed, Skill, Style)
+    // Balanced multi-discipline mastery: highest level reached across at least 2 categories (Speed, Skill, Free)
     const mostComplete = [...players]
       .filter((p) => getAllRounderFloor(p) > 0)
       .sort((a, b) => {
         const floorDiff = getAllRounderFloor(b) - getAllRounderFloor(a);
         if (floorDiff !== 0) return floorDiff;
         const thirdDiff =
-          Math.min(b.speedLevel, b.skillLevel, b.styleLevel) -
-          Math.min(a.speedLevel, a.skillLevel, a.styleLevel);
+          Math.min(b.speedLevel, b.skillLevel, b.freeLevel) -
+          Math.min(a.speedLevel, a.skillLevel, a.freeLevel);
         if (thirdDiff !== 0) return thirdDiff;
         return b.totalRuns - a.totalRuns;
       })
@@ -189,9 +189,9 @@ export const HOFView: React.FC<HOFViewProps> = ({ onSelectAthlete }) => {
         const floorLevel = getAllRounderFloor(athlete);
         const cfg = getLevelConfig(floorLevel);
         const activeTracks = [
-          athlete.speedRuns > 0 ? `Spd ${athlete.speedRuns}` : null,
-          athlete.skillRuns > 0 ? `Skl ${athlete.skillRuns}` : null,
-          athlete.styleRuns > 0 ? `Stl ${athlete.styleRuns}` : null,
+          athlete.speedRuns > 0 ? `Speed ${athlete.speedRuns}` : null,
+          athlete.skillRuns > 0 ? `Skill ${athlete.skillRuns}` : null,
+          athlete.freeRuns > 0 ? `Free ${athlete.freeRuns}` : null,
         ].filter(Boolean);
         return {
           athlete,
@@ -235,7 +235,7 @@ export const HOFView: React.FC<HOFViewProps> = ({ onSelectAthlete }) => {
           rankKey: `${s.totalSets}:${s.leadSets}`,
           metric: `${s.totalSets} ${s.totalSets === 1 ? "set" : "sets"}`,
           metricColor: "text-zinc-950 dark:text-white",
-          detail: `Spd ${s.speedSets} · Skl ${s.skillSets} · ${s.leadSets} lead${s.assistSets > 0 ? ` · ${s.assistSets} assist` : ""}${s.uniqueCities > 0 ? ` · ${s.uniqueCities} ${s.uniqueCities === 1 ? "city" : "cities"}` : ""}`,
+          detail: `Speed ${s.speedSets} · Skill ${s.skillSets} · ${s.leadSets} lead${s.assistSets > 0 ? ` · ${s.assistSets} assist` : ""}${s.uniqueCities > 0 ? ` · ${s.uniqueCities} ${s.uniqueCities === 1 ? "city" : "cities"}` : ""}`,
         };
       });
 
@@ -302,18 +302,18 @@ export const HOFView: React.FC<HOFViewProps> = ({ onSelectAthlete }) => {
         (a, b) =>
           getAthleteTotalClips(b) - getAthleteTotalClips(a) ||
           b.totalRuns - a.totalRuns ||
-          Math.max(b.speedLevel, b.skillLevel, b.styleLevel) -
-            Math.max(a.speedLevel, a.skillLevel, a.styleLevel),
+          Math.max(b.speedLevel, b.skillLevel, b.freeLevel) -
+            Math.max(a.speedLevel, a.skillLevel, a.freeLevel),
       )
       .map((athlete) => {
         const totalClips = getAthleteTotalClips(athlete);
         const fndClips = getAthleteFoundationsClips(athlete);
         const cfg = getLevelConfig(totalClips);
         const activeTracks = [
-          athlete.speedLevel > 0 ? `Spd ${athlete.speedLevel}` : null,
-          athlete.skillLevel > 0 ? `Skl ${athlete.skillLevel}` : null,
-          athlete.styleLevel > 0 ? `Stl ${athlete.styleLevel}` : null,
-          fndClips > 0 ? `Fnd ${fndClips}` : null,
+          athlete.speedLevel > 0 ? `Speed ${athlete.speedLevel}` : null,
+          athlete.skillLevel > 0 ? `Skill ${athlete.skillLevel}` : null,
+          athlete.freeLevel > 0 ? `Free ${athlete.freeLevel}` : null,
+          fndClips > 0 ? `Foundations ${fndClips}` : null,
         ].filter(Boolean);
         return {
           athlete,
@@ -362,7 +362,7 @@ export const HOFView: React.FC<HOFViewProps> = ({ onSelectAthlete }) => {
             {
               id: "ether",
               title: "Ether Tier (100+)",
-              subtitle: "Unranked milestone club for athletes with 100+ verified clips across Speed, Skill, Style, and Foundations.",
+              subtitle: "Unranked milestone club for athletes with 100+ verified clips across Speed, Skill, Free, and Foundations.",
               isEther: true,
               iconColor: "text-sky-500",
               section: "players" as const,
@@ -380,7 +380,7 @@ export const HOFView: React.FC<HOFViewProps> = ({ onSelectAthlete }) => {
               subtitle:
                 activeWindow === "30d"
                   ? "Verified clips logged in the last 30 days — a fresh slate anyone can climb."
-                  : `Verified clips logged in ${currentUtcYear} across Speed, Skill, Style, and Foundations.`,
+                  : `Verified clips logged in ${currentUtcYear} across Speed, Skill, Free, and Foundations.`,
               icon: Flame,
               iconColor: "text-orange-500/90 dark:text-orange-400/90",
               section: "auto" as const,
@@ -408,7 +408,7 @@ export const HOFView: React.FC<HOFViewProps> = ({ onSelectAthlete }) => {
             {
               id: "complete",
               title: "Most Well-Rounded",
-              subtitle: "Highest balanced level across at least two categories (Speed, Skill, Style).",
+              subtitle: "Highest balanced level across at least two categories (Speed, Skill, Free).",
               icon: Layers,
               iconColor: "text-zinc-400 dark:text-zinc-500",
               section: "players" as const,
@@ -420,7 +420,7 @@ export const HOFView: React.FC<HOFViewProps> = ({ onSelectAthlete }) => {
       {
         id: "volume",
         title: "Most Clips",
-        subtitle: "Combined verified clips across Speed, Skill, Style, and Foundations.",
+        subtitle: "Combined verified clips across Speed, Skill, Free, and Foundations.",
         icon: Trophy,
         iconColor: "text-zinc-400 dark:text-zinc-500",
         section: "auto",
@@ -466,7 +466,7 @@ export const HOFView: React.FC<HOFViewProps> = ({ onSelectAthlete }) => {
             {
               id: "proofs",
               title: "Most Video Proofs",
-              subtitle: "Publicly linked video clips across Speed, Skill, Style, and Foundations.",
+              subtitle: "Publicly linked video clips across Speed, Skill, Free, and Foundations.",
               icon: Video,
               iconColor: "text-zinc-400 dark:text-zinc-500",
               section: "auto" as const,
@@ -497,7 +497,7 @@ export const HOFView: React.FC<HOFViewProps> = ({ onSelectAthlete }) => {
           Hall of Fame
         </h1>
         <p className="text-sm sm:text-base text-zinc-600 dark:text-zinc-400">
-          Cross-discipline progression records across Speed, Skill, Style, Course Setters, Coaching, video proofs, and global travel.
+          Cross-discipline progression records across Speed, Skill, Free, Course Setters, Coaching, video proofs, and global travel.
         </p>
       </div>
 

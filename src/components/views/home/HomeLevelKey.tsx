@@ -60,7 +60,7 @@ export const HomeLevelKey: React.FC<HomeLevelKeyProps> = ({
             Level-Up System (0–100+)
           </h2>
           <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-0.5">
-            12 level-up tiers across Speed, Skill, and Style · 1 verified run = +1 level.
+            12 level-up tiers across Speed, Skill, and Free · 1 verified run = +1 level.
           </p>
           {!showKey && (
             <div className="flex items-center gap-1.5 mt-2 overflow-hidden" aria-hidden="true">

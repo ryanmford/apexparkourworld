@@ -49,7 +49,7 @@ const CRITICAL_CORE_FEEDS = new Set([
   "skillCourses",
   "speedLiveFeed",
   "skillLiveFeed",
-  "styleLiveFeed",
+  "freeLiveFeed",
   "coaches",
 ]);
 
@@ -62,7 +62,7 @@ const CORE_FEED_FIELDS = [
   ["skillRankingsM", "skillRankingsMCsv"],
   ["skillRankingsF", "skillRankingsFCsv"],
   ["skillLiveFeed", "skillLiveFeedCsv"],
-  ["styleLiveFeed", "styleLiveFeedCsv"],
+  ["freeLiveFeed", "freeLiveFeedCsv"],
   ["coaches", "coachesCsv"],
 ] as const;
 
@@ -332,7 +332,7 @@ function hashRawPayloads(payload: Awaited<ReturnType<typeof fetchAPWPayloads>>):
   hash.update("\0");
   hash.update(payload.skillLiveFeedCsv);
   hash.update("\0");
-  hash.update(payload.styleLiveFeedCsv || "");
+  hash.update(payload.freeLiveFeedCsv ?? payload.styleLiveFeedCsv ?? "");
   hash.update("\0");
   hash.update(payload.coachesCsv);
   for (const tab of payload.memberTabs) {
@@ -434,6 +434,8 @@ async function buildFreshSnapshot(forceMemberRefresh = false): Promise<SnapshotC
     const nextSpeed = data.kpiStats.totalSpeedRuns;
     const prevSkill = snapshotCache.data.kpiStats.totalSkillRuns;
     const nextSkill = data.kpiStats.totalSkillRuns;
+    const prevFree = snapshotCache.data.kpiStats.totalFreeRuns;
+    const nextFree = data.kpiStats.totalFreeRuns;
     const prevCoaches = snapshotCache.data.coaches.length;
     const nextCoaches = data.coaches.length;
     const prevSpots = snapshotCache.data.spots.length;
@@ -448,6 +450,7 @@ async function buildFreshSnapshot(forceMemberRefresh = false): Promise<SnapshotC
       (prevRuns >= 20 && nextRuns < Math.floor(prevRuns * 0.5)) ||
       (prevSpeed >= 20 && nextSpeed < Math.floor(prevSpeed * 0.5)) ||
       (prevSkill >= 10 && nextSkill < Math.floor(prevSkill * 0.5)) ||
+      (prevFree >= 10 && nextFree < Math.floor(prevFree * 0.5)) ||
       (prevCoaches >= 5 && nextCoaches < Math.floor(prevCoaches * 0.5)) ||
       (prevSpots >= 20 && nextSpots < Math.floor(prevSpots * 0.5)) ||
       (prevSetters >= 10 && nextSetters < Math.floor(prevSetters * 0.5));
@@ -469,6 +472,9 @@ async function buildFreshSnapshot(forceMemberRefresh = false): Promise<SnapshotC
       if (prevSkill >= 10 && nextSkill < Math.floor(prevSkill * 0.5)) {
         reasons.push(`skill:${nextSkill}/${prevSkill}`);
       }
+      if (prevFree >= 10 && nextFree < Math.floor(prevFree * 0.5)) {
+        reasons.push(`free:${nextFree}/${prevFree}`);
+      }
       if (prevCoaches >= 5 && nextCoaches < Math.floor(prevCoaches * 0.5)) {
         reasons.push(`coaches:${nextCoaches}/${prevCoaches}`);
       }
@@ -480,7 +486,7 @@ async function buildFreshSnapshot(forceMemberRefresh = false): Promise<SnapshotC
       }
       lastDegradedReason = reasons.join("; ") || "threshold_drop";
       console.warn(
-        `Retaining previous healthy snapshot (${prevCount} athletes, ${prevRuns} runs, ${prevSpeed} speed, ${prevSkill} skill, ${prevCoaches} coaches, ${prevSpots} spots, ${prevSetters} setters); discarded degraded fetch (${nextCount} athletes, ${nextRuns} runs, ${nextSpeed} speed, ${nextSkill} skill, ${nextCoaches} coaches, ${nextSpots} spots, ${nextSetters} setters, failed: ${failedCritical.join(",") || "none"}).`,
+        `Retaining previous healthy snapshot (${prevCount} athletes, ${prevRuns} runs, ${prevSpeed} speed, ${prevSkill} skill, ${prevFree} free, ${prevCoaches} coaches, ${prevSpots} spots, ${prevSetters} setters); discarded degraded fetch (${nextCount} athletes, ${nextRuns} runs, ${nextSpeed} speed, ${nextSkill} skill, ${nextFree} free, ${nextCoaches} coaches, ${nextSpots} spots, ${nextSetters} setters, failed: ${failedCritical.join(",") || "none"}).`,
       );
       snapshotCache = {
         ...snapshotCache,
@@ -758,7 +764,7 @@ function getDynamicMeta(
   const defaultMeta: DynamicMeta = {
     title: getStaticRouteTitle(cleanPath),
     description:
-      "Track level-up progressions across Speed, Skill, and Style, Foundations video proofs, and Coaching Certifications on the public record.",
+      "Track level-up progressions across Speed, Skill, and Free, Foundations video proofs, and Coaching Certifications on the public record.",
     imagePath: "/api/og.png",
     imageAlt: "APEX PARKOUR WORLD public progression record",
     canonicalPath: cleanPath === "/home" ? "/" : cleanPath,

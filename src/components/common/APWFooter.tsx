@@ -28,7 +28,7 @@ export const APWFooter: React.FC = () => {
             APEX PARKOUR WORLD is an open-source, permissionless progression ledger for parkour players and coaches worldwide.
           </p>
           <p>
-            It unifies speed runs, skill challenges, style lines, foundations, and coaching certifications on 1 transparent, public record.
+            It unifies speed runs, skill runs, free runs, foundations, and coaching certifications on 1 transparent, public record.
           </p>
           <p>Everybody owns the map. Anyone can start at any time.</p>
         </div>

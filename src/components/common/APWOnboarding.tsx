@@ -28,7 +28,7 @@ const STEPS: Array<{
     icon: Shield,
     iconColor: "text-zinc-900 dark:text-white",
     title: "Level-Up System (0–100+)",
-    body: "With your foundation in place, branch into Speed, Skill, and Style independently. Every verified run adds +1 level—regardless of speed or difficulty—across 12 level-up tiers from White (1–9) to Ether (100+).",
+    body: "With your foundation in place, branch into Speed, Skill, and Free independently. Every verified run adds +1 level—regardless of speed or difficulty—across 12 level-up tiers from White (1–9) to Ether (100+).",
     showLevels: true,
   },
   {

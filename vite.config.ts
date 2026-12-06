@@ -62,7 +62,7 @@ export default defineConfig(({ mode }) => {
           name: 'APEX PARKOUR WORLD',
           short_name: 'APW',
           description:
-            'Track level-up progressions across Speed, Skill, and Style, Foundations video proofs, and Coaching Certifications on the public record.',
+            'Track level-up progressions across Speed, Skill, and Free, Foundations video proofs, and Coaching Certifications on the public record.',
           theme_color: '#030303',
           background_color: '#030303',
           display: 'standalone',

@@ -4,7 +4,7 @@ This file (`AGENTS.md`) serves as permanent memory for APEX PARKOUR WORLD (APW) 
 
 ## Core Directive
 * **Guide, Don't Override:** Follow these rules for new development and copy. Preserve existing working architecture unless explicitly instructed otherwise.
-* **Shared Ecosystem, Distinct Gameplay:** APW shares visual DNA with sister apps **Apex Movement CO** (`apexmovement.co`), **Apex Speed Run** (`apexspeedrun.com`), and **Apex Skill Run** (`apexskillrun.com`) while owning its own lane: the unified career progression ledger for Players, Setters, and Coaches across all disciplines.
+* **Shared Ecosystem, Distinct Gameplay:** APW shares visual DNA with live sister apps **Apex Movement CO** (`apexmovement.co`), **Apex Speed Run** (`apexspeedrun.com`), and **Apex Skill Run** (`apexskillrun.com`) (with **Apex Free Run** planned for the future — do not link out to `apexfreerun.com` in nav/switchers/footers until launched) while owning its own lane: the unified career progression ledger for Players, Setters, and Coaches across all three open-world parkour formats (Speed Run, Skill Run, Free Run).
 
 ## Brand Voice & Copywriting
 * **Brand Name:** Always spell as **APEX PARKOUR WORLD**, Apex Parkour World, or APW.
@@ -17,16 +17,16 @@ This file (`AGENTS.md`) serves as permanent memory for APEX PARKOUR WORLD (APW) 
 ## Game Logic & Progression Rules
 All data aggregation and math live in `src/lib/apw-compute.ts` and `src/lib/apw-utils.ts`. Never invent ad-hoc calculations in UI components.
 
-* **Player Level-Up Progression (`0` to `100+`):** Players level up independently in **Speed**, **Skill**, and **Style** based on verified completed runs/challenges (`1 run = +1 level`). Exact duplicate rows (same track, course, date, and video proof) are deduplicated; repeat PRs on a Speed/Skill course are preserved and badged (`PR #2`, etc.) in the Run Log.
+* **Player Level-Up Progression (`0` to `100+`):** Players level up independently in **Speed**, **Skill**, and **Free** based on verified completed runs/challenges (`1 run = +1 level`). Spell out short discipline and track labels (`Speed`, `Skill`, `Free`, `Strength`, `Foundations`) in UI surfaces; where 3-letter audit track codes are required (`AuditMilestone["track"]`), use `SPE`, `SKI`, and `FRE`. Exact duplicate rows (same track, course, date, and video proof) are deduplicated; repeat PRs on a Speed/Skill course are preserved and badged (`PR #2`, etc.) in the Run Log.
   * `0`: Zero | `1–9`: White | `10–19`: Yellow | `20–29`: Orange | `30–39`: Red | `40–49`: Green | `50–59`: Blue | `60–69`: Purple | `70–79`: Brown | `80–89`: Black | `90–99`: Onyx | `100+`: Ether.
-* **Default Player Ranking:** Players default to sorting by `totalRuns` descending (`speed + skill + style`), with `speedRuns`, `skillRuns`, and `styleRuns` as discipline sorts.
+* **Default Player Ranking:** Players default to sorting by `totalRuns` descending (`speed + skill + free`), with `speedRuns`, `skillRuns`, and `freeRuns` as discipline sorts.
 * **Foundations Badge:** Earned by completing all 24 beginner curriculum training assignments with verified video proof links (`completed === checked && Boolean(videoUrl)`).
 * **Coaching Certifications (`0–400 pts`):** Coaches level up across four independent certification tracks (`L1`, `Strength`, `Speed`, `L2`), each scored `0–100%` (summed to `total` out of 400). Track certification counts reflect fully certified (`>= 100%`) coaches.
 * **Milestone Audits:** Automatically generated on run `#1` and every `10th` run per track (`1, 10, 20, 30...`), ordered chronologically. Never hardcode specific athlete names as verified; reflect real recorded dates and video proof status.
 
 ## Design, Dual-Theme & Mobile Ergonomics
 * **Dual-Theme Discipline (`"dark" | "light"`):** Support both Dark (`#030303` canvas, `#09090b` surfaces, white text, `border-white/10`) and Light (`#fafafa` canvas, `#ffffff` elevated surfaces, zinc-900 text, `border-black/10`) via `useAppStore` and Tailwind v4 `@custom-variant dark`.
-* **Tri-App Accent System:** Keep APW primary chrome monochrome Obsidian/Platinum (`bg-zinc-950 text-white dark:bg-white dark:text-zinc-950`) so discipline and level-up tier colors own the palette. Reserve Electric Blue (`#3b82f6`) for **Speed** / Apex Speed Run, Electric Violet (`#a855f7`) for **Skill** / Apex Skill Run, Orange (`#f97316`) for **Style**, Emerald for **Foundations**, and Sky for **Coaching**.
+* **Tri-App Accent System:** Keep APW primary chrome monochrome Obsidian/Platinum (`bg-zinc-950 text-white dark:bg-white dark:text-zinc-950`) so discipline and level-up tier colors own the palette. Reserve Electric Blue (`#3b82f6`) for **Speed** / Apex Speed Run, Electric Violet (`#a855f7`) for **Skill** / Apex Skill Run, Orange (`#f97316`) for **Free**, Emerald for **Foundations**, and Sky for **Coaching**.
 * **Typography:** `Space Grotesk` (`font-display`) for headings/labels, `Inter` (`font-sans`) for body copy, `JetBrains Mono` (`font-mono tabular-nums`) for all numbers, levels, dates, and percentages.
 * **iOS Safari Zoom Prevention:** Never use font sizes smaller than `16px` (`text-base`) on `<input>`, `<textarea>`, or `<select>` elements.
 * **Mobile-First Navigation:** Thumb-reachable bottom dock (`APWNavDock`), stackable modal (`APWBaseModal`), and ≥44px touch targets.
@@ -43,7 +43,7 @@ All data aggregation and math live in `src/lib/apw-compute.ts` and `src/lib/apw-
 * **Deep-Linkable Public Record:** Every player (`/players/:slug`), setter (`/setters/:slug`), coach (`/coaches/:slug`), and spot (`/map/:spotSlug`) has a permanent, shareable URL with server-injected OpenGraph metadata and sitemap coverage.
 
 ## Apex Ecosystem & Cross-App Sync Protocol
-**APEX PARKOUR WORLD** is one of four sister apps in the Apex Ecosystem. Keep brand feel, UI ergonomics, performance standards, and bug fixes converging upward across all four repos while strictly preserving each app's domain boundaries.
+**APEX PARKOUR WORLD** is one of four live sister apps in the Apex Ecosystem (with **Apex Free Run** planned for a future repo — omit outbound `apexfreerun.com` links until launched). Keep brand feel, UI ergonomics, performance standards, and bug fixes converging upward across all four repos while strictly preserving each app's domain boundaries.
 
 * **The 4 Public Sister Repositories & Ledger ID Prefixes:**
   * `SKILL` — **Apex Skill Run** (`https://github.com/ryanmford/apexskillrun`)

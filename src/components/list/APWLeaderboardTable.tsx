@@ -104,9 +104,10 @@ export const APWLeaderboardTable: React.FC<APWLeaderboardTableProps> = ({
   }, []);
 
   const rawSort = searchParams.get("sort");
+  const normalizedRawSort = rawSort === "style" ? "free" : rawSort;
   const playerSort: PlayerSortColumn =
-    rawSort === "speed" || rawSort === "skill" || rawSort === "style"
-      ? rawSort
+    normalizedRawSort === "speed" || normalizedRawSort === "skill" || normalizedRawSort === "free"
+      ? normalizedRawSort
       : "total";
   // Gate ?level= strictly to Players mode and ignore invalid level=0 so switching or legacy links never dead-end
   const rawLevel = mode === "players" ? searchParams.get("level") || "" : "";
@@ -323,9 +324,9 @@ export const APWLeaderboardTable: React.FC<APWLeaderboardTableProps> = ({
                 ? a.speedLevel
                 : playerSort === "skill"
                   ? a.skillLevel
-                  : playerSort === "style"
-                    ? a.styleLevel
-                    : Math.max(a.speedLevel, a.skillLevel, a.styleLevel);
+                  : playerSort === "free"
+                    ? a.freeLevel
+                    : Math.max(a.speedLevel, a.skillLevel, a.freeLevel);
             if (Number.isFinite(minLvl) && minLvl > 0) {
               if (activeTrackLevel < minLvl) return false;
             }
@@ -339,14 +340,14 @@ export const APWLeaderboardTable: React.FC<APWLeaderboardTableProps> = ({
           if (playerSort === "skill") {
             return b.skillRuns - a.skillRuns || b.totalRuns - a.totalRuns || b.speedRuns - a.speedRuns;
           }
-          if (playerSort === "style") {
-            return b.styleRuns - a.styleRuns || b.totalRuns - a.totalRuns;
+          if (playerSort === "free") {
+            return b.freeRuns - a.freeRuns || b.totalRuns - a.totalRuns;
           }
           return (
             b.totalRuns - a.totalRuns ||
             b.speedRuns - a.speedRuns ||
             b.skillRuns - a.skillRuns ||
-            b.styleRuns - a.styleRuns
+            b.freeRuns - a.freeRuns
           );
         });
     }
@@ -649,8 +650,8 @@ export const APWLeaderboardTable: React.FC<APWLeaderboardTableProps> = ({
             ? "Speed "
             : playerSort === "skill"
               ? "Skill "
-              : playerSort === "style"
-                ? "Style "
+              : playerSort === "free"
+                ? "Free "
                 : "";
         chips.push({
           key: "level",
@@ -782,9 +783,9 @@ export const APWLeaderboardTable: React.FC<APWLeaderboardTableProps> = ({
               </div>
               <div className="flex justify-center py-1.5">
                 <SortButton
-                  active={playerSort === "style"}
-                  label="Style"
-                  onClick={() => startTransition(() => setPlayerSort("style"))}
+                  active={playerSort === "free"}
+                  label="Free"
+                  onClick={() => startTransition(() => setPlayerSort("free"))}
                 />
               </div>
               <div className="flex justify-end pr-6 py-1.5">

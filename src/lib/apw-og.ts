@@ -442,7 +442,7 @@ export function buildAthleteOgSvg(
     const tracks = [
       { label: "SPEED", level: athlete.speedLevel },
       { label: "SKILL", level: athlete.skillLevel },
-      { label: "STYLE", level: athlete.styleLevel },
+      { label: "FREE", level: athlete.freeLevel },
     ];
     const boxW = 336;
     const gap = 24;
@@ -992,7 +992,7 @@ export function buildGlobalOgSvg(
         : view === "map"
           ? "Explore every verified Speed course and Skill challenge worldwide."
           : view === "hof"
-            ? "All-time Speed, Skill, Style, Setter, Coaching, and Foundations milestones worldwide."
+            ? "All-time Speed, Skill, Free, Setter, Coaching, and Foundations milestones worldwide."
             : "Unified level-up progressions, Foundations video proofs, and coaching records.";
 
   const mappedSpotsCount = kpi ? (kpi.mappedSpots ?? state?.spots?.length ?? kpi.totalSpots) : null;

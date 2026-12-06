@@ -179,12 +179,13 @@ export const PlayerPassport: React.FC<PlayerPassportProps> = ({
   const activeUiTab: PassportTab = availableTabs.some((t) => t.id === uiTab) ? uiTab : currentTab;
 
   const rawTrack = searchParams.get("track");
+  const normalizedTrack = rawTrack === "style" ? "free" : rawTrack;
   const runTrackFilter: ClipTrackFilter =
-    rawTrack === "speed" ||
-    rawTrack === "skill" ||
-    rawTrack === "style" ||
-    rawTrack === "foundations"
-      ? rawTrack
+    normalizedTrack === "speed" ||
+    normalizedTrack === "skill" ||
+    normalizedTrack === "free" ||
+    normalizedTrack === "foundations"
+      ? normalizedTrack
       : "all";
 
   const setActiveTab = (tab: PassportTab) => {

@@ -1,5 +1,5 @@
 export type ThemeMode = "dark" | "light";
-export type Track = "speed" | "skill" | "style";
+export type Track = "speed" | "skill" | "free";
 export type Gender = "men" | "women" | "open";
 export type ProfileSection = "players" | "setters" | "coaches";
 
@@ -133,7 +133,7 @@ export interface AuditMilestone {
   level: number;
   date: string;
   timestamp?: number;
-  track: "SPD" | "SKL" | "STL";
+  track: "SPE" | "SKI" | "FRE";
   courses: AuditCourseEntry[];
 }
 
@@ -150,8 +150,8 @@ export interface Athlete {
   speedLevel: number;
   skillRuns: number;
   skillLevel: number;
-  styleRuns: number;
-  styleLevel: number;
+  freeRuns: number;
+  freeLevel: number;
   uniqueCities: number;
   uniqueCountries: number;
   cities: string[];
@@ -209,7 +209,7 @@ export interface KpiStats {
   totalClips?: number;
   totalSpeedRuns: number;
   totalSkillRuns: number;
-  totalStyleRuns: number;
+  totalFreeRuns: number;
   totalFoundationsProofs?: number;
   totalCountries: number;
   totalCities: number;
