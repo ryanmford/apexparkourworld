@@ -15,6 +15,7 @@ import {
   cn,
   formatCoachCredentials,
   getAthleteTotalClips,
+  getCoachCertPalette,
   getEarnedPlayerLevels,
   getLevelConfig,
   normalizeInstagramHandle,
@@ -87,7 +88,7 @@ const CoachCertReadout: React.FC<{ summary: CoachCertSummary }> = ({ summary }) 
   return (
     <div className={cn("grid sm:flex sm:items-center gap-1.5 sm:gap-2 shrink-0 w-full sm:w-auto", colsClass)}>
       {activeTracks.map((track) => {
-        const cfg = getLevelConfig(track.value);
+        const palette = getCoachCertPalette(track.value);
         return (
           <div
             key={track.id}
@@ -98,7 +99,7 @@ const CoachCertReadout: React.FC<{ summary: CoachCertSummary }> = ({ summary }) 
             }
             className={cn(
               "flex flex-col items-center justify-center min-w-[68px] px-2.5 py-2 rounded-xl border",
-              cfg.color,
+              palette.card,
             )}
           >
             <span className="text-[11px] font-semibold uppercase tracking-[0.08em] opacity-90">
@@ -107,15 +108,15 @@ const CoachCertReadout: React.FC<{ summary: CoachCertSummary }> = ({ summary }) 
             {track.earned ? (
               <>
                 <Check
-                  className="w-5 h-5 stroke-[2.5] text-zinc-900 dark:text-white opacity-90 mt-1 shrink-0"
+                  className={cn("w-5 h-5 stroke-[2.5] mt-1 shrink-0", palette.text)}
                   aria-hidden="true"
                 />
-                <span className="text-[10px] font-semibold opacity-90 leading-none mt-1">
+                <span className={cn("text-[10px] font-semibold leading-none mt-1", palette.text)}>
                   Certified
                 </span>
               </>
             ) : (
-              <span className="font-mono text-xl font-bold tabular-nums leading-tight mt-0.5">
+              <span className={cn("font-mono text-xl font-bold tabular-nums leading-tight mt-0.5", palette.text)}>
                 {track.value}%
               </span>
             )}
@@ -171,6 +172,7 @@ export const PassportHeader: React.FC<PassportHeaderProps> = ({
   const setPinnedAthleteSlug = useAppStore((s) => s.setPinnedAthleteSlug);
   const isCompareOpen = useAppStore((s) => s.isCompareOpen);
   const setIsCompareOpen = useAppStore((s) => s.setIsCompareOpen);
+  const compareOpponentSlug = useAppStore((s) => s.compareOpponentSlug);
   const isPinned = pinnedAthleteSlug === athlete.slug;
   const earnedPlayerLevels = getEarnedPlayerLevels(athlete);
   const coaching = athlete.coaching;
@@ -241,7 +243,7 @@ export const PassportHeader: React.FC<PassportHeaderProps> = ({
       key: "sets",
       label: "Sets",
       primary: String(setterStats.totalSets),
-      secondary: `${setterStats.leadSets}L${setterStats.assistSets > 0 ? ` / ${setterStats.assistSets}A` : ""}`,
+      secondary: `${setterStats.leadSets} lead${setterStats.assistSets > 0 ? ` · ${setterStats.assistSets} assist` : ""}`,
     });
   }
 
@@ -529,6 +531,16 @@ export const PassportHeader: React.FC<PassportHeaderProps> = ({
                 }
               } else {
                 setIsCompareOpen(true);
+                if (compareOpponentSlug && compareOpponentSlug !== athlete.slug) {
+                  const nextParams = new URLSearchParams(location.search);
+                  if (nextParams.get("compare") !== compareOpponentSlug) {
+                    nextParams.set("compare", compareOpponentSlug);
+                    navigate(`${location.pathname}?${nextParams.toString()}`, {
+                      replace: true,
+                      state: location.state,
+                    });
+                  }
+                }
               }
             }}
             aria-pressed={isCompareOpen}

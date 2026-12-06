@@ -76,6 +76,7 @@ export const foldSpecialLatin = (str: string): string => {
     .replace(/ł/g, "l")
     .replace(/Ł/g, "L")
     .replace(/ß/g, "ss")
+    .replace(/ẞ/g, "Ss")
     .replace(/æ/g, "ae")
     .replace(/Æ/g, "Ae")
     .replace(/œ/g, "oe")
@@ -83,7 +84,15 @@ export const foldSpecialLatin = (str: string): string => {
     .replace(/[đð]/g, "d")
     .replace(/[ĐÐ]/g, "D")
     .replace(/þ/g, "th")
-    .replace(/Þ/g, "Th");
+    .replace(/Þ/g, "Th")
+    .replace(/ı/g, "i")
+    .replace(/İ/g, "I")
+    .replace(/ħ/g, "h")
+    .replace(/Ħ/g, "H")
+    .replace(/ŧ/g, "t")
+    .replace(/Ŧ/g, "T")
+    .replace(/ŀ/g, "l")
+    .replace(/Ŀ/g, "L");
 };
 
 export const normalizeForSearch = (str: string | null | undefined): string => {
@@ -377,14 +386,23 @@ export const buildSisterAppUrl = (
   baseUrl: string,
   options?: { path?: string; theme?: ThemeMode },
 ): string => {
-  const trimmedBase = baseUrl.replace(/\/+$/, "");
-  const cleanPath = options?.path ? `/${options.path.replace(/^\/+/, "")}` : "";
+  const hashIdx = baseUrl.indexOf("#");
+  const baseWithoutHash = hashIdx >= 0 ? baseUrl.slice(0, hashIdx) : baseUrl;
+  const baseHash = hashIdx >= 0 ? baseUrl.slice(hashIdx) : "";
+  const trimmedBase = baseWithoutHash.replace(/\/+$/, "");
+
+  const rawPath = options?.path ? `/${options.path.replace(/^\/+/, "")}` : "";
+  const pathHashIdx = rawPath.indexOf("#");
+  const cleanPath = pathHashIdx >= 0 ? rawPath.slice(0, pathHashIdx) : rawPath;
+  const pathHash = pathHashIdx >= 0 ? rawPath.slice(pathHashIdx) : "";
+  const finalHash = pathHash || baseHash;
+
   const url = `${trimmedBase}${cleanPath}`;
   if (options?.theme) {
     const sep = url.includes("?") ? "&" : "?";
-    return `${url}${sep}theme=${options.theme}`;
+    return `${url}${sep}theme=${options.theme}${finalHash}`;
   }
-  return url;
+  return `${url}${finalHash}`;
 };
 
 /**
@@ -1068,6 +1086,66 @@ export const getCoachCertSummary = (coaching?: CoachStats): CoachCertSummary | n
     inProgress,
     notStarted,
     earnedCount: earned.length,
+  };
+};
+
+export interface CoachCertPalette {
+  label: string;
+  card: string;
+  badgeColor: string;
+  text: string;
+  textColor: string;
+  bar: string;
+  accentBg: string;
+}
+
+/**
+ * Dedicated Sky / Emerald Coaching certification palette (`0–100%` per course) so Coaching
+ * progress never conflates with the 12-tier Player Level-Up System colors (`getLevelConfig`).
+ */
+export const getCoachCertPalette = (pct: number): CoachCertPalette => {
+  if (pct >= 100) {
+    const card =
+      "text-zinc-950 dark:text-white border-emerald-500/65 dark:border-emerald-400/70 bg-emerald-500/12 dark:bg-emerald-500/20";
+    const text = "text-emerald-700 dark:text-emerald-400";
+    const bar = "bg-emerald-500 dark:bg-emerald-400";
+    return {
+      label: "Certified",
+      card,
+      badgeColor: card,
+      text,
+      textColor: text,
+      bar,
+      accentBg: bar,
+    };
+  }
+  if (pct > 0) {
+    const card =
+      "text-zinc-950 dark:text-white border-sky-500/60 dark:border-sky-400/65 bg-sky-500/10 dark:bg-sky-500/18";
+    const text = "text-sky-700 dark:text-sky-400";
+    const bar = "bg-sky-500 dark:bg-sky-400";
+    return {
+      label: "In Progress",
+      card,
+      badgeColor: card,
+      text,
+      textColor: text,
+      bar,
+      accentBg: bar,
+    };
+  }
+  const card =
+    "text-zinc-500 dark:text-zinc-400 border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-white/[0.03]";
+  const text = "text-zinc-500 dark:text-zinc-400";
+  const bar = "bg-zinc-300 dark:bg-zinc-700";
+  return {
+    label: "Not Started",
+    card,
+    badgeColor: card,
+    text,
+    textColor: text,
+    bar,
+    accentBg: bar,
   };
 };
 

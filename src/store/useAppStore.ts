@@ -72,18 +72,29 @@ interface AppStoreState {
 }
 
 const getInitialTheme = (): ThemeMode => {
-  try {
-    if (typeof window !== "undefined") {
+  if (typeof window !== "undefined") {
+    try {
       const param = new URLSearchParams(window.location.search).get("theme");
       if (param === "light" || param === "dark") {
-        localStorage.setItem(CONFIG.THEME_KEY, param);
+        try {
+          localStorage.setItem(CONFIG.THEME_KEY, param);
+        } catch {
+          // ignore storage errors
+        }
         return param;
       }
+    } catch {
+      // ignore URL parse errors
     }
-    const saved = localStorage.getItem(CONFIG.THEME_KEY);
-    if (saved === "light" || saved === "dark") return saved;
-  } catch {
-    // ignore storage errors
+    try {
+      const saved = localStorage.getItem(CONFIG.THEME_KEY);
+      if (saved === "light" || saved === "dark") return saved;
+    } catch {
+      // ignore storage errors
+    }
+  }
+  if (typeof document !== "undefined") {
+    return document.documentElement.classList.contains("dark") ? "dark" : "light";
   }
   return "dark";
 };

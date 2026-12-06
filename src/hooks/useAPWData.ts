@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef } from "react";
 import localforage from "localforage";
-import { CONFIG, serializeSnapshot } from "../lib/apw-utils";
+import { CONFIG, createFoldedSlug, serializeSnapshot } from "../lib/apw-utils";
+import { resolveAthleteLookup } from "../lib/apw-meta";
 import { useDataStore } from "../store/useDataStore";
 import type { RawAPWPayloads } from "../lib/apw-compute";
 import type { Athlete, ComputedAPWState, SerializedAPWSnapshot } from "../types";
@@ -49,11 +50,20 @@ export async function fetchAthleteDetail(
   slug: string,
   force = false,
 ): Promise<Athlete | null> {
-  const normalized = slug.trim().toLowerCase();
-  if (!normalized || !/^[a-z0-9-]{1,80}$/.test(normalized)) return null;
+  const rawTrimmed = (slug || "").trim();
+  if (!rawTrimmed || rawTrimmed.length > 160) return null;
 
   const store = useDataStore.getState();
-  const existing = store.bySlug[normalized];
+  const resolvedExisting = resolveAthleteLookup(rawTrimmed, store.allAthletes, store.bySlug);
+  const normalized = (
+    resolvedExisting?.slug ||
+    (/^[a-z0-9-]{1,80}$/i.test(rawTrimmed) ? rawTrimmed.toLowerCase() : createFoldedSlug(rawTrimmed))
+  )
+    .trim()
+    .toLowerCase();
+  if (!normalized || !/^[a-z0-9-]{1,80}$/.test(normalized)) return null;
+
+  const existing = resolvedExisting || store.bySlug[normalized];
   if (!force && existing?.detailsLoaded) {
     return existing;
   }
@@ -143,9 +153,11 @@ export async function fetchAthleteDetail(
  */
 export function prefetchAthleteDetail(slug: string): void {
   if (!slug) return;
-  const normalized = slug.trim().toLowerCase();
-  if (!normalized) return;
-  const existing = useDataStore.getState().bySlug[normalized];
+  const store = useDataStore.getState();
+  const resolved = resolveAthleteLookup(slug, store.allAthletes, store.bySlug);
+  const normalized = (resolved?.slug || createFoldedSlug(slug)).trim().toLowerCase();
+  if (!normalized || !/^[a-z0-9-]{1,80}$/.test(normalized)) return;
+  const existing = resolved || store.bySlug[normalized];
   if (existing?.detailsLoaded) return;
   if (inflightDetails.has(normalized) || prefetchTimers.has(normalized)) return;
 

@@ -23,12 +23,17 @@ export const APWVideoModal: React.FC = () => {
   const embedSrc = embed?.src;
 
   const handleClose = useCallback(() => {
-    if (pushedHistoryRef.current && typeof window !== "undefined") {
+    if (
+      pushedHistoryRef.current &&
+      typeof window !== "undefined" &&
+      window.history.state?.apwVideoModal === true
+    ) {
       pushedHistoryRef.current = false;
       closeVideo();
       window.history.back();
       return;
     }
+    pushedHistoryRef.current = false;
     closeVideo();
   }, [closeVideo]);
 
@@ -38,7 +43,7 @@ export const APWVideoModal: React.FC = () => {
     panelRef: dialogRef,
     backdropRef,
     enabled: Boolean(safeUrl),
-    maxWidthPx: 640,
+    maxWidthPx: 768,
     dismissDistancePx: 90,
     dismissVelocityPxPerMs: 0.45,
     onDismiss: handleClose,
@@ -63,6 +68,12 @@ export const APWVideoModal: React.FC = () => {
     window.addEventListener("popstate", handlePopState);
     return () => {
       window.removeEventListener("popstate", handlePopState);
+      if (pushedHistoryRef.current && window.history.state?.apwVideoModal === true) {
+        pushedHistoryRef.current = false;
+        window.history.back();
+      } else {
+        pushedHistoryRef.current = false;
+      }
     };
   }, [closeVideo, safeUrl]);
 

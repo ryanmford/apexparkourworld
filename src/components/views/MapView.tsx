@@ -14,10 +14,10 @@ import {
   normalizeSpotKey,
   parseUtcDateTimestamp,
 } from "../../lib/apw-utils";
-import { resolveSpotLookup } from "../../lib/apw-meta";
+import { resolveAthleteLookup, resolveSpotLookup } from "../../lib/apw-meta";
 import { APWEmptyState } from "../common/APWEmptyState";
 import { LevelMark } from "../common/LevelMark";
-import { MapCanvas, type MapCanvasHandle } from "./map/MapCanvas";
+import { MapCanvas, hasLoadedMapInSession, type MapCanvasHandle } from "./map/MapCanvas";
 import { MapTopBar } from "./map/MapTopBar";
 import { MapListView } from "./map/MapListView";
 import { StackedSpotPicker } from "./map/StackedSpotPicker";
@@ -101,12 +101,17 @@ export const MapView: React.FC<MapViewProps> = ({ onSelectAthlete }) => {
   const [retryEpoch, setRetryEpoch] = useState(0);
   const [viewportBounds, setViewportBounds] = useState<ViewportBounds | null>(null);
 
-  const canUseInteractiveMap = HAS_VALID_MAPBOX_TOKEN && !mapInitError && (isOnline || mapReady);
+  const canUseInteractiveMap =
+    HAS_VALID_MAPBOX_TOKEN &&
+    !mapInitError &&
+    (isOnline || mapReady || hasLoadedMapInSession());
 
   const [viewMode, setViewModeState] = useState<MapDisplayMode>(() => {
     if (viewParam === "list") return "list";
     if (!HAS_VALID_MAPBOX_TOKEN) return "list";
-    if (typeof navigator !== "undefined" && !navigator.onLine) return "list";
+    if (typeof navigator !== "undefined" && !navigator.onLine && !hasLoadedMapInSession()) {
+      return "list";
+    }
     return "map";
   });
 
@@ -135,8 +140,18 @@ export const MapView: React.FC<MapViewProps> = ({ onSelectAthlete }) => {
   const mapCanvasRef = useRef<MapCanvasHandle>(null);
   const pushedSpotInSessionRef = useRef(false);
 
-  const pinnedAthlete = pinnedAthleteSlug ? bySlug[pinnedAthleteSlug] || null : null;
-  const activeSetter = setterParam ? bySlug[setterParam] || null : null;
+  const pinnedAthlete = useMemo(
+    () =>
+      pinnedAthleteSlug
+        ? resolveAthleteLookup(pinnedAthleteSlug, allAthletes, bySlug)
+        : null,
+    [allAthletes, bySlug, pinnedAthleteSlug],
+  );
+  const activeSetter = useMemo(
+    () => (setterParam ? resolveAthleteLookup(setterParam, allAthletes, bySlug) : null),
+    [allAthletes, bySlug, setterParam],
+  );
+  const effectiveSetterSlug = activeSetter?.slug || setterParam.toLowerCase();
 
   const clearedFilter: ClearedFilter =
     pinnedAthlete && (clearedParam === "cleared" || clearedParam === "uncleared")
@@ -337,9 +352,9 @@ export const MapView: React.FC<MapViewProps> = ({ onSelectAthlete }) => {
     let total = 0;
     for (const spot of spots) {
       if (
-        setterParam &&
-        !spot.leadSlugs.includes(setterParam) &&
-        !spot.assistSlugs.includes(setterParam)
+        effectiveSetterSlug &&
+        !spot.leadSlugs.includes(effectiveSetterSlug) &&
+        !spot.assistSlugs.includes(effectiveSetterSlug)
       ) {
         continue;
       }
@@ -351,7 +366,7 @@ export const MapView: React.FC<MapViewProps> = ({ onSelectAthlete }) => {
     }
     const list = Array.from(countsByCountry.entries()).sort((a, b) => a[0].localeCompare(b[0]));
     return { availableCountries: list, countryBaseTotal: total };
-  }, [setterParam, spots, trackFilter]);
+  }, [effectiveSetterSlug, spots, trackFilter]);
 
   // Base spots filtered by setter + country + city + search (used for track & cleared counts)
   const baseMatchingSpots = useMemo(() => {
@@ -363,9 +378,9 @@ export const MapView: React.FC<MapViewProps> = ({ onSelectAthlete }) => {
 
     return spots.filter((spot) => {
       if (
-        setterParam &&
-        !spot.leadSlugs.includes(setterParam) &&
-        !spot.assistSlugs.includes(setterParam)
+        effectiveSetterSlug &&
+        !spot.leadSlugs.includes(effectiveSetterSlug) &&
+        !spot.assistSlugs.includes(effectiveSetterSlug)
       ) {
         return false;
       }
@@ -381,7 +396,7 @@ export const MapView: React.FC<MapViewProps> = ({ onSelectAthlete }) => {
       }
       return true;
     });
-  }, [cityFilter, countryFilter, deferredQuery, setterParam, spotSearchIndex, spots]);
+  }, [cityFilter, countryFilter, deferredQuery, effectiveSetterSlug, spotSearchIndex, spots]);
 
   const counts = useMemo(() => {
     let all = 0;

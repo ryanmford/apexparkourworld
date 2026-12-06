@@ -238,8 +238,10 @@ export default function App() {
     }
 
     if (location.pathname === "/map") {
-      const setterParam = new URLSearchParams(location.search).get("setter")?.toLowerCase();
-      const matchedSetter = setterParam ? bySlug[setterParam] : null;
+      const setterParam = new URLSearchParams(location.search).get("setter");
+      const matchedSetter = setterParam
+        ? resolveAthleteLookup(setterParam, allAthletes, bySlug)
+        : null;
       if (matchedSetter) {
         document.title = `Spots set by ${matchedSetter.name} | APEX PARKOUR WORLD`;
         return;
@@ -247,7 +249,7 @@ export default function App() {
     }
 
     document.title = getStaticRouteTitle(location.pathname);
-  }, [activeAthlete, activeMapSpot, bySlug, location.pathname, location.search]);
+  }, [activeAthlete, activeMapSpot, allAthletes, bySlug, location.pathname, location.search]);
 
   // Reset compare drawer ONLY when the active athlete slug changes outside an explicit openCompare launch
   const prevProfileSlugRef = useRef<string | null>(profileMatch?.slug ?? null);
@@ -748,7 +750,9 @@ export default function App() {
                 isDetailLoading={isActiveDetailLoading}
                 detailError={activeDetailError}
                 onRetryDetail={() => {
-                  if (profileMatch) void fetchAthleteDetail(profileMatch.slug, true);
+                  if (profileMatch) {
+                    void fetchAthleteDetail(activeAthlete.slug || profileMatch.slug, true);
+                  }
                 }}
                 onViewOnMap={handleViewOnMap}
                 onSelectAthlete={(target, preferredSection) =>

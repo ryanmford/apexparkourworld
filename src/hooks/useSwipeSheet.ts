@@ -63,6 +63,18 @@ export function useSwipeSheet({
     startedOnHandle: boolean;
   } | null>(null);
   const dismissTimerRef = useRef<number | null>(null);
+  const snapTimerRef = useRef<number | null>(null);
+
+  const clearTimers = useCallback(() => {
+    if (dismissTimerRef.current !== null) {
+      window.clearTimeout(dismissTimerRef.current);
+      dismissTimerRef.current = null;
+    }
+    if (snapTimerRef.current !== null) {
+      window.clearTimeout(snapTimerRef.current);
+      snapTimerRef.current = null;
+    }
+  }, []);
 
   const clearInlineStyles = useCallback(() => {
     const panel = panelRef.current;
@@ -81,19 +93,13 @@ export function useSwipeSheet({
   useEffect(() => {
     if (!enabled) {
       dragRef.current = null;
-      if (dismissTimerRef.current !== null) {
-        window.clearTimeout(dismissTimerRef.current);
-        dismissTimerRef.current = null;
-      }
+      clearTimers();
       clearInlineStyles();
     }
     return () => {
-      if (dismissTimerRef.current !== null) {
-        window.clearTimeout(dismissTimerRef.current);
-        dismissTimerRef.current = null;
-      }
+      clearTimers();
     };
-  }, [clearInlineStyles, enabled]);
+  }, [clearInlineStyles, clearTimers, enabled]);
 
   const onPointerDown = useCallback(
     (e: ReactPointerEvent<HTMLElement>) => {
@@ -111,6 +117,11 @@ export function useSwipeSheet({
       // If starting inside the scrollable body, only allow pull-to-dismiss from scrollTop === 0
       const scrollEl = scrollRef?.current;
       if (!startedOnHandle && scrollEl && scrollEl.scrollTop > 2) return;
+
+      if (snapTimerRef.current !== null) {
+        window.clearTimeout(snapTimerRef.current);
+        snapTimerRef.current = null;
+      }
 
       const now = performance.now();
       dragRef.current = {
@@ -237,13 +248,18 @@ export function useSwipeSheet({
       }
 
       // Snap cleanly back into place
+      if (snapTimerRef.current !== null) {
+        window.clearTimeout(snapTimerRef.current);
+        snapTimerRef.current = null;
+      }
       if (panel) {
         panel.style.transition = reduced
           ? "none"
           : "transform 220ms cubic-bezier(0.22, 1, 0.36, 1)";
         panel.style.transform = "translate3d(0, 0, 0)";
         if (!reduced) {
-          window.setTimeout(() => {
+          snapTimerRef.current = window.setTimeout(() => {
+            snapTimerRef.current = null;
             if (!dragRef.current && panelRef.current === panel) {
               panel.style.transition = "";
               panel.style.transform = "";

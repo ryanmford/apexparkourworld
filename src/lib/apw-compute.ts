@@ -1248,8 +1248,12 @@ export function computeAPWState(
     spotSlugCount.set(baseSpotSlug, existingSpotCount + 1);
     const spotId = `spot-${spotSlug}`;
 
+    const courseLabel =
+      hasNameCollision && record.city
+        ? `${record.name.trim()} (${record.city})`
+        : record.name.trim();
     const courseId = normCourse
-      ? getCourseId(record.track, normCourse, record.name.trim(), hasNameCollision ? locSuffix : "")
+      ? getCourseId(record.track, normCourse, courseLabel, hasNameCollision ? locSuffix : "")
       : undefined;
 
     const creditedOnCourse = new Set<string>();
@@ -1368,16 +1372,25 @@ export function computeAPWState(
   let totalVideoProofs = 0;
 
   Array.from(athleteMap.values()).forEach((athlete) => {
-    athlete.speedRuns = athlete.runs.filter((r) => r.track === "speed").length;
-    athlete.speedLevel = calculateLevel(athlete.speedRuns);
+    let spdCount = 0;
+    let sklCount = 0;
+    let stlCount = 0;
+    for (let i = 0; i < athlete.runs.length; i++) {
+      const t = athlete.runs[i].track;
+      if (t === "speed") spdCount += 1;
+      else if (t === "skill") sklCount += 1;
+      else stlCount += 1;
+    }
+    athlete.speedRuns = spdCount;
+    athlete.speedLevel = calculateLevel(spdCount);
 
-    athlete.skillRuns = athlete.runs.filter((r) => r.track === "skill").length;
-    athlete.skillLevel = calculateLevel(athlete.skillRuns);
+    athlete.skillRuns = sklCount;
+    athlete.skillLevel = calculateLevel(sklCount);
 
-    athlete.styleRuns = athlete.runs.filter((r) => r.track === "style").length;
-    athlete.styleLevel = calculateLevel(athlete.styleRuns);
+    athlete.styleRuns = stlCount;
+    athlete.styleLevel = calculateLevel(stlCount);
 
-    athlete.totalRuns = athlete.speedRuns + athlete.skillRuns + athlete.styleRuns;
+    athlete.totalRuns = spdCount + sklCount + stlCount;
     athlete.level = calculateLevel(athlete.totalRuns);
 
     totalSpeedRuns += athlete.speedRuns;
@@ -1444,6 +1457,19 @@ export function computeAPWState(
       }
     }
 
+    // Map dates where the athlete unambiguously trained in a single recorded city so city-less runs
+    // on colliding course names (e.g. "The Alley") resolve to the right city's spot.
+    const unambiguousCityByDate = new Map<string, { city: string; country: string } | null>();
+    for (const { run } of sortedRuns) {
+      if (!run.city || !run.date || run.date === "?") continue;
+      const prev = unambiguousCityByDate.get(run.date);
+      if (prev === undefined) {
+        unambiguousCityByDate.set(run.date, { city: run.city, country: run.country || "" });
+      } else if (prev !== null && normalizeForSearch(prev.city) !== normalizeForSearch(run.city)) {
+        unambiguousCityByDate.set(run.date, null);
+      }
+    }
+
     for (const { run, ts } of sortedRuns) {
       const formatted = run.date;
       if (run.course) {
@@ -1451,16 +1477,37 @@ export function computeAPWState(
         if (normCourse) {
           courseSearchSet.add(normCourse);
           const hasCollision = (courseNameCounts.get(`${run.track}:${normCourse}`) || 0) > 1;
+          if (hasCollision && !run.city && formatted && formatted !== "?") {
+            const inferredSameDay = unambiguousCityByDate.get(formatted);
+            if (inferredSameDay) {
+              const matchedMeta = courseLocations.get(
+                `${run.track}:norm:${normCourse}:city:${normalizeForSearch(inferredSameDay.city)}`,
+              );
+              if (matchedMeta) {
+                run.city = matchedMeta.city;
+                run.country = matchedMeta.country || inferredSameDay.country;
+                run.location = matchedMeta.full || [run.city, run.country].filter(Boolean).join(", ");
+                if (matchedMeta.flag && !run.flag) run.flag = matchedMeta.flag;
+              }
+            }
+          }
           const runCityNorm = normalizeForSearch(run.city);
           const runCountryNorm = normalizeForSearch(run.country);
           const runLocSuffix =
             hasCollision && (runCityNorm || runCountryNorm)
               ? `:${runCityNorm}:${runCountryNorm}`
               : "";
-          courseIdSet.add(getCourseId(run.track, normCourse, run.course.trim(), runLocSuffix));
+          const runCourseLabel =
+            hasCollision && run.city
+              ? `${run.course.trim()} (${run.city})`
+              : run.course.trim();
+          courseIdSet.add(getCourseId(run.track, normCourse, runCourseLabel, runLocSuffix));
         }
         if (run.track === "speed" || run.track === "skill") {
-          const repeatKey = `${run.track}:${run.course.trim().toLowerCase()}`;
+          const repeatCityPart = normalizeForSearch(run.city);
+          const repeatKey = repeatCityPart
+            ? `${run.track}:${run.course.trim().toLowerCase()}:${repeatCityPart}`
+            : `${run.track}:${run.course.trim().toLowerCase()}`;
           const nextCount = (courseRepeatCounts.get(repeatKey) || 0) + 1;
           courseRepeatCounts.set(repeatKey, nextCount);
           if (nextCount > 1) {
@@ -1754,7 +1801,9 @@ export function computeAPWState(
             hasCollision && (scCityNorm || scCountryNorm)
               ? `:${scCityNorm}:${scCountryNorm}`
               : "";
-          setterCourseIdSet.add(getCourseId(sc.track, normSc, sc.name.trim(), scLocSuffix));
+          const scLabel =
+            hasCollision && sc.city ? `${sc.name.trim()} (${sc.city})` : sc.name.trim();
+          setterCourseIdSet.add(getCourseId(sc.track, normSc, scLabel, scLocSuffix));
         }
       }
     }

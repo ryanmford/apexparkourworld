@@ -28,6 +28,24 @@ interface CsvFetchResult {
 
 const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
+function createTimeoutSignal(timeoutMs: number): {
+  signal: AbortSignal | undefined;
+  clear: () => void;
+} {
+  if (typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function") {
+    return { signal: AbortSignal.timeout(timeoutMs), clear: () => {} };
+  }
+  if (typeof AbortController !== "undefined") {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    return {
+      signal: controller.signal,
+      clear: () => clearTimeout(timer),
+    };
+  }
+  return { signal: undefined, clear: () => {} };
+}
+
 async function fetchCsvWithTimeout(
   url: string,
   timeoutMs: number,
@@ -36,12 +54,11 @@ async function fetchCsvWithTimeout(
 ): Promise<CsvFetchResult> {
   const attempts = Math.max(1, retries + 1);
   for (let attempt = 0; attempt < attempts; attempt++) {
+    const timeout = createTimeoutSignal(timeoutMs);
     try {
       const init: RequestInit = {};
       if (cacheMode) init.cache = cacheMode;
-      if (typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function") {
-        init.signal = AbortSignal.timeout(timeoutMs);
-      }
+      if (timeout.signal) init.signal = timeout.signal;
       const res = await fetch(url, init);
       if (res.ok) {
         const contentType = (res.headers.get("content-type") || "").toLowerCase();
@@ -70,6 +87,8 @@ async function fetchCsvWithTimeout(
       if (attempt < attempts - 1) {
         await delay(350 * (attempt + 1));
       }
+    } finally {
+      timeout.clear();
     }
   }
   return { ok: false, text: "" };
@@ -107,12 +126,11 @@ export async function discoverWorkbookTabs(
   timeoutMs = 8000,
   cacheMode?: RequestCache,
 ): Promise<DiscoveredTab[]> {
+  const timeout = createTimeoutSignal(timeoutMs);
   try {
     const init: RequestInit = {};
     if (cacheMode) init.cache = cacheMode;
-    if (typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function") {
-      init.signal = AbortSignal.timeout(timeoutMs);
-    }
+    if (timeout.signal) init.signal = timeout.signal;
     const url = `https://docs.google.com/spreadsheets/d/${sheetId}/htmlview?cb=${Date.now()}`;
     const res = await fetch(url, init);
     if (!res.ok) return [];
@@ -138,6 +156,8 @@ export async function discoverWorkbookTabs(
     return tabs;
   } catch {
     return [];
+  } finally {
+    timeout.clear();
   }
 }
 

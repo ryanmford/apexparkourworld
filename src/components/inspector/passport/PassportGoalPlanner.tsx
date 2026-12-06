@@ -31,6 +31,8 @@ export const PassportGoalPlanner: React.FC<PassportGoalPlannerProps> = ({
   onViewOnMap,
 }) => {
   const openSubmitModal = useAppStore((s) => s.openSubmitModal);
+  const pinnedAthleteSlug = useAppStore((s) => s.pinnedAthleteSlug);
+  const isViewingOtherAthlete = Boolean(pinnedAthleteSlug && !isPinned);
 
   const defaultTrack: PlannerTrack = useMemo(() => {
     const candidates: Array<{ track: Track; level: number; target: ReturnType<typeof getNextLevelTarget> }> = [
@@ -183,7 +185,7 @@ export const PassportGoalPlanner: React.FC<PassportGoalPlannerProps> = ({
               <p className="text-xs text-zinc-600 dark:text-zinc-400">
                 Complete remaining curriculum modules across L1, Strength, Speed, and L2 to reach 100% per certification track.
               </p>
-              {remainingCoachPoints > 0 && (
+              {remainingCoachPoints > 0 && !isViewingOtherAthlete && (
                 <button
                   type="button"
                   onClick={() => {
@@ -298,7 +300,7 @@ export const PassportGoalPlanner: React.FC<PassportGoalPlannerProps> = ({
                   </div>
                 )}
 
-                {selectedTrack === "style" && (
+                {selectedTrack === "style" && !isViewingOtherAthlete && (
                   <div className="pt-1">
                     <button
                       type="button"

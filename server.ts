@@ -5,7 +5,11 @@ import fs from "fs/promises";
 import crypto from "crypto";
 import zlib from "zlib";
 import { promisify } from "util";
-import { serializeDirectorySnapshot, serializeSnapshot } from "./src/lib/apw-utils.ts";
+import {
+  createFoldedSlug,
+  serializeDirectorySnapshot,
+  serializeSnapshot,
+} from "./src/lib/apw-utils.ts";
 import { computeAPWState, validateMinimumFeedIntegrity } from "./src/lib/apw-compute.ts";
 import { fetchAPWPayloads, type MemberTabCacheEntry } from "./src/lib/apw-sheets.ts";
 import {
@@ -269,12 +273,17 @@ function createCompressedStaticMiddleware(distPath: string) {
 
 // Lightweight per-IP sliding-window rate limiter using Express's trusted `req.ip`
 function createRateLimiter(maxRequests: number, windowMs: number) {
+  const MAX_BUCKETS = 10_000;
+  const SWEEP_INTERVAL_MS = 5_000;
   const buckets = new Map<string, { count: number; resetAt: number }>();
+  let lastSweepAt = 0;
+
   return (req: express.Request, res: express.Response, next: express.NextFunction) => {
     const now = Date.now();
     const clientIp = req.ip || req.socket.remoteAddress || "unknown";
 
-    if (buckets.size > 5000) {
+    if (buckets.size > 2_500 && now - lastSweepAt >= SWEEP_INTERVAL_MS) {
+      lastSweepAt = now;
       for (const [k, v] of buckets) {
         if (v.resetAt <= now) buckets.delete(k);
       }
@@ -282,6 +291,10 @@ function createRateLimiter(maxRequests: number, windowMs: number) {
 
     const bucket = buckets.get(clientIp);
     if (!bucket || bucket.resetAt <= now) {
+      if (!bucket && buckets.size >= MAX_BUCKETS) {
+        const oldestKey = buckets.keys().next().value;
+        if (oldestKey !== undefined) buckets.delete(oldestKey);
+      }
       buckets.set(clientIp, { count: 1, resetAt: now + windowMs });
       return next();
     }
@@ -969,6 +982,7 @@ function buildCspHeader(isProd: boolean, inlineScriptHashes: string[] = []): str
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",
+    ...(isProd ? ["frame-ancestors 'self'"] : []),
   ].join("; ");
 }
 
@@ -991,7 +1005,10 @@ async function startServer() {
   app.use((req, res, next) => {
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
-    res.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=(self)");
+    res.setHeader(
+      "Permissions-Policy",
+      "camera=(), microphone=(), payment=(), usb=(), geolocation=(self)",
+    );
     res.setHeader("Content-Security-Policy", cspHeader);
     if (isProd && req.secure) {
       res.setHeader("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
@@ -1025,6 +1042,16 @@ async function startServer() {
   });
 
   // Single-athlete deep-link & lazy-hydration endpoint (O(1) lookup + async LRU compression)
+  const hasUnsafeSlugChars = (s: string): boolean => {
+    for (let i = 0; i < s.length; i++) {
+      const code = s.charCodeAt(i);
+      if (code <= 0x1f || code === 0x7f || code === 0x2f || code === 0x5c) {
+        return true;
+      }
+    }
+    return false;
+  };
+
   app.get("/api/athletes/:slug", async (req, res, next) => {
     const forceRefresh = req.query.refresh === "1" || req.query.refresh === "true";
     if (forceRefresh) {
@@ -1033,14 +1060,20 @@ async function startServer() {
     return next();
   }, async (req, res) => {
     try {
-      const rawSlug = typeof req.params.slug === "string" ? req.params.slug.trim().toLowerCase() : "";
-      if (!/^[a-z0-9-]{1,80}$/.test(rawSlug)) {
+      const rawParam = typeof req.params.slug === "string" ? req.params.slug : "";
+      const decodedSlug = safeDecodeRouteSegment(rawParam);
+      if (
+        !decodedSlug ||
+        decodedSlug.length > 160 ||
+        hasUnsafeSlugChars(decodedSlug) ||
+        !createFoldedSlug(decodedSlug)
+      ) {
         return res.status(400).json({ error: "Invalid athlete slug" });
       }
       const forceRefresh = req.query.refresh === "1" || req.query.refresh === "true";
       const isAdminForce = forceRefresh && hasValidAdminRefreshToken(req);
       const entry = await getSnapshot(forceRefresh, forceRefresh, isAdminForce);
-      const athlete = entry.bySlug.get(rawSlug);
+      const athlete = resolveAthleteLookup(decodedSlug, entry.data.allAthletes, entry.bySlug);
       if (!athlete) {
         return res.status(404).json({ error: "Athlete not found" });
       }
@@ -1066,10 +1099,22 @@ async function startServer() {
   // Dynamic 1200x630 OpenGraph PNG social share cards (trusted canonical host + rate limit)
   app.get("/api/og.png", ogRateLimit, async (req, res) => {
     try {
-      const rawSlug = typeof req.query.slug === "string" ? req.query.slug.trim().toLowerCase() : "";
-      const safeSlug = /^[a-z0-9-]{1,80}$/.test(rawSlug) ? rawSlug : "";
-      const rawSpot = typeof req.query.spot === "string" ? req.query.spot.trim().toLowerCase() : "";
-      const safeSpot = /^[a-z0-9-]{1,200}$/.test(rawSpot) ? rawSpot : "";
+      const rawSlug = typeof req.query.slug === "string" ? req.query.slug.trim() : "";
+      const safeSlug =
+        rawSlug.length > 0 &&
+        rawSlug.length <= 160 &&
+        !hasUnsafeSlugChars(rawSlug) &&
+        Boolean(createFoldedSlug(rawSlug))
+          ? rawSlug
+          : "";
+      const rawSpot = typeof req.query.spot === "string" ? req.query.spot.trim() : "";
+      const safeSpot =
+        rawSpot.length > 0 &&
+        rawSpot.length <= 200 &&
+        !hasUnsafeSlugChars(rawSpot) &&
+        Boolean(createFoldedSlug(rawSpot))
+          ? rawSpot
+          : "";
       const rawType = typeof req.query.type === "string" ? req.query.type.trim().toLowerCase() : "";
       const preferredType: "player" | "setter" | "coach" =
         rawType === "coach" ? "coach" : rawType === "setter" ? "setter" : "player";
@@ -1096,7 +1141,10 @@ async function startServer() {
 
       const currentEtag = cache.directory.etag;
       const spot = safeSpot ? resolveSpotLookup(safeSpot, cache.data.spots, cache.bySpotId) : null;
-      const athlete = !spot && safeSlug ? cache.bySlug.get(safeSlug) || null : null;
+      const athlete =
+        !spot && safeSlug
+          ? resolveAthleteLookup(safeSlug, cache.data.allAthletes, cache.bySlug)
+          : null;
 
       const cacheKey = spot
         ? `spot:${spot.id}`
@@ -1236,7 +1284,7 @@ async function startServer() {
         const url = req.originalUrl;
         let template = await fs.readFile(path.resolve(process.cwd(), "index.html"), "utf-8");
         template = await vite.transformIndexHtml(url, template);
-        const isDeepProfile = /^\/(players|setters|coaches)\/[a-z0-9-]+\/?$/i.test(req.path);
+        const isDeepProfile = /^\/(players|setters|coaches)\/[^/]+\/?$/i.test(req.path);
         const spotQuery = typeof req.query.spot === "string" ? req.query.spot : undefined;
         const setterQuery = typeof req.query.setter === "string" ? req.query.setter : undefined;
         const isDeepMap =
@@ -1278,7 +1326,7 @@ async function startServer() {
 
     app.get("*", async (req, res, next) => {
       try {
-        const isDeepProfile = /^\/(players|setters|coaches)\/[a-z0-9-]+\/?$/i.test(req.path);
+        const isDeepProfile = /^\/(players|setters|coaches)\/[^/]+\/?$/i.test(req.path);
         const spotQuery = typeof req.query.spot === "string" ? req.query.spot : undefined;
         const setterQuery = typeof req.query.setter === "string" ? req.query.setter : undefined;
         const isDeepMap =

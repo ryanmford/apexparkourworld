@@ -159,6 +159,22 @@ export default defineConfig(({ mode }) => {
               },
             },
             {
+              urlPattern: ({ url }) =>
+                /^\/api\/athletes\/[^/]+$/i.test(url.pathname) ||
+                /\/athletes\/[^/]+\.json$/i.test(url.pathname),
+              handler: 'StaleWhileRevalidate',
+              options: {
+                cacheName: 'apw-athlete-detail-cache',
+                expiration: {
+                  maxEntries: 120,
+                  maxAgeSeconds: 60 * 60 * 24 * 7,
+                },
+                cacheableResponse: {
+                  statuses: [0, 200],
+                },
+              },
+            },
+            {
               urlPattern: /^https:\/\/api\.mapbox\.com\/.*/i,
               handler: 'CacheFirst',
               options: {

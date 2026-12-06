@@ -1,6 +1,6 @@
 import React from "react";
 import { Check, MapPin, Medal, Plus } from "lucide-react";
-import { cn, getLevelConfig, getNextLevelTarget } from "../../../lib/apw-utils";
+import { cn, getCoachCertPalette, getNextLevelTarget } from "../../../lib/apw-utils";
 import type { CoachCertSummary } from "../../../lib/apw-utils";
 import { useAppStore } from "../../../store/useAppStore";
 import { APWActivityChart } from "../APWActivityChart";
@@ -49,6 +49,8 @@ export const PassportOverviewTab: React.FC<PassportOverviewTabProps> = ({
   onViewOnMap,
 }) => {
   const openSubmitModal = useAppStore((s) => s.openSubmitModal);
+  const pinnedAthleteSlug = useAppStore((s) => s.pinnedAthleteSlug);
+  const isViewingOtherAthlete = Boolean(pinnedAthleteSlug && !isPinned);
   const foundations = athlete.foundations;
   const coaching = athlete.coaching;
   const setterStats = athlete.setterStats;
@@ -188,19 +190,25 @@ export const PassportOverviewTab: React.FC<PassportOverviewTabProps> = ({
                               (0)
                             </span>
                           </span>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              openSubmitModal({
-                                category: "style",
-                                athleteName: isPinned ? athlete.name : undefined,
-                              })
-                            }
-                            className="inline-flex items-center gap-1 min-h-[44px] -my-2.5 px-2 -mr-2 rounded-lg text-xs font-semibold text-orange-600 dark:text-orange-400 hover:bg-orange-500/10 transition-colors cursor-pointer"
-                          >
-                            <Plus className="w-3 h-3" aria-hidden="true" />
-                            <span>Verify Style clip</span>
-                          </button>
+                          {!isViewingOtherAthlete ? (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                openSubmitModal({
+                                  category: "style",
+                                  athleteName: isPinned ? athlete.name : undefined,
+                                })
+                              }
+                              className="inline-flex items-center gap-1 min-h-[44px] -my-2.5 px-2 -mr-2 rounded-lg text-xs font-semibold text-orange-600 dark:text-orange-400 hover:bg-orange-500/10 transition-colors cursor-pointer"
+                            >
+                              <Plus className="w-3 h-3" aria-hidden="true" />
+                              <span>Verify Style clip</span>
+                            </button>
+                          ) : (
+                            <span className="font-mono tabular-nums text-zinc-500 dark:text-zinc-400">
+                              —
+                            </span>
+                          )}
                         </div>
                         <div className="w-full h-2 rounded-full bg-zinc-200 dark:bg-zinc-800 overflow-hidden opacity-75" />
                       </div>
@@ -237,7 +245,8 @@ export const PassportOverviewTab: React.FC<PassportOverviewTabProps> = ({
                     {" · "}
                     <span className="text-purple-600 dark:text-purple-400">Skl {setterStats.skillSets}</span>
                     {" · "}
-                    {setterStats.leadSets}L{setterStats.assistSets > 0 ? ` · ${setterStats.assistSets}A` : ""}
+                    {setterStats.leadSets} lead
+                    {setterStats.assistSets > 0 ? ` · ${setterStats.assistSets} assist` : ""}
                   </div>
                 </button>
 
@@ -281,17 +290,17 @@ export const PassportOverviewTab: React.FC<PassportOverviewTabProps> = ({
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
                       {coachSummary.earned.map((track) => {
-                        const certCfg = getLevelConfig(100);
+                        const certCfg = getCoachCertPalette(100);
                         return (
                           <span
                             key={track.id}
                             className={cn(
                               "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs font-semibold",
-                              certCfg.color,
+                              certCfg.badgeColor,
                             )}
                           >
                             <Check
-                              className="w-3.5 h-3.5 stroke-[2.5] text-zinc-900 dark:text-white opacity-80 shrink-0"
+                              className="w-3.5 h-3.5 stroke-[2.5] text-emerald-700 dark:text-emerald-300 shrink-0"
                               aria-hidden="true"
                             />
                             <span>{track.shortLabel} Certified</span>
@@ -303,7 +312,7 @@ export const PassportOverviewTab: React.FC<PassportOverviewTabProps> = ({
                 )}
 
                 {coachSummary.inProgress.map((track) => {
-                  const cfg = getLevelConfig(track.value);
+                  const cfg = getCoachCertPalette(track.value);
                   return (
                     <button
                       key={track.id}

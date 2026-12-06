@@ -27,7 +27,7 @@ export const CountUp: React.FC<CountUpProps> = ({
       ? value
       : cachedStart !== undefined
         ? cachedStart
-        : 0;
+        : value;
   const [display, setDisplay] = useState(initialStart);
   const prevRef = useRef(initialStart);
 

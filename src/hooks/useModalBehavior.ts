@@ -11,12 +11,22 @@ interface ModalEntry {
 
 const modalStack: ModalEntry[] = [];
 let savedBodyOverflow: string | null = null;
+let savedBodyPaddingRight: string | null = null;
 
 function pushModal(id: string, allowGlobalSearch: boolean) {
   const existingIdx = modalStack.findIndex((m) => m.id === id);
   if (existingIdx !== -1) modalStack.splice(existingIdx, 1);
   if (modalStack.length === 0 && typeof document !== "undefined") {
     savedBodyOverflow = document.body.style.overflow;
+    savedBodyPaddingRight = document.body.style.paddingRight;
+    if (typeof window !== "undefined") {
+      const scrollbarWidth = window.innerWidth - document.documentElement.clientWidth;
+      if (scrollbarWidth > 0) {
+        const computedPadding =
+          Number.parseFloat(window.getComputedStyle(document.body).paddingRight) || 0;
+        document.body.style.paddingRight = `${computedPadding + scrollbarWidth}px`;
+      }
+    }
     document.body.style.overflow = "hidden";
   }
   modalStack.push({ id, allowGlobalSearch });
@@ -27,7 +37,9 @@ function popModal(id: string) {
   if (idx !== -1) modalStack.splice(idx, 1);
   if (modalStack.length === 0 && typeof document !== "undefined") {
     document.body.style.overflow = savedBodyOverflow ?? "";
+    document.body.style.paddingRight = savedBodyPaddingRight ?? "";
     savedBodyOverflow = null;
+    savedBodyPaddingRight = null;
   }
 }
 

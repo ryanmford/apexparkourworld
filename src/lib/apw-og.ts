@@ -770,8 +770,10 @@ export async function pruneUnusedBackdropCacheFiles(
       entries.map(async (entry) => {
         if (!entry.endsWith(".img") && !entry.endsWith(".tmp")) return;
         if (entry.endsWith(".img") && activeFilenames.has(entry)) return;
+        const safeTarget = resolveSafeCachePath(cacheDir, entry);
+        if (!safeTarget) return;
         try {
-          await fs.promises.unlink(path.join(cacheDir, entry));
+          await fs.promises.unlink(safeTarget);
           if (entry.endsWith(".img")) removed++;
         } catch {
           // Ignore concurrent unlink races

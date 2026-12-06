@@ -9,8 +9,14 @@
         try {
           var params = new URLSearchParams(window.location.search);
           var qTheme = params.get("theme");
+          var saved = null;
+          try {
+            if (qTheme === "dark" || qTheme === "light") {
+              localStorage.setItem("apw_theme_v1", qTheme);
+            }
+            saved = localStorage.getItem("apw_theme_v1");
+          } catch (storageErr) {}
           if (qTheme === "dark" || qTheme === "light") {
-            localStorage.setItem("apw_theme_v1", qTheme);
             params.delete("theme");
             var nextSearch = params.toString();
             var nextUrl =
@@ -19,8 +25,8 @@
               window.location.hash;
             window.history.replaceState(null, "", nextUrl);
           }
-          var saved = localStorage.getItem("apw_theme_v1");
-          var isDark = saved ? saved === "dark" : true;
+          var effective = qTheme === "dark" || qTheme === "light" ? qTheme : saved;
+          var isDark = effective ? effective === "dark" : true;
           document.documentElement.classList.toggle("dark", isDark);
           var meta = document.querySelector('meta[name="theme-color"]');
           if (meta) meta.setAttribute("content", isDark ? "#030303" : "#fafafa");

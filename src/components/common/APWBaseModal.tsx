@@ -32,7 +32,7 @@ export const APWBaseModal: React.FC<APWBaseModalProps> = ({
   const scrollRef = useRef<HTMLDivElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
   const backdropRef = useRef<HTMLDivElement>(null);
-  const [shareState, setShareState] = useState<"idle" | "copied" | "failed">("idle");
+  const [shareState, setShareState] = useState<"idle" | "copied" | "shared" | "failed">("idle");
   const [isScrolled, setIsScrolled] = useState(false);
 
   useModalBehavior(isOpen, onClose, dialogRef, { allowGlobalSearch: true });
@@ -42,7 +42,7 @@ export const APWBaseModal: React.FC<APWBaseModalProps> = ({
     scrollRef,
     backdropRef,
     enabled: isOpen,
-    maxWidthPx: 640,
+    maxWidthPx: 768,
     dismissDistancePx: 95,
     dismissVelocityPxPerMs: 0.45,
     onDismiss: onClose,
@@ -69,6 +69,7 @@ export const APWBaseModal: React.FC<APWBaseModalProps> = ({
       url: window.location.href,
     });
     if (result === "copied") setShareState("copied");
+    else if (result === "shared") setShareState("shared");
     else if (result === "failed") setShareState("failed");
   };
 
@@ -143,10 +144,10 @@ export const APWBaseModal: React.FC<APWBaseModalProps> = ({
                 aria-label="Share public profile link"
                 className="min-h-[44px] min-w-[44px] sm:min-w-0 px-3 sm:px-3.5 rounded-xl inline-flex items-center justify-center gap-1.5 text-xs font-medium border border-zinc-200 dark:border-white/10 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors cursor-pointer"
               >
-                {shareState === "copied" ? (
+                {shareState === "copied" || shareState === "shared" ? (
                   <>
                     <Check className="w-3.5 h-3.5 text-emerald-500" />
-                    <span>Copied</span>
+                    <span>{shareState === "shared" ? "Shared" : "Copied"}</span>
                   </>
                 ) : shareState === "failed" ? (
                   <span className="text-amber-600 dark:text-amber-400">Copy URL from bar</span>

@@ -215,18 +215,19 @@ async function run() {
       await fs.writeFile(path.join(DIST_DIR, "404.html"), fallbackHtml);
 
       // Lightweight canonical redirect stub for legacy /home bookmarks on static hosts
+      const homeCanonicalTarget = `${siteBaseUrl}/`;
       const homeStubHtml = `<!doctype html>
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="robots" content="noindex, follow" />
-    <link rel="canonical" href="${siteBaseUrl}/" />
-    <meta http-equiv="refresh" content="0;url=../" />
+    <link rel="canonical" href="${homeCanonicalTarget}" />
+    <meta http-equiv="refresh" content="0;url=${homeCanonicalTarget}" />
     <title>Redirecting to APEX PARKOUR WORLD</title>
-    <script>window.location.replace("../" + window.location.search + window.location.hash);</script>
+    <script>window.location.replace(${JSON.stringify(homeCanonicalTarget)} + window.location.search + window.location.hash);</script>
   </head>
   <body>
-    <p>Redirecting to <a href="../">APEX PARKOUR WORLD</a>...</p>
+    <p>Redirecting to <a href="${homeCanonicalTarget}">APEX PARKOUR WORLD</a>...</p>
   </body>
 </html>
 `;

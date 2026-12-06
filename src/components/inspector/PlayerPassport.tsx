@@ -404,10 +404,10 @@ export const PlayerPassport: React.FC<PlayerPassportProps> = ({
 
       <div
         role="tabpanel"
-        id={`tabpanel-${currentTab}`}
-        aria-labelledby={availableTabs.length > 1 ? `tab-${currentTab}` : undefined}
+        id={`tabpanel-${activeUiTab}`}
+        aria-labelledby={availableTabs.length > 1 ? `tab-${activeUiTab}` : undefined}
       >
-        {currentTab === "overview" && (
+        {activeUiTab === "overview" && (
           <PassportOverviewTab
             athlete={athlete}
             coachSummary={coachSummary}
@@ -425,7 +425,7 @@ export const PlayerPassport: React.FC<PlayerPassportProps> = ({
           />
         )}
 
-        {currentTab === "milestones" && (
+        {activeUiTab === "milestones" && (
           <PassportMilestonesTab
             key={athlete.slug}
             athlete={athlete}
@@ -436,7 +436,7 @@ export const PlayerPassport: React.FC<PlayerPassportProps> = ({
           />
         )}
 
-        {currentTab === "foundations" && foundations && (
+        {activeUiTab === "foundations" && foundations && (
           <PassportFoundationsTab
             athlete={athlete}
             detailsPending={detailsPending}
@@ -446,7 +446,7 @@ export const PlayerPassport: React.FC<PlayerPassportProps> = ({
           />
         )}
 
-        {currentTab === "sets" && hasSets && (
+        {activeUiTab === "sets" && hasSets && (
           <PassportSettersTab
             athlete={athlete}
             initialQuery={setsLocationQuery}
@@ -458,7 +458,7 @@ export const PlayerPassport: React.FC<PlayerPassportProps> = ({
           />
         )}
 
-        {currentTab === "coaching" && coachSummary && (
+        {activeUiTab === "coaching" && coachSummary && (
           <PassportCoachingTab
             coachSummary={coachSummary}
             athleteName={athlete.name}
@@ -466,7 +466,7 @@ export const PlayerPassport: React.FC<PlayerPassportProps> = ({
           />
         )}
 
-        {currentTab === "clips" && hasClips && (
+        {activeUiTab === "clips" && hasClips && (
           <PassportRunsTab
             athlete={athlete}
             detailsPending={detailsPending}

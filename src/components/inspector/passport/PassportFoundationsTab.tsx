@@ -28,6 +28,7 @@ export const PassportFoundationsTab: React.FC<PassportFoundationsTabProps> = ({
   if (!foundations) return null;
 
   const isPinned = pinnedAthleteSlug === athlete.slug;
+  const isViewingOtherAthlete = Boolean(pinnedAthleteSlug && !isPinned);
 
   return (
     <div className="space-y-4">
@@ -96,7 +97,7 @@ export const PassportFoundationsTab: React.FC<PassportFoundationsTabProps> = ({
                         onOpenVideo(item.videoUrl!, `${athlete.name} — ${item.title}`)
                       }
                     />
-                  ) : (
+                  ) : !isViewingOtherAthlete ? (
                     <button
                       type="button"
                       onClick={() =>
@@ -115,6 +116,10 @@ export const PassportFoundationsTab: React.FC<PassportFoundationsTabProps> = ({
                     >
                       Verify
                     </button>
+                  ) : (
+                    <span className="font-mono text-xs text-zinc-400 dark:text-zinc-500">
+                      {item.checkedWithoutProof ? "No link" : "—"}
+                    </span>
                   )}
                 </div>
               </div>

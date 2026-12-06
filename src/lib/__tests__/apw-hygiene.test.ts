@@ -3,8 +3,10 @@ import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
+  buildSisterAppUrl,
   createFoldedSlug,
   foldSpecialLatin,
+  getCoachCertPalette,
   normalizeForSearch,
   rankSearchMatch,
 } from "../apw-utils";
@@ -154,6 +156,15 @@ describe("APW source hygiene contracts", () => {
     );
     expect(videoModalSrc).toContain("z-[260]");
   });
+
+  it("maintains a single canonical package-lock.json without stale bun/yarn/pnpm lockfiles", () => {
+    const repoRoot = process.cwd();
+    expect(fs.existsSync(path.join(repoRoot, "package-lock.json"))).toBe(true);
+    expect(fs.existsSync(path.join(repoRoot, "bun.lock"))).toBe(false);
+    expect(fs.existsSync(path.join(repoRoot, "bun.lockb"))).toBe(false);
+    expect(fs.existsSync(path.join(repoRoot, "yarn.lock"))).toBe(false);
+    expect(fs.existsSync(path.join(repoRoot, "pnpm-lock.yaml"))).toBe(false);
+  });
 });
 
 describe("rankSearchMatch & special-Latin diacritic parity", () => {
@@ -171,17 +182,19 @@ describe("rankSearchMatch & special-Latin diacritic parity", () => {
     expect(miss).toBe(4);
   });
 
-  it("folds special Latin characters (ø, ł, ß, æ, œ, đ, þ) across search and fallback entity lookup", () => {
-    expect(foldSpecialLatin("Søren Łódź Straße Ægir Œuvre Đorđe Þór")).toBe(
-      "Soren Lódź Strasse Aegir Oeuvre Dorde Thór",
+  it("folds special Latin characters (ø, ł, ß/ẞ, æ, œ, đ, þ, ı/İ, ħ, ŧ, ŀ) across search and fallback entity lookup", () => {
+    expect(foldSpecialLatin("Søren Łódź Straße GROẞ Ægir Œuvre Đorđe Þór Işık İstanbul Ħamrun Ŧáł Ŀleida")).toBe(
+      "Soren Lódź Strasse GROSs Aegir Oeuvre Dorde Thór Işik Istanbul Hamrun Tál Lleida",
     );
-    expect(normalizeForSearch("Søren Łódź Straße Ægir Œuvre Đorđe Þór")).toBe(
-      "soren lodz strasse aegir oeuvre dorde thor",
+    expect(normalizeForSearch("Søren Łódź Straße Ægir Œuvre Đorđe Þór Işık İstanbul")).toBe(
+      "soren lodz strasse aegir oeuvre dorde thor isik istanbul",
     );
     expect(normalizeForSearch("Łódź")).toBe("lodz");
     expect(rankSearchMatch("Søren Hansen", "soren")).toBe(1);
+    expect(rankSearchMatch("Işık Kaya", "isik")).toBe(1);
     expect(createFoldedSlug("ÉVRY 1")).toBe("evry-1");
     expect(createFoldedSlug("Søren Hansen")).toBe("soren-hansen");
+    expect(createFoldedSlug("Işık İstanbul")).toBe("isik-istanbul");
 
     const athlete = {
       slug: "sren-hansen",
@@ -204,6 +217,22 @@ describe("rankSearchMatch & special-Latin diacritic parity", () => {
     expect(rankSearchMatch("Alex", "")).toBe(4);
     expect(rankSearchMatch("", "alex")).toBe(4);
     expect(rankSearchMatch("Alex", "   ")).toBe(4);
+  });
+
+  it("inserts ?theme= before #fragments in buildSisterAppUrl and keeps Coach cert palette distinct from Player tiers", () => {
+    expect(buildSisterAppUrl("https://apexmovement.co/#programs", { theme: "dark" })).toBe(
+      "https://apexmovement.co?theme=dark#programs",
+    );
+    expect(
+      buildSisterAppUrl("https://apexspeedrun.com", {
+        path: "/courses/central-plaza#leaderboard",
+        theme: "light",
+      }),
+    ).toBe("https://apexspeedrun.com/courses/central-plaza?theme=light#leaderboard");
+
+    expect(getCoachCertPalette(0).bar).toContain("zinc");
+    expect(getCoachCertPalette(45).bar).toContain("sky");
+    expect(getCoachCertPalette(100).bar).toContain("emerald");
   });
 });
 

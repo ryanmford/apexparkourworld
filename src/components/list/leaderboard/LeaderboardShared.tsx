@@ -3,6 +3,7 @@ import { Check, ChevronDown } from "lucide-react";
 import {
   calculateLevel,
   cn,
+  getCoachCertPalette,
   getEarnedCoachCertCount,
   getLevelConfig,
   normalizeForSearch,
@@ -203,7 +204,8 @@ export const StatCircle: React.FC<{ value: number; isPercent?: boolean }> = Reac
   ({ value, isPercent = false }) => {
     const isLarge = value >= 100;
     const isCertified = isPercent && value >= 100;
-    const cfg = getLevelConfig(calculateLevel(value));
+    const playerCfg = getLevelConfig(calculateLevel(value));
+    const coachCfg = isPercent ? getCoachCertPalette(value) : null;
     return (
       <span
         title={
@@ -212,20 +214,22 @@ export const StatCircle: React.FC<{ value: number; isPercent?: boolean }> = Reac
             : isPercent
               ? value === 0
                 ? "Not started"
-                : `${cfg.label} (${value}%)`
-              : `${cfg.label} (LVL ${value})`
+                : `${coachCfg!.label} (${value}%)`
+              : `${playerCfg.label} (LVL ${value})`
         }
         className={cn(
           "inline-flex items-center justify-center w-8 h-8 rounded-full border font-mono font-bold tabular-nums shrink-0",
           isLarge ? "text-[11px]" : "text-xs",
           value === 0
-            ? "border-transparent text-zinc-400 dark:text-zinc-600 bg-transparent"
-            : cfg.color,
+            ? "border-transparent text-zinc-400 dark:text-zinc-500 bg-transparent"
+            : coachCfg
+              ? coachCfg.badgeColor
+              : playerCfg.color,
         )}
       >
         {isCertified ? (
           <Check
-            className="w-4 h-4 stroke-[2.5] text-zinc-900 dark:text-white opacity-90 shrink-0"
+            className="w-4 h-4 stroke-[2.5] text-emerald-700 dark:text-emerald-300 shrink-0"
             aria-label="Certified"
           />
         ) : isPercent && value === 0 ? (
@@ -244,19 +248,22 @@ export const MobileStatChip: React.FC<{
   isPercent?: boolean;
 }> = React.memo(({ label, value, isPercent = false }) => {
   const isCertified = isPercent && value >= 100;
-  const cfg = getLevelConfig(calculateLevel(value));
+  const playerCfg = getLevelConfig(calculateLevel(value));
+  const coachCfg = isPercent ? getCoachCertPalette(value) : null;
   return (
     <span
       className={cn(
         "inline-flex items-center gap-1 px-2 py-0.5 rounded-md border font-mono text-[11px] font-bold tabular-nums shrink-0",
         value === 0
           ? "border-zinc-200 dark:border-white/10 text-zinc-500 dark:text-zinc-400 bg-transparent"
-          : cfg.color,
+          : coachCfg
+            ? coachCfg.badgeColor
+            : playerCfg.color,
       )}
     >
       {isCertified && (
         <Check
-          className="w-3 h-3 stroke-[2.5] text-zinc-900 dark:text-white opacity-80 shrink-0"
+          className="w-3 h-3 stroke-[2.5] text-emerald-700 dark:text-emerald-300 shrink-0"
           aria-hidden="true"
         />
       )}

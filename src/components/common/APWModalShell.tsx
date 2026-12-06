@@ -1,4 +1,4 @@
-import React, { useRef } from "react";
+import React, { useCallback, useEffect, useId, useRef } from "react";
 import { useModalBehavior } from "../../hooks/useModalBehavior";
 import { useSwipeSheet } from "../../hooks/useSwipeSheet";
 import { cn } from "../../lib/apw-utils";
@@ -22,20 +22,71 @@ export const APWModalShell: React.FC<APWModalShellProps> = ({
   panelClassName,
   children,
 }) => {
+  const modalHistoryId = useId();
   const dialogRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const backdropRef = useRef<HTMLDivElement>(null);
-  useModalBehavior(isOpen, onClose, dialogRef);
+  const pushedHistoryRef = useRef(false);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
+  const handleClose = useCallback(() => {
+    if (
+      pushedHistoryRef.current &&
+      typeof window !== "undefined" &&
+      window.history.state?.apwModalShell === modalHistoryId
+    ) {
+      pushedHistoryRef.current = false;
+      onCloseRef.current();
+      window.history.back();
+      return;
+    }
+    pushedHistoryRef.current = false;
+    onCloseRef.current();
+  }, [modalHistoryId]);
+
+  useModalBehavior(isOpen, handleClose, dialogRef);
+
+  // Intercept hardware/browser Back button so Back dismisses the modal instead of leaving the current view
+  useEffect(() => {
+    if (!isOpen || typeof window === "undefined") return;
+    const prevState =
+      window.history.state && typeof window.history.state === "object"
+        ? window.history.state
+        : {};
+    window.history.pushState({ ...prevState, apwModalShell: modalHistoryId }, "");
+    pushedHistoryRef.current = true;
+
+    const handlePopState = () => {
+      if (!pushedHistoryRef.current) return;
+      pushedHistoryRef.current = false;
+      onCloseRef.current();
+    };
+
+    window.addEventListener("popstate", handlePopState);
+    return () => {
+      window.removeEventListener("popstate", handlePopState);
+      if (
+        pushedHistoryRef.current &&
+        window.history.state?.apwModalShell === modalHistoryId
+      ) {
+        pushedHistoryRef.current = false;
+        window.history.back();
+      } else {
+        pushedHistoryRef.current = false;
+      }
+    };
+  }, [isOpen, modalHistoryId]);
 
   const swipeHandlers = useSwipeSheet({
     panelRef: dialogRef,
     scrollRef,
     backdropRef,
     enabled: isOpen,
-    maxWidthPx: 640,
+    maxWidthPx: 768,
     dismissDistancePx: 90,
     dismissVelocityPxPerMs: 0.45,
-    onDismiss: onClose,
+    onDismiss: handleClose,
   });
 
   if (!isOpen) return null;
@@ -52,7 +103,7 @@ export const APWModalShell: React.FC<APWModalShellProps> = ({
     >
       <div
         ref={backdropRef}
-        onClick={onClose}
+        onClick={handleClose}
         className="apw-backdrop-in absolute inset-0 bg-black/75 sm:bg-black/65 sm:backdrop-blur-sm"
       />
       <div

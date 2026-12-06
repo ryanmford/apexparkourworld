@@ -25,6 +25,7 @@ import {
   isSafeHttpUrl,
   shareOrCopyUrl,
 } from "../../../lib/apw-utils";
+import { resolveAthleteLookup } from "../../../lib/apw-meta";
 import {
   cancelPrefetchAthleteDetail,
   prefetchAthleteDetail,
@@ -34,7 +35,7 @@ import { useAppStore } from "../../../store/useAppStore";
 import { LevelMark } from "../../common/LevelMark";
 import { CompactPromoFooter } from "../../common/CompactPromoFooter";
 import type { Athlete, ProfileSection, SpotRecord, ThemeMode } from "../../../types";
-import { buildSpotShareUrl, formatDistance } from "./map-utils";
+import { buildSpotShareUrl, formatCourseLength, formatDistance } from "./map-utils";
 
 interface SpotInspectorDrawerProps {
   spot: SpotRecord;
@@ -71,7 +72,7 @@ export const SpotInspectorDrawer: React.FC<SpotInspectorDrawerProps> = ({
 }) => {
   const openSubmitModal = useAppStore((s) => s.openSubmitModal);
   const [copiedCoords, setCopiedCoords] = useState(false);
-  const [copiedShare, setCopiedShare] = useState(false);
+  const [shareFeedback, setShareFeedback] = useState<"idle" | "copied" | "shared">("idle");
   const [showClearers, setShowClearers] = useState(false);
   const [showAllClearers, setShowAllClearers] = useState(false);
 
@@ -103,7 +104,7 @@ export const SpotInspectorDrawer: React.FC<SpotInspectorDrawerProps> = ({
 
   useEffect(() => {
     setCopiedCoords(false);
-    setCopiedShare(false);
+    setShareFeedback("idle");
     setShowClearers(false);
     setShowAllClearers(false);
     if (scrollRef.current) {
@@ -182,14 +183,14 @@ export const SpotInspectorDrawer: React.FC<SpotInspectorDrawerProps> = ({
       url,
     });
     if (outcome === "copied" || outcome === "shared") {
-      setCopiedShare(true);
+      setShareFeedback(outcome);
       if (copyShareTimerRef.current !== null) window.clearTimeout(copyShareTimerRef.current);
-      copyShareTimerRef.current = window.setTimeout(() => setCopiedShare(false), 1800);
+      copyShareTimerRef.current = window.setTimeout(() => setShareFeedback("idle"), 1800);
     }
   };
 
   const openSetterProfile = (slug: string) => {
-    const target = bySlug[slug];
+    const target = resolveAthleteLookup(slug, allAthletes, bySlug);
     if (target) {
       onSelectAthlete(target, "setters");
     }
@@ -304,7 +305,9 @@ export const SpotInspectorDrawer: React.FC<SpotInspectorDrawerProps> = ({
               {spot.lengthMeters ? (
                 <>
                   <span aria-hidden="true">·</span>
-                  <span className="font-mono tabular-nums">{spot.lengthMeters}m</span>
+                  <span className="font-mono tabular-nums">
+                    {formatCourseLength(spot.lengthMeters)}
+                  </span>
                 </>
               ) : null}
               {spot.courseType && (
@@ -592,13 +595,15 @@ export const SpotInspectorDrawer: React.FC<SpotInspectorDrawerProps> = ({
               onClick={handleCopyShareLink}
               className="min-h-[44px] px-2.5 rounded-xl border border-zinc-200 dark:border-white/12 bg-zinc-50 dark:bg-zinc-900 hover:bg-zinc-100 dark:hover:bg-white/10 text-xs font-medium text-zinc-800 dark:text-zinc-200 inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
             >
-              {copiedShare ? (
+              {shareFeedback !== "idle" ? (
                 <>
                   <Check
                     className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0"
                     aria-hidden="true"
                   />
-                  <span className="text-emerald-600 dark:text-emerald-400">Copied</span>
+                  <span className="text-emerald-600 dark:text-emerald-400">
+                    {shareFeedback === "shared" ? "Shared" : "Copied"}
+                  </span>
                 </>
               ) : (
                 <>

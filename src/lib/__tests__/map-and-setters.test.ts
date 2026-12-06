@@ -49,6 +49,7 @@ import {
   buildUserAccuracyGeoJson,
   computeClusterExtent,
   countSpotsInViewport,
+  formatCourseLength,
   formatDistance,
   haversineKm,
   isSpotInViewportBounds,
@@ -253,6 +254,37 @@ describe("Colliding course names disambiguation (#4)", () => {
     expect(doesRunMatchSpot(runnerOne.runs[0], boulderSpot, collidingKeys)).toBe(false);
     expect(doesRunMatchSpot(runnerTwo.runs[0], boulderSpot, collidingKeys)).toBe(false);
     expect(doesRunMatchSpot(runnerTwo.runs[0], denverSpot, collidingKeys)).toBe(false);
+
+    // courseLabels disambiguates colliding course names with (City)
+    expect(state.courseLabels?.[boulderSpot.courseId!]).toBe("City Park (Boulder)");
+    expect(state.courseLabels?.[denverSpot.courseId!]).toBe("City Park (Denver)");
+  });
+
+  it("infers same-date training city for city-less runs on colliding course names when unambiguous", () => {
+    const speedCoursesCsv = [
+      "Course,City,State,Country,Lead Setter,Coords,Date Set",
+      'City Park,Boulder,CO,USA,Boulder Setter,"40.0150, -105.2705",2026-01-01',
+      'City Park,Denver,CO,USA,Denver Setter,"39.7475, -104.9503",2026-01-05',
+      'Pearl Street Sprint,Boulder,CO,USA,Boulder Setter,"40.0176, -105.2797",2026-01-02',
+    ].join("\n");
+
+    const speedLiveFeedCsv = [
+      "Course,Player,City,Country,Time,Division,Date,Video",
+      "Pearl Street Sprint,Same Day Runner,,,11.8,M,2026-02-10,https://youtu.be/aaa12345678",
+      "City Park,Same Day Runner,,,14.6,M,2026-02-10,https://youtu.be/bbb12345678",
+    ].join("\n");
+
+    const state = computeAPWState(emptyPayloads({ speedCoursesCsv, speedLiveFeedCsv }));
+    const boulderSpot = state.spots.find((s) => s.name === "City Park" && s.city === "Boulder")!;
+    const denverSpot = state.spots.find((s) => s.name === "City Park" && s.city === "Denver")!;
+    const collidingKeys = getCollidingSpotNameKeys(state.spots);
+
+    const athlete = state.allAthletes.find((a) => a.slug === "same-day-runner")!;
+    const cityParkRun = athlete.runs.find((r) => r.course === "City Park")!;
+    expect(cityParkRun.city).toBe("Boulder");
+    expect(cityParkRun.country).toBe("USA");
+    expect(doesRunMatchSpot(cityParkRun, boulderSpot, collidingKeys)).toBe(true);
+    expect(doesRunMatchSpot(cityParkRun, denverSpot, collidingKeys)).toBe(false);
   });
 });
 
@@ -306,19 +338,28 @@ describe("validateMinimumFeedIntegrity header detection after long CSV preambles
 });
 
 describe("Map utilities (#7, #11)", () => {
-  it("calculates haversine distance and formats meters/km cleanly", () => {
+  it("calculates haversine distance and formats locale-aware metric/imperial distances & course lengths", () => {
     const boulder = { lat: 40.015, lng: -105.2705 };
     const denver = { lat: 39.7392, lng: -104.9903 };
     const dist = haversineKm(boulder, denver);
     expect(dist).toBeGreaterThan(35);
     expect(dist).toBeLessThan(45);
 
-    expect(formatDistance(0.005)).toBe("10 m");
-    expect(formatDistance(0.45)).toBe("450 m");
-    expect(formatDistance(3.26)).toBe("3.3 km");
-    expect(formatDistance(142.4)).toBe("142 km");
+    expect(formatDistance(0.005, "en-GB")).toBe("10 m");
+    expect(formatDistance(0.45, "de-DE")).toBe("450 m");
+    expect(formatDistance(3.26, "en-GB")).toBe("3.3 km");
+    expect(formatDistance(142.4, "fr-FR")).toBe("142 km");
+
+    expect(formatDistance(0.05, "en-US")).toBe("160 ft");
+    expect(formatDistance(3.26, "en-US")).toBe("2.0 mi");
+    expect(formatDistance(142.4, "en-US")).toBe("88 mi");
+
     expect(formatDistance(-1)).toBe("");
     expect(formatDistance(Number.NaN)).toBe("");
+
+    expect(formatCourseLength(85, "en-GB")).toBe("85m");
+    expect(formatCourseLength(85, "en-US")).toBe("85m (279 ft)");
+    expect(formatCourseLength(0, "en-US")).toBe("");
   });
 
   it("annotates co-located spots with stackCount and marks exactly one isStackTop", () => {
@@ -340,9 +381,12 @@ describe("Map utilities (#7, #11)", () => {
     expect(byId["spot-c"].isStackTop).toBe(1);
   });
 
-  it("builds canonical share URLs for spot slugs", () => {
-    const url = buildSpotShareUrl(makeSpot({ slug: "central-plaza-boulder" }));
-    expect(url).toMatch(/\/map\/central-plaza-boulder$/);
+  it("builds canonical share URLs for spot slugs across root and subpath deployments", () => {
+    const spot = makeSpot({ slug: "central-plaza-boulder" });
+    expect(buildSpotShareUrl(spot, "/")).toMatch(/\/map\/central-plaza-boulder$/);
+    expect(buildSpotShareUrl(spot, "/apexparkourworld/")).toBe(
+      "https://apexparkourworld.com/apexparkourworld/map/central-plaza-boulder",
+    );
   });
 
   it("computes cluster extents for regional bounds, co-located points, antimeridian spans, and global spreads", () => {

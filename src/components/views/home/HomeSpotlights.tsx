@@ -6,6 +6,7 @@ import {
   cn,
   getAthleteDefaultSection,
   getAthleteTotalClips,
+  getCoachCertPalette,
   getCoachCertSummary,
   getEarnedPlayerLevels,
   getLevelConfig,
@@ -126,7 +127,7 @@ const CoachSpotlightCard: React.FC<{
         )}
         {coachSummary &&
           coachSummary.inProgress.map((track, idx) => {
-            const cfg = getLevelConfig(track.value);
+            const cfg = getCoachCertPalette(track.value);
             return (
               <React.Fragment key={track.id}>
                 {(coachSummary.earned.length > 0 || idx > 0) && <span aria-hidden="true">·</span>}
@@ -233,7 +234,8 @@ const SetterSpotlightCard: React.FC<{
         </span>
         <span aria-hidden="true">·</span>
         <span>
-          {stats.leadSets}L/{stats.assistSets}A
+          {stats.leadSets} lead
+          {stats.assistSets > 0 ? ` · ${stats.assistSets} assist` : ""}
         </span>
         <span aria-hidden="true">·</span>
         <span>

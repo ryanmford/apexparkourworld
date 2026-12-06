@@ -55,14 +55,20 @@ export const HomeLevelKey: React.FC<HomeLevelKeyProps> = ({
         aria-expanded={showKey}
         className="w-full min-h-[56px] px-5 sm:px-6 py-4 flex items-center justify-between gap-4 text-left hover:bg-zinc-50 dark:hover:bg-white/[0.02] transition-colors cursor-pointer"
       >
-        <div>
+        <div className="min-w-0">
           <h2 className="font-display text-sm sm:text-base font-bold text-zinc-950 dark:text-white">
             Level-Up System (0–100+)
           </h2>
           <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-0.5">
-            12 level-up tiers across Speed, Skill, and Style (plus coaching progress up to 100%
-            Certified) · Select any tier to filter players.
+            12 level-up tiers across Speed, Skill, and Style · 1 verified run = +1 level.
           </p>
+          {!showKey && (
+            <div className="flex items-center gap-1.5 mt-2 overflow-hidden" aria-hidden="true">
+              {PROGRESSION_LEVELS.map((lvl) => (
+                <LevelMark key={lvl} level={lvl} size="xs" />
+              ))}
+            </div>
+          )}
         </div>
         <span className="inline-flex items-center gap-1 text-xs font-medium text-zinc-600 dark:text-zinc-400 shrink-0">
           {showKey ? (

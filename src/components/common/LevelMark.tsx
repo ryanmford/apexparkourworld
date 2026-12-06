@@ -94,8 +94,9 @@ function getLevelPalette(level: number): LevelPalette {
       };
     default:
       return {
-        fill: "#f4f4f5",
-        stroke: "#a1a1aa",
+        fill: "#ffffff",
+        stroke: "#71717a",
+        inner: "#d4d4d8",
         shape: "circle",
       };
   }

@@ -106,11 +106,36 @@ export const haversineKm = (a: GeoCoords, b: GeoCoords): number => {
   return 2 * R * Math.asin(Math.min(1, Math.sqrt(h)));
 };
 
-export const formatDistance = (km: number): string => {
+export const isImperialLocale = (localeOverride?: string): boolean => {
+  const raw =
+    localeOverride ||
+    (typeof navigator !== "undefined" ? navigator.language || "" : "");
+  return /^en-(US|LR|MM)\b/i.test(raw.trim());
+};
+
+export const formatDistance = (km: number, localeOverride?: string): string => {
   if (!Number.isFinite(km) || km < 0) return "";
+  if (isImperialLocale(localeOverride)) {
+    const miles = km * 0.621371;
+    if (miles < 0.15) {
+      const feet = Math.max(50, Math.round((km * 3280.84) / 10) * 10);
+      return `${feet} ft`;
+    }
+    if (miles < 10) return `${miles.toFixed(1)} mi`;
+    return `${Math.round(miles).toLocaleString()} mi`;
+  }
   if (km < 1) return `${Math.max(10, Math.round(km * 1000))} m`;
   if (km < 10) return `${km.toFixed(1)} km`;
   return `${Math.round(km).toLocaleString()} km`;
+};
+
+export const formatCourseLength = (meters: number, localeOverride?: string): string => {
+  if (!Number.isFinite(meters) || meters <= 0) return "";
+  if (isImperialLocale(localeOverride)) {
+    const feet = Math.round(meters * 3.28084);
+    return `${meters}m (${feet} ft)`;
+  }
+  return `${meters}m`;
 };
 
 export const readStoredBasemap = (): BasemapStyle => {
@@ -282,8 +307,14 @@ export const buildUserAccuracyGeoJson = (
   };
 };
 
-export const buildSpotShareUrl = (spot: SpotRecord): string => {
-  const path = `/map/${encodeURIComponent(spot.slug)}`;
+export const buildSpotShareUrl = (spot: SpotRecord, basePathOverride?: string): string => {
+  const rawBase =
+    basePathOverride ??
+    (typeof import.meta !== "undefined" && import.meta.env?.BASE_URL
+      ? import.meta.env.BASE_URL
+      : "/");
+  const normalizedBase = rawBase === "/" ? "" : `/${rawBase.replace(/^\/+|\/+$/g, "")}`;
+  const path = `${normalizedBase}/map/${encodeURIComponent(spot.slug)}`;
   if (typeof window !== "undefined" && window.location?.origin) {
     return `${window.location.origin}${path}`;
   }

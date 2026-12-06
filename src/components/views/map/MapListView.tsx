@@ -6,6 +6,7 @@ import { APWEmptyState } from "../../common/APWEmptyState";
 import type { Athlete, SpotRecord } from "../../../types";
 import {
   HAS_VALID_MAPBOX_TOKEN,
+  formatCourseLength,
   formatDistance,
   type GeoCoords,
   type ListSortKey,
@@ -254,11 +255,11 @@ export const MapListView: React.FC<MapListViewProps> = ({
                         )}
                         {spot.lengthMeters ? (
                           <span className="font-mono text-[11px] text-zinc-500 dark:text-zinc-400 tabular-nums">
-                            · {spot.lengthMeters}m
+                            · {formatCourseLength(spot.lengthMeters)}
                           </span>
                         ) : null}
                         {spot.dateSet && (
-                          <span className="font-mono text-[11px] text-zinc-500 dark:text-zinc-500 tabular-nums">
+                          <span className="font-mono text-[11px] text-zinc-500 dark:text-zinc-400 tabular-nums">
                             · {spot.dateSet}
                           </span>
                         )}
@@ -274,10 +275,11 @@ export const MapListView: React.FC<MapListViewProps> = ({
                       <button
                         type="button"
                         onClick={() => onFocusPinFromList(spot)}
+                        aria-label={`Show ${spot.name} on map`}
                         className="inline-flex items-center gap-1.5 min-w-[44px] min-h-[44px] px-3 rounded-xl border border-zinc-200 dark:border-white/10 text-xs font-medium text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors shrink-0 cursor-pointer"
                       >
                         <Compass className="w-3.5 h-3.5" aria-hidden="true" />
-                        <span className="hidden sm:inline">Pin</span>
+                        <span className="hidden sm:inline">Map</span>
                       </button>
                     )}
                   </div>

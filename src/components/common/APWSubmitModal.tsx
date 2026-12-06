@@ -10,6 +10,7 @@ import {
   rankSearchMatch,
   type AuditSubmissionCategory,
 } from "../../lib/apw-utils";
+import { resolveAthleteLookup } from "../../lib/apw-meta";
 import type { SpotRecord } from "../../types";
 import { APWModalShell } from "./APWModalShell";
 import { APWSearchInput } from "./APWSearchInput";
@@ -30,6 +31,7 @@ export const APWSubmitModal: React.FC = () => {
   const setIsOpen = useAppStore((s) => s.setIsSubmitModalOpen);
   const submitPrefill = useAppStore((s) => s.submitPrefill);
   const pinnedAthleteSlug = useAppStore((s) => s.pinnedAthleteSlug);
+  const allAthletes = useDataStore((s) => s.allAthletes);
   const bySlug = useDataStore((s) => s.bySlug);
   const spots = useDataStore((s) => s.spots);
 
@@ -64,7 +66,9 @@ export const APWSubmitModal: React.FC = () => {
     };
   }, []);
 
-  const pinnedAthlete = pinnedAthleteSlug ? bySlug[pinnedAthleteSlug] : undefined;
+  const pinnedAthlete = pinnedAthleteSlug
+    ? resolveAthleteLookup(pinnedAthleteSlug, allAthletes, bySlug) ?? undefined
+    : undefined;
   const prefillAppliesToCategory = Boolean(
     submitPrefill && (!submitPrefill.category || submitPrefill.category === category),
   );
@@ -150,7 +154,7 @@ export const APWSubmitModal: React.FC = () => {
 
       <div className="p-5 sm:p-6 space-y-5">
         <p className="text-sm text-zinc-600 dark:text-zinc-400 leading-relaxed">
-          Every level-up, Foundations assignment, and coaching milestone on APEX PARKOUR WORLD is self-officiated and community-audited.
+          Every level-up, Foundations assignment, and coaching credential on APEX PARKOUR WORLD is backed by public video proof and community audit.
         </p>
 
         <div className="space-y-4">
@@ -209,7 +213,7 @@ export const APWSubmitModal: React.FC = () => {
                 >
                   Apex Parkour Skool
                 </a>{" "}
-                so your record syncs cleanly.
+                (free) so your record syncs cleanly.
               </p>
             </div>
           </div>

@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { useDataStore } from "../../store/useDataStore";
 import { useAppStore } from "../../store/useAppStore";
 import { getEarnedCoachCertCount, pickDeterministic } from "../../lib/apw-utils";
+import { resolveAthleteLookup } from "../../lib/apw-meta";
 import { APWLiveTicker } from "../common/APWLiveTicker";
 import { CompactPromoFooter } from "../common/CompactPromoFooter";
 import { HomeHero } from "./home/HomeHero";
@@ -44,7 +45,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const setPinnedAthleteSlug = useAppStore((s) => s.setPinnedAthleteSlug);
   const theme = useAppStore((s) => s.theme);
 
-  const pinnedAthlete = pinnedAthleteSlug ? bySlug[pinnedAthleteSlug] || null : null;
+  const pinnedAthlete = useMemo(
+    () => (pinnedAthleteSlug ? resolveAthleteLookup(pinnedAthleteSlug, allAthletes, bySlug) : null),
+    [allAthletes, bySlug, pinnedAthleteSlug],
+  );
 
   const { dailyPlayer, dailySetter, dailyCoach, dailyFoundations } = useMemo(() => {
     const usedSlugs = new Set<string>();

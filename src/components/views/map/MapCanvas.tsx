@@ -65,6 +65,12 @@ export interface MapCanvasHandle {
   teardownMap: () => void;
 }
 
+let sessionHasLoadedMap = false;
+
+export function hasLoadedMapInSession(): boolean {
+  return sessionHasLoadedMap;
+}
+
 export interface PinnedTrackTargetInfo {
   remaining: number;
   nextTierLabel: string;
@@ -990,9 +996,16 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
       }
     }, []);
 
-    // Dynamically import & initialize Mapbox GL JS only when Map view is active, online, and token is valid
+    // Dynamically import & initialize Mapbox GL JS when Map view is active, token is valid, and online (or already cached in session)
     useEffect(() => {
-      if (viewMode !== "map" || !HAS_VALID_MAPBOX_TOKEN || !isOnline || mapInitError) return;
+      if (
+        viewMode !== "map" ||
+        !HAS_VALID_MAPBOX_TOKEN ||
+        (!isOnline && !sessionHasLoadedMap) ||
+        mapInitError
+      ) {
+        return;
+      }
       const container = mapContainerRef.current;
       if (!container || mapRef.current) return;
 
@@ -1129,6 +1142,7 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
             styleLoadTimeoutRef.current = null;
           }
           if (mapInstance && !cancelled) {
+            sessionHasLoadedMap = true;
             syncMapLayers(mapInstance);
             onMapReadyChange(true);
             emitViewportBounds();

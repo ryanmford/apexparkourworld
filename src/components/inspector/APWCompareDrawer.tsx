@@ -20,6 +20,7 @@ import {
   rankSearchMatch,
   shareOrCopyUrl,
 } from "../../lib/apw-utils";
+import { resolveAthleteLookup } from "../../lib/apw-meta";
 import { APWSearchInput } from "../common/APWSearchInput";
 import { LevelMark } from "../common/LevelMark";
 import type { Athlete, ProfileSection, SpotRecord } from "../../types";
@@ -62,7 +63,7 @@ export const APWCompareDrawer: React.FC<APWCompareDrawerProps> = ({
   const [query, setQuery] = useState("");
   const [matrixTab, setMatrixTab] = useState<"shared" | "onlyA" | "onlyB">("shared");
   const [matrixExpanded, setMatrixExpanded] = useState(false);
-  const [copyState, setCopyState] = useState<"idle" | "copied" | "failed">("idle");
+  const [copyState, setCopyState] = useState<"idle" | "copied" | "shared" | "failed">("idle");
   const copyTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -73,8 +74,12 @@ export const APWCompareDrawer: React.FC<APWCompareDrawerProps> = ({
     };
   }, []);
 
+  const resolvedOpponent = useMemo(
+    () => (opponentSlug ? resolveAthleteLookup(opponentSlug, allAthletes, bySlug) : null),
+    [allAthletes, bySlug, opponentSlug],
+  );
   const opponent =
-    opponentSlug && opponentSlug !== athlete.slug ? bySlug[opponentSlug] : null;
+    resolvedOpponent && resolvedOpponent.slug !== athlete.slug ? resolvedOpponent : null;
 
   // Hydrate opponent full run/setter history on demand so the Shared / Only A / Only B matrix is accurate
   useEffect(() => {
@@ -119,14 +124,25 @@ export const APWCompareDrawer: React.FC<APWCompareDrawerProps> = ({
   };
 
   const handleCopyMatchupLink = async () => {
+    const shareUrl = (() => {
+      try {
+        const u = new URL(window.location.href);
+        if (opponent) {
+          u.searchParams.set("compare", opponent.slug);
+        }
+        return u.toString();
+      } catch {
+        return window.location.href;
+      }
+    })();
     const result = await shareOrCopyUrl({
       title: opponent
         ? `${athlete.name} vs ${opponent.name} | APEX PARKOUR WORLD`
         : `${athlete.name} | APEX PARKOUR WORLD`,
-      url: window.location.href,
+      url: shareUrl,
     });
-    if (result === "copied") {
-      setCopyState("copied");
+    if (result === "copied" || result === "shared") {
+      setCopyState(result);
     } else if (result === "failed") {
       setCopyState("failed");
     } else {
@@ -146,8 +162,12 @@ export const APWCompareDrawer: React.FC<APWCompareDrawerProps> = ({
     (section === "coaches" && Boolean(athlete.coaching)) ||
     (athlete.totalRuns === 0 && !isSetterContext && Boolean(athlete.coaching));
 
+  const resolvedPinned = useMemo(
+    () => (pinnedAthleteSlug ? resolveAthleteLookup(pinnedAthleteSlug, allAthletes, bySlug) : null),
+    [allAthletes, bySlug, pinnedAthleteSlug],
+  );
   const pinnedCandidate =
-    pinnedAthleteSlug && pinnedAthleteSlug !== athlete.slug ? bySlug[pinnedAthleteSlug] || null : null;
+    resolvedPinned && resolvedPinned.slug !== athlete.slug ? resolvedPinned : null;
 
   const candidates = useMemo<Array<{ athlete: Athlete; sharedCount: number }>>(() => {
     const norm = normalizeForSearch(query);
@@ -439,10 +459,12 @@ export const APWCompareDrawer: React.FC<APWCompareDrawerProps> = ({
               onClick={handleCopyMatchupLink}
               className="inline-flex items-center gap-1.5 min-h-[44px] px-2.5 rounded-lg text-xs font-medium text-zinc-600 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-200/60 dark:hover:bg-white/10 transition-colors cursor-pointer"
             >
-              {copyState === "copied" ? (
+              {copyState === "copied" || copyState === "shared" ? (
                 <>
                   <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                  <span className="text-emerald-600 dark:text-emerald-400">Copied</span>
+                  <span className="text-emerald-600 dark:text-emerald-400">
+                    {copyState === "shared" ? "Shared" : "Copied"}
+                  </span>
                 </>
               ) : copyState === "failed" ? (
                 <span className="text-red-600 dark:text-red-400">Copy failed</span>

@@ -234,7 +234,7 @@ export const HOFView: React.FC<HOFViewProps> = ({ onSelectAthlete }) => {
           rankKey: `${s.totalSets}:${s.leadSets}`,
           metric: `${s.totalSets} ${s.totalSets === 1 ? "set" : "sets"}`,
           metricColor: "text-zinc-950 dark:text-white",
-          detail: `Spd ${s.speedSets} · Skl ${s.skillSets} · ${s.leadSets}L${s.assistSets > 0 ? ` / ${s.assistSets}A` : ""}${s.uniqueCities > 0 ? ` · ${s.uniqueCities} ${s.uniqueCities === 1 ? "city" : "cities"}` : ""}`,
+          detail: `Spd ${s.speedSets} · Skl ${s.skillSets} · ${s.leadSets} lead${s.assistSets > 0 ? ` · ${s.assistSets} assist` : ""}${s.uniqueCities > 0 ? ` · ${s.uniqueCities} ${s.uniqueCities === 1 ? "city" : "cities"}` : ""}`,
         };
       });
 
