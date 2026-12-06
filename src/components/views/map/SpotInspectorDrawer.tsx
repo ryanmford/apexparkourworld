@@ -20,8 +20,8 @@ import {
   buildSisterSpotUrl,
   cn,
   copyTextWithFallback,
-  doesRunMatchSpot,
   getNextLevelTarget,
+  hasAthleteClearedSpot,
   isSafeHttpUrl,
   shareOrCopyUrl,
 } from "../../../lib/apw-utils";
@@ -122,16 +122,12 @@ export const SpotInspectorDrawer: React.FC<SpotInspectorDrawerProps> = ({
 
   // Compute players who cleared this spot from the live directory (reading hydrated records from bySlug)
   const clearers = useMemo(() => {
-    const hasCourseId = typeof spot.courseId === "number";
     const matched: Athlete[] = [];
 
     for (const baseAthlete of allAthletes) {
       const athlete = bySlug[baseAthlete.slug] || baseAthlete;
       if (athlete.totalRuns <= 0) continue;
-      if (athlete.runs.length > 0) {
-        const hit = athlete.runs.some((r) => doesRunMatchSpot(r, spot, collidingSpotKeys));
-        if (hit) matched.push(athlete);
-      } else if (hasCourseId && athlete.courseIds?.includes(spot.courseId!)) {
+      if (hasAthleteClearedSpot(athlete, spot, collidingSpotKeys)) {
         matched.push(athlete);
       }
     }
@@ -146,6 +142,16 @@ export const SpotInspectorDrawer: React.FC<SpotInspectorDrawerProps> = ({
 
     return matched;
   }, [allAthletes, bySlug, collidingSpotKeys, spot]);
+
+  const firstClearPioneer = useMemo(() => {
+    if (!spot.firstClear) return null;
+    const resolved = resolveAthleteLookup(spot.firstClear.athleteSlug, allAthletes, bySlug);
+    return {
+      meta: spot.firstClear,
+      athlete: resolved,
+      hasSafeVideo: Boolean(spot.firstClear.videoUrl && isSafeHttpUrl(spot.firstClear.videoUrl)),
+    };
+  }, [allAthletes, bySlug, spot.firstClear]);
 
   const sisterUrl = buildSisterSpotUrl(spot, theme);
   const pinnedTrackLevel = pinnedAthlete
@@ -374,6 +380,79 @@ export const SpotInspectorDrawer: React.FC<SpotInspectorDrawerProps> = ({
           <p className="text-xs sm:text-sm leading-relaxed text-zinc-600 dark:text-zinc-300">
             {spot.description}
           </p>
+        )}
+
+        {/* First Clear Pioneer Callout */}
+        {firstClearPioneer && (
+          <div className="space-y-1.5 pt-2 border-t border-zinc-200/80 dark:border-white/10">
+            <div className="flex items-center justify-between gap-2 text-[11px] font-semibold uppercase tracking-[0.08em] text-zinc-500 dark:text-zinc-400">
+              <span>First Clear</span>
+              {firstClearPioneer.meta.date && firstClearPioneer.meta.date !== "?" && (
+                <span className="font-mono font-normal normal-case tracking-normal tabular-nums">
+                  {firstClearPioneer.meta.date}
+                </span>
+              )}
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              {firstClearPioneer.athlete ? (
+                <button
+                  type="button"
+                  onMouseEnter={() => prefetchAthleteDetail(firstClearPioneer.athlete!.slug)}
+                  onMouseLeave={() => cancelPrefetchAthleteDetail(firstClearPioneer.athlete!.slug)}
+                  onFocus={() => prefetchAthleteDetail(firstClearPioneer.athlete!.slug)}
+                  onClick={() => onSelectAthlete(firstClearPioneer.athlete!, "players")}
+                  className="inline-flex items-center gap-1.5 min-h-[44px] px-3 rounded-xl border border-zinc-200 dark:border-white/12 bg-zinc-50 dark:bg-zinc-900 hover:border-zinc-900 dark:hover:border-white text-xs text-zinc-950 dark:text-white transition-colors cursor-pointer min-w-0"
+                >
+                  {(firstClearPioneer.athlete.flag || firstClearPioneer.meta.athleteFlag) && (
+                    <span className="emoji-font leading-none shrink-0">
+                      {(firstClearPioneer.athlete.flag || firstClearPioneer.meta.athleteFlag || "")
+                        .split(" ")[0]}
+                    </span>
+                  )}
+                  <span className="font-medium truncate max-w-[180px]">
+                    {firstClearPioneer.athlete.name}
+                  </span>
+                  {(spot.track === "speed"
+                    ? firstClearPioneer.athlete.speedRuns
+                    : firstClearPioneer.athlete.skillRuns) > 0 && (
+                    <LevelMark
+                      level={
+                        spot.track === "speed"
+                          ? firstClearPioneer.athlete.speedRuns
+                          : firstClearPioneer.athlete.skillRuns
+                      }
+                      size="xs"
+                    />
+                  )}
+                </button>
+              ) : (
+                <span className="inline-flex items-center gap-1.5 min-h-[44px] px-3 rounded-xl border border-zinc-200 dark:border-white/10 bg-zinc-50/60 dark:bg-zinc-900/50 text-xs font-medium text-zinc-800 dark:text-zinc-200">
+                  {firstClearPioneer.meta.athleteFlag && (
+                    <span className="emoji-font leading-none">
+                      {firstClearPioneer.meta.athleteFlag.split(" ")[0]}
+                    </span>
+                  )}
+                  <span>{firstClearPioneer.meta.athleteName}</span>
+                </span>
+              )}
+
+              {firstClearPioneer.hasSafeVideo && firstClearPioneer.meta.videoUrl && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    onOpenVideo(
+                      firstClearPioneer.meta.videoUrl!,
+                      `${firstClearPioneer.meta.athleteName} — ${spot.name} (First Clear)`,
+                    )
+                  }
+                  className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3 rounded-xl border border-zinc-200 dark:border-white/12 bg-white dark:bg-zinc-900 hover:bg-zinc-100 dark:hover:bg-white/10 text-xs font-semibold text-zinc-900 dark:text-zinc-100 transition-colors shrink-0 cursor-pointer whitespace-nowrap"
+                >
+                  <Play className="w-3 h-3 fill-current" aria-hidden="true" />
+                  <span>Proof</span>
+                </button>
+              )}
+            </div>
+          </div>
         )}
 
         {/* Cleared By Players (expandable clickable roster) */}

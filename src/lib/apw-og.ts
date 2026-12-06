@@ -74,6 +74,16 @@ function getLevelHexStyle(level: number): LevelHexStyle {
   }
 }
 
+export function getCoachCertHexStyle(pct: number): LevelHexStyle {
+  if (pct <= 0) {
+    return { border: "#27272a", bg: "#09090b", text: "#52525b", label: "NOT STARTED" };
+  }
+  if (pct >= 100) {
+    return { border: "#10b981", bg: "#052e16", text: "#34d399", label: "CERTIFIED" };
+  }
+  return { border: "#38bdf8", bg: "#082f49", text: "#ffffff", label: "IN PROGRESS" };
+}
+
 function escapeXml(str: string): string {
   return String(str || "")
     .replace(/&/g, "&amp;")
@@ -369,12 +379,12 @@ export function buildAthleteOgSvg(
     boxesSvg = tracks
       .map((t, idx) => {
         const x = startX + idx * (boxW + gap);
-        const style = getLevelHexStyle(t.value);
+        const style = getCoachCertHexStyle(t.value);
         const isCertified = t.value >= 100;
         const isNotStarted = t.value <= 0;
         const mainText = isNotStarted ? "—" : `${t.value}%`;
-        const subText = isCertified ? "CERTIFIED" : isNotStarted ? "NOT STARTED" : style.label;
-        const subFill = isCertified ? style.text : "#71717a";
+        const subText = style.label;
+        const subFill = isCertified ? "#34d399" : isNotStarted ? "#71717a" : "#38bdf8";
         return `
           <g transform="translate(${x}, ${y})">
             <rect width="${boxW}" height="184" rx="18" fill="${style.bg}" stroke="${style.border}" stroke-width="2.5" />

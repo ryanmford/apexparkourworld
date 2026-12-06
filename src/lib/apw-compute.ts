@@ -8,6 +8,7 @@ import type {
   KpiStats,
   SetterCourseLog,
   SetterCourseMeta,
+  SpotFirstClear,
   SpotRecord,
   TickerEvent,
   Track,
@@ -21,6 +22,8 @@ import {
   computeActivityStreaks,
   createSlug,
   derivePlayerAndCoachLists,
+  doesRunMatchSpot,
+  getCollidingSpotNameKeys,
   isSafeHttpUrl,
   normalizeForSearch,
   normalizeInstagramHandle,
@@ -1119,19 +1122,35 @@ export function computeAPWState(
     }
   }
 
-  // Also restore prior Foundations when a failed member tab was omitted from memberTabs entirely
-  if (previousBySlug && (payload.failedMemberTabs?.length || 0) > 0) {
-    for (const failedName of payload.failedMemberTabs || []) {
-      const canonicalName =
-        findCanonicalAthleteName(failedName) || failedName.trim().replace(/\s+/g, " ");
-      let athlete = athleteMap.get(canonicalName);
-      const prev = previousBySlug.get(createSlug(canonicalName));
-      if (!athlete && prev?.foundations) {
-        athlete = getOrCreateAthlete(canonicalName, prev.flag || "") ?? undefined;
+  // Also restore prior Foundations when a failed member tab was omitted from memberTabs entirely,
+  // or when browser fallback skipped member tab discovery (`skipMemberTabs: true`).
+  if (previousBySlug) {
+    if (!payload.memberTabs || payload.memberTabs.length === 0) {
+      for (const prev of previousBySlug.values()) {
+        if (!prev.foundations) continue;
+        const canonicalName =
+          findCanonicalAthleteName(prev.name) || prev.name.trim().replace(/\s+/g, " ");
+        let athlete = athleteMap.get(canonicalName);
+        if (!athlete) {
+          athlete = getOrCreateAthlete(canonicalName, prev.flag || "") ?? undefined;
+        }
+        if (athlete && !athlete.foundations) {
+          athlete.foundations = prev.foundations;
+        }
       }
-      if (!athlete || athlete.foundations) continue;
-      if (prev?.foundations) {
-        athlete.foundations = prev.foundations;
+    } else if ((payload.failedMemberTabs?.length || 0) > 0) {
+      for (const failedName of payload.failedMemberTabs || []) {
+        const canonicalName =
+          findCanonicalAthleteName(failedName) || failedName.trim().replace(/\s+/g, " ");
+        let athlete = athleteMap.get(canonicalName);
+        const prev = previousBySlug.get(createSlug(canonicalName));
+        if (!athlete && prev?.foundations) {
+          athlete = getOrCreateAthlete(canonicalName, prev.flag || "") ?? undefined;
+        }
+        if (!athlete || athlete.foundations) continue;
+        if (prev?.foundations) {
+          athlete.foundations = prev.foundations;
+        }
       }
     }
   }
@@ -1363,6 +1382,18 @@ export function computeAPWState(
     }
   }
 
+  const collidingSpotKeys = getCollidingSpotNameKeys(spots);
+  const spotsByTrackAndKey = new Map<string, SpotRecord[]>();
+  for (const spot of spots) {
+    const key = `${spot.track}:${normalizeSpotKey(spot.name)}`;
+    const bucket = spotsByTrackAndKey.get(key);
+    if (bucket) bucket.push(spot);
+    else spotsByTrackAndKey.set(key, [spot]);
+  }
+  const spotClearerSets = new Map<string, Set<string>>();
+  const spotClipCounts = new Map<string, number>();
+  const spotFirstClears = new Map<string, { ts: number; entry: SpotFirstClear }>();
+
   let totalSpeedRuns = 0;
   let totalSkillRuns = 0;
   let totalStyleRuns = 0;
@@ -1502,6 +1533,45 @@ export function computeAPWState(
               ? `${run.course.trim()} (${run.city})`
               : run.course.trim();
           courseIdSet.add(getCourseId(run.track, normCourse, runCourseLabel, runLocSuffix));
+
+          if (run.track === "speed" || run.track === "skill") {
+            const candidateSpots = spotsByTrackAndKey.get(`${run.track}:${normCourse}`);
+            if (candidateSpots) {
+              for (const spot of candidateSpots) {
+                if (!doesRunMatchSpot(run, spot, collidingSpotKeys)) continue;
+                if (typeof spot.courseId === "number") {
+                  courseIdSet.add(spot.courseId);
+                }
+                let clearers = spotClearerSets.get(spot.id);
+                if (!clearers) {
+                  clearers = new Set<string>();
+                  spotClearerSets.set(spot.id, clearers);
+                }
+                clearers.add(athlete.slug);
+                spotClipCounts.set(spot.id, (spotClipCounts.get(spot.id) || 0) + 1);
+
+                const existingFirst = spotFirstClears.get(spot.id);
+                const isEarlierDated =
+                  ts > 0 &&
+                  (!existingFirst ||
+                    existingFirst.ts <= 0 ||
+                    ts < existingFirst.ts ||
+                    (ts === existingFirst.ts && athlete.slug < existingFirst.entry.athleteSlug));
+                if (!existingFirst || isEarlierDated) {
+                  spotFirstClears.set(spot.id, {
+                    ts,
+                    entry: {
+                      athleteSlug: athlete.slug,
+                      athleteName: athlete.name,
+                      athleteFlag: athlete.flag || undefined,
+                      date: formatted && formatted !== "?" ? formatted : "Recorded",
+                      videoUrl: run.videoUrl,
+                    },
+                  });
+                }
+              }
+            }
+          }
         }
         if (run.track === "speed" || run.track === "skill") {
           const repeatCityPart = normalizeForSearch(run.city);
@@ -1843,6 +1913,15 @@ export function computeAPWState(
       [athlete.name, ...athlete.cities, ...athlete.countries].join(" "),
     );
   });
+
+  for (const spot of spots) {
+    spot.clearerCount = spotClearerSets.get(spot.id)?.size ?? 0;
+    spot.clearClipCount = spotClipCounts.get(spot.id) ?? 0;
+    const pioneer = spotFirstClears.get(spot.id);
+    if (pioneer) {
+      spot.firstClear = pioneer.entry;
+    }
+  }
 
   const allAthletes = Array.from(athleteMap.values());
   const { players, setters, coaches } = derivePlayerAndCoachLists(allAthletes);

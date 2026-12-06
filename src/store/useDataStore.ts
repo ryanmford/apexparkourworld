@@ -59,7 +59,7 @@ export const computeSpotsFingerprint = (
   for (let i = 0; i < spots.length; i++) {
     const s = spots[i];
     mix(
-      `${s.id}|${s.name}|${s.city}|${s.state || ""}|${s.country}|${s.dateSet || ""}|${s.rulesUrl || ""}|${s.googleMapsUrl || ""}|${s.lengthMeters ?? ""}|${s.courseType || ""}|${s.points ?? ""}|${s.description || ""}|${(s.leadSlugs || []).join(",")}|${(s.assistSlugs || []).join(",")}|${s.lat.toFixed(4)},${s.lng.toFixed(4)}`,
+      `${s.id}|${s.name}|${s.city}|${s.state || ""}|${s.country}|${s.dateSet || ""}|${s.rulesUrl || ""}|${s.googleMapsUrl || ""}|${s.lengthMeters ?? ""}|${s.courseType || ""}|${s.points ?? ""}|${s.description || ""}|${s.clearerCount ?? ""}|${s.firstClear?.athleteSlug || ""}|${(s.leadSlugs || []).join(",")}|${(s.assistSlugs || []).join(",")}|${s.lat.toFixed(4)},${s.lng.toFixed(4)}`,
     );
   }
   if (unmappedCourses) {
@@ -186,7 +186,7 @@ export const useDataStore = create<APWDataStoreState>((set) => ({
         setterCourses: Array.isArray(incoming.setterCourses) ? incoming.setterCourses : [],
         detailsLoaded: true,
       };
-      const existsInDirectory = Boolean(prev.bySlug[enriched.slug]);
+      const prevExisting = prev.bySlug[enriched.slug];
       const bySlug = { ...prev.bySlug, [enriched.slug]: enriched };
 
       const nextLoading = { ...prev.detailLoadingSlugs };
@@ -194,9 +194,21 @@ export const useDataStore = create<APWDataStoreState>((set) => ({
       const nextErrors = { ...prev.detailErrors };
       delete nextErrors[enriched.slug];
 
-      // Keep players/setters/coaches/allAthletes array references stable when hydrating detail
-      // for an athlete already in the directory so virtualized tables never re-memoize.
-      if (existsInDirectory) {
+      // Fast path: keep players/setters/coaches/allAthletes array references untouched when scalar
+      // ranking fields match the directory summary so virtualized tables never re-memoize.
+      const scalarsUnchanged =
+        Boolean(prevExisting) &&
+        prevExisting.totalRuns === enriched.totalRuns &&
+        prevExisting.speedRuns === enriched.speedRuns &&
+        prevExisting.skillRuns === enriched.skillRuns &&
+        prevExisting.styleRuns === enriched.styleRuns &&
+        (prevExisting.coaching?.total || 0) === (enriched.coaching?.total || 0) &&
+        (prevExisting.setterStats?.totalSets || 0) === (enriched.setterStats?.totalSets || 0) &&
+        (prevExisting.foundations?.completedCount || 0) ===
+          (enriched.foundations?.completedCount || 0) &&
+        Boolean(prevExisting.foundations?.earned) === Boolean(enriched.foundations?.earned);
+
+      if (scalarsUnchanged) {
         return {
           bySlug,
           detailLoadingSlugs: nextLoading,
@@ -204,9 +216,17 @@ export const useDataStore = create<APWDataStoreState>((set) => ({
         };
       }
 
+      const nextAll = prevExisting
+        ? prev.allAthletes.map((a) => (a.slug === enriched.slug ? enriched : a))
+        : [...prev.allAthletes, enriched];
+      const { players, setters, coaches } = derivePlayerAndCoachLists(nextAll);
+
       return {
+        players,
+        setters,
+        coaches,
         bySlug,
-        allAthletes: [...prev.allAthletes, enriched],
+        allAthletes: nextAll,
         detailLoadingSlugs: nextLoading,
         detailErrors: nextErrors,
       };

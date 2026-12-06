@@ -1,0 +1,178 @@
+import React, { useDeferredValue, useMemo, useState } from "react";
+import { Pin, X } from "lucide-react";
+import { cancelPrefetchAthleteDetail, prefetchAthleteDetail } from "../../../hooks/useAPWData";
+import {
+  formatCoachCredentials,
+  getAthleteDefaultSection,
+  getEarnedCoachCertCount,
+  getEarnedPlayerLevels,
+  normalizeForSearch,
+  rankSearchMatch,
+} from "../../../lib/apw-utils";
+import { APWSearchInput } from "../../common/APWSearchInput";
+import { FoundationsMark, LevelMark } from "../../common/LevelMark";
+import type { Athlete, ProfileSection } from "../../../types";
+
+interface HomePinPromptCardProps {
+  allAthletes: Athlete[];
+  onPinAthlete: (slug: string) => void;
+  onSelectAthlete: (athlete: Athlete, section?: ProfileSection) => void;
+  onDismiss: () => void;
+}
+
+export const HomePinPromptCard: React.FC<HomePinPromptCardProps> = ({
+  allAthletes,
+  onPinAthlete,
+  onSelectAthlete,
+  onDismiss,
+}) => {
+  const [query, setQuery] = useState("");
+  const deferredQuery = useDeferredValue(query);
+
+  const matches = useMemo(() => {
+    const norm = normalizeForSearch(deferredQuery);
+    if (!norm) return [];
+    const terms = norm.split(/\s+/).filter(Boolean);
+    const candidates: Array<{ athlete: Athlete; rank: number; weight: number }> = [];
+
+    for (const athlete of allAthletes) {
+      if (!terms.every((t) => athlete.searchKey.includes(t))) continue;
+      const rank = rankSearchMatch(athlete.name, norm);
+      const weight =
+        athlete.totalRuns +
+        (athlete.setterStats?.totalSets || 0) * 5 +
+        getEarnedCoachCertCount(athlete.coaching) * 100 +
+        (athlete.coaching?.total || 0);
+      candidates.push({ athlete, rank, weight });
+    }
+
+    candidates.sort(
+      (a, b) =>
+        a.rank - b.rank ||
+        b.weight - a.weight ||
+        a.athlete.name.localeCompare(b.athlete.name),
+    );
+    return candidates.slice(0, 5).map((c) => c.athlete);
+  }, [allAthletes, deferredQuery]);
+
+  const hasQuery = normalizeForSearch(deferredQuery).length > 0;
+
+  return (
+    <section aria-label="Pin your profile">
+      <div className="rounded-2xl border border-zinc-200 dark:border-white/[0.09] bg-white dark:bg-[#09090b] p-4 sm:p-5 space-y-3">
+        <div className="flex items-start justify-between gap-3">
+          <div className="space-y-1 min-w-0">
+            <div className="inline-flex items-center gap-1.5 text-sm sm:text-base font-display font-bold text-zinc-950 dark:text-white">
+              <Pin className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span>On the public record? Pin your profile</span>
+            </div>
+            <p className="text-xs sm:text-sm text-zinc-600 dark:text-zinc-400">
+              Keep your level-ups, uncleared map spots, and side-by-side comparisons one tap away.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onDismiss}
+            aria-label="Dismiss pin profile prompt"
+            title="Dismiss"
+            className="-mr-2 -mt-1.5 min-w-[44px] min-h-[44px] rounded-xl inline-flex items-center justify-center text-zinc-500 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors shrink-0 cursor-pointer"
+          >
+            <X className="w-4 h-4" aria-hidden="true" />
+          </button>
+        </div>
+
+        <APWSearchInput
+          value={query}
+          onValueChange={setQuery}
+          placeholder="search your name to pin..."
+          aria-label="Search your name to pin"
+          containerClassName="max-w-md"
+        />
+
+        {hasQuery && (
+          <div className="pt-0.5">
+            {matches.length === 0 ? (
+              <p className="text-xs text-zinc-500 dark:text-zinc-400 py-1">
+                No public record matches "{query.trim()}" yet.
+              </p>
+            ) : (
+              <ul className="divide-y divide-zinc-100 dark:divide-white/[0.06] rounded-xl border border-zinc-200 dark:border-white/10 bg-zinc-50/70 dark:bg-zinc-900/40 overflow-hidden">
+                {matches.map((athlete) => {
+                  const earnedLevels = getEarnedPlayerLevels(athlete);
+                  const defaultSection = getAthleteDefaultSection(athlete);
+                  const metaParts: string[] = [];
+                  if (athlete.totalRuns > 0) {
+                    metaParts.push(
+                      `${athlete.totalRuns} ${athlete.totalRuns === 1 ? "run" : "runs"}`,
+                    );
+                  }
+                  if (athlete.setterStats && athlete.setterStats.totalSets > 0) {
+                    metaParts.push(
+                      `${athlete.setterStats.totalSets} ${athlete.setterStats.totalSets === 1 ? "set" : "sets"}`,
+                    );
+                  }
+                  if (athlete.coaching) {
+                    metaParts.push(formatCoachCredentials(athlete.coaching, { compact: true }));
+                  }
+                  if (athlete.countries[0]) {
+                    metaParts.push(athlete.countries[0]);
+                  }
+
+                  return (
+                    <li
+                      key={athlete.slug}
+                      className="flex items-center justify-between gap-2 px-3 py-1.5 hover:bg-zinc-100/80 dark:hover:bg-white/[0.04] transition-colors"
+                    >
+                      <button
+                        type="button"
+                        onMouseEnter={() => prefetchAthleteDetail(athlete.slug)}
+                        onMouseLeave={() => cancelPrefetchAthleteDetail(athlete.slug)}
+                        onFocus={() => prefetchAthleteDetail(athlete.slug)}
+                        onClick={() => onSelectAthlete(athlete, defaultSection)}
+                        className="flex-1 min-w-0 min-h-[44px] text-left flex items-center gap-2 cursor-pointer"
+                      >
+                        {athlete.flag && (
+                          <span className="emoji-font text-base leading-none shrink-0">
+                            {athlete.flag.split(" ")[0]}
+                          </span>
+                        )}
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <span className="text-sm font-semibold text-zinc-900 dark:text-white truncate">
+                              {athlete.name}
+                            </span>
+                            {earnedLevels.map((b) => (
+                              <LevelMark key={b.trackLabel} level={b.level} size="xs" />
+                            ))}
+                            {athlete.foundations?.earned && (
+                              <FoundationsMark size="xs" decorative={false} />
+                            )}
+                          </div>
+                          {metaParts.length > 0 && (
+                            <div className="text-xs text-zinc-500 dark:text-zinc-400 truncate tabular-nums">
+                              {metaParts.join(" · ")}
+                            </div>
+                          )}
+                        </div>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => onPinAthlete(athlete.slug)}
+                        aria-label={`Pin ${athlete.name} as my profile`}
+                        className="inline-flex items-center justify-center gap-1.5 min-h-[44px] sm:min-h-[36px] px-3.5 rounded-xl bg-zinc-950 text-white dark:bg-white dark:text-zinc-950 text-xs font-semibold hover:opacity-90 transition-opacity shrink-0 cursor-pointer whitespace-nowrap"
+                      >
+                        <Pin className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                        <span>Pin</span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
+        )}
+      </div>
+    </section>
+  );
+};

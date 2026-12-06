@@ -1,5 +1,5 @@
-import React, { useEffect, useRef } from "react";
-import { CheckCircle2, Navigation, X } from "lucide-react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { ArrowUpDown, CheckCircle2, Navigation, X } from "lucide-react";
 import { cn } from "../../../lib/apw-utils";
 import { useSwipeSheet } from "../../../hooks/useSwipeSheet";
 import type { SpotRecord } from "../../../types";
@@ -12,6 +12,8 @@ interface StackedSpotPickerProps {
   onClose: () => void;
 }
 
+type StackFilter = "all" | "speed" | "skill" | "uncleared";
+
 export const StackedSpotPicker: React.FC<StackedSpotPickerProps> = ({
   stackedSpots,
   clearedSpotIdSet,
@@ -22,6 +24,8 @@ export const StackedSpotPicker: React.FC<StackedSpotPickerProps> = ({
   const panelRef = useRef<HTMLElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const openerRef = useRef<HTMLElement | null>(null);
+  const [filter, setFilter] = useState<StackFilter>("all");
+  const [sortPopular, setSortPopular] = useState(false);
 
   const swipeHandlers = useSwipeSheet({
     panelRef,
@@ -44,7 +48,46 @@ export const StackedSpotPicker: React.FC<StackedSpotPickerProps> = ({
     };
   }, []);
 
+  useEffect(() => {
+    setFilter("all");
+    setSortPopular(false);
+  }, [stackedSpots]);
+
+  const { speedCount, skillCount, unclearedCount, hasClearedContext } = useMemo(() => {
+    let spd = 0;
+    let skl = 0;
+    let unc = 0;
+    for (const s of stackedSpots) {
+      if (s.track === "speed") spd += 1;
+      else skl += 1;
+      if (!clearedSpotIdSet.has(s.id)) unc += 1;
+    }
+    return {
+      speedCount: spd,
+      skillCount: skl,
+      unclearedCount: unc,
+      hasClearedContext: clearedSpotIdSet.size > 0 && unc > 0 && unc < stackedSpots.length,
+    };
+  }, [clearedSpotIdSet, stackedSpots]);
+
+  const visibleSpots = useMemo(() => {
+    const base = stackedSpots.filter((spot) => {
+      if (filter === "speed") return spot.track === "speed";
+      if (filter === "skill") return spot.track === "skill";
+      if (filter === "uncleared") return !clearedSpotIdSet.has(spot.id);
+      return true;
+    });
+    if (!sortPopular) return base;
+    return [...base].sort((a, b) => {
+      const aClearers = clearerCountBySpotId?.get(a.id) ?? a.clearerCount ?? 0;
+      const bClearers = clearerCountBySpotId?.get(b.id) ?? b.clearerCount ?? 0;
+      return bClearers - aClearers || a.name.localeCompare(b.name);
+    });
+  }, [clearedSpotIdSet, clearerCountBySpotId, filter, sortPopular, stackedSpots]);
+
   if (stackedSpots.length <= 1) return null;
+
+  const showToolbar = stackedSpots.length >= 4;
 
   return (
     <aside
@@ -83,15 +126,77 @@ export const StackedSpotPicker: React.FC<StackedSpotPickerProps> = ({
             <X className="w-4 h-4" />
           </button>
         </div>
+
+        {showToolbar && (
+          <div className="flex items-center justify-between gap-1.5 px-4 sm:px-5 py-2 border-b border-zinc-200/70 dark:border-white/[0.08] overflow-x-auto no-scrollbar">
+            <div className="inline-flex items-center gap-1 shrink-0" role="group" aria-label="Filter co-located spots">
+              {(
+                [
+                  { id: "all" as const, label: `All ${stackedSpots.length}`, show: true },
+                  {
+                    id: "speed" as const,
+                    label: `Speed ${speedCount}`,
+                    show: speedCount > 0 && skillCount > 0,
+                  },
+                  {
+                    id: "skill" as const,
+                    label: `Skill ${skillCount}`,
+                    show: speedCount > 0 && skillCount > 0,
+                  },
+                  {
+                    id: "uncleared" as const,
+                    label: `Uncleared ${unclearedCount}`,
+                    show: hasClearedContext,
+                  },
+                ]
+              )
+                .filter((opt) => opt.show)
+                .map((opt) => {
+                  const active = filter === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => setFilter(opt.id)}
+                      className={cn(
+                        "min-h-[44px] sm:min-h-[34px] px-2.5 rounded-lg text-xs font-medium tabular-nums transition-colors cursor-pointer whitespace-nowrap",
+                        active
+                          ? "bg-zinc-950 text-white dark:bg-white dark:text-zinc-950 font-semibold"
+                          : "bg-zinc-100 dark:bg-zinc-900 text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white",
+                      )}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+            </div>
+
+            <button
+              type="button"
+              aria-pressed={sortPopular}
+              onClick={() => setSortPopular((v) => !v)}
+              className={cn(
+                "inline-flex items-center gap-1 min-h-[44px] sm:min-h-[34px] px-2.5 rounded-lg text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0",
+                sortPopular
+                  ? "bg-zinc-950 text-white dark:bg-white dark:text-zinc-950 font-semibold"
+                  : "bg-zinc-100 dark:bg-zinc-900 text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white",
+              )}
+            >
+              <ArrowUpDown className="w-3 h-3" aria-hidden="true" />
+              <span>Popular</span>
+            </button>
+          </div>
+        )}
       </div>
 
       <div
         ref={scrollRef}
         className="overflow-y-auto overscroll-contain divide-y divide-zinc-100 dark:divide-white/[0.06] pb-[calc(1rem+var(--safe-bottom))] md:pb-3"
       >
-        {stackedSpots.map((spot) => {
+        {visibleSpots.map((spot) => {
           const isCleared = clearedSpotIdSet.has(spot.id);
-          const clearers = clearerCountBySpotId?.get(spot.id) ?? 0;
+          const clearers = clearerCountBySpotId?.get(spot.id) ?? spot.clearerCount ?? 0;
           const hasCoords = Number.isFinite(spot.lat) && Number.isFinite(spot.lng);
           const directionsUrl = hasCoords
             ? `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(`${spot.lat},${spot.lng}`)}&travelmode=walking`
@@ -159,3 +264,4 @@ export const StackedSpotPicker: React.FC<StackedSpotPickerProps> = ({
     </aside>
   );
 };
+

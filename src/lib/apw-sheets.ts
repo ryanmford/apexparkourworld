@@ -19,6 +19,8 @@ export interface FetchPayloadsOptions {
   cachedMemberTabMap?: Map<string, MemberTabCacheEntry>;
   memberTabTtlMs?: number;
   forceMemberRefresh?: boolean;
+  /** Skip per-member Foundations tab scraping on browser fallback refreshes so clients never fire 50+ Google Sheets requests. */
+  skipMemberTabs?: boolean;
 }
 
 interface CsvFetchResult {
@@ -179,6 +181,7 @@ export async function fetchAPWPayloads(
     cachedMemberTabMap,
     memberTabTtlMs = 2 * 60 * 1000,
     forceMemberRefresh = false,
+    skipMemberTabs = false,
   } = options;
 
   const cb = Date.now();
@@ -210,7 +213,7 @@ export async function fetchAPWPayloads(
     fetchCsvWithTimeout(exportUrl(CONFIG.SKILL_SHEET_ID, CONFIG.GIDS.LIVE_FEED), coreTimeoutMs, retries, cacheMode),
     fetchCsvWithTimeout(exportUrl(CONFIG.SKILL_SHEET_ID, CONFIG.GIDS.STYLE_LIVE_FEED), coreTimeoutMs, retries, cacheMode),
     fetchCsvWithTimeout(exportUrl(CONFIG.COACHES_SHEET_ID, CONFIG.GIDS.COACHES_OVERALL), coreTimeoutMs, retries, cacheMode),
-    cachedMemberTabs
+    cachedMemberTabs || skipMemberTabs
       ? Promise.resolve<DiscoveredTab[]>([])
       : discoverWorkbookTabs(CONFIG.COACHES_SHEET_ID, memberTimeoutMs, cacheMode),
   ]);
@@ -232,7 +235,7 @@ export async function fetchAPWPayloads(
 
   if (cachedMemberTabs) {
     memberTabs = cachedMemberTabs;
-  } else {
+  } else if (!skipMemberTabs) {
     // Merge all tabs discovered on the workbook manifest with names listed on the Overall tab
     const targetTabMap = new Map<string, DiscoveredTab>();
     for (const tab of discoveredTabs) {

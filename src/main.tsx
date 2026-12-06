@@ -3,6 +3,8 @@ import { createRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
 import App from "./App.tsx";
 import { ErrorBoundary } from "./components/common/ErrorBoundary.tsx";
+import { primeInitialSnapshotFetch } from "./hooks/useAPWData.ts";
+import { preloadRouteChunk, resolveInitialRouteKey } from "./lib/route-preload.ts";
 import "./index.css";
 
 const routerBasename = import.meta.env.BASE_URL.replace(/\/+$/, "") || "/";
@@ -37,6 +39,10 @@ if (typeof window !== "undefined") {
       // ignore storage errors
     }
   });
+
+  // Un-waterfall initial route chunk import + snapshot network fetch before React mounts
+  preloadRouteChunk(resolveInitialRouteKey(window.location.pathname, routerBasename));
+  primeInitialSnapshotFetch();
 }
 
 createRoot(document.getElementById("root")!).render(

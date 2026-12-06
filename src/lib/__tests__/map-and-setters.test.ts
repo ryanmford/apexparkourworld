@@ -15,6 +15,7 @@ import {
   computeActivityStreaks,
   doesRunMatchSpot,
   getCollidingSpotNameKeys,
+  hasAthleteClearedSpot,
   hydrateSnapshot,
   serializeDirectorySnapshot,
   serializeSnapshot,
@@ -1197,6 +1198,67 @@ describe("APW-015 sister deep-links, Twemoji OG cards, next-tier target rings & 
     expect(coachTpl).toContain("APW Audit — Coaching Certification");
     expect(coachTpl).toContain("Coach: Maya Pace");
     expect(coachTpl).toContain("Track: LVL 1");
+  });
+
+  it("computes spot.clearerCount, spot.clearClipCount, chronological spot.firstClear, collision-safe hasAthleteClearedSpot, and preserves Foundations when memberTabs are skipped", () => {
+    const memberCsv = [
+      "ColA,Assignment,Done,Video Proof,Date",
+      ...Array.from({ length: 24 }, (_, i) =>
+        i === 0
+          ? `,1. Precision Stick,TRUE,https://youtu.be/fndclip0001,2026-01-05`
+          : `,${i + 1}. Foundations drill ${i + 1},FALSE,,`,
+      ),
+    ].join("\n");
+
+    const payload = emptyPayloads({
+      speedCoursesCsv: [
+        "Course,City,State,Country,Lead Setter,Coords,Date Set",
+        'The Alley,Denver,CO,USA,Maya Pace,"39.7392, -104.9903",2026-01-01',
+        'The Alley,London,,UK,Liam Euro,"51.5074, -0.1278",2026-01-02',
+      ].join("\n"),
+      speedLiveFeedCsv: [
+        "Course,Player,City,Country,Time,Division,Date,Flag,Video",
+        "The Alley,Maya Pace,Denver,USA,14.2,F,2026-03-15,🇺🇸,https://youtu.be/dQw4w9WgXcQ",
+        "The Alley,Alex Stone,Denver,USA,13.8,M,2026-01-10,🇨🇦,https://youtu.be/9bZkp7q19f0",
+        "The Alley,Alex Stone,Denver,USA,13.1,M,2026-04-02,🇨🇦,https://youtu.be/3JZ_D3ELwOQ",
+        "The Alley,Liam Euro,London,UK,15.0,M,2026-02-01,🇬🇧,https://youtu.be/kJQP7kiw5Fk",
+      ].join("\n"),
+      memberTabs: [{ name: "Maya Pace", csv: memberCsv }],
+    });
+
+    const initial = computeAPWState(payload);
+    const denverSpot = initial.spots.find((s) => s.city === "Denver")!;
+    const londonSpot = initial.spots.find((s) => s.city === "London")!;
+    expect(denverSpot.clearerCount).toBe(2);
+    expect(denverSpot.clearClipCount).toBe(3);
+    expect(denverSpot.firstClear).toEqual({
+      athleteSlug: "alex-stone",
+      athleteName: "Alex Stone",
+      athleteFlag: "🇨🇦",
+      date: "2026-01-10",
+      videoUrl: "https://youtu.be/9bZkp7q19f0",
+    });
+    expect(londonSpot.clearerCount).toBe(1);
+    expect(londonSpot.firstClear?.athleteSlug).toBe("liam-euro");
+
+    // Verify collision-safe hasAthleteClearedSpot on both hydrated and lean directory records
+    const colliding = getCollidingSpotNameKeys(initial.spots);
+    const mayaFull = initial.allAthletes.find((a) => a.slug === "maya-pace")!;
+    expect(hasAthleteClearedSpot(mayaFull, denverSpot, colliding)).toBe(true);
+    expect(hasAthleteClearedSpot(mayaFull, londonSpot, colliding)).toBe(false);
+
+    const hydratedDir = hydrateSnapshot(serializeDirectorySnapshot(initial));
+    const mayaDir = hydratedDir.allAthletes.find((a) => a.slug === "maya-pace")!;
+    expect(mayaDir.runs.length).toBe(0);
+    expect(hasAthleteClearedSpot(mayaDir, denverSpot, colliding)).toBe(true);
+    expect(hasAthleteClearedSpot(mayaDir, londonSpot, colliding)).toBe(false);
+
+    // Simulate skipMemberTabs: true browser fallback refresh and confirm Maya's Foundations survive
+    const previousBySlug = new Map(initial.allAthletes.map((a) => [a.slug, a]));
+    const fallbackState = computeAPWState({ ...payload, memberTabs: [] }, previousBySlug);
+    const mayaAfterFallback = fallbackState.allAthletes.find((a) => a.slug === "maya-pace")!;
+    expect(mayaAfterFallback.foundations?.completedCount).toBe(1);
+    expect(mayaAfterFallback.foundations?.videoProofCount).toBe(1);
   });
 });
 

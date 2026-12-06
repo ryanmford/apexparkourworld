@@ -4,6 +4,7 @@ import { CONFIG, type AuditPostTemplateInput } from "../lib/apw-utils";
 import type { ProfileSection, ThemeMode } from "../types";
 
 const PINNED_ATHLETE_KEY = "apw_pinned_athlete_v1";
+const PIN_PROMPT_DISMISSED_KEY = "apw_pin_prompt_dismissed_v1";
 const RECENT_SEARCHES_KEY = "apw_recent_searches_v1";
 const LAST_RANKINGS_MODE_KEY = "apw_last_rankings_mode_v1";
 const MAP_VIEWPORT_KEY = "apw_map_viewport_v1";
@@ -49,6 +50,8 @@ interface AppStoreState {
   setCompareOpponentSlug: (slug: string | null) => void;
   pinnedAthleteSlug: string | null;
   setPinnedAthleteSlug: (slug: string | null) => void;
+  pinPromptDismissed: boolean;
+  dismissPinPrompt: () => void;
   recentSearches: RecentSearchItem[];
   recentSearchSlugs: string[];
   addRecentSearch: (item: RecentSearchItem) => void;
@@ -105,6 +108,14 @@ const getInitialPinnedSlug = (): string | null => {
     return saved && /^[a-z0-9-]+$/i.test(saved) ? saved : null;
   } catch {
     return null;
+  }
+};
+
+const getInitialPinPromptDismissed = (): boolean => {
+  try {
+    return localStorage.getItem(PIN_PROMPT_DISMISSED_KEY) === "1";
+  } catch {
+    return false;
   }
 };
 
@@ -243,6 +254,15 @@ export const useAppStore = create<AppStoreState>((set) => ({
       // ignore storage errors
     }
     set({ pinnedAthleteSlug: slug });
+  },
+  pinPromptDismissed: getInitialPinPromptDismissed(),
+  dismissPinPrompt: () => {
+    try {
+      localStorage.setItem(PIN_PROMPT_DISMISSED_KEY, "1");
+    } catch {
+      // ignore storage errors
+    }
+    set({ pinPromptDismissed: true });
   },
   recentSearches: initialRecentSearches,
   recentSearchSlugs: initialRecentSearches

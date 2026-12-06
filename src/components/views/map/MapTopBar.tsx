@@ -82,7 +82,7 @@ export const MapTopBar: React.FC<MapTopBarProps> = ({
       className="pointer-events-none absolute top-0 inset-x-0 z-30 p-3 sm:p-4"
     >
       <div className="max-w-5xl mx-auto space-y-2">
-        <div className="pointer-events-auto flex flex-col sm:flex-row items-stretch sm:items-center gap-2 rounded-2xl border border-zinc-200/90 dark:border-white/12 bg-white/95 dark:bg-zinc-950/95 sm:backdrop-blur-md p-2 shadow-lg shadow-black/5 dark:shadow-black/40">
+        <div className="pointer-events-auto flex flex-col sm:flex-row items-stretch sm:items-center gap-2 rounded-2xl border border-zinc-200/90 dark:border-white/12 bg-white/95 dark:bg-zinc-950/95 p-2 shadow-lg shadow-black/5 dark:shadow-black/40">
           <APWSearchInput
             value={searchQuery}
             onValueChange={onSearchChange}
@@ -190,7 +190,7 @@ export const MapTopBar: React.FC<MapTopBarProps> = ({
         {/* Secondary Status / Filter Row (Setter, Country, City, Near Me, Pinned Athlete Cleared overlay, Count) */}
         <div className="flex flex-wrap items-center gap-2">
           {setterParam && (
-            <div className="pointer-events-auto inline-flex items-center gap-1.5 min-h-[44px] pl-3 pr-1 rounded-xl border border-zinc-300 dark:border-white/15 bg-white/95 dark:bg-zinc-950/95 sm:backdrop-blur-md shadow-sm text-xs">
+            <div className="pointer-events-auto inline-flex items-center gap-1.5 min-h-[44px] pl-3 pr-1 rounded-xl border border-zinc-300 dark:border-white/15 bg-white/95 dark:bg-zinc-950/95 shadow-sm text-xs">
               <MapPin
                 className="w-3.5 h-3.5 text-zinc-700 dark:text-zinc-300 shrink-0"
                 aria-hidden="true"
@@ -229,7 +229,7 @@ export const MapTopBar: React.FC<MapTopBarProps> = ({
           )}
 
           {availableCountries.length > 1 && (
-            <div className="pointer-events-auto inline-flex items-center rounded-xl border border-zinc-200/90 dark:border-white/12 bg-white/95 dark:bg-zinc-950/95 sm:backdrop-blur-md shadow-sm overflow-hidden">
+            <div className="pointer-events-auto inline-flex items-center rounded-xl border border-zinc-200/90 dark:border-white/12 bg-white/95 dark:bg-zinc-950/95 shadow-sm overflow-hidden">
               <div className="relative inline-flex items-center">
                 <select
                   aria-label="Filter spots by country"
@@ -271,7 +271,7 @@ export const MapTopBar: React.FC<MapTopBarProps> = ({
           {countryFilter !== "all" &&
             (availableCountries.length <= 1 ||
               !availableCountries.some(([c]) => c === countryFilter)) && (
-              <div className="pointer-events-auto inline-flex items-center gap-1.5 min-h-[44px] pl-3 pr-1 rounded-xl border border-zinc-300 dark:border-white/15 bg-white/95 dark:bg-zinc-950/95 sm:backdrop-blur-md shadow-sm text-xs">
+              <div className="pointer-events-auto inline-flex items-center gap-1.5 min-h-[44px] pl-3 pr-1 rounded-xl border border-zinc-300 dark:border-white/15 bg-white/95 dark:bg-zinc-950/95 shadow-sm text-xs">
                 {countryFlag ? (
                   <span className="emoji-font text-sm leading-none" aria-hidden="true">
                     {countryFlag}
@@ -300,7 +300,7 @@ export const MapTopBar: React.FC<MapTopBarProps> = ({
             )}
 
           {cityFilter !== "all" && (
-            <div className="pointer-events-auto inline-flex items-center gap-1.5 min-h-[44px] pl-3 pr-1 rounded-xl border border-zinc-300 dark:border-white/15 bg-white/95 dark:bg-zinc-950/95 sm:backdrop-blur-md shadow-sm text-xs">
+            <div className="pointer-events-auto inline-flex items-center gap-1.5 min-h-[44px] pl-3 pr-1 rounded-xl border border-zinc-300 dark:border-white/15 bg-white/95 dark:bg-zinc-950/95 shadow-sm text-xs">
               <MapPin
                 className="w-3.5 h-3.5 text-zinc-700 dark:text-zinc-300 shrink-0"
                 aria-hidden="true"
@@ -322,7 +322,7 @@ export const MapTopBar: React.FC<MapTopBarProps> = ({
           )}
 
           {userCoords && (
-            <div className="pointer-events-auto inline-flex items-center gap-1.5 min-h-[44px] pl-3 pr-1 rounded-xl border border-[#4285F4]/35 dark:border-[#4285F4]/40 bg-white/95 dark:bg-zinc-950/95 sm:backdrop-blur-md shadow-sm text-xs text-zinc-950 dark:text-white">
+            <div className="pointer-events-auto inline-flex items-center gap-1.5 min-h-[44px] pl-3 pr-1 rounded-xl border border-[#4285F4]/35 dark:border-[#4285F4]/40 bg-white/95 dark:bg-zinc-950/95 shadow-sm text-xs text-zinc-950 dark:text-white">
               <LocateFixed
                 className="w-3.5 h-3.5 text-[#1A73E8] dark:text-[#4285F4] shrink-0"
                 aria-hidden="true"
@@ -341,7 +341,7 @@ export const MapTopBar: React.FC<MapTopBarProps> = ({
 
           {pinnedAthlete && (
             <div
-              className="pointer-events-auto inline-flex items-center gap-0.5 p-0.5 rounded-xl border border-zinc-200/90 dark:border-white/12 bg-zinc-100/95 dark:bg-zinc-900/95 sm:backdrop-blur-md shadow-sm"
+              className="pointer-events-auto inline-flex items-center gap-0.5 p-0.5 rounded-xl border border-zinc-200/90 dark:border-white/12 bg-zinc-100/95 dark:bg-zinc-900/95 shadow-sm"
               role="group"
               aria-label={`Filter by pinned athlete ${pinnedAthlete.name}`}
             >
@@ -404,7 +404,7 @@ export const MapTopBar: React.FC<MapTopBarProps> = ({
             </div>
           )}
 
-          <div className="pointer-events-auto ml-auto hidden sm:inline-flex items-center gap-2 px-3 min-h-[44px] rounded-xl border border-zinc-200/80 dark:border-white/10 bg-white/90 dark:bg-zinc-950/88 sm:backdrop-blur-md text-xs tabular-nums text-zinc-600 dark:text-zinc-400 shadow-sm">
+          <div className="pointer-events-auto ml-auto hidden sm:inline-flex items-center gap-2 px-3 min-h-[44px] rounded-xl border border-zinc-200/80 dark:border-white/10 bg-white/95 dark:bg-zinc-950/95 text-xs tabular-nums text-zinc-600 dark:text-zinc-400 shadow-sm">
             <span>
               {filteredCount} {filteredCount === 1 ? "spot" : "spots"}
             </span>

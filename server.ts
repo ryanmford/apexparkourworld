@@ -95,6 +95,8 @@ let inflightFullPayload: { etag: string; promise: Promise<CompressedPayload> } |
 
 const memberTabCacheMap = new Map<string, MemberTabCacheEntry>();
 const lastGoodCoreCsvs = new Map<string, string>();
+const OG_BACKDROP_CACHE_DIR = path.resolve(process.cwd(), ".cache/og-backdrops");
+const OG_FLAG_CACHE_DIR = path.resolve(process.cwd(), ".cache/og-flags");
 
 async function compressBuffer(raw: Buffer, etagPrefix = ""): Promise<CompressedPayload> {
   const [gzip, brotli] = await Promise.all([
@@ -177,16 +179,6 @@ async function sendCompressedJson(
   return sendCompressedBody(req, res, "application/json; charset=utf-8", raw, gzip, brotli, 200);
 }
 
-async function sendCompressedHtml(
-  req: express.Request,
-  res: express.Response,
-  html: string,
-  statusCode = 200,
-) {
-  const raw = Buffer.from(html, "utf-8");
-  return sendCompressedBody(req, res, "text/html; charset=utf-8", raw, undefined, undefined, statusCode);
-}
-
 const COMPRESSIBLE_STATIC_TYPES: Record<string, string> = {
   ".js": "application/javascript; charset=utf-8",
   ".mjs": "application/javascript; charset=utf-8",
@@ -240,7 +232,7 @@ function createCompressedStaticMiddleware(distPath: string) {
         normalized.endsWith("/manifest.webmanifest")
       ) {
         res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
-      } else if (normalized.includes("/assets/")) {
+      } else if (normalized.includes("/assets/") || normalized.includes("/fonts/")) {
         res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
       } else {
         res.setHeader("Cache-Control", "public, max-age=3600");
@@ -519,10 +511,13 @@ async function buildFreshSnapshot(forceMemberRefresh = false): Promise<SnapshotC
   const spotClearerCounts = new Map<string, number>();
   for (const spot of data.spots) {
     bySpotId.set(spot.id, spot);
-    if (typeof spot.courseId === "number") {
-      const count = courseClearerCounts.get(spot.courseId) || 0;
-      if (count > 0) spotClearerCounts.set(spot.id, count);
-    }
+    const count =
+      typeof spot.clearerCount === "number"
+        ? spot.clearerCount
+        : typeof spot.courseId === "number"
+          ? courseClearerCounts.get(spot.courseId) || 0
+          : 0;
+    if (count > 0) spotClearerCounts.set(spot.id, count);
   }
 
   // Only compress the lean directory payload eagerly; full payload compresses lazily on `?full=1`
@@ -971,12 +966,12 @@ function buildCspHeader(isProd: boolean, inlineScriptHashes: string[] = []): str
   return [
     "default-src 'self'",
     scriptSrc,
-    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-    "font-src 'self' https://fonts.gstatic.com data:",
+    "style-src 'self' 'unsafe-inline'",
+    "font-src 'self' data:",
     "img-src 'self' data: blob: https:",
     "media-src 'self' https:",
     "connect-src 'self' https://docs.google.com https://*.googleusercontent.com https://*.tiles.mapbox.com https://api.mapbox.com https://events.mapbox.com",
-    "frame-src 'self' https://www.youtube-nocookie.com https://www.youtube.com https://www.instagram.com https://drive.google.com https://player.vimeo.com https://www.tiktok.com",
+    "frame-src 'self' https://www.youtube-nocookie.com https://www.youtube.com https://www.instagram.com https://drive.google.com https://player.vimeo.com",
     "worker-src 'self' blob:",
     "child-src 'self' blob:",
     "object-src 'none'",
@@ -1155,8 +1150,8 @@ async function startServer() {
       const png = await getCachedOgPngAsync(cacheKey, currentEtag, async () => {
         if (spot) {
           const [backdropDataUri, flagDataUri] = await Promise.all([
-            fetchMapboxSpotBackdropDataUri(spot),
-            fetchTwemojiFlagDataUri(spot.flag),
+            fetchMapboxSpotBackdropDataUri(spot, { cacheDir: OG_BACKDROP_CACHE_DIR }),
+            fetchTwemojiFlagDataUri(spot.flag, { cacheDir: OG_FLAG_CACHE_DIR }),
           ]);
           const clearerCount = cache.spotClearerCounts.get(spot.id) ?? 0;
           return renderSvgToPng(
@@ -1164,7 +1159,9 @@ async function startServer() {
           );
         }
         if (athlete) {
-          const flagDataUri = await fetchTwemojiFlagDataUri(athlete.flag);
+          const flagDataUri = await fetchTwemojiFlagDataUri(athlete.flag, {
+            cacheDir: OG_FLAG_CACHE_DIR,
+          });
           return renderSvgToPng(buildAthleteOgSvg(athlete, preferredType, siteHost, { flagDataUri }));
         }
         return renderSvgToPng(buildGlobalOgSvg(cache.data, safeView, siteHost));
@@ -1315,7 +1312,7 @@ async function startServer() {
             normalized.endsWith("/manifest.webmanifest")
           ) {
             res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
-          } else if (normalized.includes("/assets/")) {
+          } else if (normalized.includes("/assets/") || normalized.includes("/fonts/")) {
             res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
           } else {
             res.setHeader("Cache-Control", "public, max-age=3600");
@@ -1323,6 +1320,10 @@ async function startServer() {
         },
       }),
     );
+
+    const MAX_HTML_CACHE = 256;
+    const htmlCache = new Map<string, { status: number; payload: CompressedPayload }>();
+    let htmlCacheEtag = "";
 
     app.get("*", async (req, res, next) => {
       try {
@@ -1333,9 +1334,53 @@ async function startServer() {
           /^\/map\/[^/]+\/?$/i.test(req.path) ||
           (req.path.startsWith("/map") && Boolean(spotQuery || setterQuery));
         const cache = isDeepProfile || isDeepMap ? await getSnapshotWithShortWait(2000) : snapshotCache;
-        const meta = getDynamicMeta(req.path, cache, { spot: spotQuery, setter: setterQuery });
-        const html = renderHtmlWithMeta(prodIndexTemplate, meta, getRequestOrigin(req));
-        return await sendCompressedHtml(req, res, html, meta.notFound ? 404 : 200);
+        const activeEtag = cache?.directory.etag || "cold";
+        if (activeEtag !== htmlCacheEtag) {
+          htmlCache.clear();
+          htmlCacheEtag = activeEtag;
+        }
+
+        const origin = getRequestOrigin(req);
+        const htmlKey = `${origin}|${req.path}|${spotQuery || ""}|${setterQuery || ""}`;
+        let cachedHtml = htmlCache.get(htmlKey);
+        if (cachedHtml) {
+          // Refresh LRU position
+          htmlCache.delete(htmlKey);
+          htmlCache.set(htmlKey, cachedHtml);
+        } else {
+          const meta = getDynamicMeta(req.path, cache, { spot: spotQuery, setter: setterQuery });
+          const html = renderHtmlWithMeta(prodIndexTemplate, meta, origin);
+          const status = meta.notFound ? 404 : 200;
+          const payload = await compressPayload(html, "html-");
+          cachedHtml = { status, payload };
+          if (status === 200 && activeEtag !== "cold") {
+            if (htmlCache.size >= MAX_HTML_CACHE) {
+              const oldest = htmlCache.keys().next().value;
+              if (oldest) htmlCache.delete(oldest);
+            }
+            htmlCache.set(htmlKey, cachedHtml);
+          }
+        }
+
+        if (cachedHtml.status === 200) {
+          res.setHeader("Cache-Control", "public, max-age=60, stale-while-revalidate=300");
+          res.setHeader("ETag", cachedHtml.payload.etag);
+          if (req.headers["if-none-match"] === cachedHtml.payload.etag) {
+            return res.status(304).end();
+          }
+        } else {
+          res.setHeader("Cache-Control", "no-store");
+        }
+
+        return await sendCompressedBody(
+          req,
+          res,
+          "text/html; charset=utf-8",
+          cachedHtml.payload.raw,
+          cachedHtml.payload.gzip,
+          cachedHtml.payload.brotli,
+          cachedHtml.status,
+        );
       } catch (e) {
         return next(e);
       }

@@ -59,6 +59,14 @@ export interface SetterCourseLog {
   courseType?: string;
 }
 
+export interface SpotFirstClear {
+  athleteSlug: string;
+  athleteName: string;
+  athleteFlag?: string;
+  date: string;
+  videoUrl?: string;
+}
+
 export interface SpotRecord {
   id: string;
   slug: string;
@@ -82,6 +90,9 @@ export interface SpotRecord {
   points?: number;
   description?: string;
   courseId?: number;
+  clearerCount?: number;
+  clearClipCount?: number;
+  firstClear?: SpotFirstClear;
 }
 
 export interface SetterCourseMeta {

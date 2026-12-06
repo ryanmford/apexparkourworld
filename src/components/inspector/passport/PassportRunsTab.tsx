@@ -254,7 +254,7 @@ export const PassportRunsTab: React.FC<PassportRunsTabProps> = ({
               {visibleClips.map((clip) => (
                 <li
                   key={clip.id}
-                  className="px-3.5 py-2.5 flex items-center justify-between gap-3 text-xs sm:text-sm"
+                  className="px-3.5 py-2.5 flex items-center justify-between gap-3 text-xs sm:text-sm [content-visibility:auto] [contain-intrinsic-size:auto_56px]"
                 >
                   <div className="min-w-0">
                     <div className="flex items-center gap-1.5 min-w-0">

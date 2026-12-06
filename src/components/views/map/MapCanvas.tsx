@@ -8,7 +8,7 @@ import type {
   PointLike,
   Popup as MapboxPopup,
 } from "mapbox-gl";
-import { Layers, LocateFixed, Minus, Navigation, Plus, RotateCcw } from "lucide-react";
+import { Globe, Layers, LocateFixed, Minus, Navigation, Plus } from "lucide-react";
 import { cn } from "../../../lib/apw-utils";
 import { useAppStore } from "../../../store/useAppStore";
 import type { SpotRecord, ThemeMode } from "../../../types";
@@ -1777,7 +1777,7 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
                 onClick={handleResetNorth}
                 aria-label="Reset map orientation to North"
                 title="Reset North"
-                className="w-11 h-11 rounded-xl border border-zinc-200/90 dark:border-white/12 bg-white/95 dark:bg-zinc-950/95 sm:backdrop-blur-md shadow-md flex items-center justify-center hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors cursor-pointer"
+                className="w-11 h-11 rounded-xl border border-zinc-200/90 dark:border-white/12 bg-white/95 dark:bg-zinc-950/95 shadow-md flex items-center justify-center hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors cursor-pointer"
               >
                 <svg
                   viewBox="0 0 24 24"
@@ -1803,7 +1803,7 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
               aria-pressed={isFollowActive}
               title={locateLabel}
               className={cn(
-                "w-11 h-11 rounded-xl border sm:backdrop-blur-md shadow-md flex items-center justify-center transition-colors cursor-pointer",
+                "w-11 h-11 rounded-xl border shadow-md flex items-center justify-center transition-colors cursor-pointer",
                 isFollowActive
                   ? "border-[#4285F4]/50 bg-white/95 dark:bg-zinc-950/95 text-[#1A73E8] dark:text-[#4285F4] ring-1 ring-[#4285F4]/30 hover:bg-zinc-50 dark:hover:bg-zinc-900"
                   : userLocation || isLocating
@@ -1827,7 +1827,7 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
               }
               title={basemap === "satellite" ? "Street map" : "Satellite view"}
               className={cn(
-                "w-11 h-11 rounded-xl border sm:backdrop-blur-md shadow-md flex items-center justify-center transition-colors cursor-pointer",
+                "w-11 h-11 rounded-xl border shadow-md flex items-center justify-center transition-colors cursor-pointer",
                 basemap === "satellite"
                   ? "border-zinc-900 dark:border-white bg-zinc-950 text-white dark:bg-white dark:text-zinc-950"
                   : "border-zinc-200/90 dark:border-white/12 bg-white/95 dark:bg-zinc-950/95 text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/10",
@@ -1836,7 +1836,7 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
               <Layers className="w-4 h-4" />
             </button>
 
-            <div className="flex flex-col rounded-xl border border-zinc-200/90 dark:border-white/12 bg-white/95 dark:bg-zinc-950/95 sm:backdrop-blur-md shadow-md overflow-hidden">
+            <div className="flex flex-col rounded-xl border border-zinc-200/90 dark:border-white/12 bg-white/95 dark:bg-zinc-950/95 shadow-md overflow-hidden">
               <button
                 type="button"
                 onClick={handleZoomIn}
@@ -1858,11 +1858,11 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
             <button
               type="button"
               onClick={handleResetView}
-              aria-label="Reset map view"
-              title="Reset map view"
-              className="w-11 h-11 rounded-xl border border-zinc-200/90 dark:border-white/12 bg-white/95 dark:bg-zinc-950/95 sm:backdrop-blur-md shadow-md flex items-center justify-center text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors cursor-pointer"
+              aria-label="Reset to world view"
+              title="Reset to world view"
+              className="w-11 h-11 rounded-xl border border-zinc-200/90 dark:border-white/12 bg-white/95 dark:bg-zinc-950/95 shadow-md flex items-center justify-center text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors cursor-pointer"
             >
-              <RotateCcw className="w-4 h-4" />
+              <Globe className="w-4 h-4" />
             </button>
           </div>
         )}

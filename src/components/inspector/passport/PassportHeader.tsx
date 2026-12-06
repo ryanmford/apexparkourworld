@@ -1,8 +1,9 @@
-import React from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import {
   ArrowLeftRight,
   Check,
+  Download,
   ExternalLink,
   Map as MapIcon,
   MapPin,
@@ -21,9 +22,10 @@ import {
   normalizeInstagramHandle,
 } from "../../../lib/apw-utils";
 import type { CoachCertSummary } from "../../../lib/apw-utils";
+import { shareOrDownloadStoryCard } from "../../../lib/apw-story-card";
 import { useAppStore } from "../../../store/useAppStore";
 import { LevelMark, FoundationsMark } from "../../common/LevelMark";
-import type { Athlete, SetterStats, Track } from "../../../types";
+import type { Athlete, ProfileSection, SetterStats, Track } from "../../../types";
 
 const InstagramGlyph: React.FC<{ className?: string }> = ({ className }) => (
   <svg
@@ -181,6 +183,41 @@ export const PassportHeader: React.FC<PassportHeaderProps> = ({
   const showCoachTiles = preferCoachReadout && Boolean(coachSummary);
   const showSetterTiles = !showCoachTiles && preferSetterReadout && hasSets;
   const showPlayerLevelTiles = !showCoachTiles && !showSetterTiles && hasRuns;
+  const activeCardSection: ProfileSection = showCoachTiles
+    ? "coaches"
+    : showSetterTiles
+      ? "setters"
+      : "players";
+
+  const [cardStatus, setCardStatus] = useState<"idle" | "saving" | "saved">("idle");
+  const cardResetTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    setCardStatus("idle");
+    return () => {
+      if (cardResetTimerRef.current !== null) {
+        window.clearTimeout(cardResetTimerRef.current);
+      }
+    };
+  }, [athlete.slug]);
+
+  const handleExportStoryCard = async () => {
+    if (cardStatus === "saving") return;
+    setCardStatus("saving");
+    const outcome = await shareOrDownloadStoryCard(athlete, { section: activeCardSection });
+    if (outcome === "shared" || outcome === "downloaded") {
+      setCardStatus("saved");
+      if (cardResetTimerRef.current !== null) {
+        window.clearTimeout(cardResetTimerRef.current);
+      }
+      cardResetTimerRef.current = window.setTimeout(() => {
+        setCardStatus("idle");
+        cardResetTimerRef.current = null;
+      }, 2200);
+    } else {
+      setCardStatus("idle");
+    }
+  };
 
   const instagramHandle = normalizeInstagramHandle(athlete.instagram);
   const instagramUrl = buildInstagramUrl(instagramHandle);
@@ -557,11 +594,41 @@ export const PassportHeader: React.FC<PassportHeaderProps> = ({
             <span>{isCompareOpen ? "Comparing" : "Compare"}</span>
           </button>
 
+          <button
+            type="button"
+            onClick={() => {
+              void handleExportStoryCard();
+            }}
+            disabled={cardStatus === "saving"}
+            aria-label="Save 9:16 story progression card"
+            title="Save 9:16 progression card image"
+            className={cn(
+              "min-h-[44px] sm:min-h-[38px] px-3.5 rounded-xl inline-flex items-center justify-center gap-1.5 text-xs font-medium border transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60",
+              !(hasSets && hasMappedSpots && onViewOnMap) && "col-span-2 sm:col-span-1",
+              cardStatus === "saved"
+                ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 font-semibold"
+                : "border-zinc-200 dark:border-white/10 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/10",
+            )}
+          >
+            {cardStatus === "saved" ? (
+              <Check className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+            ) : (
+              <Download className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+            )}
+            <span>
+              {cardStatus === "saving"
+                ? "Saving..."
+                : cardStatus === "saved"
+                  ? "Saved"
+                  : "Save card"}
+            </span>
+          </button>
+
           {hasSets && hasMappedSpots && onViewOnMap && (
             <button
               type="button"
               onClick={() => onViewOnMap({ setterSlug: athlete.slug })}
-              className="col-span-2 sm:col-span-1 inline-flex items-center justify-center gap-1.5 min-h-[44px] sm:min-h-[38px] px-3 rounded-xl border border-zinc-200 dark:border-white/10 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/10 font-medium transition-colors cursor-pointer"
+              className="col-span-1 inline-flex items-center justify-center gap-1.5 min-h-[44px] sm:min-h-[38px] px-3 rounded-xl border border-zinc-200 dark:border-white/10 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/10 font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               <MapIcon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
               <span>Spots on map</span>

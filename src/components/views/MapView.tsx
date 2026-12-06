@@ -10,6 +10,7 @@ import {
   doesRunMatchSpot,
   getCollidingSpotNameKeys,
   getNextLevelTarget,
+  hasAthleteClearedSpot,
   normalizeForSearch,
   normalizeSpotKey,
   parseUtcDateTimestamp,
@@ -285,33 +286,13 @@ export const MapView: React.FC<MapViewProps> = ({ onSelectAthlete }) => {
 
   const collidingSpotKeys = useMemo(() => getCollidingSpotNameKeys(spots), [spots]);
 
-  // Build Cleared set for the pinned athlete using the same normalized spot-key + city disambiguation
-  // as apw-compute.ts and SpotInspectorDrawer so map rings, counts, and rosters always agree.
+  // Build Cleared set for the pinned athlete using the shared collision-safe spot matcher
+  // so map rings, counts, HomePinnedCard, and SpotInspectorDrawer always agree 1:1.
   const clearedSpotIdSet = useMemo(() => {
     const set = new Set<string>();
     if (!pinnedAthlete) return set;
-
-    if (pinnedAthlete.runs.length > 0) {
-      const runsByTrackAndKey = new Map<string, Athlete["runs"]>();
-      for (const run of pinnedAthlete.runs) {
-        if (run.track !== "speed" && run.track !== "skill") continue;
-        const key = `${run.track}:${normalizeSpotKey(run.course)}`;
-        const bucket = runsByTrackAndKey.get(key);
-        if (bucket) bucket.push(run);
-        else runsByTrackAndKey.set(key, [run]);
-      }
-      for (const spot of spots) {
-        const bucket = runsByTrackAndKey.get(`${spot.track}:${normalizeSpotKey(spot.name)}`);
-        if (bucket && bucket.some((run) => doesRunMatchSpot(run, spot, collidingSpotKeys))) {
-          set.add(spot.id);
-        }
-      }
-      return set;
-    }
-
-    const courseIdSet = new Set<number>(pinnedAthlete.courseIds || []);
     for (const spot of spots) {
-      if (typeof spot.courseId === "number" && courseIdSet.has(spot.courseId)) {
+      if (hasAthleteClearedSpot(pinnedAthlete, spot, collidingSpotKeys)) {
         set.add(spot.id);
       }
     }
@@ -680,18 +661,31 @@ export const MapView: React.FC<MapViewProps> = ({ onSelectAthlete }) => {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [handleSelectSpot, selectedSpot, stackedSpots.length]);
 
-  // Count how many athletes have cleared each mapped spot (works on both lean directory snapshots and hydrated logs)
+  // Count how many athletes have cleared each mapped spot (uses O(|spots|) precomputed counts when present,
+  // with fallback for legacy cached snapshots)
   const clearerCountBySpotId = useMemo(() => {
+    const countsBySpotId = new Map<string, number>();
+    const legacySpots: SpotRecord[] = [];
+    for (const spot of spots) {
+      if (typeof spot.clearerCount === "number") {
+        if (spot.clearerCount > 0) countsBySpotId.set(spot.id, spot.clearerCount);
+      } else {
+        legacySpots.push(spot);
+      }
+    }
+    if (legacySpots.length === 0) {
+      return countsBySpotId;
+    }
+
     const countsByCourseId = new Map<number, number>();
     const spotLookupByTrackKey = new Map<string, SpotRecord[]>();
-    for (const spot of spots) {
+    for (const spot of legacySpots) {
       const key = `${spot.track}:${normalizeSpotKey(spot.name)}`;
       const bucket = spotLookupByTrackKey.get(key);
       if (bucket) bucket.push(spot);
       else spotLookupByTrackKey.set(key, [spot]);
     }
 
-    const countsBySpotId = new Map<string, number>();
     for (const athlete of allAthletes) {
       if (athlete.courseIds && athlete.courseIds.length > 0) {
         for (const cid of athlete.courseIds) {
@@ -715,7 +709,7 @@ export const MapView: React.FC<MapViewProps> = ({ onSelectAthlete }) => {
       }
     }
 
-    for (const spot of spots) {
+    for (const spot of legacySpots) {
       if (typeof spot.courseId === "number") {
         const fromCourseId = countsByCourseId.get(spot.courseId) || 0;
         if (fromCourseId > 0) {

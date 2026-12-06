@@ -8,6 +8,7 @@ import { APWLiveTicker } from "../common/APWLiveTicker";
 import { CompactPromoFooter } from "../common/CompactPromoFooter";
 import { HomeHero } from "./home/HomeHero";
 import { HomePinnedCard } from "./home/HomePinnedCard";
+import { HomePinPromptCard } from "./home/HomePinPromptCard";
 import { HomeKpiGrid } from "./home/HomeKpiGrid";
 import { HomeSpotlights } from "./home/HomeSpotlights";
 import { HomeRecentFeed } from "./home/HomeRecentFeed";
@@ -43,6 +44,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const setOnboardingOpen = useAppStore((s) => s.setIsOnboardingOpen);
   const pinnedAthleteSlug = useAppStore((s) => s.pinnedAthleteSlug);
   const setPinnedAthleteSlug = useAppStore((s) => s.setPinnedAthleteSlug);
+  const pinPromptDismissed = useAppStore((s) => s.pinPromptDismissed);
+  const dismissPinPrompt = useAppStore((s) => s.dismissPinPrompt);
   const theme = useAppStore((s) => s.theme);
 
   const pinnedAthlete = useMemo(
@@ -109,7 +112,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
       <APWLiveTicker onSelectSlug={onSelectSlug} onSelectSpot={onSelectSpot} />
 
       <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8 sm:py-12 space-y-12 sm:space-y-14">
-        {pinnedAthlete && (
+        {pinnedAthlete ? (
           <HomePinnedCard
             athlete={pinnedAthlete}
             onSelectAthlete={onSelectAthlete}
@@ -117,7 +120,14 @@ export const HomeView: React.FC<HomeViewProps> = ({
             onFindSpots={(track) => navigate(`/map?track=${track}&cleared=uncleared`)}
             onUnpin={() => setPinnedAthleteSlug(null)}
           />
-        )}
+        ) : !pinPromptDismissed && allAthletes.length > 0 ? (
+          <HomePinPromptCard
+            allAthletes={allAthletes}
+            onPinAthlete={(slug) => setPinnedAthleteSlug(slug)}
+            onSelectAthlete={onSelectAthlete}
+            onDismiss={dismissPinPrompt}
+          />
+        ) : null}
 
         <HomeKpiGrid
           kpiStats={kpiStats}

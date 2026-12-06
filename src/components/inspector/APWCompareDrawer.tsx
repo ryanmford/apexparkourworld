@@ -11,6 +11,7 @@ import {
   buildPassTargetSummary,
   cn,
   getAthleteTotalClips,
+  getCoachCertPalette,
   getCoachCertSummary,
   getEarnedCoachCertCount,
   getEarnedPlayerLevels,
@@ -693,8 +694,10 @@ export const APWCompareDrawer: React.FC<APWCompareDrawerProps> = ({
               const maxVal = r.scaleMax ? Math.max(r.scaleMax, r.aVal, r.bVal) : Math.max(1, r.aVal, r.bVal);
               const aPct = Math.min(100, Math.round((r.aVal / maxVal) * 100));
               const bPct = Math.min(100, Math.round((r.bVal / maxVal) * 100));
-              const aCfg = r.isLevel || r.isCert ? getLevelConfig(r.aVal) : null;
-              const bCfg = r.isLevel || r.isCert ? getLevelConfig(r.bVal) : null;
+              const aCfg = r.isLevel ? getLevelConfig(r.aVal) : null;
+              const bCfg = r.isLevel ? getLevelConfig(r.bVal) : null;
+              const aCertCfg = r.isCert ? getCoachCertPalette(r.aVal) : null;
+              const bCertCfg = r.isCert ? getCoachCertPalette(r.bVal) : null;
               const aCertified = Boolean(r.isCert && r.aVal >= 100);
               const bCertified = Boolean(r.isCert && r.bVal >= 100);
 
@@ -705,10 +708,12 @@ export const APWCompareDrawer: React.FC<APWCompareDrawerProps> = ({
                       className={cn(
                         "inline-flex items-center gap-[0.35em] font-mono text-sm tabular-nums",
                         aCfg
-                          ? cn(aCfg.textColor, aWins || aCertified ? "font-bold" : "font-medium opacity-80")
-                          : aWins
-                            ? "font-bold text-zinc-950 dark:text-white"
-                            : "font-medium text-zinc-500 dark:text-zinc-400",
+                          ? cn(aCfg.textColor, aWins ? "font-bold" : "font-medium opacity-80")
+                          : aCertCfg
+                            ? cn(aCertCfg.text, aWins || aCertified ? "font-bold" : "font-medium opacity-85")
+                            : aWins
+                              ? "font-bold text-zinc-950 dark:text-white"
+                              : "font-medium text-zinc-500 dark:text-zinc-400",
                       )}
                     >
                       {r.isLevel && aCfg && (
@@ -716,7 +721,7 @@ export const APWCompareDrawer: React.FC<APWCompareDrawerProps> = ({
                       )}
                       {aCertified && (
                         <Check
-                          className="w-3.5 h-3.5 stroke-[2.5] text-zinc-900 dark:text-white opacity-80 shrink-0"
+                          className="w-3.5 h-3.5 stroke-[2.5] text-emerald-600 dark:text-emerald-400 shrink-0"
                           aria-hidden="true"
                         />
                       )}
@@ -749,10 +754,12 @@ export const APWCompareDrawer: React.FC<APWCompareDrawerProps> = ({
                       className={cn(
                         "inline-flex items-center justify-end gap-[0.35em] font-mono text-sm tabular-nums text-right",
                         bCfg
-                          ? cn(bCfg.textColor, bWins || bCertified ? "font-bold" : "font-medium opacity-80")
-                          : bWins
-                            ? "font-bold text-zinc-950 dark:text-white"
-                            : "font-medium text-zinc-500 dark:text-zinc-400",
+                          ? cn(bCfg.textColor, bWins ? "font-bold" : "font-medium opacity-80")
+                          : bCertCfg
+                            ? cn(bCertCfg.text, bWins || bCertified ? "font-bold" : "font-medium opacity-85")
+                            : bWins
+                              ? "font-bold text-zinc-950 dark:text-white"
+                              : "font-medium text-zinc-500 dark:text-zinc-400",
                       )}
                     >
                       <span>
@@ -764,7 +771,7 @@ export const APWCompareDrawer: React.FC<APWCompareDrawerProps> = ({
                       </span>
                       {bCertified && (
                         <Check
-                          className="w-3.5 h-3.5 stroke-[2.5] text-zinc-900 dark:text-white opacity-80 shrink-0"
+                          className="w-3.5 h-3.5 stroke-[2.5] text-emerald-600 dark:text-emerald-400 shrink-0"
                           aria-hidden="true"
                         />
                       )}
@@ -780,9 +787,11 @@ export const APWCompareDrawer: React.FC<APWCompareDrawerProps> = ({
                       <div
                         className={cn(
                           "h-full rounded-full transition-all duration-300",
-                          aWins
-                            ? "bg-zinc-900 dark:bg-white"
-                            : "bg-zinc-300 dark:bg-zinc-700",
+                          aCertCfg && r.aVal > 0
+                            ? aCertCfg.bar
+                            : aWins
+                              ? "bg-zinc-900 dark:bg-white"
+                              : "bg-zinc-300 dark:bg-zinc-700",
                         )}
                         style={{ width: `${aPct}%` }}
                       />
@@ -791,9 +800,11 @@ export const APWCompareDrawer: React.FC<APWCompareDrawerProps> = ({
                       <div
                         className={cn(
                           "h-full rounded-full transition-all duration-300",
-                          bWins
-                            ? "bg-zinc-900 dark:bg-white"
-                            : "bg-zinc-300 dark:bg-zinc-700",
+                          bCertCfg && r.bVal > 0
+                            ? bCertCfg.bar
+                            : bWins
+                              ? "bg-zinc-900 dark:bg-white"
+                              : "bg-zinc-300 dark:bg-zinc-700",
                         )}
                         style={{ width: `${bPct}%` }}
                       />

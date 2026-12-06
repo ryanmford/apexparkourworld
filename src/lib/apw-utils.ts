@@ -1849,6 +1849,25 @@ export function doesRunMatchSpot(
   return true;
 }
 
+/**
+ * Unified athlete-cleared-spot check across HomePinnedCard, MapView, and SpotInspectorDrawer.
+ * Evaluates full run logs when hydrated and falls back cleanly to `courseIds` on lean directory records.
+ */
+export function hasAthleteClearedSpot(
+  athlete: Pick<Athlete, "runs" | "courseIds">,
+  spot: SpotRecord,
+  collidingKeys?: Set<string>,
+): boolean {
+  if (Array.isArray(athlete.runs) && athlete.runs.length > 0) {
+    return athlete.runs.some((run) => doesRunMatchSpot(run, spot, collidingKeys));
+  }
+  return (
+    typeof spot.courseId === "number" &&
+    Array.isArray(athlete.courseIds) &&
+    athlete.courseIds.includes(spot.courseId)
+  );
+}
+
 export function hydrateSnapshot(
   raw: ComputedAPWState | SerializedAPWSnapshot,
 ): ComputedAPWState {

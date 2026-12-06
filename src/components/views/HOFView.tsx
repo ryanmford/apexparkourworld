@@ -63,6 +63,7 @@ interface HOFBoardSpec {
 }
 
 const DEFAULT_BOARD_LIMIT = 10;
+const EXPANDED_BOARD_LIMIT = 25;
 
 function computeBoardRanks(items: HOFBoardItem[]): number[] {
   const ranks: number[] = [];
@@ -115,7 +116,7 @@ export const HOFView: React.FC<HOFViewProps> = ({ onSelectAthlete }) => {
           (b.athlete.currentMonthStreak || 0) - (a.athlete.currentMonthStreak || 0) ||
           getAthleteTotalClips(b.athlete) - getAthleteTotalClips(a.athlete),
       )
-      .slice(0, 10)
+      .slice(0, EXPANDED_BOARD_LIMIT)
       .map(({ athlete, windowCount }) => {
         const streak = athlete.currentMonthStreak || 0;
         const yearClips = athlete.clipsYear || 0;
@@ -142,7 +143,7 @@ export const HOFView: React.FC<HOFViewProps> = ({ onSelectAthlete }) => {
           (b.activeMonths || 0) - (a.activeMonths || 0) ||
           getAthleteTotalClips(b) - getAthleteTotalClips(a),
       )
-      .slice(0, 10)
+      .slice(0, EXPANDED_BOARD_LIMIT)
       .map((athlete) => {
         const best = athlete.bestMonthStreak || 0;
         const current = athlete.currentMonthStreak || 0;
@@ -159,7 +160,7 @@ export const HOFView: React.FC<HOFViewProps> = ({ onSelectAthlete }) => {
     const mostTotal = [...allAthletes]
       .filter((a) => getAthleteTotalClips(a) > 0)
       .sort((a, b) => getAthleteTotalClips(b) - getAthleteTotalClips(a) || b.totalRuns - a.totalRuns)
-      .slice(0, 10)
+      .slice(0, EXPANDED_BOARD_LIMIT)
       .map((athlete) => {
         const totalClips = getAthleteTotalClips(athlete);
         const fndClips = getAthleteFoundationsClips(athlete);
@@ -183,7 +184,7 @@ export const HOFView: React.FC<HOFViewProps> = ({ onSelectAthlete }) => {
         if (thirdDiff !== 0) return thirdDiff;
         return b.totalRuns - a.totalRuns;
       })
-      .slice(0, 10)
+      .slice(0, EXPANDED_BOARD_LIMIT)
       .map((athlete) => {
         const floorLevel = getAllRounderFloor(athlete);
         const cfg = getLevelConfig(floorLevel);
@@ -211,7 +212,7 @@ export const HOFView: React.FC<HOFViewProps> = ({ onSelectAthlete }) => {
           b.uniqueCities - a.uniqueCities ||
           b.totalRuns - a.totalRuns,
       )
-      .slice(0, 10)
+      .slice(0, EXPANDED_BOARD_LIMIT)
       .map((athlete) => {
         const score = getExplorerScore(athlete);
         return {
@@ -226,7 +227,7 @@ export const HOFView: React.FC<HOFViewProps> = ({ onSelectAthlete }) => {
     const topSetters = [...setters]
       .filter((s) => (s.setterStats?.totalSets || 0) > 0)
       .sort(compareSettersByRecord)
-      .slice(0, 10)
+      .slice(0, EXPANDED_BOARD_LIMIT)
       .map((athlete) => {
         const s = athlete.setterStats!;
         return {
@@ -241,7 +242,7 @@ export const HOFView: React.FC<HOFViewProps> = ({ onSelectAthlete }) => {
     const topCoaches = [...coaches]
       .filter((c) => Boolean(c.coaching))
       .sort((a, b) => compareCoachesByCredentials(a.coaching!, b.coaching!))
-      .slice(0, 10)
+      .slice(0, EXPANDED_BOARD_LIMIT)
       .map((athlete) => {
         const summary = getCoachCertSummary(athlete.coaching);
         const earnedCount = summary?.earnedCount || 0;
@@ -281,7 +282,7 @@ export const HOFView: React.FC<HOFViewProps> = ({ onSelectAthlete }) => {
       })
       .filter((item) => item.totalProofs > 0)
       .sort((a, b) => b.totalProofs - a.totalProofs || b.athlete.totalRuns - a.athlete.totalRuns)
-      .slice(0, 10)
+      .slice(0, EXPANDED_BOARD_LIMIT)
       .map(({ athlete, runProofs, foundationsProofs, totalProofs }) => ({
         athlete,
         rankKey: totalProofs,

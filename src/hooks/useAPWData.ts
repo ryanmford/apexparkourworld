@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useRef } from "react";
 import localforage from "localforage";
-import { CONFIG, createFoldedSlug, serializeSnapshot } from "../lib/apw-utils";
+import {
+  CONFIG,
+  createFoldedSlug,
+  serializeDirectorySnapshot,
+  serializeSnapshot,
+} from "../lib/apw-utils";
 import { resolveAthleteLookup } from "../lib/apw-meta";
 import { useDataStore } from "../store/useDataStore";
 import type { RawAPWPayloads } from "../lib/apw-compute";
@@ -10,7 +15,8 @@ const IS_STATIC_DEPLOY = import.meta.env.VITE_STATIC_DEPLOY === "true";
 const STATIC_POLL_INTERVAL_MS = 10 * 60 * 1000;
 const STATIC_VISIBILITY_THROTTLE_MS = 5 * 60 * 1000;
 const SERVER_VISIBILITY_THROTTLE_MS = 60 * 1000;
-const STATIC_SNAPSHOT_FRESH_MS = 45 * 60 * 1000;
+const STATIC_SNAPSHOT_FRESH_MS = 95 * 60 * 1000;
+const ETAG_HINT_STORAGE_KEY = "apw_etag_hint_v1";
 const PREFETCH_HOVER_DEBOUNCE_MS = 130;
 const MAX_CONCURRENT_PREFETCH = 2;
 const ATHLETE_LRU_KEY = "apw_athlete_detail_lru_v1";
@@ -18,6 +24,37 @@ const MAX_CACHED_ATHLETES = 40;
 
 const inflightDetails = new Map<string, Promise<Athlete | null>>();
 const prefetchTimers = new Map<string, number>();
+let primedInitialSnapshotPromise: Promise<Response> | null = null;
+
+/**
+ * Starts the initial directory snapshot request in `main.tsx` before React mounts
+ * so network RTT overlaps JS execution and IndexedDB hydration.
+ */
+export function primeInitialSnapshotFetch(): void {
+  if (typeof window === "undefined" || primedInitialSnapshotPromise) return;
+  try {
+    if (IS_STATIC_DEPLOY) {
+      primedInitialSnapshotPromise = fetch(`${import.meta.env.BASE_URL}snapshot-directory.json`, {
+        cache: "no-cache",
+      });
+    } else {
+      const headers: Record<string, string> = {};
+      try {
+        const etagHint = localStorage.getItem(ETAG_HINT_STORAGE_KEY);
+        if (etagHint) headers["If-None-Match"] = etagHint;
+      } catch {
+        // ignore storage errors
+      }
+      primedInitialSnapshotPromise = fetch("/api/snapshot", {
+        headers,
+        cache: "no-cache",
+      });
+    }
+    primedInitialSnapshotPromise.catch(() => {});
+  } catch {
+    primedInitialSnapshotPromise = null;
+  }
+}
 
 function getAthleteCacheKey(slug: string): string {
   return `apw_athlete_detail_v1_${slug}`;
@@ -317,6 +354,8 @@ export const useAPWData = (initialProfileSlug?: string | null) => {
 
       try {
         let snapshotDone = false;
+        const primed = isInitial && !forceRefresh ? primedInitialSnapshotPromise : null;
+        primedInitialSnapshotPromise = null;
 
         if (!IS_STATIC_DEPLOY) {
           // Fast path: server-aggregated lean directory snapshot with ETag + compression
@@ -325,18 +364,47 @@ export const useAPWData = (initialProfileSlug?: string | null) => {
               !forceRefresh && (restoredFromCache || !isInitial)
                 ? await localforage.getItem<string>(CONFIG.ETAG_KEY)
                 : null;
-            const headers: Record<string, string> = {};
-            if (savedEtag) {
-              headers["If-None-Match"] = savedEtag;
+            let res: Response;
+            if (primed && (restoredFromCache || !savedEtag)) {
+              res = await primed;
+            } else {
+              const headers: Record<string, string> = {};
+              if (savedEtag) {
+                headers["If-None-Match"] = savedEtag;
+              }
+              const endpoint = forceRefresh ? "/api/snapshot?refresh=1" : "/api/snapshot";
+              res = await fetch(endpoint, {
+                headers,
+                cache: forceRefresh ? "no-store" : "no-cache",
+              });
             }
-            const endpoint = forceRefresh ? "/api/snapshot?refresh=1" : "/api/snapshot";
-            const res = await fetch(endpoint, {
-              headers,
-              cache: forceRefresh ? "no-store" : "no-cache",
-            });
-            if (res.status === 304) {
+            if (res.status === 304 && restoredFromCache) {
               setFetchStatus({ isLoading: false, isSyncing: false, hasError: false });
               snapshotDone = true;
+            } else if (res.status === 304 && !restoredFromCache) {
+              // Stale ETag hint after IndexedDB eviction: re-fetch full directory cleanly
+              const retryRes = await fetch("/api/snapshot", { cache: "no-store" });
+              if (retryRes.ok && (retryRes.headers.get("content-type") || "").includes("application/json")) {
+                const payload = (await retryRes.json()) as ComputedAPWState | SerializedAPWSnapshot;
+                if (payload && Array.isArray(payload.allAthletes)) {
+                  hydrateState(payload);
+                  const etag = retryRes.headers.get("etag");
+                  const toStore =
+                    "version" in payload && (payload.version === 3 || payload.version === 4)
+                      ? payload
+                      : serializeSnapshot(payload as ComputedAPWState);
+                  await localforage.setItem(CONFIG.SNAPSHOT_KEY, toStore).catch(() => {});
+                  if (etag) {
+                    await localforage.setItem(CONFIG.ETAG_KEY, etag).catch(() => {});
+                    try {
+                      localStorage.setItem(ETAG_HINT_STORAGE_KEY, etag);
+                    } catch {
+                      // ignore storage errors
+                    }
+                  }
+                  snapshotDone = true;
+                }
+              }
             } else if (res.ok) {
               const contentType = res.headers.get("content-type") || "";
               if (contentType.includes("application/json")) {
@@ -353,6 +421,11 @@ export const useAPWData = (initialProfileSlug?: string | null) => {
                   await localforage.setItem(CONFIG.SNAPSHOT_KEY, toStore).catch(() => {});
                   if (etag) {
                     await localforage.setItem(CONFIG.ETAG_KEY, etag).catch(() => {});
+                    try {
+                      localStorage.setItem(ETAG_HINT_STORAGE_KEY, etag);
+                    } catch {
+                      // ignore storage errors
+                    }
                   }
                   snapshotDone = true;
                 }
@@ -366,9 +439,11 @@ export const useAPWData = (initialProfileSlug?: string | null) => {
           // falling back to full snapshot.json if directory artifact is unavailable.
           try {
             const fetchMode: RequestCache = forceRefresh ? "no-store" : "no-cache";
-            let staticRes = await fetch(`${import.meta.env.BASE_URL}snapshot-directory.json`, {
-              cache: fetchMode,
-            });
+            let staticRes = primed
+              ? await primed
+              : await fetch(`${import.meta.env.BASE_URL}snapshot-directory.json`, {
+                  cache: fetchMode,
+                });
             if (!staticRes.ok) {
               staticRes = await fetch(`${import.meta.env.BASE_URL}snapshot.json`, {
                 cache: fetchMode,
@@ -409,7 +484,7 @@ export const useAPWData = (initialProfileSlug?: string | null) => {
           }
         }
 
-        // Live sync via direct Google Sheets CSV -> Web Worker (primary on static deploys, fallback on server)
+        // Live sync via direct Google Sheets CSV -> Web Worker (fallback when server/prebuilt snapshot is stale or unreachable)
         if (!snapshotDone) {
           const { fetchAPWPayloads } = await import("../lib/apw-sheets");
           const rawPayloads = await fetchAPWPayloads({
@@ -417,6 +492,7 @@ export const useAPWData = (initialProfileSlug?: string | null) => {
             memberTimeoutMs: 8000,
             retries: 1,
             batchSize: 6,
+            skipMemberTabs: true,
           });
           const failedCore = (rawPayloads.failedFeeds || []).filter(
             (f) =>
@@ -446,8 +522,15 @@ export const useAPWData = (initialProfileSlug?: string | null) => {
             (computed.allAthletes.length > 0 || !prevStore.hasDirectoryHydrated)
           ) {
             hydrateState(computed);
+            try {
+              localStorage.removeItem(ETAG_HINT_STORAGE_KEY);
+            } catch {
+              // ignore storage errors
+            }
             await Promise.all([
-              localforage.setItem(CONFIG.SNAPSHOT_KEY, serializeSnapshot(computed)).catch(() => {}),
+              localforage
+                .setItem(CONFIG.SNAPSHOT_KEY, serializeDirectorySnapshot(computed))
+                .catch(() => {}),
               localforage.removeItem(CONFIG.ETAG_KEY).catch(() => {}),
             ]);
           } else {

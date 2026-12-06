@@ -7,3 +7,6 @@ public/assets/aistudio/
 .cache/
 .DS_Store
 *.log
+bun.lock
+bun.lockb
+

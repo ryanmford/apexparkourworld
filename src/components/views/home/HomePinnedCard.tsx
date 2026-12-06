@@ -6,14 +6,13 @@ import { useAppStore } from "../../../store/useAppStore";
 import { useDataStore } from "../../../store/useDataStore";
 import {
   cn,
-  doesRunMatchSpot,
   formatCoachCredentials,
   getAthleteDefaultSection,
   getAthleteTotalClips,
   getCollidingSpotNameKeys,
   getEarnedPlayerLevels,
   getNextLevelTarget,
-  normalizeSpotKey,
+  hasAthleteClearedSpot,
 } from "../../../lib/apw-utils";
 import { formatDistance, haversineKm } from "../map/map-utils";
 import { LevelMark, FoundationsMark } from "../../common/LevelMark";
@@ -71,38 +70,13 @@ export const HomePinnedCard: React.FC<HomePinnedCardProps> = ({
   const nearestUncleared = useMemo<{ spot: SpotRecord; distanceKm: number } | null>(() => {
     if (!userLocation || spots.length === 0) return null;
 
-    const clearedIds = new Set<string>();
-    if (athlete.runs.length > 0) {
-      const collidingKeys = getCollidingSpotNameKeys(spots);
-      const runsByTrackAndKey = new Map<string, Athlete["runs"]>();
-      for (const run of athlete.runs) {
-        if (run.track !== "speed" && run.track !== "skill") continue;
-        const key = `${run.track}:${normalizeSpotKey(run.course)}`;
-        const bucket = runsByTrackAndKey.get(key);
-        if (bucket) bucket.push(run);
-        else runsByTrackAndKey.set(key, [run]);
-      }
-      for (const spot of spots) {
-        const bucket = runsByTrackAndKey.get(`${spot.track}:${normalizeSpotKey(spot.name)}`);
-        if (bucket && bucket.some((run) => doesRunMatchSpot(run, spot, collidingKeys))) {
-          clearedIds.add(spot.id);
-        }
-      }
-    } else if (athlete.courseIds && athlete.courseIds.length > 0) {
-      const courseIdSet = new Set<number>(athlete.courseIds);
-      for (const spot of spots) {
-        if (typeof spot.courseId === "number" && courseIdSet.has(spot.courseId)) {
-          clearedIds.add(spot.id);
-        }
-      }
-    }
-
+    const collidingKeys = getCollidingSpotNameKeys(spots);
     const userCoords = { lat: userLocation.lat, lng: userLocation.lng };
     let bestPreferred: { spot: SpotRecord; distanceKm: number } | null = null;
     let bestAny: { spot: SpotRecord; distanceKm: number } | null = null;
 
     for (const spot of spots) {
-      if (clearedIds.has(spot.id)) continue;
+      if (hasAthleteClearedSpot(athlete, spot, collidingKeys)) continue;
       const dist = haversineKm(userCoords, { lat: spot.lat, lng: spot.lng });
       if (!bestAny || dist < bestAny.distanceKm) {
         bestAny = { spot, distanceKm: dist };

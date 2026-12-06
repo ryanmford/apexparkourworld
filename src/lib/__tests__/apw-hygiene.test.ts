@@ -18,10 +18,13 @@ import {
   buildSpotsGeoJson,
 } from "../../components/views/map/map-utils";
 import {
+  buildAthleteOgSvg,
   fetchTwemojiFlagWithMeta,
+  getCoachCertHexStyle,
   pruneUnusedFlagCacheFiles,
   resetTwemojiFlagCacheForTests,
 } from "../apw-og";
+import { resolveInitialRouteKey } from "../route-preload";
 import type { Athlete, SpotRecord } from "../../types";
 
 const SRC_ROOT = path.resolve(process.cwd(), "src");
@@ -60,6 +63,7 @@ describe("APW source hygiene contracts", () => {
       ...componentFiles,
       path.join(SRC_ROOT, "lib/apw-meta.ts"),
       path.join(SRC_ROOT, "lib/apw-og.ts"),
+      path.join(SRC_ROOT, "lib/apw-story-card.ts"),
     ];
     const violations: string[] = [];
     for (const file of targets) {
@@ -165,6 +169,37 @@ describe("APW source hygiene contracts", () => {
     expect(fs.existsSync(path.join(repoRoot, "yarn.lock"))).toBe(false);
     expect(fs.existsSync(path.join(repoRoot, "pnpm-lock.yaml"))).toBe(false);
   });
+
+  it("keeps MapTopBar and MapCanvas completely free of backdrop-blur over the WebGL canvas", () => {
+    const mapOverlays = [
+      path.join(SRC_ROOT, "components/views/map/MapTopBar.tsx"),
+      path.join(SRC_ROOT, "components/views/map/MapCanvas.tsx"),
+    ];
+    for (const file of mapOverlays) {
+      const content = fs.readFileSync(file, "utf-8");
+      expect(content).not.toMatch(/backdrop-blur-/);
+    }
+  });
+
+  it("ships self-hosted variable .woff2 fonts without third-party Google Fonts requests in index.html", () => {
+    const repoRoot = process.cwd();
+    const expectedFonts = [
+      "inter-latin-wght-normal.woff2",
+      "inter-latin-ext-wght-normal.woff2",
+      "space-grotesk-latin-wght-normal.woff2",
+      "space-grotesk-latin-ext-wght-normal.woff2",
+      "jetbrains-mono-latin-wght-normal.woff2",
+      "jetbrains-mono-latin-ext-wght-normal.woff2",
+    ];
+    for (const file of expectedFonts) {
+      const fullPath = path.join(repoRoot, "public/fonts", file);
+      expect(fs.existsSync(fullPath)).toBe(true);
+      expect(fs.statSync(fullPath).size).toBeGreaterThan(10_000);
+    }
+    const indexHtml = fs.readFileSync(path.join(repoRoot, "index.html"), "utf-8");
+    expect(indexHtml).not.toContain("fonts.googleapis.com");
+    expect(indexHtml).not.toContain("fonts.gstatic.com");
+  });
 });
 
 describe("rankSearchMatch & special-Latin diacritic parity", () => {
@@ -233,6 +268,50 @@ describe("rankSearchMatch & special-Latin diacritic parity", () => {
     expect(getCoachCertPalette(0).bar).toContain("zinc");
     expect(getCoachCertPalette(45).bar).toContain("sky");
     expect(getCoachCertPalette(100).bar).toContain("emerald");
+
+    expect(getCoachCertHexStyle(0)).toMatchObject({ border: "#27272a", label: "NOT STARTED" });
+    expect(getCoachCertHexStyle(45)).toMatchObject({ border: "#38bdf8", label: "IN PROGRESS" });
+    expect(getCoachCertHexStyle(100)).toMatchObject({ border: "#10b981", label: "CERTIFIED" });
+
+    const coachSvg = buildAthleteOgSvg(
+      {
+        id: "coach-maya",
+        slug: "coach-maya",
+        name: "Coach Maya",
+        gender: "open",
+        flag: "🇺🇸",
+        totalRuns: 0,
+        level: 0,
+        speedRuns: 0,
+        speedLevel: 0,
+        skillRuns: 0,
+        skillLevel: 0,
+        styleRuns: 0,
+        styleLevel: 0,
+        uniqueCountries: 1,
+        uniqueCities: 1,
+        countries: ["USA"],
+        cities: ["Denver"],
+        runs: [],
+        audits: [],
+        setterCourses: [],
+        searchKey: "coach maya",
+        coaching: { l1: 100, strength: 45, speed: 0, l2: 100, total: 245 },
+      },
+      "coach",
+    );
+    expect(coachSvg).toContain("CERTIFIED");
+    expect(coachSvg).toContain("IN PROGRESS");
+    expect(coachSvg).toContain("NOT STARTED");
+    expect(coachSvg).not.toContain("ETHER");
+
+    expect(resolveInitialRouteKey("/")).toBe("home");
+    expect(resolveInitialRouteKey("/map/civic-center")).toBe("map");
+    expect(resolveInitialRouteKey("/players/maya-pace")).toBe("rankings");
+    expect(resolveInitialRouteKey("/setters")).toBe("rankings");
+    expect(resolveInitialRouteKey("/coaches/maya-pace")).toBe("rankings");
+    expect(resolveInitialRouteKey("/hof")).toBe("hof");
+    expect(resolveInitialRouteKey("/apexparkourworld/map", "/apexparkourworld/")).toBe("map");
   });
 });
 

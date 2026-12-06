@@ -37,3 +37,30 @@ export function preloadRouteChunk(key: PreloadableRouteKey): void {
     preloaded.delete(key);
   });
 }
+
+/**
+ * Resolves the active lazy route chunk key from `window.location.pathname` so `main.tsx`
+ * can fire the dynamic chunk import in parallel with React tree mount rather than waterfalling.
+ */
+export function resolveInitialRouteKey(pathname: string, basename = "/"): PreloadableRouteKey {
+  const cleanBase = basename.replace(/\/+$/, "");
+  let rel = pathname || "/";
+  if (cleanBase && cleanBase !== "/" && rel.startsWith(cleanBase)) {
+    rel = rel.slice(cleanBase.length) || "/";
+  }
+  const normalized = rel.toLowerCase();
+  if (normalized === "/map" || normalized.startsWith("/map/")) return "map";
+  if (
+    normalized === "/players" ||
+    normalized.startsWith("/players/") ||
+    normalized === "/setters" ||
+    normalized.startsWith("/setters/") ||
+    normalized === "/coaches" ||
+    normalized.startsWith("/coaches/")
+  ) {
+    return "rankings";
+  }
+  if (normalized === "/hof" || normalized.startsWith("/hof/")) return "hof";
+  return "home";
+}
+

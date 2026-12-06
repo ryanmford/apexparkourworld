@@ -71,6 +71,7 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({
   const setIsOpen = useAppStore((s) => s.setIsSearchOpen);
   const openSubmitModal = useAppStore((s) => s.openSubmitModal);
   const pinnedAthleteSlug = useAppStore((s) => s.pinnedAthleteSlug);
+  const setPinnedAthleteSlug = useAppStore((s) => s.setPinnedAthleteSlug);
   const recentSearches = useAppStore((s) => s.recentSearches);
   const addRecentSearch = useAppStore((s) => s.addRecentSearch);
   const clearRecentSearches = useAppStore((s) => s.clearRecentSearches);
@@ -171,10 +172,13 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({
   );
 
   const indexedLocations = useMemo(() => {
-    const countryMap = new Map<string, { country: string; flag: string; count: number }>();
+    const countryMap = new Map<
+      string,
+      { country: string; flag: string; spotCount: number; playerCount: number }
+    >();
     const cityMap = new Map<
       string,
-      { city: string; country: string; flag: string; count: number }
+      { city: string; country: string; flag: string; spotCount: number; playerCount: number }
     >();
 
     for (const spot of spots) {
@@ -186,10 +190,10 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({
         const cKey = normalizeForSearch(country);
         const existingCountry = countryMap.get(cKey);
         if (existingCountry) {
-          existingCountry.count += 1;
+          existingCountry.spotCount += 1;
           if (!existingCountry.flag && flag) existingCountry.flag = flag;
         } else {
-          countryMap.set(cKey, { country, flag, count: 1 });
+          countryMap.set(cKey, { country, flag, spotCount: 1, playerCount: 0 });
         }
       }
 
@@ -197,10 +201,65 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({
         const cityKey = `${normalizeForSearch(city)}|${normalizeForSearch(country || "")}`;
         const existingCity = cityMap.get(cityKey);
         if (existingCity) {
-          existingCity.count += 1;
+          existingCity.spotCount += 1;
           if (!existingCity.flag && flag) existingCity.flag = flag;
         } else {
-          cityMap.set(cityKey, { city, country: country || "", flag, count: 1 });
+          cityMap.set(cityKey, { city, country: country || "", flag, spotCount: 1, playerCount: 0 });
+        }
+      }
+    }
+
+    for (const athlete of allAthletes) {
+      const aFlag = athlete.flag?.split(" ")[0] || "";
+      for (const rawCountry of athlete.countries || []) {
+        const country = rawCountry?.trim();
+        if (!country) continue;
+        const cKey = normalizeForSearch(country);
+        if (!cKey) continue;
+        const existing = countryMap.get(cKey);
+        if (existing) {
+          existing.playerCount += 1;
+          if (!existing.flag && aFlag) existing.flag = resolveCountryFlag(country) || aFlag;
+        } else {
+          countryMap.set(cKey, {
+            country,
+            flag: resolveCountryFlag(country) || "",
+            spotCount: 0,
+            playerCount: 1,
+          });
+        }
+      }
+
+      const fallbackCountry = athlete.countries?.length === 1 ? athlete.countries[0].trim() : "";
+      for (const rawCity of athlete.cities || []) {
+        const city = rawCity?.trim();
+        if (!city) continue;
+        const normCity = normalizeForSearch(city);
+        if (!normCity) continue;
+        // Prefer matching an existing mapped city entry first
+        let matchedEntry: { city: string; country: string; flag: string; spotCount: number; playerCount: number } | undefined;
+        if (fallbackCountry) {
+          matchedEntry = cityMap.get(`${normCity}|${normalizeForSearch(fallbackCountry)}`);
+        }
+        if (!matchedEntry) {
+          for (const [k, v] of cityMap.entries()) {
+            if (k.startsWith(`${normCity}|`)) {
+              matchedEntry = v;
+              break;
+            }
+          }
+        }
+        if (matchedEntry) {
+          matchedEntry.playerCount += 1;
+        } else if (fallbackCountry) {
+          const cityKey = `${normCity}|${normalizeForSearch(fallbackCountry)}`;
+          cityMap.set(cityKey, {
+            city,
+            country: fallbackCountry,
+            flag: resolveCountryFlag(fallbackCountry) || "",
+            spotCount: 0,
+            playerCount: 1,
+          });
         }
       }
     }
@@ -212,6 +271,8 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({
       country: string;
       city?: string;
       flag: string;
+      spotCount: number;
+      playerCount: number;
       count: number;
       normPrimary: string;
       hay: string;
@@ -225,7 +286,9 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({
         label: val.country,
         country: val.country,
         flag: val.flag,
-        count: val.count,
+        spotCount: val.spotCount,
+        playerCount: val.playerCount,
+        count: val.spotCount * 2 + val.playerCount,
         normPrimary,
         hay: normPrimary,
       });
@@ -241,14 +304,16 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({
         country: val.country,
         city: val.city,
         flag: val.flag,
-        count: val.count,
+        spotCount: val.spotCount,
+        playerCount: val.playerCount,
+        count: val.spotCount * 2 + val.playerCount,
         normPrimary,
         hay: normalizeForSearch(`${val.city} ${val.country}`),
       });
     }
 
     return entries;
-  }, [spots]);
+  }, [allAthletes, spots]);
 
   const indexedUnmappedCourses = useMemo(
     () =>
@@ -561,10 +626,14 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({
       }
     }
 
+    const isSingleChar = norm.length === 1;
     let mappedSpotMatchCount = 0;
-    if (norm.length >= 2 && (indexedSpots.length > 0 || indexedUnmappedCourses.length > 0)) {
+    if (norm.length >= 1 && (indexedSpots.length > 0 || indexedUnmappedCourses.length > 0)) {
       for (const entry of indexedSpots) {
-        if (terms.every((t) => entry.hay.includes(t))) {
+        const matchesSpot = isSingleChar
+          ? entry.normName.startsWith(norm)
+          : terms.every((t) => entry.hay.includes(t));
+        if (matchesSpot) {
           mappedSpotMatchCount += 1;
           let score = 10;
           if (entry.normName === norm) score = 100;
@@ -593,37 +662,39 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({
         }
       }
 
-      for (const entry of indexedUnmappedCourses) {
-        if (terms.every((t) => entry.hay.includes(t))) {
-          let score = 8;
-          if (entry.normName === norm) score = 95;
-          else if (entry.normName.startsWith(norm)) score = 65;
-          else if (terms.every((t) => entry.normName.includes(t))) score = 40;
-          else if (entry.normCity.startsWith(norm)) score = 20;
+      if (!isSingleChar) {
+        for (const entry of indexedUnmappedCourses) {
+          if (terms.every((t) => entry.hay.includes(t))) {
+            let score = 8;
+            if (entry.normName === norm) score = 95;
+            else if (entry.normName.startsWith(norm)) score = 65;
+            else if (terms.every((t) => entry.normName.includes(t))) score = 40;
+            else if (entry.normCity.startsWith(norm)) score = 20;
 
-          const { course } = entry;
-          const loc = [course.city, course.country].filter(Boolean).join(", ");
-          const trackLabel = course.track === "speed" ? "Speed" : "Skill";
-          const primarySlug = course.leadSlugs[0] || course.assistSlugs[0];
-          const primarySetter = primarySlug ? bySlug[primarySlug] : undefined;
-          scoredSpots.push({
-            score,
-            item: {
-              key: `unmapped-${course.id}`,
-              group: "Spots",
-              actionLabel: course.name,
-              actionMeta: `${trackLabel} · No GPS${loc ? ` · ${loc}` : ""}`,
-              actionIcon: MapPin,
-              actionRun: () => {
-                if (primarySetter) {
-                  selectAthlete(primarySetter, "setters");
-                } else {
-                  handleClose();
-                  navigate(`/setters?q=${encodeURIComponent(course.name)}`);
-                }
+            const { course } = entry;
+            const loc = [course.city, course.country].filter(Boolean).join(", ");
+            const trackLabel = course.track === "speed" ? "Speed" : "Skill";
+            const primarySlug = course.leadSlugs[0] || course.assistSlugs[0];
+            const primarySetter = primarySlug ? bySlug[primarySlug] : undefined;
+            scoredSpots.push({
+              score,
+              item: {
+                key: `unmapped-${course.id}`,
+                group: "Spots",
+                actionLabel: course.name,
+                actionMeta: `${trackLabel} · No GPS${loc ? ` · ${loc}` : ""}`,
+                actionIcon: MapPin,
+                actionRun: () => {
+                  if (primarySetter) {
+                    selectAthlete(primarySetter, "setters");
+                  } else {
+                    handleClose();
+                    navigate(`/setters?q=${encodeURIComponent(course.name)}`);
+                  }
+                },
               },
-            },
-          });
+            });
+          }
         }
       }
     }
@@ -674,14 +745,26 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({
     };
 
     const scoredLocations: Array<{ score: number; count: number; item: SearchItem }> = [];
-    if (norm.length >= 2 && indexedLocations.length > 0) {
+    if (norm.length >= 1 && indexedLocations.length > 0) {
       for (const loc of indexedLocations) {
-        if (!terms.every((t) => loc.hay.includes(t))) continue;
+        const matchesLoc = isSingleChar
+          ? loc.normPrimary.startsWith(norm)
+          : terms.every((t) => loc.hay.includes(t));
+        if (!matchesLoc) continue;
         let score = 15;
         if (loc.normPrimary === norm) score = 100;
         else if (loc.normPrimary.startsWith(norm)) score = 70;
         else if (terms.every((t) => loc.normPrimary.includes(t))) score = 45;
         if (loc.kind === "country") score += 4;
+        if (loc.spotCount > 0) score += 2;
+
+        const metaParts: string[] = [];
+        if (loc.spotCount > 0) {
+          metaParts.push(`${loc.spotCount} ${loc.spotCount === 1 ? "spot" : "spots"}`);
+        }
+        if (loc.playerCount > 0) {
+          metaParts.push(`${loc.playerCount} ${loc.playerCount === 1 ? "player" : "players"}`);
+        }
 
         scoredLocations.push({
           score,
@@ -690,15 +773,22 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({
             key: loc.key,
             group: "Locations",
             actionLabel: loc.label,
-            actionMeta: `${loc.count} ${loc.count === 1 ? "spot" : "spots"} on map`,
+            actionMeta: metaParts.join(" · "),
             actionFlag: loc.flag || undefined,
             actionIcon: Globe,
             actionRun: () => {
               handleClose();
-              const params = new URLSearchParams();
-              if (loc.country) params.set("country", loc.country);
-              if (loc.city) params.set("city", loc.city);
-              startTransition(() => navigate(`/map?${params.toString()}`));
+              if (loc.spotCount > 0) {
+                const params = new URLSearchParams();
+                if (loc.country) params.set("country", loc.country);
+                if (loc.city) params.set("city", loc.city);
+                startTransition(() => navigate(`/map?${params.toString()}`));
+              } else {
+                const params = new URLSearchParams();
+                if (loc.city) params.set("q", loc.city);
+                else if (loc.country) params.set("country", loc.country);
+                startTransition(() => navigate(`/players?${params.toString()}`));
+              }
             },
           },
         });
@@ -912,8 +1002,18 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({
                         coachSummary.inProgress[0],
                       );
 
+                      const isPinnedRow = pinnedAthleteSlug === athlete.slug;
                       return (
-                        <li key={item.key} role="presentation">
+                        <li
+                          key={item.key}
+                          role="presentation"
+                          className={cn(
+                            "rounded-xl flex items-center gap-1 pr-1 transition-colors",
+                            isHighlighted
+                              ? "bg-zinc-100 dark:bg-white/10"
+                              : "hover:bg-zinc-50 dark:hover:bg-white/[0.05]",
+                          )}
+                        >
                           <button
                             ref={(el) => {
                               optionRefs.current[flatIndex] = el;
@@ -929,12 +1029,7 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({
                             onMouseLeave={() => cancelPrefetchAthleteDetail(athlete.slug)}
                             onFocus={() => prefetchAthleteDetail(athlete.slug)}
                             onClick={() => executeItem(item)}
-                            className={cn(
-                              "w-full min-h-[52px] px-3 py-2.5 rounded-xl flex items-center justify-between gap-3 text-left transition-colors cursor-pointer",
-                              isHighlighted
-                                ? "bg-zinc-100 dark:bg-white/10"
-                                : "hover:bg-zinc-50 dark:hover:bg-white/[0.05]",
-                            )}
+                            className="flex-1 min-w-0 min-h-[52px] pl-3 pr-2 py-2.5 rounded-xl flex items-center justify-between gap-2 text-left cursor-pointer"
                           >
                             <div className="flex items-center gap-2 min-w-0 text-sm">
                               {athlete.flag && (
@@ -1033,6 +1128,53 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({
                                   : `${athlete.totalRuns}`}
                             </span>
                           </button>
+
+                          <div className="flex items-center shrink-0">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setPinnedAthleteSlug(isPinnedRow ? null : athlete.slug)
+                              }
+                              aria-pressed={isPinnedRow}
+                              aria-label={
+                                isPinnedRow
+                                  ? `Unpin ${athlete.name}`
+                                  : `Pin ${athlete.name} as my profile`
+                              }
+                              title={isPinnedRow ? "Pinned as your profile" : "Pin as your profile"}
+                              className={cn(
+                                "min-w-[44px] min-h-[44px] sm:min-w-[36px] sm:min-h-[36px] rounded-lg inline-flex items-center justify-center transition-colors cursor-pointer",
+                                isPinnedRow
+                                  ? "text-zinc-950 dark:text-white bg-zinc-200/80 dark:bg-white/15"
+                                  : "text-zinc-400 dark:text-zinc-500 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-200/70 dark:hover:bg-white/10",
+                              )}
+                            >
+                              <Pin
+                                className="w-3.5 h-3.5"
+                                fill={isPinnedRow ? "currentColor" : "none"}
+                                aria-hidden="true"
+                              />
+                            </button>
+
+                            {onCompareAthlete && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  addRecentSearch({ kind: "athlete", slug: athlete.slug });
+                                  handleClose();
+                                  onCompareAthlete(
+                                    athlete,
+                                    item.section || getAthleteDefaultSection(athlete),
+                                  );
+                                }}
+                                aria-label={`Compare ${athlete.name}`}
+                                title={`Compare ${athlete.name}`}
+                                className="min-w-[44px] min-h-[44px] sm:min-w-[36px] sm:min-h-[36px] rounded-lg inline-flex items-center justify-center text-zinc-400 dark:text-zinc-500 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-200/70 dark:hover:bg-white/10 transition-colors cursor-pointer"
+                              >
+                                <ArrowLeftRight className="w-3.5 h-3.5" aria-hidden="true" />
+                              </button>
+                            )}
+                          </div>
                         </li>
                       );
                     }
