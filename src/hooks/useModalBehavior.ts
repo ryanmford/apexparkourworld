@@ -58,6 +58,14 @@ export function hasBlockingModalForSearch(): boolean {
 const FOCUSABLE_SELECTOR =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
+function getVisibleFocusables(root: HTMLElement): HTMLElement[] {
+  return Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
+    (el) =>
+      el.getClientRects().length > 0 &&
+      window.getComputedStyle(el).visibility !== "hidden",
+  );
+}
+
 export function useModalBehavior(
   isOpen: boolean,
   onClose: () => void,
@@ -77,12 +85,12 @@ export function useModalBehavior(
 
     pushModal(id, allowGlobalSearch);
 
-    // Move initial focus inside dialog if focus is still outside
+    // Move initial focus inside dialog if focus is still outside (skipping responsive hidden controls)
     const focusTimer = window.setTimeout(() => {
       const container = containerRef?.current;
       if (!container) return;
       if (!container.contains(document.activeElement)) {
-        const firstFocusable = container.querySelector<HTMLElement>(FOCUSABLE_SELECTOR);
+        const firstFocusable = getVisibleFocusables(container)[0];
         if (firstFocusable) {
           firstFocusable.focus({ preventScroll: true });
         } else {
@@ -102,13 +110,7 @@ export function useModalBehavior(
       }
 
       if (e.key === "Tab" && containerRef?.current) {
-        const focusables = Array.from(
-          containerRef.current.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR),
-        ).filter(
-          (el) =>
-            el.getClientRects().length > 0 &&
-            window.getComputedStyle(el).visibility !== "hidden",
-        );
+        const focusables = getVisibleFocusables(containerRef.current);
 
         if (focusables.length === 0) {
           e.preventDefault();

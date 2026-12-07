@@ -34,6 +34,7 @@ import {
   fetchTwemojiFlagDataUri,
   renderSvgToPng,
 } from "./src/lib/apw-og.ts";
+import { buildCspPolicy, extractInlineScriptHashes } from "./src/lib/apw-static-csp.ts";
 import type { Athlete, ComputedAPWState, SpotRecord } from "./src/types.ts";
 
 const gzipAsync = promisify(zlib.gzip);
@@ -950,43 +951,6 @@ async function getSnapshotWithShortWait(timeoutMs = 2000): Promise<SnapshotCache
   }
 }
 
-function extractInlineScriptHashes(html: string): string[] {
-  const hashes: string[] = [];
-  const scriptRegex = /<script(?![^>]*\bsrc=)(?![^>]*\btype=["']application\/ld\+json["'])[^>]*>([\s\S]*?)<\/script>/gi;
-  let match: RegExpExecArray | null;
-  while ((match = scriptRegex.exec(html)) !== null) {
-    const content = match[1];
-    if (content && content.trim().length > 0) {
-      const digest = crypto.createHash("sha256").update(content, "utf-8").digest("base64");
-      hashes.push(`'sha256-${digest}'`);
-    }
-  }
-  return hashes;
-}
-
-function buildCspHeader(isProd: boolean, inlineScriptHashes: string[] = []): string {
-  const scriptSrc =
-    isProd && inlineScriptHashes.length > 0
-      ? `script-src 'self' ${inlineScriptHashes.join(" ")}`
-      : "script-src 'self' 'unsafe-inline'";
-  return [
-    "default-src 'self'",
-    scriptSrc,
-    "style-src 'self' 'unsafe-inline'",
-    "font-src 'self' data:",
-    "img-src 'self' data: blob: https:",
-    "media-src 'self' https:",
-    "connect-src 'self' https://docs.google.com https://*.googleusercontent.com https://*.tiles.mapbox.com https://api.mapbox.com https://events.mapbox.com",
-    "frame-src 'self' https://www.youtube-nocookie.com https://www.youtube.com https://www.instagram.com https://drive.google.com https://player.vimeo.com",
-    "worker-src 'self' blob:",
-    "child-src 'self' blob:",
-    "object-src 'none'",
-    "base-uri 'self'",
-    "form-action 'self'",
-    ...(isProd ? ["frame-ancestors 'self'"] : []),
-  ].join("; ");
-}
-
 async function startServer() {
   const app = express();
   const httpServer = http.createServer(app);
@@ -999,7 +963,11 @@ async function startServer() {
     prodIndexTemplate = await fs.readFile(path.join(distPath, "index.html"), "utf-8");
     prodScriptHashes = extractInlineScriptHashes(prodIndexTemplate);
   }
-  const cspHeader = buildCspHeader(isProd, prodScriptHashes);
+  const cspHeader = buildCspPolicy({
+    isProd,
+    inlineScriptHashes: prodScriptHashes,
+    includeFrameAncestors: true,
+  });
 
   app.set("trust proxy", 1);
   app.disable("x-powered-by");

@@ -1,9 +1,9 @@
 import React, { Suspense, lazy, startTransition, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
+import { Navigate, Route, Routes, useLocation, useNavigate, useNavigationType } from "react-router-dom";
 import { syncThemeDom, useAppStore } from "./store/useAppStore";
 import { useDataStore } from "./store/useDataStore";
 import { fetchAthleteDetail, useAPWData } from "./hooks/useAPWData";
-import { getAthleteDefaultSection, scrollToTopSmooth } from "./lib/apw-utils";
+import { captureIncomingUtmParams, getAthleteDefaultSection, scrollToTopSmooth } from "./lib/apw-utils";
 import { getStaticRouteTitle, resolveAthleteLookup, resolveSpotLookup } from "./lib/apw-meta";
 import { APWHeader } from "./components/common/APWHeader";
 import { APWGlobalSearch } from "./components/common/APWGlobalSearch";
@@ -94,6 +94,12 @@ const ViewFallback: React.FC = () => (
 export default function App() {
   const location = useLocation();
   const navigate = useNavigate();
+  const navigationType = useNavigationType();
+
+  // Capture incoming campaign UTMs synchronously before child links compute hrefs
+  if (location.search && location.search.includes("utm_")) {
+    captureIncomingUtmParams(location.search);
+  }
 
   const profileMatch = useMemo(() => {
     const m = location.pathname.match(/^\/(players|setters|coaches)\/([^/]+)\/?$/i);
@@ -124,11 +130,7 @@ export default function App() {
   const isOnboardingOpen = useAppStore((s) => s.isOnboardingOpen);
   const isSearchOpen = useAppStore((s) => s.isSearchOpen);
   const playingVideoUrl = useAppStore((s) => s.playingVideoUrl);
-  const allAthletes = useDataStore((s) => s.allAthletes);
-  const bySlug = useDataStore((s) => s.bySlug);
   const spots = useDataStore((s) => s.spots);
-  const detailLoadingSlugs = useDataStore((s) => s.detailLoadingSlugs);
-  const detailErrors = useDataStore((s) => s.detailErrors);
   const clearDetailError = useDataStore((s) => s.clearDetailError);
   const isLoading = useDataStore((s) => s.isLoading);
 
@@ -152,15 +154,25 @@ export default function App() {
   });
   const openedInAppRef = useRef(false);
 
-  const activeAthlete = useMemo(
-    () => (profileMatch ? resolveAthleteLookup(profileMatch.slug, allAthletes, bySlug) : null),
-    [allAthletes, bySlug, profileMatch],
+  const activeAthlete = useDataStore(
+    useCallback(
+      (s) => (profileMatch ? resolveAthleteLookup(profileMatch.slug, s.allAthletes, s.bySlug) : null),
+      [profileMatch],
+    ),
   );
   const activeDetailKey = activeAthlete?.slug || profileMatch?.slug || "";
-  const isActiveDetailLoading = activeDetailKey
-    ? Boolean(detailLoadingSlugs[activeDetailKey])
-    : false;
-  const activeDetailError = activeDetailKey ? detailErrors[activeDetailKey] || null : null;
+  const isActiveDetailLoading = useDataStore(
+    useCallback(
+      (s) => (activeDetailKey ? Boolean(s.detailLoadingSlugs[activeDetailKey]) : false),
+      [activeDetailKey],
+    ),
+  );
+  const activeDetailError = useDataStore(
+    useCallback(
+      (s) => (activeDetailKey ? s.detailErrors[activeDetailKey] || null : null),
+      [activeDetailKey],
+    ),
+  );
 
   // Hydrate full athlete runs/audits/foundations when opening a Passport
   useEffect(() => {
@@ -224,6 +236,21 @@ export default function App() {
     return null;
   }, [location.pathname, location.search, spots]);
 
+  const mapSetterParam = useMemo(
+    () =>
+      location.pathname === "/map" ? new URLSearchParams(location.search).get("setter") : null,
+    [location.pathname, location.search],
+  );
+  const matchedMapSetterName = useDataStore(
+    useCallback(
+      (s) =>
+        mapSetterParam
+          ? resolveAthleteLookup(mapSetterParam, s.allAthletes, s.bySlug)?.name ?? null
+          : null,
+      [mapSetterParam],
+    ),
+  );
+
   // Update document title dynamically on route changes (matching server/prerender titles)
   useEffect(() => {
     if (activeAthlete) {
@@ -237,19 +264,13 @@ export default function App() {
       return;
     }
 
-    if (location.pathname === "/map") {
-      const setterParam = new URLSearchParams(location.search).get("setter");
-      const matchedSetter = setterParam
-        ? resolveAthleteLookup(setterParam, allAthletes, bySlug)
-        : null;
-      if (matchedSetter) {
-        document.title = `Spots set by ${matchedSetter.name} | APEX PARKOUR WORLD`;
-        return;
-      }
+    if (location.pathname === "/map" && matchedMapSetterName) {
+      document.title = `Spots set by ${matchedMapSetterName} | APEX PARKOUR WORLD`;
+      return;
     }
 
     document.title = getStaticRouteTitle(location.pathname);
-  }, [activeAthlete, activeMapSpot, allAthletes, bySlug, location.pathname, location.search]);
+  }, [activeAthlete, activeMapSpot, location.pathname, matchedMapSetterName]);
 
   // Reset compare drawer ONLY when the active athlete slug changes outside an explicit openCompare launch
   const prevProfileSlugRef = useRef<string | null>(profileMatch?.slug ?? null);
@@ -371,14 +392,14 @@ export default function App() {
 
   const handleSelectSlug = useCallback(
     (slug: string, preferredSection?: ProfileSection) => {
-      const target = bySlug[slug];
+      const target = useDataStore.getState().bySlug[slug];
       if (target) {
         handleSelectAthlete(target, preferredSection);
       } else {
         openProfile(slug, preferredSection || "players");
       }
     },
-    [bySlug, handleSelectAthlete, openProfile],
+    [handleSelectAthlete, openProfile],
   );
 
   const handleViewOnMap = useCallback(
@@ -553,23 +574,43 @@ export default function App() {
     return p;
   }, [resolvedBackground.pathname]);
 
+  const scrollPositionsRef = useRef<Map<string, number>>(new Map());
+  const currentPageScrollKeyRef = useRef(pageScrollKey);
+  currentPageScrollKeyRef.current = pageScrollKey;
+  const hasProfileModalRef = useRef(Boolean(profileMatch));
+  hasProfileModalRef.current = Boolean(profileMatch);
+
+  useEffect(() => {
+    const onScroll = () => {
+      if (hasProfileModalRef.current) return;
+      scrollPositionsRef.current.set(currentPageScrollKeyRef.current, window.scrollY);
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
   const prevPageScrollKeyRef = useRef(pageScrollKey);
   useLayoutEffect(() => {
     if (prevPageScrollKeyRef.current === pageScrollKey) return;
     prevPageScrollKeyRef.current = pageScrollKey;
 
-    const resetScrollToTop = () => {
-      window.scrollTo({ top: 0, left: 0, behavior: "auto" });
-      if (document.documentElement) document.documentElement.scrollTop = 0;
-      if (document.body) document.body.scrollTop = 0;
+    const targetTop =
+      navigationType === "POP" && !location.hash
+        ? (scrollPositionsRef.current.get(pageScrollKey) ?? 0)
+        : 0;
+
+    const applyScroll = () => {
+      window.scrollTo({ top: targetTop, left: 0, behavior: "auto" });
+      if (document.documentElement) document.documentElement.scrollTop = targetTop;
+      if (document.body) document.body.scrollTop = targetTop;
     };
 
-    resetScrollToTop();
+    applyScroll();
     if (!location.hash) {
-      const rafId = window.requestAnimationFrame(resetScrollToTop);
+      const rafId = window.requestAnimationFrame(applyScroll);
       return () => window.cancelAnimationFrame(rafId);
     }
-  }, [pageScrollKey, location.hash]);
+  }, [pageScrollKey, location.hash, navigationType]);
 
   const handleNavDockSelect = useCallback(
     (key: APWNavKey) => {
@@ -616,6 +657,13 @@ export default function App() {
     profileMatch || isSearchOpen || isSubmitModalOpen || isOnboardingOpen || playingVideoUrl,
   );
   const isMapView = activeNavKey === "map";
+  const [hasVisitedMap, setHasVisitedMap] = useState(() => isMapView);
+  useEffect(() => {
+    if (isMapView && !hasVisitedMap) {
+      setHasVisitedMap(true);
+    }
+  }, [hasVisitedMap, isMapView]);
+  const shouldMountMapView = isMapView || hasVisitedMap;
 
   return (
     <div className="min-h-screen flex flex-col bg-[#fafafa] dark:bg-[#030303] text-zinc-900 dark:text-zinc-100 font-sans selection:bg-zinc-900 selection:text-white dark:selection:bg-white dark:selection:text-zinc-950">
@@ -643,6 +691,25 @@ export default function App() {
         />
 
         <main id="main-content" tabIndex={-1} className="flex-1 w-full focus:outline-none">
+          {shouldMountMapView && (
+            <div
+              hidden={!isMapView}
+              inert={!isMapView}
+              aria-hidden={!isMapView || undefined}
+            >
+              <ErrorBoundary resetKey="persistent-map">
+                <Suspense fallback={<ViewFallback />}>
+                  <MapView
+                    isActive={isMapView}
+                    activePathname={resolvedBackground.pathname}
+                    activeSearch={resolvedBackground.search}
+                    onSelectAthlete={handleSelectAthlete}
+                  />
+                </Suspense>
+              </ErrorBoundary>
+            </div>
+          )}
+
           <ErrorBoundary resetKey={resolvedBackground.pathname}>
             <Suspense fallback={<ViewFallback />}>
               <Routes
@@ -664,14 +731,8 @@ export default function App() {
                   }
                 />
                 <Route path="/home" element={<Navigate to="/" replace />} />
-                <Route
-                  path="/map"
-                  element={<MapView onSelectAthlete={handleSelectAthlete} />}
-                />
-                <Route
-                  path="/map/:spotSlug"
-                  element={<MapView onSelectAthlete={handleSelectAthlete} />}
-                />
+                <Route path="/map" element={null} />
+                <Route path="/map/:spotSlug" element={null} />
                 <Route
                   path="/players"
                   element={

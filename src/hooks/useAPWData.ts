@@ -21,10 +21,62 @@ const PREFETCH_HOVER_DEBOUNCE_MS = 130;
 const MAX_CONCURRENT_PREFETCH = 2;
 const ATHLETE_LRU_KEY = "apw_athlete_detail_lru_v2";
 const MAX_CACHED_ATHLETES = 40;
+const MAX_IN_MEMORY_DETAILS = 80;
+const WORKER_IDLE_TTL_MS = 30_000;
 
 const inflightDetails = new Map<string, Promise<Athlete | null>>();
+const inflightPrefetches = new Map<string, Promise<Athlete | null>>();
+const inMemoryAthleteDetails = new Map<string, Athlete>();
 const prefetchTimers = new Map<string, number>();
 let primedInitialSnapshotPromise: Promise<Response> | null = null;
+
+function setInMemoryAthleteDetail(slug: string, athlete: Athlete): void {
+  inMemoryAthleteDetails.delete(slug);
+  inMemoryAthleteDetails.set(slug, athlete);
+  if (inMemoryAthleteDetails.size > MAX_IN_MEMORY_DETAILS) {
+    const oldest = inMemoryAthleteDetails.keys().next().value;
+    if (oldest) inMemoryAthleteDetails.delete(oldest);
+  }
+}
+
+function isIncomingDetailDegraded(incoming: Athlete, existingSummary?: Athlete): boolean {
+  if (!existingSummary) return false;
+  return (
+    (existingSummary.speedRuns > 0 && (incoming.speedRuns || 0) === 0) ||
+    (existingSummary.skillRuns > 0 && (incoming.skillRuns || 0) === 0) ||
+    (existingSummary.freeRuns > 0 && (incoming.freeRuns || 0) === 0) ||
+    ((existingSummary.setterStats?.totalSets || 0) > 0 &&
+      (!(incoming.setterStats?.totalSets) ||
+        !Array.isArray(incoming.setterCourses) ||
+        incoming.setterCourses.length === 0))
+  );
+}
+
+function matchesDirectoryScalars(warm: Athlete, summary?: Athlete): boolean {
+  if (!summary) return true;
+  return (
+    warm.totalRuns === summary.totalRuns &&
+    warm.speedRuns === summary.speedRuns &&
+    warm.skillRuns === summary.skillRuns &&
+    warm.freeRuns === summary.freeRuns &&
+    (warm.videoProofCount || 0) === (summary.videoProofCount || 0) &&
+    warm.latestActivityDate === summary.latestActivityDate &&
+    (warm.coaching?.total || 0) === (summary.coaching?.total || 0) &&
+    (warm.setterStats?.totalSets || 0) === (summary.setterStats?.totalSets || 0) &&
+    (warm.foundations?.completedCount || 0) === (summary.foundations?.completedCount || 0) &&
+    Boolean(warm.foundations?.earned) === Boolean(summary.foundations?.earned)
+  );
+}
+
+/**
+ * Resets module-level detail prefetch caches between unit tests.
+ */
+export function clearInMemoryAthleteDetailsForTests(): void {
+  cancelPrefetchAthleteDetail();
+  inMemoryAthleteDetails.clear();
+  inflightPrefetches.clear();
+  inflightDetails.clear();
+}
 
 /**
  * Starts the initial directory snapshot request in `main.tsx` before React mounts
@@ -79,9 +131,48 @@ async function saveCachedAthleteDetail(slug: string, athlete: Athlete): Promise<
 }
 
 /**
+ * Warms an athlete's detail record into memory + IndexedDB without mutating Zustand state,
+ * ensuring row pointer sweeps cause zero React re-renders.
+ */
+function warmAthleteDetailSilently(normalized: string): Promise<Athlete | null> {
+  const existingPrefetch = inflightPrefetches.get(normalized);
+  if (existingPrefetch) return existingPrefetch;
+
+  const task = (async (): Promise<Athlete | null> => {
+    try {
+      const endpoint = IS_STATIC_DEPLOY
+        ? `${import.meta.env.BASE_URL}athletes/${encodeURIComponent(normalized)}.json`
+        : `/api/athletes/${encodeURIComponent(normalized)}`;
+      const res = await fetch(endpoint, { cache: "no-cache" });
+      if (!res.ok) return null;
+      const contentType = res.headers.get("content-type") || "";
+      if (!contentType.includes("application/json")) return null;
+      const payload = (await res.json()) as { athlete?: Athlete };
+      if (!payload?.athlete?.slug) return null;
+      const existingSummary = useDataStore.getState().bySlug[normalized];
+      if (isIncomingDetailDegraded(payload.athlete, existingSummary)) return null;
+      setInMemoryAthleteDetail(normalized, payload.athlete);
+      void saveCachedAthleteDetail(normalized, payload.athlete);
+      return payload.athlete;
+    } catch {
+      return null;
+    }
+  })();
+
+  inflightPrefetches.set(normalized, task);
+  void task.finally(() => {
+    if (inflightPrefetches.get(normalized) === task) {
+      inflightPrefetches.delete(normalized);
+    }
+  });
+  return task;
+}
+
+/**
  * Fetches full per-athlete runs, audits, and Foundations assignments from `/api/athletes/:slug`
  * (or `${BASE_URL}athletes/:slug.json` on static GitHub Pages builds).
- * Deduplicates concurrent requests, falls back to IndexedDB if offline, and records errors cleanly.
+ * Deduplicates concurrent requests, promotes warm hover-prefetched records synchronously,
+ * falls back to IndexedDB if offline, and records errors cleanly.
  */
 export async function fetchAthleteDetail(
   slug: string,
@@ -105,10 +196,38 @@ export async function fetchAthleteDetail(
     return existing;
   }
 
+  if (!force) {
+    const warm = inMemoryAthleteDetails.get(normalized);
+    if (
+      warm &&
+      !isIncomingDetailDegraded(warm, existing) &&
+      matchesDirectoryScalars(warm, existing)
+    ) {
+      useDataStore.getState().hydrateAthleteDetail(warm);
+      return useDataStore.getState().bySlug[normalized] || warm;
+    }
+  }
+
   const inflight = inflightDetails.get(normalized);
   if (inflight) return inflight;
 
   const task = (async (): Promise<Athlete | null> => {
+    if (!force) {
+      const pendingPrefetch = inflightPrefetches.get(normalized);
+      if (pendingPrefetch) {
+        const prefetched = await pendingPrefetch;
+        const latestSummary = useDataStore.getState().bySlug[normalized];
+        if (
+          prefetched &&
+          !isIncomingDetailDegraded(prefetched, latestSummary) &&
+          matchesDirectoryScalars(prefetched, latestSummary)
+        ) {
+          useDataStore.getState().hydrateAthleteDetail(prefetched);
+          return useDataStore.getState().bySlug[normalized] || prefetched;
+        }
+      }
+    }
+
     useDataStore.getState().setDetailLoading(normalized, true);
     let lastError = "Unable to load full record details.";
     try {
@@ -124,16 +243,8 @@ export async function fetchAthleteDetail(
           const payload = (await res.json()) as { athlete?: Athlete };
           if (payload?.athlete && payload.athlete.slug) {
             const existingSummary = useDataStore.getState().bySlug[normalized];
-            const incomingMissingTracks =
-              Boolean(existingSummary) &&
-              ((existingSummary.speedRuns > 0 && payload.athlete.speedRuns === 0) ||
-                (existingSummary.skillRuns > 0 && payload.athlete.skillRuns === 0) ||
-                (existingSummary.freeRuns > 0 && payload.athlete.freeRuns === 0) ||
-                ((existingSummary.setterStats?.totalSets || 0) > 0 &&
-                  (!(payload.athlete.setterStats?.totalSets) ||
-                    !Array.isArray(payload.athlete.setterCourses) ||
-                    payload.athlete.setterCourses.length === 0)));
-            if (!incomingMissingTracks) {
+            if (!isIncomingDetailDegraded(payload.athlete, existingSummary)) {
+              setInMemoryAthleteDetail(normalized, payload.athlete);
               useDataStore.getState().hydrateAthleteDetail(payload.athlete);
               void saveCachedAthleteDetail(normalized, payload.athlete);
               return payload.athlete;
@@ -153,16 +264,8 @@ export async function fetchAthleteDetail(
     try {
       const cached = await localforage.getItem<Athlete>(getAthleteCacheKey(normalized));
       const existingSummary = useDataStore.getState().bySlug[normalized];
-      const cachedLooksDegraded =
-        Boolean(cached && existingSummary) &&
-        ((existingSummary.speedRuns > 0 && (cached?.speedRuns || 0) === 0) ||
-          (existingSummary.skillRuns > 0 && (cached?.skillRuns || 0) === 0) ||
-          (existingSummary.freeRuns > 0 && (cached?.freeRuns || 0) === 0) ||
-          ((existingSummary.setterStats?.totalSets || 0) > 0 &&
-            (!(cached?.setterStats?.totalSets) ||
-              !Array.isArray(cached?.setterCourses) ||
-              cached.setterCourses.length === 0)));
-      if (cached && cached.slug && !cachedLooksDegraded) {
+      if (cached && cached.slug && !isIncomingDetailDegraded(cached, existingSummary)) {
+        setInMemoryAthleteDetail(normalized, cached);
         useDataStore.getState().hydrateAthleteDetail(cached);
         useDataStore.getState().setDetailLoading(normalized, false);
         return cached;
@@ -186,9 +289,9 @@ export async function fetchAthleteDetail(
 }
 
 /**
- * Speculatively prefetches an athlete's full detail record on hover/focus with
- * a short hover-intent debounce and concurrency cap so fast pointer sweeps
- * never flood athlete detail endpoints.
+ * Speculatively prefetches an athlete's full detail record into memory + IndexedDB on hover/focus
+ * with a short hover-intent debounce and concurrency cap so fast pointer sweeps never flood endpoints
+ * or trigger Zustand store updates.
  */
 export function prefetchAthleteDetail(slug: string): void {
   if (!slug) return;
@@ -198,21 +301,33 @@ export function prefetchAthleteDetail(slug: string): void {
   if (!normalized || !/^[a-z0-9-]{1,80}$/.test(normalized)) return;
   const existing = resolved || store.bySlug[normalized];
   if (existing?.detailsLoaded) return;
-  if (inflightDetails.has(normalized) || prefetchTimers.has(normalized)) return;
+  const warm = inMemoryAthleteDetails.get(normalized);
+  if (warm && matchesDirectoryScalars(warm, existing)) return;
+  if (
+    inflightDetails.has(normalized) ||
+    inflightPrefetches.has(normalized) ||
+    prefetchTimers.has(normalized)
+  ) {
+    return;
+  }
 
   if (typeof window === "undefined") {
-    if (inflightDetails.size < MAX_CONCURRENT_PREFETCH) {
-      void fetchAthleteDetail(normalized, false);
+    if (inflightDetails.size + inflightPrefetches.size < MAX_CONCURRENT_PREFETCH) {
+      void warmAthleteDetailSilently(normalized);
     }
     return;
   }
 
   const timerId = window.setTimeout(() => {
     prefetchTimers.delete(normalized);
-    if (inflightDetails.size >= MAX_CONCURRENT_PREFETCH) return;
+    if (inflightDetails.size + inflightPrefetches.size >= MAX_CONCURRENT_PREFETCH) return;
     const current = useDataStore.getState().bySlug[normalized];
-    if (current?.detailsLoaded || inflightDetails.has(normalized)) return;
-    void fetchAthleteDetail(normalized, false);
+    if (current?.detailsLoaded || inflightDetails.has(normalized) || inflightPrefetches.has(normalized)) {
+      return;
+    }
+    const currentWarm = inMemoryAthleteDetails.get(normalized);
+    if (currentWarm && matchesDirectoryScalars(currentWarm, current)) return;
+    void warmAthleteDetailSilently(normalized);
   }, PREFETCH_HOVER_DEBOUNCE_MS);
 
   prefetchTimers.set(normalized, timerId);
@@ -236,49 +351,103 @@ export function cancelPrefetchAthleteDetail(slug?: string): void {
   }
 }
 
+interface PendingWorkerJob {
+  resolve: (state: ComputedAPWState) => void;
+  reject: (err: Error) => void;
+  timer: ReturnType<typeof setTimeout>;
+}
+
+let sharedComputeWorker: Worker | null = null;
+let workerIdleTimer: ReturnType<typeof setTimeout> | null = null;
+const pendingWorkerJobs = new Map<string, PendingWorkerJob>();
+
+function scheduleWorkerIdleTermination(): void {
+  if (workerIdleTimer) {
+    clearTimeout(workerIdleTimer);
+    workerIdleTimer = null;
+  }
+  if (pendingWorkerJobs.size > 0 || !sharedComputeWorker) return;
+  workerIdleTimer = setTimeout(() => {
+    workerIdleTimer = null;
+    if (pendingWorkerJobs.size === 0 && sharedComputeWorker) {
+      sharedComputeWorker.terminate();
+      sharedComputeWorker = null;
+    }
+  }, WORKER_IDLE_TTL_MS);
+}
+
+function disposeSharedWorkerWithError(err: Error): void {
+  if (workerIdleTimer) {
+    clearTimeout(workerIdleTimer);
+    workerIdleTimer = null;
+  }
+  if (sharedComputeWorker) {
+    sharedComputeWorker.terminate();
+    sharedComputeWorker = null;
+  }
+  const jobs = Array.from(pendingWorkerJobs.values());
+  pendingWorkerJobs.clear();
+  for (const job of jobs) {
+    clearTimeout(job.timer);
+    job.reject(err);
+  }
+}
+
+function getSharedComputeWorker(): Worker {
+  if (workerIdleTimer) {
+    clearTimeout(workerIdleTimer);
+    workerIdleTimer = null;
+  }
+  if (sharedComputeWorker) return sharedComputeWorker;
+
+  const worker = new Worker(new URL("../workers/dataWorker.ts", import.meta.url), {
+    type: "module",
+  });
+
+  worker.addEventListener("message", (event: MessageEvent) => {
+    const msg = event.data;
+    if (!msg || typeof msg.requestId !== "string") return;
+    const job = pendingWorkerJobs.get(msg.requestId);
+    if (!job) return;
+    pendingWorkerJobs.delete(msg.requestId);
+    clearTimeout(job.timer);
+    scheduleWorkerIdleTermination();
+    if (msg.type === "COMPUTE_SUCCESS") {
+      job.resolve(msg.result as ComputedAPWState);
+    } else {
+      job.reject(new Error(msg.error || "Worker compute error"));
+    }
+  });
+
+  worker.addEventListener("error", (err) => {
+    disposeSharedWorkerWithError(new Error(err.message || "Worker runtime error"));
+  });
+
+  sharedComputeWorker = worker;
+  return worker;
+}
+
 function runComputeInWorker(
   payload: RawAPWPayloads,
   previousAthletes?: Athlete[],
   timeoutMs = 15000,
 ): Promise<ComputedAPWState> {
   return new Promise((resolve, reject) => {
-    const worker = new Worker(new URL("../workers/dataWorker.ts", import.meta.url), {
-      type: "module",
-    });
+    let worker: Worker;
+    try {
+      worker = getSharedComputeWorker();
+    } catch (err) {
+      reject(err instanceof Error ? err : new Error("Worker unavailable"));
+      return;
+    }
+
     const requestId = `req-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-    let settled = false;
-
-    const cleanup = () => {
-      worker.terminate();
-      clearTimeout(timer);
-    };
-
     const timer = setTimeout(() => {
-      if (settled) return;
-      settled = true;
-      cleanup();
-      reject(new Error("Worker computation timed out"));
+      if (!pendingWorkerJobs.has(requestId)) return;
+      disposeSharedWorkerWithError(new Error("Worker computation timed out"));
     }, timeoutMs);
 
-    worker.addEventListener("message", (event: MessageEvent) => {
-      const msg = event.data;
-      if (!msg || msg.requestId !== requestId || settled) return;
-      settled = true;
-      cleanup();
-      if (msg.type === "COMPUTE_SUCCESS") {
-        resolve(msg.result as ComputedAPWState);
-      } else {
-        reject(new Error(msg.error || "Worker compute error"));
-      }
-    });
-
-    worker.addEventListener("error", (err) => {
-      if (settled) return;
-      settled = true;
-      cleanup();
-      reject(new Error(err.message || "Worker runtime error"));
-    });
-
+    pendingWorkerJobs.set(requestId, { resolve, reject, timer });
     worker.postMessage({ type: "COMPUTE_APW_STATE", requestId, payload, previousAthletes });
   });
 }

@@ -1,10 +1,12 @@
-import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate, useParams, useSearchParams } from "react-router-dom";
+import React, { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import { Crosshair } from "lucide-react";
 import { useDataStore } from "../../store/useDataStore";
 import { useAppStore } from "../../store/useAppStore";
+import { useSessionQueueStore } from "../../store/useSessionQueueStore";
 import { useOnlineStatus } from "../../hooks/useOnlineStatus";
 import { useUserLocation } from "../../hooks/useUserLocation";
+import { ensureMapboxPreconnect } from "../../lib/route-preload";
 import {
   cn,
   doesRunMatchSpot,
@@ -23,6 +25,7 @@ import { MapTopBar } from "./map/MapTopBar";
 import { MapListView } from "./map/MapListView";
 import { StackedSpotPicker } from "./map/StackedSpotPicker";
 import { SpotInspectorDrawer } from "./map/SpotInspectorDrawer";
+import { SessionQueueDrawer } from "./map/SessionQueueDrawer";
 import {
   BASEMAP_STORAGE_KEY,
   HAS_VALID_MAPBOX_TOKEN,
@@ -45,9 +48,17 @@ import type { Athlete, ProfileSection, SpotRecord } from "../../types";
 
 interface MapViewProps {
   onSelectAthlete: (athlete: Athlete, preferredSection?: ProfileSection) => void;
+  isActive?: boolean;
+  activePathname?: string;
+  activeSearch?: string;
 }
 
-export const MapView: React.FC<MapViewProps> = ({ onSelectAthlete }) => {
+export const MapView: React.FC<MapViewProps> = ({
+  onSelectAthlete,
+  isActive = true,
+  activePathname,
+  activeSearch,
+}) => {
   const spots = useDataStore((s) => s.spots);
   const bySlug = useDataStore((s) => s.bySlug);
   const allAthletes = useDataStore((s) => s.allAthletes);
@@ -63,20 +74,59 @@ export const MapView: React.FC<MapViewProps> = ({ onSelectAthlete }) => {
   const openVideo = useAppStore((s) => s.openVideo);
   const setIsMapInspectorOpen = useAppStore((s) => s.setIsMapInspectorOpen);
   const mapResetTrigger = useAppStore((s) => s.mapResetTrigger);
+  const sessionQueueIds = useSessionQueueStore((s) => s.spotIds);
+  const isSessionQueueOpen = useSessionQueueStore((s) => s.isOpen);
+  const setIsSessionQueueOpen = useSessionQueueStore((s) => s.setIsOpen);
   const isOnline = useOnlineStatus();
 
+  const routerLocation = useLocation();
   const navigate = useNavigate();
-  const { spotSlug: rawSpotSlug } = useParams<{ spotSlug?: string }>();
-  const [searchParams, setSearchParams] = useSearchParams();
+
+  // Freeze effective map URL state while hidden on other routes so off-route ?q= searches never churn MapView
+  const lastActiveMapUrlRef = useRef<{ pathname: string; search: string }>({
+    pathname: activePathname ?? routerLocation.pathname,
+    search: activeSearch ?? routerLocation.search,
+  });
+  if (isActive) {
+    lastActiveMapUrlRef.current = {
+      pathname: activePathname ?? routerLocation.pathname,
+      search: activeSearch ?? routerLocation.search,
+    };
+  }
+  const effectivePathname = lastActiveMapUrlRef.current.pathname;
+  const effectiveSearch = lastActiveMapUrlRef.current.search;
+
+  const searchParams = useMemo(() => new URLSearchParams(effectiveSearch), [effectiveSearch]);
+  const latestMapRouteRef = useRef({ pathname: effectivePathname, search: effectiveSearch });
+  latestMapRouteRef.current = { pathname: effectivePathname, search: effectiveSearch };
+
+  const setSearchParams = useCallback(
+    (
+      updater: URLSearchParams | ((prev: URLSearchParams) => URLSearchParams),
+      options?: { replace?: boolean },
+    ) => {
+      const current = new URLSearchParams(latestMapRouteRef.current.search);
+      const next = typeof updater === "function" ? updater(current) : updater;
+      const qs = next.toString();
+      const nextSearch = qs ? `?${qs}` : "";
+      if (nextSearch === latestMapRouteRef.current.search) return;
+      const targetPath = latestMapRouteRef.current.pathname.startsWith("/map")
+        ? latestMapRouteRef.current.pathname
+        : "/map";
+      navigate(`${targetPath}${nextSearch}`, { replace: options?.replace });
+    },
+    [navigate],
+  );
 
   const decodedSpotSlug = useMemo(() => {
-    if (!rawSpotSlug) return "";
+    const match = effectivePathname.match(/^\/map\/([^/]+)\/?$/i);
+    if (!match) return "";
     try {
-      return decodeURIComponent(rawSpotSlug).trim().toLowerCase();
+      return decodeURIComponent(match[1]).trim().toLowerCase();
     } catch {
-      return rawSpotSlug.trim().toLowerCase();
+      return match[1].trim().toLowerCase();
     }
-  }, [rawSpotSlug]);
+  }, [effectivePathname]);
 
   const setterParam = searchParams.get("setter")?.trim() || "";
   const trackParam = searchParams.get("track");
@@ -205,11 +255,11 @@ export const MapView: React.FC<MapViewProps> = ({ onSelectAthlete }) => {
   useEffect(() => {
     if (viewMode === "map" && !canUseInteractiveMap) {
       setViewModeState("list");
-      if (viewParam === "map") {
+      if (isActive && viewParam === "map") {
         updateUrlParam("view", "list");
       }
     }
-  }, [canUseInteractiveMap, updateUrlParam, viewMode, viewParam]);
+  }, [canUseInteractiveMap, isActive, updateUrlParam, viewMode, viewParam]);
 
   // Persist basemap preference in localStorage
   useEffect(() => {
@@ -220,8 +270,20 @@ export const MapView: React.FC<MapViewProps> = ({ onSelectAthlete }) => {
     }
   }, [basemap]);
 
+  // Ensure Mapbox preconnect and resize WebGL canvas immediately when returning to kept-alive MapView
+  useLayoutEffect(() => {
+    if (!isActive) return;
+    ensureMapboxPreconnect();
+    mapCanvasRef.current?.resize();
+    const rafId = window.requestAnimationFrame(() => {
+      mapCanvasRef.current?.resize();
+    });
+    return () => window.cancelAnimationFrame(rafId);
+  }, [isActive]);
+
   // Measure top floating bar height dynamically
   useEffect(() => {
+    if (!isActive) return;
     const el = topBarRef.current;
     if (!el) return;
     const measure = () => {
@@ -233,10 +295,11 @@ export const MapView: React.FC<MapViewProps> = ({ onSelectAthlete }) => {
     const observer = new ResizeObserver(measure);
     observer.observe(el);
     return () => observer.disconnect();
-  }, []);
+  }, [isActive]);
 
-  // Debounce syncing user search input to ?q= URL param
+  // Debounce syncing user search input to ?q= URL param while active
   useEffect(() => {
+    if (!isActive) return;
     const trimmed = searchQuery.trim();
     const currentParam = qParam.trim();
     if (trimmed === currentParam) return;
@@ -244,7 +307,7 @@ export const MapView: React.FC<MapViewProps> = ({ onSelectAthlete }) => {
       updateUrlParam("q", trimmed || null);
     }, 260);
     return () => window.clearTimeout(timer);
-  }, [qParam, searchQuery, updateUrlParam]);
+  }, [isActive, qParam, searchQuery, updateUrlParam]);
 
   const setViewMode = useCallback(
     (next: MapDisplayMode) => {
@@ -299,19 +362,31 @@ export const MapView: React.FC<MapViewProps> = ({ onSelectAthlete }) => {
     return set;
   }, [collidingSpotKeys, pinnedAthlete, spots]);
 
+  const queuedSpots = useMemo(() => {
+    if (sessionQueueIds.length === 0 || spotById.size === 0) return [];
+    const list: SpotRecord[] = [];
+    for (const id of sessionQueueIds) {
+      const found = spotById.get(id);
+      if (found) list.push(found);
+    }
+    return list;
+  }, [sessionQueueIds, spotById]);
+
   // Clean up ?cleared= if user explicitly unpins their athlete
   useEffect(() => {
+    if (!isActive) return;
     if (!pinnedAthleteSlug && clearedParam) {
       updateUrlParam("cleared", null);
     }
-  }, [clearedParam, pinnedAthleteSlug, updateUrlParam]);
+  }, [clearedParam, isActive, pinnedAthleteSlug, updateUrlParam]);
 
   // Clean up dead ?sort=nearest when geolocation is not active
   useEffect(() => {
+    if (!isActive) return;
     if (sortParam === "nearest" && !userCoords && !isLocating) {
       updateUrlParam("sort", null);
     }
-  }, [isLocating, sortParam, updateUrlParam, userCoords]);
+  }, [isActive, isLocating, sortParam, updateUrlParam, userCoords]);
 
   // Precompute normalized search strings per spot
   const spotSearchIndex = useMemo(() => {
@@ -446,7 +521,7 @@ export const MapView: React.FC<MapViewProps> = ({ onSelectAthlete }) => {
   // Clear stale ?spot= or /map/:spotSlug only once live sync has settled so cached cold-boot
   // spots never erase a valid deep link to a newly added spot.
   useEffect(() => {
-    if (spots.length === 0 || isSyncing) return;
+    if (!isActive || spots.length === 0 || isSyncing) return;
     if (decodedSpotSlug && !selectedSpot) {
       const qs = searchParams.toString();
       navigate(qs ? `/map?${qs}` : "/map", { replace: true });
@@ -455,6 +530,7 @@ export const MapView: React.FC<MapViewProps> = ({ onSelectAthlete }) => {
     }
   }, [
     decodedSpotSlug,
+    isActive,
     isSyncing,
     navigate,
     searchParams,
@@ -473,14 +549,18 @@ export const MapView: React.FC<MapViewProps> = ({ onSelectAthlete }) => {
     }
   }, [filteredSpotById, stackedSpots]);
 
-  // Hide mobile bottom nav dock while spot inspector or stacked picker is open
-  const isAnyDrawerOpen = Boolean(selectedSpot || stackedSpots.length > 0);
+  const showSessionQueueDrawer = isSessionQueueOpen && queuedSpots.length > 0;
+
+  // Hide mobile bottom nav dock while spot inspector, stacked picker, or session queue drawer is open
+  const isAnyDrawerOpen = Boolean(
+    selectedSpot || stackedSpots.length > 0 || showSessionQueueDrawer,
+  );
   useEffect(() => {
-    setIsMapInspectorOpen(isAnyDrawerOpen);
+    setIsMapInspectorOpen(isActive && isAnyDrawerOpen);
     return () => {
       setIsMapInspectorOpen(false);
     };
-  }, [isAnyDrawerOpen, setIsMapInspectorOpen]);
+  }, [isActive, isAnyDrawerOpen, setIsMapInspectorOpen]);
 
   // Reset session-pushed flag whenever no spot is active in the URL
   useEffect(() => {
@@ -520,6 +600,8 @@ export const MapView: React.FC<MapViewProps> = ({ onSelectAthlete }) => {
         clearSelectedSpotInUrl();
         return;
       }
+
+      setIsSessionQueueOpen(false);
 
       const switchingToMap = options?.targetView === "map" && canUseInteractiveMap;
       if (switchingToMap) {
@@ -561,6 +643,7 @@ export const MapView: React.FC<MapViewProps> = ({ onSelectAthlete }) => {
       navigate,
       searchParams,
       selectedSpot,
+      setIsSessionQueueOpen,
       setSearchParams,
       spotParam,
     ],
@@ -568,12 +651,24 @@ export const MapView: React.FC<MapViewProps> = ({ onSelectAthlete }) => {
 
   const handleOpenStackedPicker = useCallback(
     (matches: SpotRecord[]) => {
+      setIsSessionQueueOpen(false);
       setPreviousStackedSpots([]);
       setStackedSpots(matches);
       clearSelectedSpotInUrl();
     },
-    [clearSelectedSpotInUrl],
+    [clearSelectedSpotInUrl, setIsSessionQueueOpen],
   );
+
+  const handleToggleSessionQueue = useCallback(() => {
+    if (isSessionQueueOpen) {
+      setIsSessionQueueOpen(false);
+      return;
+    }
+    setStackedSpots([]);
+    setPreviousStackedSpots([]);
+    clearSelectedSpotInUrl();
+    setIsSessionQueueOpen(true);
+  }, [clearSelectedSpotInUrl, isSessionQueueOpen, setIsSessionQueueOpen]);
 
   const handleTrackChange = useCallback(
     (next: TrackFilter) => {
@@ -638,6 +733,7 @@ export const MapView: React.FC<MapViewProps> = ({ onSelectAthlete }) => {
     setSearchQuery("");
     setStackedSpots([]);
     setPreviousStackedSpots([]);
+    setIsSessionQueueOpen(false);
     stopTracking();
     setFollowMode("off");
     pushedSpotInSessionRef.current = false;
@@ -645,21 +741,25 @@ export const MapView: React.FC<MapViewProps> = ({ onSelectAthlete }) => {
     if (decodedSpotSlug || searchParams.toString() !== "") {
       navigate("/map", { replace: true });
     }
-  }, [decodedSpotSlug, mapResetTrigger, navigate, searchParams, stopTracking]);
+  }, [decodedSpotSlug, mapResetTrigger, navigate, searchParams, setIsSessionQueueOpen, stopTracking]);
 
-  // Close spot inspector or stacked picker on Escape if no higher-level modal is open
+  // Close spot inspector, stacked picker, or session queue drawer on Escape if no higher-level modal is open
   useEffect(() => {
-    if (!selectedSpot && stackedSpots.length === 0) return;
+    if (!isActive || (!selectedSpot && stackedSpots.length === 0 && !showSessionQueueDrawer)) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
       const openDialog = document.querySelector('[role="dialog"][aria-modal="true"]');
       if (openDialog) return;
       e.preventDefault();
-      handleSelectSpot(null);
+      if (showSessionQueueDrawer) {
+        setIsSessionQueueOpen(false);
+      } else {
+        handleSelectSpot(null);
+      }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [handleSelectSpot, selectedSpot, stackedSpots.length]);
+  }, [handleSelectSpot, isActive, selectedSpot, setIsSessionQueueOpen, showSessionQueueDrawer, stackedSpots.length]);
 
   // Count how many athletes have cleared each mapped spot (uses O(|spots|) precomputed counts when present,
   // with fallback for legacy cached snapshots)
@@ -1088,6 +1188,9 @@ export const MapView: React.FC<MapViewProps> = ({ onSelectAthlete }) => {
         onClearedFilterChange={setClearedFilter}
         geoError={geoError}
         onDismissGeoError={dismissGeoError}
+        sessionQueueCount={queuedSpots.length}
+        isSessionQueueOpen={showSessionQueueDrawer}
+        onToggleSessionQueue={handleToggleSessionQueue}
       />
 
       {viewMode === "list" && (
@@ -1287,6 +1390,29 @@ export const MapView: React.FC<MapViewProps> = ({ onSelectAthlete }) => {
           onClose={() => handleSelectSpot(null)}
           onSelectAthlete={onSelectAthlete}
           onOpenVideo={openVideo}
+        />
+      )}
+
+      {/* Session Queue Planner Drawer */}
+      {!selectedSpot && stackedSpots.length === 0 && showSessionQueueDrawer && (
+        <SessionQueueDrawer
+          queuedSpots={queuedSpots}
+          pinnedAthlete={pinnedAthlete}
+          collidingSpotKeys={collidingSpotKeys}
+          clearedSpotIdSet={clearedSpotIdSet}
+          userCoords={userCoords}
+          canUseInteractiveMap={canUseInteractiveMap}
+          onSelectSpot={(spot) => {
+            mapCanvasRef.current?.scheduleFlyToSpot(spot.id);
+            handleSelectSpot(spot, { targetView: "map" });
+          }}
+          onFitQueue={(targets) => {
+            if (viewMode !== "map" && canUseInteractiveMap) {
+              setViewMode("map");
+            }
+            mapCanvasRef.current?.fitToSpots(targets);
+          }}
+          onClose={() => setIsSessionQueueOpen(false)}
         />
       )}
     </div>

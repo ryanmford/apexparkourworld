@@ -5,6 +5,9 @@ import { useModalBehavior } from "../../hooks/useModalBehavior";
 import { useSwipeSheet } from "../../hooks/useSwipeSheet";
 import { cn, formatMediaTimestamp, isSafeHttpUrl, resolveVideoEmbed } from "../../lib/apw-utils";
 
+const FRAME_STEP_SECONDS = 1 / 30;
+const PLAYBACK_RATES = [0.25, 0.5, 1] as const;
+
 export const APWVideoModal: React.FC = () => {
   const url = useAppStore((s) => s.playingVideoUrl);
   const title = useAppStore((s) => s.playingVideoTitle);
@@ -13,8 +16,11 @@ export const APWVideoModal: React.FC = () => {
   const [frameTimedOut, setFrameTimedOut] = useState(false);
   const [videoError, setVideoError] = useState(false);
   const [replayNonce, setReplayNonce] = useState(0);
+  const [currentTime, setCurrentTime] = useState(0);
+  const [playbackRate, setPlaybackRate] = useState<(typeof PLAYBACK_RATES)[number]>(1);
   const dialogRef = useRef<HTMLDivElement>(null);
   const backdropRef = useRef<HTMLDivElement>(null);
+  const videoRef = useRef<HTMLVideoElement>(null);
   const pushedHistoryRef = useRef(false);
 
   const safeUrl = isSafeHttpUrl(url) ? url : null;
@@ -79,7 +85,64 @@ export const APWVideoModal: React.FC = () => {
 
   useEffect(() => {
     setReplayNonce(0);
-  }, [safeUrl, embedSrc]);
+    setCurrentTime(embed?.startSeconds ?? 0);
+    setPlaybackRate(1);
+  }, [safeUrl, embedSrc, embed?.startSeconds]);
+
+  const stepVideoFrame = useCallback((direction: -1 | 1) => {
+    const video = videoRef.current;
+    if (!video) return;
+    video.pause();
+    const maxTime =
+      Number.isFinite(video.duration) && video.duration > 0
+        ? video.duration
+        : Number.POSITIVE_INFINITY;
+    const next = Math.max(0, Math.min(maxTime, video.currentTime + direction * FRAME_STEP_SECONDS));
+    video.currentTime = next;
+    setCurrentTime(next);
+  }, []);
+
+  const handleSetPlaybackRate = useCallback((rate: (typeof PLAYBACK_RATES)[number]) => {
+    setPlaybackRate(rate);
+    if (videoRef.current) {
+      videoRef.current.playbackRate = rate;
+    }
+  }, []);
+
+  const handleReplayDirectVideo = useCallback(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    const target = embed?.startSeconds ?? 0;
+    video.currentTime = target;
+    setCurrentTime(target);
+    void video.play().catch(() => {});
+  }, [embed?.startSeconds]);
+
+  useEffect(() => {
+    if (!safeUrl || embedKind !== "video" || videoError) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (e.key === ",") {
+        e.preventDefault();
+        stepVideoFrame(-1);
+      } else if (e.key === ".") {
+        e.preventDefault();
+        stepVideoFrame(1);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [embedKind, safeUrl, stepVideoFrame, videoError]);
 
   useEffect(() => {
     setIsFrameLoaded(false);
@@ -179,17 +242,106 @@ export const APWVideoModal: React.FC = () => {
                 </a>
               </div>
             ) : (
-              <div className="w-full bg-black flex items-center justify-center">
-                <video
-                  key={embed.src}
-                  src={embed.src}
-                  controls
-                  autoPlay
-                  playsInline
-                  onError={() => setVideoError(true)}
-                  className="w-full max-h-[78dvh] bg-black"
-                />
-              </div>
+              <>
+                <div className="w-full bg-black flex items-center justify-center">
+                  <video
+                    ref={videoRef}
+                    key={embed.src}
+                    src={embed.src}
+                    controls
+                    autoPlay
+                    playsInline
+                    onLoadedMetadata={(e) => {
+                      e.currentTarget.playbackRate = playbackRate;
+                      setCurrentTime(e.currentTarget.currentTime);
+                    }}
+                    onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
+                    onRateChange={(e) => {
+                      const r = e.currentTarget.playbackRate;
+                      if (r === 0.25 || r === 0.5 || r === 1) {
+                        setPlaybackRate(r);
+                      }
+                    }}
+                    onError={() => setVideoError(true)}
+                    className="w-full max-h-[72dvh] bg-black"
+                  />
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-2 px-3 sm:px-4 py-1.5 border-t border-white/10 bg-zinc-950 text-[11px] text-zinc-300 shrink-0">
+                  <div className="flex items-center gap-1.5">
+                    <span
+                      className="font-mono text-xs font-bold tabular-nums text-white px-2 py-1 rounded-md bg-white/[0.07]"
+                      aria-label="Current video timestamp"
+                    >
+                      {currentTime.toFixed(2)}s
+                    </span>
+                    <button
+                      type="button"
+                      onClick={handleReplayDirectVideo}
+                      className="inline-flex items-center gap-1 min-h-[44px] sm:min-h-[34px] px-2.5 rounded-lg font-mono tabular-nums text-zinc-300 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+                    >
+                      <RotateCcw className="w-3 h-3 text-zinc-400" aria-hidden="true" />
+                      <span>
+                        {embed.startSeconds !== undefined
+                          ? `Replay ${formatMediaTimestamp(embed.startSeconds)}`
+                          : "Replay"}
+                      </span>
+                    </button>
+                  </div>
+
+                  <div className="flex items-center gap-1.5 ml-auto">
+                    <div
+                      className="inline-flex items-center rounded-lg border border-white/10 bg-white/[0.04] p-0.5"
+                      role="group"
+                      aria-label="Frame step controls"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => stepVideoFrame(-1)}
+                        title="Step back 1 frame (,)"
+                        aria-label="Step back 1 frame"
+                        className="min-w-[44px] min-h-[44px] sm:min-w-[38px] sm:min-h-[32px] px-2 rounded-md font-mono text-[11px] font-semibold text-zinc-200 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+                      >
+                        -1F
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => stepVideoFrame(1)}
+                        title="Step forward 1 frame (.)"
+                        aria-label="Step forward 1 frame"
+                        className="min-w-[44px] min-h-[44px] sm:min-w-[38px] sm:min-h-[32px] px-2 rounded-md font-mono text-[11px] font-semibold text-zinc-200 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+                      >
+                        +1F
+                      </button>
+                    </div>
+
+                    <div
+                      className="inline-flex items-center rounded-lg border border-white/10 bg-white/[0.04] p-0.5"
+                      role="group"
+                      aria-label="Playback speed"
+                    >
+                      {PLAYBACK_RATES.map((rate) => {
+                        const active = playbackRate === rate;
+                        return (
+                          <button
+                            key={rate}
+                            type="button"
+                            onClick={() => handleSetPlaybackRate(rate)}
+                            aria-pressed={active}
+                            className={cn(
+                              "min-h-[44px] sm:min-h-[32px] px-2 rounded-md font-mono text-[11px] tabular-nums transition-colors cursor-pointer",
+                              active
+                                ? "bg-white text-zinc-950 font-bold"
+                                : "text-zinc-300 hover:text-white hover:bg-white/10",
+                            )}
+                          >
+                            {rate}×
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+              </>
             )
           ) : (
             <>

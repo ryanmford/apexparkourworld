@@ -1,12 +1,33 @@
 export type PreloadableRouteKey = "home" | "map" | "rankings" | "hof" | "submit" | "onboarding";
 
 const preloaded = new Set<PreloadableRouteKey>();
+let mapboxPreconnected = false;
+
+/**
+ * Lazily injects `<link rel="preconnect" href="https://api.mapbox.com" crossorigin>` only when
+ * the user lands on or hovers/focuses the Map route, avoiding wasted TLS handshakes on Home/Rankings/HOF.
+ */
+export function ensureMapboxPreconnect(): void {
+  if (mapboxPreconnected || typeof document === "undefined") return;
+  mapboxPreconnected = true;
+  if (document.head?.querySelector('link[rel="preconnect"][href="https://api.mapbox.com"]')) {
+    return;
+  }
+  const link = document.createElement("link");
+  link.rel = "preconnect";
+  link.href = "https://api.mapbox.com";
+  link.crossOrigin = "";
+  document.head?.appendChild(link);
+}
 
 /**
  * Idempotently warms lazy route/modal chunks on pointer hover, touchstart, or keyboard focus
  * so tab switches glide without suspense stalls or main-thread parse drops.
  */
 export function preloadRouteChunk(key: PreloadableRouteKey): void {
+  if (key === "map") {
+    ensureMapboxPreconnect();
+  }
   if (preloaded.has(key)) return;
   preloaded.add(key);
 

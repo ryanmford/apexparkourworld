@@ -1,5 +1,5 @@
 import React from "react";
-import { CheckCircle2, ChevronDown, Globe, List, LocateFixed, Map as MapIcon, MapPin, Pin, X } from "lucide-react";
+import { CheckCircle2, ChevronDown, Globe, List, ListChecks, LocateFixed, Map as MapIcon, MapPin, Pin, X } from "lucide-react";
 import { cn, resolveCountryFlag } from "../../../lib/apw-utils";
 import { APWSearchInput } from "../../common/APWSearchInput";
 import type { Athlete, ProfileSection } from "../../../types";
@@ -41,6 +41,9 @@ interface MapTopBarProps {
   onClearedFilterChange: (next: ClearedFilter) => void;
   geoError: string | null;
   onDismissGeoError: () => void;
+  sessionQueueCount?: number;
+  isSessionQueueOpen?: boolean;
+  onToggleSessionQueue?: () => void;
 }
 
 export const MapTopBar: React.FC<MapTopBarProps> = ({
@@ -73,6 +76,9 @@ export const MapTopBar: React.FC<MapTopBarProps> = ({
   onClearedFilterChange,
   geoError,
   onDismissGeoError,
+  sessionQueueCount = 0,
+  isSessionQueueOpen = false,
+  onToggleSessionQueue,
 }) => {
   const countryFlag = countryFilter !== "all" ? resolveCountryFlag(countryFilter) : "";
 
@@ -402,6 +408,24 @@ export const MapTopBar: React.FC<MapTopBarProps> = ({
                 </button>
               )}
             </div>
+          )}
+
+          {sessionQueueCount > 0 && onToggleSessionQueue && (
+            <button
+              type="button"
+              onClick={onToggleSessionQueue}
+              aria-pressed={isSessionQueueOpen}
+              className={cn(
+                "pointer-events-auto inline-flex items-center gap-1.5 min-h-[44px] px-3 rounded-xl border text-xs font-semibold shadow-sm transition-colors cursor-pointer",
+                isSessionQueueOpen
+                  ? "border-zinc-900 dark:border-white bg-zinc-950 text-white dark:bg-white dark:text-zinc-950"
+                  : "border-emerald-500/40 bg-white/95 dark:bg-zinc-950/95 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/10",
+              )}
+            >
+              <ListChecks className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span>Session</span>
+              <span className="font-mono text-[11px] tabular-nums">({sessionQueueCount})</span>
+            </button>
           )}
 
           <div className="pointer-events-auto ml-auto hidden sm:inline-flex items-center gap-2 px-3 min-h-[44px] rounded-xl border border-zinc-200/80 dark:border-white/10 bg-white/95 dark:bg-zinc-950/95 text-xs tabular-nums text-zinc-600 dark:text-zinc-400 shadow-sm">

@@ -8,6 +8,8 @@ import {
   Circle,
   Copy,
   ExternalLink,
+  ListChecks,
+  ListPlus,
   Navigation,
   Play,
   Plus,
@@ -32,6 +34,7 @@ import {
 } from "../../../hooks/useAPWData";
 import { useSwipeSheet } from "../../../hooks/useSwipeSheet";
 import { useAppStore } from "../../../store/useAppStore";
+import { MAX_SESSION_QUEUE_SPOTS, useSessionQueueStore } from "../../../store/useSessionQueueStore";
 import { LevelMark } from "../../common/LevelMark";
 import { CompactPromoFooter } from "../../common/CompactPromoFooter";
 import type { Athlete, ProfileSection, SpotRecord, ThemeMode } from "../../../types";
@@ -71,6 +74,11 @@ export const SpotInspectorDrawer: React.FC<SpotInspectorDrawerProps> = ({
   onOpenVideo,
 }) => {
   const openSubmitModal = useAppStore((s) => s.openSubmitModal);
+  const isQueued = useSessionQueueStore((s) => s.spotIds.includes(spot.id));
+  const queueFull = useSessionQueueStore(
+    (s) => !s.spotIds.includes(spot.id) && s.spotIds.length >= MAX_SESSION_QUEUE_SPOTS,
+  );
+  const toggleQueueSpot = useSessionQueueStore((s) => s.toggleSpot);
   const [copiedCoords, setCopiedCoords] = useState(false);
   const [shareFeedback, setShareFeedback] = useState<"idle" | "copied" | "shared">("idle");
   const [showClearers, setShowClearers] = useState(false);
@@ -637,7 +645,41 @@ export const SpotInspectorDrawer: React.FC<SpotInspectorDrawerProps> = ({
             </button>
           </div>
 
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            <button
+              type="button"
+              disabled={queueFull}
+              onClick={() => toggleQueueSpot(spot.id)}
+              aria-pressed={isQueued}
+              title={
+                queueFull
+                  ? `Session queue limit (${MAX_SESSION_QUEUE_SPOTS} spots) reached`
+                  : isQueued
+                    ? "Remove from session queue"
+                    : "Add to session queue"
+              }
+              className={cn(
+                "min-h-[44px] px-2.5 rounded-xl border text-xs font-medium inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap",
+                queueFull
+                  ? "border-zinc-200 dark:border-white/10 bg-zinc-50/50 dark:bg-zinc-900/40 text-zinc-400 dark:text-zinc-600 cursor-not-allowed"
+                  : isQueued
+                    ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 font-semibold cursor-pointer"
+                    : "border-zinc-200 dark:border-white/12 bg-zinc-50 dark:bg-zinc-900 hover:bg-zinc-100 dark:hover:bg-white/10 text-zinc-800 dark:text-zinc-200 cursor-pointer",
+              )}
+            >
+              {isQueued ? (
+                <>
+                  <ListChecks className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  <span>Queued</span>
+                </>
+              ) : (
+                <>
+                  <ListPlus className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  <span>Queue</span>
+                </>
+              )}
+            </button>
+
             <a
               href={mapsUrl}
               target="_blank"

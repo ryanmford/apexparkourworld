@@ -1,7 +1,8 @@
 import React, { useRef } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { CheckCircle2, ChevronDown, Compass, LocateFixed, WifiOff, X } from "lucide-react";
+import { CheckCircle2, ChevronDown, Compass, ListChecks, ListPlus, LocateFixed, WifiOff, X } from "lucide-react";
 import { cn } from "../../../lib/apw-utils";
+import { MAX_SESSION_QUEUE_SPOTS, useSessionQueueStore } from "../../../store/useSessionQueueStore";
 import { APWEmptyState } from "../../common/APWEmptyState";
 import type { Athlete, SpotRecord } from "../../../types";
 import {
@@ -62,6 +63,8 @@ export const MapListView: React.FC<MapListViewProps> = ({
   onFocusPinFromList,
 }) => {
   const listScrollRef = useRef<HTMLDivElement>(null);
+  const queuedSpotIds = useSessionQueueStore((s) => s.spotIds);
+  const toggleQueueSpot = useSessionQueueStore((s) => s.toggleSpot);
 
   const listVirtualizer = useVirtualizer({
     count: sortedListSpots.length,
@@ -271,17 +274,56 @@ export const MapListView: React.FC<MapListViewProps> = ({
                       </div>
                     </button>
 
-                    {canUseInteractiveMap && (
+                    <div className="flex items-center gap-1.5 shrink-0">
                       <button
                         type="button"
-                        onClick={() => onFocusPinFromList(spot)}
-                        aria-label={`Show ${spot.name} on map`}
-                        className="inline-flex items-center gap-1.5 min-w-[44px] min-h-[44px] px-3 rounded-xl border border-zinc-200 dark:border-white/10 text-xs font-medium text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors shrink-0 cursor-pointer"
+                        disabled={!queuedSpotIds.includes(spot.id) && queuedSpotIds.length >= MAX_SESSION_QUEUE_SPOTS}
+                        onClick={() => toggleQueueSpot(spot.id)}
+                        aria-pressed={queuedSpotIds.includes(spot.id)}
+                        aria-label={
+                          queuedSpotIds.includes(spot.id)
+                            ? `Remove ${spot.name} from session queue`
+                            : `Add ${spot.name} to session queue`
+                        }
+                        title={
+                          queuedSpotIds.includes(spot.id)
+                            ? "Queued in session"
+                            : "Add to session queue"
+                        }
+                        className={cn(
+                          "inline-flex items-center justify-center gap-1.5 min-w-[44px] min-h-[44px] px-2.5 rounded-xl border text-xs font-medium transition-colors",
+                          queuedSpotIds.includes(spot.id)
+                            ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 font-semibold cursor-pointer"
+                            : queuedSpotIds.length >= MAX_SESSION_QUEUE_SPOTS
+                              ? "border-zinc-200 dark:border-white/10 text-zinc-300 dark:text-zinc-700 cursor-not-allowed"
+                              : "border-zinc-200 dark:border-white/10 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/10 cursor-pointer",
+                        )}
                       >
-                        <Compass className="w-3.5 h-3.5" aria-hidden="true" />
-                        <span className="hidden sm:inline">Map</span>
+                        {queuedSpotIds.includes(spot.id) ? (
+                          <>
+                            <ListChecks className="w-3.5 h-3.5" aria-hidden="true" />
+                            <span className="hidden md:inline">Queued</span>
+                          </>
+                        ) : (
+                          <>
+                            <ListPlus className="w-3.5 h-3.5" aria-hidden="true" />
+                            <span className="hidden md:inline">Queue</span>
+                          </>
+                        )}
                       </button>
-                    )}
+
+                      {canUseInteractiveMap && (
+                        <button
+                          type="button"
+                          onClick={() => onFocusPinFromList(spot)}
+                          aria-label={`Show ${spot.name} on map`}
+                          className="inline-flex items-center gap-1.5 min-w-[44px] min-h-[44px] px-3 rounded-xl border border-zinc-200 dark:border-white/10 text-xs font-medium text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors shrink-0 cursor-pointer"
+                        >
+                          <Compass className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span className="hidden sm:inline">Map</span>
+                        </button>
+                      )}
+                    </div>
                   </div>
                 );
               })}

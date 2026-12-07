@@ -385,6 +385,99 @@ export const isApplePlatform = (): boolean => {
 export const getSearchShortcutLabel = (): "⌘K" | "Ctrl K" =>
   isApplePlatform() ? "⌘K" : "Ctrl K";
 
+export const UTM_STORAGE_KEY = "apw_utm_v1";
+
+const TRACKED_UTM_KEYS = [
+  "utm_source",
+  "utm_medium",
+  "utm_campaign",
+  "utm_term",
+  "utm_content",
+] as const;
+
+export function readStoredUtmParams(): Record<string, string> {
+  if (typeof window === "undefined") return {};
+  try {
+    const raw = window.sessionStorage.getItem(UTM_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    if (!parsed || typeof parsed !== "object") return {};
+    const out: Record<string, string> = {};
+    for (const key of TRACKED_UTM_KEYS) {
+      const val = parsed[key];
+      if (typeof val === "string") {
+        const clean = val.trim().slice(0, 120);
+        if (clean) out[key] = clean;
+      }
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * Captures incoming `utm_*` query parameters on landing into `sessionStorage` so
+ * attribution persists across internal SPA navigation and forwards cleanly to sister Apex apps.
+ */
+export function captureIncomingUtmParams(search?: string): Record<string, string> {
+  const rawSearch =
+    search !== undefined
+      ? search
+      : typeof window !== "undefined"
+        ? window.location.search
+        : "";
+  const existing = readStoredUtmParams();
+  if (!rawSearch) return existing;
+
+  try {
+    const params = new URLSearchParams(rawSearch.startsWith("?") ? rawSearch : `?${rawSearch}`);
+    const incoming: Record<string, string> = {};
+    let hasIncoming = false;
+    for (const key of TRACKED_UTM_KEYS) {
+      const val = params.get(key)?.trim().slice(0, 120);
+      if (val) {
+        incoming[key] = val;
+        hasIncoming = true;
+      }
+    }
+    if (!hasIncoming) return existing;
+    const merged = { ...existing, ...incoming };
+    if (typeof window !== "undefined") {
+      try {
+        window.sessionStorage.setItem(UTM_STORAGE_KEY, JSON.stringify(merged));
+      } catch {
+        // Ignore sessionStorage quota or private-mode errors
+      }
+    }
+    return merged;
+  } catch {
+    return existing;
+  }
+}
+
+/**
+ * Appends stored session `utm_*` attribution parameters onto an outbound http(s) URL
+ * without overwriting any explicit query parameters already set on the target URL.
+ */
+export function withStoredUtmParams(rawUrl: string): string {
+  if (!rawUrl || !/^https?:\/\//i.test(rawUrl)) return rawUrl;
+  const stored = readStoredUtmParams();
+  const keys = Object.keys(stored);
+  if (keys.length === 0) return rawUrl;
+  try {
+    const parsed = new URL(rawUrl);
+    for (const key of keys) {
+      if (!parsed.searchParams.has(key)) {
+        parsed.searchParams.set(key, stored[key]);
+      }
+    }
+    return parsed.toString();
+  } catch {
+    return rawUrl;
+  }
+}
+
 export const buildSisterAppUrl = (
   baseUrl: string,
   options?: { path?: string; theme?: ThemeMode },
@@ -401,11 +494,10 @@ export const buildSisterAppUrl = (
   const finalHash = pathHash || baseHash;
 
   const url = `${trimmedBase}${cleanPath}`;
-  if (options?.theme) {
-    const sep = url.includes("?") ? "&" : "?";
-    return `${url}${sep}theme=${options.theme}${finalHash}`;
-  }
-  return `${url}${finalHash}`;
+  const withTheme = options?.theme
+    ? `${url}${url.includes("?") ? "&" : "?"}theme=${options.theme}${finalHash}`
+    : `${url}${finalHash}`;
+  return withStoredUtmParams(withTheme);
 };
 
 /**
@@ -2674,4 +2766,148 @@ export async function shareOrCopyUrl(payload: {
   const copied = await copyTextWithFallback(payload.url);
   return copied ? "copied" : "failed";
 }
+
+export const MAX_WALKING_ROUTE_STOPS = 10;
+
+export interface SessionQueueProjection {
+  totalSpots: number;
+  unclearedCount: number;
+  alreadyClearedCount: number;
+  speedQueuedCount: number;
+  skillQueuedCount: number;
+  speedGain: number;
+  skillGain: number;
+  baseSpeedLevel: number;
+  baseSkillLevel: number;
+  baseTotalRuns: number;
+  projectedSpeedLevel: number;
+  projectedSkillLevel: number;
+  projectedTotalRuns: number;
+  speedTierBefore: ReturnType<typeof getLevelConfig>;
+  speedTierAfter: ReturnType<typeof getLevelConfig>;
+  speedTierUp: boolean;
+  skillTierBefore: ReturnType<typeof getLevelConfig>;
+  skillTierAfter: ReturnType<typeof getLevelConfig>;
+  skillTierUp: boolean;
+}
+
+/**
+ * Computes Level-Up System progression gains for a planned Map Session Queue (`1 new spot = +1 LVL`).
+ * Already-cleared spots for the pinned athlete are separated as PR repeat stops so level projections stay exact.
+ */
+export function computeSessionQueueProjection(
+  queuedSpots: SpotRecord[],
+  athlete: Athlete | null,
+  collidingSpotKeys?: Set<string>,
+): SessionQueueProjection {
+  const seenIds = new Set<string>();
+  let speedQueuedCount = 0;
+  let skillQueuedCount = 0;
+  let speedGain = 0;
+  let skillGain = 0;
+  let alreadyClearedCount = 0;
+
+  for (const spot of queuedSpots) {
+    if (!spot || seenIds.has(spot.id)) continue;
+    seenIds.add(spot.id);
+    if (spot.track === "speed") speedQueuedCount += 1;
+    else skillQueuedCount += 1;
+
+    const cleared = athlete
+      ? hasAthleteClearedSpot(athlete, spot, collidingSpotKeys)
+      : false;
+    if (cleared) {
+      alreadyClearedCount += 1;
+    } else if (spot.track === "speed") {
+      speedGain += 1;
+    } else {
+      skillGain += 1;
+    }
+  }
+
+  const totalSpots = seenIds.size;
+  const unclearedCount = speedGain + skillGain;
+  const baseSpeedLevel = athlete ? athlete.speedLevel : 0;
+  const baseSkillLevel = athlete ? athlete.skillLevel : 0;
+  const baseTotalRuns = athlete ? athlete.totalRuns : 0;
+
+  const projectedSpeedLevel = baseSpeedLevel + speedGain;
+  const projectedSkillLevel = baseSkillLevel + skillGain;
+  const projectedTotalRuns = baseTotalRuns + unclearedCount;
+
+  const speedTierBefore = getLevelConfig(baseSpeedLevel);
+  const speedTierAfter = getLevelConfig(projectedSpeedLevel);
+  const skillTierBefore = getLevelConfig(baseSkillLevel);
+  const skillTierAfter = getLevelConfig(projectedSkillLevel);
+
+  return {
+    totalSpots,
+    unclearedCount,
+    alreadyClearedCount,
+    speedQueuedCount,
+    skillQueuedCount,
+    speedGain,
+    skillGain,
+    baseSpeedLevel,
+    baseSkillLevel,
+    baseTotalRuns,
+    projectedSpeedLevel,
+    projectedSkillLevel,
+    projectedTotalRuns,
+    speedTierBefore,
+    speedTierAfter,
+    speedTierUp: speedGain > 0 && speedTierAfter.label !== speedTierBefore.label,
+    skillTierBefore,
+    skillTierAfter,
+    skillTierUp: skillGain > 0 && skillTierAfter.label !== skillTierBefore.label,
+  };
+}
+
+/**
+ * Builds a multi-stop Google Maps walking route URL for up to 10 queued spots.
+ */
+export function buildSessionWalkingRouteUrl(
+  spots: Array<Pick<SpotRecord, "lat" | "lng">>,
+  origin?: { lat: number; lng: number } | null,
+): string | null {
+  const valid = spots
+    .filter((s) => Number.isFinite(s.lat) && Number.isFinite(s.lng))
+    .slice(0, MAX_WALKING_ROUTE_STOPS);
+  if (valid.length === 0) return null;
+
+  const fmt = (pt: { lat: number; lng: number }) =>
+    `${Number(pt.lat.toFixed(6))},${Number(pt.lng.toFixed(6))}`;
+  const hasOrigin = Boolean(
+    origin && Number.isFinite(origin.lat) && Number.isFinite(origin.lng),
+  );
+
+  const params = new URLSearchParams({ api: "1", travelmode: "walking" });
+
+  if (valid.length === 1) {
+    if (hasOrigin && origin) {
+      params.set("origin", fmt(origin));
+    }
+    params.set("destination", fmt(valid[0]));
+    return `https://www.google.com/maps/dir/?${params.toString()}`;
+  }
+
+  if (hasOrigin && origin) {
+    params.set("origin", fmt(origin));
+    params.set("destination", fmt(valid[valid.length - 1]));
+    const waypoints = valid.slice(0, -1).map(fmt);
+    if (waypoints.length > 0) {
+      params.set("waypoints", waypoints.join("|"));
+    }
+    return `https://www.google.com/maps/dir/?${params.toString()}`;
+  }
+
+  params.set("origin", fmt(valid[0]));
+  params.set("destination", fmt(valid[valid.length - 1]));
+  const middle = valid.slice(1, -1).map(fmt);
+  if (middle.length > 0) {
+    params.set("waypoints", middle.join("|"));
+  }
+  return `https://www.google.com/maps/dir/?${params.toString()}`;
+}
+
 

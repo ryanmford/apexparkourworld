@@ -5,6 +5,8 @@ import { useDataStore } from "../../store/useDataStore";
 import {
   CONFIG,
   buildAuditPostTemplate,
+  buildSisterAppUrl,
+  buildSisterSpotUrl,
   cn,
   copyTextWithFallback,
   rankSearchMatch,
@@ -31,6 +33,7 @@ export const APWSubmitModal: React.FC = () => {
   const setIsOpen = useAppStore((s) => s.setIsSubmitModalOpen);
   const submitPrefill = useAppStore((s) => s.submitPrefill);
   const pinnedAthleteSlug = useAppStore((s) => s.pinnedAthleteSlug);
+  const theme = useAppStore((s) => s.theme);
   const allAthletes = useDataStore((s) => s.allAthletes);
   const bySlug = useDataStore((s) => s.bySlug);
   const spots = useDataStore((s) => s.spots);
@@ -120,6 +123,30 @@ export const APWSubmitModal: React.FC = () => {
       }),
     [activeLocation, activeTargetName, category, pinnedAthlete?.name, submitPrefill?.athleteName],
   );
+
+  const sisterAppBridge = useMemo(() => {
+    if (category !== "speed" && category !== "skill") return null;
+    const matchedSpot =
+      pickedSpot ||
+      (prefillTargetName
+        ? spots.find(
+            (s) =>
+              s.track === category &&
+              s.name.trim().toLowerCase() === prefillTargetName.toLowerCase(),
+          ) ?? null
+        : null);
+    const href = matchedSpot
+      ? buildSisterSpotUrl(matchedSpot, theme)
+      : buildSisterAppUrl(
+          category === "speed" ? CONFIG.LINKS.SPEED_RUN : CONFIG.LINKS.SKILL_RUN,
+          { theme },
+        );
+    return {
+      appName: category === "speed" ? "Apex Speed Run" : "Apex Skill Run",
+      href,
+      spotName: matchedSpot?.name ?? null,
+    };
+  }, [category, pickedSpot, prefillTargetName, spots, theme]);
 
   const handleCopyTemplate = async () => {
     const ok = await copyTextWithFallback(auditTemplate);
@@ -351,6 +378,43 @@ export const APWSubmitModal: React.FC = () => {
             <div className="flex items-center gap-1.5 text-xs text-zinc-600 dark:text-zinc-400">
               <span className="font-semibold text-zinc-900 dark:text-zinc-100">Pre-filled for:</span>
               <span className="truncate">{prefillTargetName}</span>
+            </div>
+          )}
+
+          {sisterAppBridge && (
+            <div
+              className={cn(
+                "rounded-xl border p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5",
+                category === "speed"
+                  ? "border-blue-500/25 bg-blue-500/[0.06]"
+                  : "border-purple-500/25 bg-purple-500/[0.06]",
+              )}
+            >
+              <div className="min-w-0 space-y-0.5">
+                <div
+                  className={cn(
+                    "text-xs font-semibold",
+                    category === "speed"
+                      ? "text-blue-700 dark:text-blue-300"
+                      : "text-purple-700 dark:text-purple-300",
+                  )}
+                >
+                  Direct {category === "speed" ? "Speed" : "Skill"} submission available
+                </div>
+                <p className="text-xs text-zinc-600 dark:text-zinc-300 leading-snug">
+                  Submit{sisterAppBridge.spotName ? ` ${sisterAppBridge.spotName}` : ""} directly on{" "}
+                  {sisterAppBridge.appName} — verified clears sync automatically to your APW record.
+                </p>
+              </div>
+              <a
+                href={sisterAppBridge.href}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3.5 rounded-xl bg-zinc-950 text-white dark:bg-white dark:text-zinc-950 text-xs font-semibold hover:opacity-90 transition-opacity whitespace-nowrap shrink-0"
+              >
+                <span>Open {sisterAppBridge.appName}</span>
+                <ExternalLink className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              </a>
             </div>
           )}
 

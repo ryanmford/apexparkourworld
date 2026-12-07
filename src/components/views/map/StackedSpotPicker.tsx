@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowUpDown, CheckCircle2, Navigation, X } from "lucide-react";
+import { ArrowUpDown, CheckCircle2, ListChecks, ListPlus, Navigation, X } from "lucide-react";
 import { cn } from "../../../lib/apw-utils";
 import { useSwipeSheet } from "../../../hooks/useSwipeSheet";
+import { MAX_SESSION_QUEUE_SPOTS, useSessionQueueStore } from "../../../store/useSessionQueueStore";
 import type { SpotRecord } from "../../../types";
 
 interface StackedSpotPickerProps {
@@ -26,6 +27,8 @@ export const StackedSpotPicker: React.FC<StackedSpotPickerProps> = ({
   const openerRef = useRef<HTMLElement | null>(null);
   const [filter, setFilter] = useState<StackFilter>("all");
   const [sortPopular, setSortPopular] = useState(false);
+  const queuedSpotIds = useSessionQueueStore((s) => s.spotIds);
+  const toggleQueueSpot = useSessionQueueStore((s) => s.toggleSpot);
 
   const swipeHandlers = useSwipeSheet({
     panelRef,
@@ -201,6 +204,8 @@ export const StackedSpotPicker: React.FC<StackedSpotPickerProps> = ({
           const directionsUrl = hasCoords
             ? `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(`${spot.lat},${spot.lng}`)}&travelmode=walking`
             : null;
+          const isQueued = queuedSpotIds.includes(spot.id);
+          const queueFull = !isQueued && queuedSpotIds.length >= MAX_SESSION_QUEUE_SPOTS;
           return (
             <div
               key={spot.id}
@@ -244,6 +249,29 @@ export const StackedSpotPicker: React.FC<StackedSpotPickerProps> = ({
                     aria-label="Cleared"
                   />
                 )}
+              </button>
+              <button
+                type="button"
+                disabled={queueFull}
+                onClick={() => toggleQueueSpot(spot.id)}
+                aria-pressed={isQueued}
+                aria-label={
+                  isQueued
+                    ? `Remove ${spot.name} from session queue`
+                    : `Add ${spot.name} to session queue`
+                }
+                title={isQueued ? "Queued in session" : "Add to session queue"}
+                className={cn(
+                  "min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center shrink-0 transition-colors outline-none focus-visible:ring-2 focus-visible:ring-zinc-900 dark:focus-visible:ring-white",
+                  !directionsUrl && "mr-2 sm:mr-3",
+                  queueFull
+                    ? "text-zinc-300 dark:text-zinc-700 cursor-not-allowed"
+                    : isQueued
+                      ? "text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 cursor-pointer"
+                      : "text-zinc-500 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-200/70 dark:hover:bg-white/10 cursor-pointer",
+                )}
+              >
+                {isQueued ? <ListChecks className="w-4 h-4" /> : <ListPlus className="w-4 h-4" />}
               </button>
               {directionsUrl && (
                 <a

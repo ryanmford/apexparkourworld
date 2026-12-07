@@ -410,6 +410,7 @@ html:not(.dark) .apw-mapbox-map:not(.apw-map-satellite) .mapboxgl-ctrl-logo:focu
 }
 
 .apw-mapbox-map .mapboxgl-ctrl-attrib-button {
+  background-color: transparent;
   opacity: 0.72;
 }
 
@@ -669,6 +670,12 @@ html.dark .apw-map-popup-status.apw-status-skill {
   }
   .apw-user-dot-core {
     animation: none;
+  }
+  .apw-mapbox-map .mapboxgl-ctrl-bottom-left,
+  .apw-mapbox-map .mapboxgl-ctrl-logo,
+  .apw-mapbox-map .mapboxgl-ctrl-attrib.mapboxgl-compact,
+  .apw-user-pov {
+    transition: none;
   }
 }
 

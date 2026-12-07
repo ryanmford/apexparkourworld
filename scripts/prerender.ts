@@ -27,6 +27,7 @@ import {
   pruneUnusedFlagCacheFiles,
   renderSvgToPng,
 } from "../src/lib/apw-og.ts";
+import { injectStaticCspMeta } from "../src/lib/apw-static-csp.ts";
 import type { Athlete, ComputedAPWState } from "../src/types.ts";
 
 const gzipAsync = promisify(zlib.gzip);
@@ -96,7 +97,8 @@ async function run() {
   const siteHost = `${rawOrigin.replace(/^https?:\/\//i, "")}${basePrefix}`;
 
   const indexPath = path.join(DIST_DIR, "index.html");
-  const baseHtml = await fs.readFile(indexPath, "utf-8");
+  const rawBaseHtml = await fs.readFile(indexPath, "utf-8");
+  const baseHtml = injectStaticCspMeta(rawBaseHtml);
 
   const data = await fetchLiveState();
 
@@ -216,7 +218,7 @@ async function run() {
 
       // Lightweight canonical redirect stub for legacy /home bookmarks on static hosts
       const homeCanonicalTarget = `${siteBaseUrl}/`;
-      const homeStubHtml = `<!doctype html>
+      const homeStubHtml = injectStaticCspMeta(`<!doctype html>
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
@@ -230,7 +232,7 @@ async function run() {
     <p>Redirecting to <a href="${homeCanonicalTarget}">APEX PARKOUR WORLD</a>...</p>
   </body>
 </html>
-`;
+`);
       const homeDir = path.join(DIST_DIR, view.routeDir);
       await fs.mkdir(homeDir, { recursive: true });
       await fs.writeFile(path.join(homeDir, "index.html"), homeStubHtml);

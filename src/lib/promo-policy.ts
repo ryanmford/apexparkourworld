@@ -1,5 +1,5 @@
 import type { SpotRecord, ThemeMode } from "../types";
-import { CONFIG, buildSisterAppUrl, buildSisterSpotUrl } from "./apw-utils";
+import { CONFIG, buildSisterAppUrl, buildSisterSpotUrl, readStoredUtmParams } from "./apw-utils";
 
 export type PromoScope = "player" | "spot" | "page";
 
@@ -170,10 +170,14 @@ export function appendPromoUtm(
   if (!rawUrl || !/^https?:\/\//i.test(rawUrl)) return rawUrl;
   try {
     const parsed = new URL(rawUrl);
+    const stored = readStoredUtmParams();
     parsed.searchParams.set("utm_source", "apexparkourworld");
     parsed.searchParams.set("utm_medium", "promo_footer");
     parsed.searchParams.set("utm_campaign", promoId);
     parsed.searchParams.set("utm_content", scope);
+    if (stored.utm_term && !parsed.searchParams.has("utm_term")) {
+      parsed.searchParams.set("utm_term", stored.utm_term);
+    }
     return parsed.toString();
   } catch {
     return rawUrl;

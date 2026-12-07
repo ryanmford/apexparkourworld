@@ -1,15 +1,23 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
+  MAX_WALKING_ROUTE_STOPS,
+  UTM_STORAGE_KEY,
+  buildSessionWalkingRouteUrl,
   buildSisterAppUrl,
+  captureIncomingUtmParams,
+  computeSessionQueueProjection,
   createFoldedSlug,
   foldSpecialLatin,
   getCoachCertPalette,
   normalizeForSearch,
   rankSearchMatch,
+  withStoredUtmParams,
 } from "../apw-utils";
+import { appendPromoUtm } from "../promo-policy";
+import { extractInlineScriptHashes, injectStaticCspMeta } from "../apw-static-csp";
 import { resolveAthleteLookup, resolveSpotLookup } from "../apw-meta";
 import {
   CLUSTER_MAX_ZOOM,
@@ -24,7 +32,18 @@ import {
   pruneUnusedFlagCacheFiles,
   resetTwemojiFlagCacheForTests,
 } from "../apw-og";
-import { resolveInitialRouteKey } from "../route-preload";
+import { ensureMapboxPreconnect, resolveInitialRouteKey } from "../route-preload";
+import {
+  MAX_SESSION_QUEUE_SPOTS,
+  SESSION_QUEUE_STORAGE_KEY,
+  useSessionQueueStore,
+} from "../../store/useSessionQueueStore";
+import { useDataStore } from "../../store/useDataStore";
+import {
+  clearInMemoryAthleteDetailsForTests,
+  fetchAthleteDetail,
+  prefetchAthleteDetail,
+} from "../../hooks/useAPWData";
 import type { Athlete, SpotRecord } from "../../types";
 
 const SRC_ROOT = path.resolve(process.cwd(), "src");
@@ -155,6 +174,7 @@ describe("APW source hygiene contracts", () => {
       path.join(SRC_ROOT, "components/common/APWGlobalSearch.tsx"),
       path.join(SRC_ROOT, "components/views/map/MapTopBar.tsx"),
       path.join(SRC_ROOT, "components/views/map/MapCanvas.tsx"),
+      path.join(SRC_ROOT, "components/views/map/SessionQueueDrawer.tsx"),
     ];
     const unprefixedBlurRegex = /(?<![a-z0-9]:)backdrop-blur-(?:xs|sm|md|lg|xl|2xl|3xl)\b/;
     const violations: string[] = [];
@@ -222,6 +242,12 @@ describe("APW source hygiene contracts", () => {
     const indexHtml = fs.readFileSync(path.join(repoRoot, "index.html"), "utf-8");
     expect(indexHtml).not.toContain("fonts.googleapis.com");
     expect(indexHtml).not.toContain("fonts.gstatic.com");
+    expect(indexHtml).toContain("favicon-32x32.png");
+    expect(indexHtml).not.toContain("https://api.mapbox.com");
+
+    const favicon32 = path.join(repoRoot, "public/favicon-32x32.png");
+    expect(fs.existsSync(favicon32)).toBe(true);
+    expect(fs.statSync(favicon32).size).toBeGreaterThan(100);
   });
 });
 
@@ -452,3 +478,359 @@ describe("Twemoji flag disk cache + pruning", () => {
     }
   });
 });
+
+function createMemoryStorage(): Storage {
+  const store = new Map<string, string>();
+  return {
+    get length() {
+      return store.size;
+    },
+    clear() {
+      store.clear();
+    },
+    getItem(key: string) {
+      return store.has(key) ? store.get(key)! : null;
+    },
+    key(index: number) {
+      return Array.from(store.keys())[index] ?? null;
+    },
+    removeItem(key: string) {
+      store.delete(key);
+    },
+    setItem(key: string, value: string) {
+      store.set(key, String(value));
+    },
+  };
+}
+
+describe("APW-024 ecosystem upgrades (Mapbox preconnect, UTMs, static CSP, Session Queue & zero-render prefetch)", () => {
+  it("injects lazy Mapbox preconnect link into document.head only once", () => {
+    const appended: Array<{ rel: string; href: string; crossOrigin: string }> = [];
+    const mockHead = {
+      querySelector: (selector: string) =>
+        selector.includes("https://api.mapbox.com") && appended.length > 0 ? appended[0] : null,
+      appendChild: (el: { rel: string; href: string; crossOrigin: string }) => {
+        appended.push(el);
+        return el;
+      },
+    };
+    try {
+      vi.stubGlobal("document", {
+        head: mockHead,
+        createElement: () => ({ rel: "", href: "", crossOrigin: "" }),
+      });
+      ensureMapboxPreconnect();
+      ensureMapboxPreconnect();
+      expect(appended).toHaveLength(1);
+      expect(appended[0]).toEqual({
+        rel: "preconnect",
+        href: "https://api.mapbox.com",
+        crossOrigin: "",
+      });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("captures incoming utm_* params in sessionStorage and forwards them across sister and promo URLs without clobbering explicit params", () => {
+    const sessionStorage = createMemoryStorage();
+    try {
+      vi.stubGlobal("window", {
+        sessionStorage,
+        location: { search: "?utm_source=ig_bio&utm_medium=social&utm_term=denver_jam" },
+      });
+
+      const captured = captureIncomingUtmParams();
+      expect(captured).toEqual({
+        utm_source: "ig_bio",
+        utm_medium: "social",
+        utm_term: "denver_jam",
+      });
+      expect(JSON.parse(sessionStorage.getItem(UTM_STORAGE_KEY) || "{}")).toEqual(captured);
+
+      const sisterUrl = buildSisterAppUrl("https://apexspeedrun.com", {
+        path: "/courses/civic-center#top",
+        theme: "dark",
+      });
+      const parsedSister = new URL(sisterUrl);
+      expect(parsedSister.pathname).toBe("/courses/civic-center");
+      expect(parsedSister.hash).toBe("#top");
+      expect(parsedSister.searchParams.get("theme")).toBe("dark");
+      expect(parsedSister.searchParams.get("utm_source")).toBe("ig_bio");
+      expect(parsedSister.searchParams.get("utm_medium")).toBe("social");
+      expect(parsedSister.searchParams.get("utm_term")).toBe("denver_jam");
+
+      // Explicit params on target URL are never overwritten
+      const preserved = withStoredUtmParams("https://apexskillrun.com/?utm_source=explicit_override");
+      expect(new URL(preserved).searchParams.get("utm_source")).toBe("explicit_override");
+      expect(new URL(preserved).searchParams.get("utm_term")).toBe("denver_jam");
+
+      // Promo footer preserves incoming utm_term while keeping canonical apexparkourworld utm_source
+      const promoUrl = appendPromoUtm("https://apexmovement.co/coach?theme=light", "scaling-skool", "page");
+      const parsedPromo = new URL(promoUrl);
+      expect(parsedPromo.searchParams.get("utm_source")).toBe("apexparkourworld");
+      expect(parsedPromo.searchParams.get("utm_term")).toBe("denver_jam");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("computes static SHA-256 inline-script CSP meta tags while ignoring external and JSON-LD scripts and omitting frame-ancestors", () => {
+    const sampleHtml = `<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <script>window.__APW_THEME__ = "dark";</script>
+    <script type="application/ld+json">{"@context":"https://schema.org"}</script>
+    <script type="module" src="/assets/index.js"></script>
+  </head>
+  <body></body>
+</html>`;
+
+    const hashes = extractInlineScriptHashes(sampleHtml);
+    expect(hashes).toHaveLength(1);
+    expect(hashes[0]).toMatch(/^'sha256-[A-Za-z0-9+/=]+'$/);
+
+    const injected = injectStaticCspMeta(sampleHtml);
+    expect(injected).toContain('<meta http-equiv="Content-Security-Policy"');
+    expect(injected).toContain(hashes[0]);
+    expect(injected).not.toContain("script-src 'self' 'unsafe-inline'");
+    expect(injected).not.toContain("frame-ancestors");
+
+    // Idempotent re-injection replaces previous meta tag rather than duplicating
+    const reInjected = injectStaticCspMeta(injected);
+    const metaMatches = reInjected.match(/http-equiv="Content-Security-Policy"/g) || [];
+    expect(metaMatches).toHaveLength(1);
+  });
+
+  it("computes Session Queue Level-Up projections, separates already-cleared PR stops, and builds capped multi-stop walking routes", () => {
+    const baseSpot = {
+      city: "Denver",
+      state: "CO",
+      country: "USA",
+      flag: "🇺🇸",
+      leadNames: [],
+      leadSlugs: [],
+      assistNames: [],
+      assistSlugs: [],
+    };
+    const spots: SpotRecord[] = [
+      {
+        ...baseSpot,
+        id: "speed-cleared",
+        courseId: 7,
+        slug: "civic-sprint",
+        name: "Civic Sprint",
+        track: "speed",
+        lat: 39.7392,
+        lng: -104.9903,
+      },
+      {
+        ...baseSpot,
+        id: "speed-new",
+        courseId: 8,
+        slug: "creek-dash",
+        name: "Creek Dash",
+        track: "speed",
+        lat: 39.745,
+        lng: -104.995,
+      },
+      {
+        ...baseSpot,
+        id: "skill-new",
+        courseId: 9,
+        slug: "plaza-rail",
+        name: "Plaza Rail",
+        track: "skill",
+        lat: 39.75,
+        lng: -105.0,
+      },
+    ];
+
+    const athlete: Athlete = {
+      id: "maya-pace",
+      slug: "maya-pace",
+      name: "Maya Pace",
+      gender: "women",
+      flag: "🇺🇸",
+      totalRuns: 24,
+      level: 24,
+      speedRuns: 9,
+      speedLevel: 9, // White -> +1 crosses into Yellow (10)!
+      skillRuns: 15,
+      skillLevel: 15, // Yellow -> +1 stays Yellow (16)
+      freeRuns: 0,
+      freeLevel: 0,
+      uniqueCountries: 1,
+      uniqueCities: 1,
+      countries: ["USA"],
+      cities: ["Denver"],
+      courseIds: [7],
+      runs: [],
+      audits: [],
+      setterCourses: [],
+      searchKey: "maya pace",
+    };
+
+    const proj = computeSessionQueueProjection(spots, athlete);
+    expect(proj.totalSpots).toBe(3);
+    expect(proj.alreadyClearedCount).toBe(1);
+    expect(proj.unclearedCount).toBe(2);
+    expect(proj.speedGain).toBe(1);
+    expect(proj.skillGain).toBe(1);
+    expect(proj.projectedSpeedLevel).toBe(10);
+    expect(proj.projectedSkillLevel).toBe(16);
+    expect(proj.projectedTotalRuns).toBe(26);
+    expect(proj.speedTierBefore.label).toBe("White");
+    expect(proj.speedTierAfter.label).toBe("Yellow");
+    expect(proj.speedTierUp).toBe(true);
+    expect(proj.skillTierUp).toBe(false);
+
+    // Walking route without GPS origin uses spot[0] -> spot[last] with middle waypoints
+    const routeNoGps = buildSessionWalkingRouteUrl(spots, null);
+    expect(routeNoGps).toBeTruthy();
+    const parsedNoGps = new URL(routeNoGps!);
+    expect(parsedNoGps.searchParams.get("travelmode")).toBe("walking");
+    expect(parsedNoGps.searchParams.get("origin")).toBe("39.7392,-104.9903");
+    expect(parsedNoGps.searchParams.get("destination")).toBe("39.75,-105");
+    expect(parsedNoGps.searchParams.get("waypoints")).toBe("39.745,-104.995");
+
+    // Walking route with GPS origin routes from user -> spot[last] with spot[0..last-1] as waypoints
+    const routeWithGps = buildSessionWalkingRouteUrl(spots, { lat: 39.73, lng: -104.98 });
+    const parsedWithGps = new URL(routeWithGps!);
+    expect(parsedWithGps.searchParams.get("origin")).toBe("39.73,-104.98");
+    expect(parsedWithGps.searchParams.get("waypoints")).toBe("39.7392,-104.9903|39.745,-104.995");
+    expect(parsedWithGps.searchParams.get("destination")).toBe("39.75,-105");
+
+    // Caps stops at MAX_WALKING_ROUTE_STOPS (10)
+    const manySpots = Array.from({ length: 14 }, (_, idx) => ({
+      lat: 39.7 + idx * 0.01,
+      lng: -105.0 + idx * 0.01,
+    }));
+    const cappedUrl = new URL(buildSessionWalkingRouteUrl(manySpots, null)!);
+    const waypointCount = (cappedUrl.searchParams.get("waypoints") || "").split("|").filter(Boolean).length;
+    expect(waypointCount + 2).toBe(MAX_WALKING_ROUTE_STOPS);
+  });
+
+  it("persists, reorders, caps, and clears useSessionQueueStore in localStorage", () => {
+    const localStorage = createMemoryStorage();
+    try {
+      vi.stubGlobal("window", { localStorage });
+      useSessionQueueStore.getState().clearQueue();
+
+      expect(useSessionQueueStore.getState().toggleSpot("s1")).toBe(true);
+      expect(useSessionQueueStore.getState().toggleSpot("s2")).toBe(true);
+      expect(useSessionQueueStore.getState().toggleSpot("s3")).toBe(true);
+      expect(useSessionQueueStore.getState().spotIds).toEqual(["s1", "s2", "s3"]);
+
+      useSessionQueueStore.getState().moveSpot("s3", -1);
+      expect(useSessionQueueStore.getState().spotIds).toEqual(["s1", "s3", "s2"]);
+      expect(JSON.parse(localStorage.getItem(SESSION_QUEUE_STORAGE_KEY) || "[]")).toEqual([
+        "s1",
+        "s3",
+        "s2",
+      ]);
+
+      // Toggling existing spot removes it
+      expect(useSessionQueueStore.getState().toggleSpot("s3")).toBe(false);
+      expect(useSessionQueueStore.getState().spotIds).toEqual(["s1", "s2"]);
+
+      // Enforces MAX_SESSION_QUEUE_SPOTS cap and deduplication
+      const oversized = Array.from({ length: MAX_SESSION_QUEUE_SPOTS + 5 }, (_, i) => `spot-${i}`);
+      useSessionQueueStore.getState().setSpotIds(["spot-0", ...oversized]);
+      expect(useSessionQueueStore.getState().spotIds).toHaveLength(MAX_SESSION_QUEUE_SPOTS);
+
+      useSessionQueueStore.getState().setIsOpen(true);
+      useSessionQueueStore.getState().clearQueue();
+      expect(useSessionQueueStore.getState().spotIds).toEqual([]);
+      expect(useSessionQueueStore.getState().isOpen).toBe(false);
+      expect(localStorage.getItem(SESSION_QUEUE_STORAGE_KEY)).toBeNull();
+    } finally {
+      useSessionQueueStore.getState().clearQueue();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("warms athlete detail silently on hover without mutating useDataStore, then promotes synchronously on click", async () => {
+    clearInMemoryAthleteDetailsForTests();
+    const summaryAthlete: Athlete = {
+      id: "alex-rivera",
+      slug: "alex-rivera",
+      name: "Alex Rivera",
+      gender: "men",
+      flag: "🇺🇸",
+      totalRuns: 1,
+      level: 1,
+      speedRuns: 1,
+      speedLevel: 1,
+      skillRuns: 0,
+      skillLevel: 0,
+      freeRuns: 0,
+      freeLevel: 0,
+      uniqueCountries: 1,
+      uniqueCities: 1,
+      countries: ["USA"],
+      cities: ["Denver"],
+      detailsLoaded: false,
+      runs: [],
+      audits: [],
+      setterCourses: [],
+      searchKey: "alex rivera",
+    };
+
+    const fullAthlete: Athlete = {
+      ...summaryAthlete,
+      detailsLoaded: true,
+      runs: [
+        {
+          id: "run-1",
+          track: "speed",
+          date: "2026-04-01",
+          course: "Civic Sprint",
+          location: "Denver, CO, USA",
+          city: "Denver",
+          country: "USA",
+          flag: "🇺🇸",
+          videoUrl: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+        },
+      ],
+    };
+
+    let networkCalls = 0;
+    try {
+      useDataStore.setState({
+        allAthletes: [summaryAthlete],
+        bySlug: { "alex-rivera": summaryAthlete },
+        detailLoadingSlugs: {},
+        detailErrors: {},
+      });
+
+      vi.stubGlobal("fetch", async () => {
+        networkCalls += 1;
+        return new Response(JSON.stringify({ athlete: fullAthlete }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        });
+      });
+
+      // 1. Hover prefetch warms memory silently without touching Zustand store
+      prefetchAthleteDetail("alex-rivera");
+      await new Promise((resolve) => setTimeout(resolve, 25));
+
+      expect(networkCalls).toBe(1);
+      expect(useDataStore.getState().detailLoadingSlugs).toEqual({});
+      expect(useDataStore.getState().bySlug["alex-rivera"]?.detailsLoaded).toBe(false);
+
+      // 2. Subsequent click promotes warm detail immediately without a second fetch
+      const promoted = await fetchAthleteDetail("alex-rivera");
+      expect(networkCalls).toBe(1);
+      expect(promoted?.detailsLoaded).toBe(true);
+      expect(promoted?.runs).toHaveLength(1);
+      expect(useDataStore.getState().bySlug["alex-rivera"]?.detailsLoaded).toBe(true);
+    } finally {
+      clearInMemoryAthleteDetailsForTests();
+      vi.unstubAllGlobals();
+    }
+  });
+});
+

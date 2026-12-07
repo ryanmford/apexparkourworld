@@ -62,6 +62,7 @@ export interface MapCanvasHandle {
   resetView: () => void;
   scheduleFlyToSpot: (spotId: string) => void;
   clearFitTracking: () => void;
+  resize: () => void;
   teardownMap: () => void;
 }
 
@@ -560,6 +561,9 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
         },
         clearFitTracking: () => {
           lastFittedKeyRef.current = "";
+        },
+        resize: () => {
+          mapRef.current?.resize();
         },
         teardownMap,
       }),
