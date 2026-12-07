@@ -67,6 +67,12 @@ export interface SpotFirstClear {
   videoUrl?: string;
 }
 
+export interface SpotClearerEntry {
+  slug: string;
+  date?: string;
+  videoUrl?: string;
+}
+
 export interface SpotRecord {
   id: string;
   slug: string;
@@ -93,6 +99,7 @@ export interface SpotRecord {
   clearerCount?: number;
   clearClipCount?: number;
   firstClear?: SpotFirstClear;
+  clearers?: SpotClearerEntry[];
 }
 
 export interface SetterCourseMeta {
@@ -225,6 +232,17 @@ export interface KpiStats {
   coachesTrend: TrendPoint[];
 }
 
+export interface FoundationsCatalogItem {
+  number: number;
+  title: string;
+  completedCount: number;
+  proofCount: number;
+  sampleVideoUrl?: string;
+  sampleAthleteSlug?: string;
+  sampleAthleteName?: string;
+  sampleAthleteFlag?: string;
+}
+
 export interface ComputedAPWState {
   players: Athlete[];
   setters: Athlete[];
@@ -234,6 +252,7 @@ export interface ComputedAPWState {
   unmappedCourses?: SetterCourseMeta[];
   courseIndex?: string[];
   courseLabels?: string[];
+  foundationsCatalog?: FoundationsCatalogItem[];
   recentEvents: TickerEvent[];
   kpiStats: KpiStats;
   generatedAt: number;
@@ -252,6 +271,7 @@ export interface SerializedAPWSnapshot {
   courseLabels?: string[];
   spots?: SpotRecord[];
   unmappedCourses?: SetterCourseMeta[];
+  foundationsCatalog?: FoundationsCatalogItem[];
   allAthletes: Athlete[];
   recentEvents: TickerEvent[];
   kpiStats: KpiStats;

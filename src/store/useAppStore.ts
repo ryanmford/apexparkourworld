@@ -44,6 +44,8 @@ interface AppStoreState {
   openSubmitModal: (prefill?: Partial<AuditPostTemplateInput> | null) => void;
   isOnboardingOpen: boolean;
   setIsOnboardingOpen: (open: boolean) => void;
+  isFoundationsModalOpen: boolean;
+  setIsFoundationsModalOpen: (open: boolean) => void;
   isCompareOpen: boolean;
   setIsCompareOpen: (open: boolean) => void;
   compareOpponentSlug: string | null;
@@ -238,6 +240,8 @@ export const useAppStore = create<AppStoreState>((set) => ({
     }),
   isOnboardingOpen: false,
   setIsOnboardingOpen: (isOnboardingOpen) => set({ isOnboardingOpen }),
+  isFoundationsModalOpen: false,
+  setIsFoundationsModalOpen: (isFoundationsModalOpen) => set({ isFoundationsModalOpen }),
   isCompareOpen: false,
   setIsCompareOpen: (isCompareOpen) => set({ isCompareOpen }),
   compareOpponentSlug: null,

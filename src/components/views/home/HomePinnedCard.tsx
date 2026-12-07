@@ -2,9 +2,11 @@ import React, { useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import { ArrowLeftRight, ArrowUpRight, MapPin, Navigation, Pin, Plus, X } from "lucide-react";
 import { cancelPrefetchAthleteDetail, prefetchAthleteDetail } from "../../../hooks/useAPWData";
+import { preloadRouteChunk } from "../../../lib/route-preload";
 import { useAppStore } from "../../../store/useAppStore";
 import { useDataStore } from "../../../store/useDataStore";
 import {
+  FOUNDATIONS_REQUIRED_CLIPS,
   cn,
   formatCoachCredentials,
   getAthleteDefaultSection,
@@ -36,6 +38,7 @@ export const HomePinnedCard: React.FC<HomePinnedCardProps> = ({
   const navigate = useNavigate();
   const userLocation = useAppStore((s) => s.userLocation);
   const openSubmitModal = useAppStore((s) => s.openSubmitModal);
+  const setIsFoundationsModalOpen = useAppStore((s) => s.setIsFoundationsModalOpen);
   const spots = useDataStore((s) => s.spots);
 
   const nextTrack = useMemo(() => {
@@ -258,6 +261,24 @@ export const HomePinnedCard: React.FC<HomePinnedCardProps> = ({
               <span>Verify Free</span>
             </button>
           )}
+          {!athlete.foundations?.earned &&
+            ((athlete.foundations?.completedCount ?? 0) > 0 || athlete.totalRuns < 10) && (
+              <button
+                type="button"
+                onMouseEnter={() => preloadRouteChunk("foundations")}
+                onFocus={() => preloadRouteChunk("foundations")}
+                onClick={() => setIsFoundationsModalOpen(true)}
+                title="Open 24-assignment Foundations curriculum"
+                className="relative z-10 inline-flex items-center gap-1.5 min-h-[44px] px-3.5 rounded-xl border border-emerald-500/35 bg-emerald-500/[0.07] hover:bg-emerald-500/[0.14] active:scale-[0.98] text-xs font-medium text-emerald-800 dark:text-emerald-300 transition-all cursor-pointer"
+              >
+                <FoundationsMark size="xs" />
+                <span className="font-mono tabular-nums">
+                  {(athlete.foundations?.completedCount ?? 0) > 0
+                    ? `Foundations ${athlete.foundations!.completedCount}/${athlete.foundations!.totalCount || FOUNDATIONS_REQUIRED_CLIPS}`
+                    : `Foundations (${FOUNDATIONS_REQUIRED_CLIPS})`}
+                </span>
+              </button>
+            )}
           {onCompareAthlete && (
             <button
               type="button"

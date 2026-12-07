@@ -1,3 +1,4 @@
+import crypto from "crypto";
 import fs from "fs";
 import path from "path";
 import { Resvg } from "@resvg/resvg-js";
@@ -1068,4 +1069,76 @@ export function renderSvgToPng(svg: string): Buffer {
   });
   const rendered = resvg.render();
   return Buffer.from(rendered.asPng());
+}
+
+export interface RenderedOgCacheResult {
+  png: Buffer;
+  source: "disk" | "rendered";
+  cacheFilename: string;
+}
+
+export async function renderSvgToPngCached(
+  svg: string,
+  options?: { cacheDir?: string },
+): Promise<RenderedOgCacheResult> {
+  const fontSalt = HAS_SPACE_GROTESK ? "sg1" : "sg0";
+  const digest = crypto.createHash("sha256").update(fontSalt).update("\0").update(svg).digest("hex");
+  const cacheFilename = `v1_${digest}.png`;
+
+  if (options?.cacheDir) {
+    const diskPath = resolveSafeCachePath(options.cacheDir, cacheFilename);
+    if (diskPath) {
+      try {
+        const cachedBuf = await fs.promises.readFile(diskPath);
+        if (detectImageMimeType(cachedBuf) === "image/png") {
+          return { png: cachedBuf, source: "disk", cacheFilename };
+        }
+      } catch {
+        // Cache miss — fall through to Resvg rasterization
+      }
+    }
+  }
+
+  const png = renderSvgToPng(svg);
+
+  if (options?.cacheDir) {
+    const diskPath = resolveSafeCachePath(options.cacheDir, cacheFilename);
+    if (diskPath) {
+      try {
+        await fs.promises.mkdir(path.dirname(diskPath), { recursive: true });
+        const tmpPath = `${diskPath}.${process.pid}.${Math.random().toString(36).slice(2, 8)}.tmp`;
+        await fs.promises.writeFile(tmpPath, png);
+        await fs.promises.rename(tmpPath, diskPath);
+      } catch {
+        // Non-fatal disk cache write failure
+      }
+    }
+  }
+
+  return { png, source: "rendered", cacheFilename };
+}
+
+export async function pruneUnusedRenderedOgCacheFiles(
+  cacheDir: string,
+  keepFilenames: ReadonlySet<string>,
+): Promise<number> {
+  try {
+    const entries = await fs.promises.readdir(cacheDir);
+    let pruned = 0;
+    for (const entry of entries) {
+      if (!entry.endsWith(".png") && !entry.endsWith(".tmp")) continue;
+      if (keepFilenames.has(entry)) continue;
+      const safePath = resolveSafeCachePath(cacheDir, entry);
+      if (!safePath) continue;
+      try {
+        await fs.promises.unlink(safePath);
+        pruned += 1;
+      } catch {
+        // Ignore individual deletion failures
+      }
+    }
+    return pruned;
+  } catch {
+    return 0;
+  }
 }

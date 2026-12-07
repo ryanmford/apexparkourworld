@@ -1,12 +1,14 @@
 import React, { useMemo, useState } from "react";
-import { MapPin } from "lucide-react";
+import { MapPin, Play } from "lucide-react";
 import { cancelPrefetchAthleteDetail, prefetchAthleteDetail } from "../../../hooks/useAPWData";
 import {
   cn,
   getEventMilestoneLevel,
   getLevelConfig,
   getTrackLevelBadge,
+  isSafeHttpUrl,
 } from "../../../lib/apw-utils";
+import { useAppStore } from "../../../store/useAppStore";
 import { LevelMark, FoundationsMark } from "../../common/LevelMark";
 import type { Athlete, ProfileSection, TickerEvent } from "../../../types";
 
@@ -49,6 +51,7 @@ export const HomeRecentFeed: React.FC<HomeRecentFeedProps> = ({
   onExploreLeaderboard,
 }) => {
   const [feedFilter, setFeedFilter] = useState<FeedFilter>("all");
+  const openVideo = useAppStore((s) => s.openVideo);
 
   const availableFilters = useMemo(() => {
     const present = new Set<FeedFilter>(["all"]);
@@ -135,90 +138,107 @@ export const HomeRecentFeed: React.FC<HomeRecentFeedProps> = ({
           const milestoneCfg = milestoneLevel ? getLevelConfig(milestoneLevel) : null;
           const isSpotEvent = ev.type === "spot";
           const { badge: extraBadge, isMultiSpot } = getEventExtraLabel(ev.subtitle || "");
+          const hasSafeVideo = Boolean(ev.videoUrl && isSafeHttpUrl(ev.videoUrl));
 
           return (
-            <button
+            <div
               key={ev.id}
-              type="button"
-              onMouseEnter={() => {
-                if (!isSpotEvent || !ev.spotId) prefetchAthleteDetail(ev.athleteSlug);
-              }}
-              onMouseLeave={() => {
-                if (!isSpotEvent || !ev.spotId) cancelPrefetchAthleteDetail(ev.athleteSlug);
-              }}
-              onFocus={() => {
-                if (!isSpotEvent || !ev.spotId) prefetchAthleteDetail(ev.athleteSlug);
-              }}
-              onClick={() => {
-                if (isSpotEvent && ev.spotId && onSelectSpot) {
-                  onSelectSpot(ev.spotId, { setterSlug: ev.athleteSlug, isMultiSpot });
-                } else {
-                  onSelectSlug(ev.athleteSlug, isSpotEvent ? "setters" : undefined);
-                }
-              }}
-              className="w-full min-h-[48px] px-4 sm:px-5 py-3 flex items-center justify-between gap-4 text-left hover:bg-zinc-50 dark:hover:bg-white/[0.03] transition-colors cursor-pointer"
+              className="flex items-center justify-between gap-2 px-4 sm:px-5 hover:bg-zinc-50 dark:hover:bg-white/[0.03] transition-colors"
             >
-              <div className="flex items-center gap-[0.35em] min-w-0 text-sm">
-                {ev.athleteFlag && (
-                  <span className="emoji-font text-sm leading-none shrink-0">
-                    {ev.athleteFlag.split(" ")[0]}
+              <button
+                type="button"
+                onMouseEnter={() => {
+                  if (!isSpotEvent || !ev.spotId) prefetchAthleteDetail(ev.athleteSlug);
+                }}
+                onMouseLeave={() => {
+                  if (!isSpotEvent || !ev.spotId) cancelPrefetchAthleteDetail(ev.athleteSlug);
+                }}
+                onFocus={() => {
+                  if (!isSpotEvent || !ev.spotId) prefetchAthleteDetail(ev.athleteSlug);
+                }}
+                onClick={() => {
+                  if (isSpotEvent && ev.spotId && onSelectSpot) {
+                    onSelectSpot(ev.spotId, { setterSlug: ev.athleteSlug, isMultiSpot });
+                  } else {
+                    onSelectSlug(ev.athleteSlug, isSpotEvent ? "setters" : undefined);
+                  }
+                }}
+                className="flex-1 min-w-0 min-h-[48px] py-3 flex items-center justify-between gap-3 text-left cursor-pointer"
+              >
+                <div className="flex items-center gap-[0.35em] min-w-0 text-sm">
+                  {ev.athleteFlag && (
+                    <span className="emoji-font text-sm leading-none shrink-0">
+                      {ev.athleteFlag.split(" ")[0]}
+                    </span>
+                  )}
+                  <span className="font-medium text-zinc-900 dark:text-zinc-100 max-w-[52%] sm:max-w-none truncate shrink-0">
+                    {ev.athleteName}
                   </span>
-                )}
-                <span className="font-medium text-zinc-900 dark:text-zinc-100 max-w-[52%] sm:max-w-none truncate shrink-0">
-                  {ev.athleteName}
+                  {!isSpotEvent && !milestoneCfg && trackBadge && (
+                    <LevelMark
+                      level={trackBadge.level}
+                      size="xs"
+                      title={`${trackBadge.trackLabel}: ${trackBadge.config.label} (LVL ${trackBadge.level})`}
+                    />
+                  )}
+                  <span aria-hidden="true" className="text-zinc-400 dark:text-zinc-500 shrink-0">
+                    ·
+                  </span>
+                  {milestoneCfg && milestoneLevel ? (
+                    <span
+                      className={cn(
+                        "inline-flex items-center gap-1.5 font-semibold truncate",
+                        milestoneCfg.textColor,
+                      )}
+                    >
+                      <LevelMark level={milestoneLevel} size="xs" />
+                      <span className="truncate">{ev.title}</span>
+                    </span>
+                  ) : ev.type === "foundations" ? (
+                    <span className="inline-flex items-center gap-1.5 font-semibold text-emerald-600 dark:text-emerald-400 truncate">
+                      <FoundationsMark size="xs" />
+                      <span className="truncate">{ev.title}</span>
+                    </span>
+                  ) : isSpotEvent ? (
+                    <span
+                      className={cn(
+                        "inline-flex items-center gap-1.5 font-semibold truncate",
+                        ev.track === "skill"
+                          ? "text-purple-600 dark:text-purple-400"
+                          : "text-blue-600 dark:text-blue-400",
+                      )}
+                    >
+                      <MapPin className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                      <span className="truncate">{ev.title}</span>
+                    </span>
+                  ) : (
+                    <span className="font-normal text-zinc-600 dark:text-zinc-300 truncate">
+                      {ev.title}
+                    </span>
+                  )}
+                  {extraBadge && (
+                    <span className="hidden sm:inline text-xs tabular-nums text-zinc-500 dark:text-zinc-400 shrink-0">
+                      {extraBadge}
+                    </span>
+                  )}
+                </div>
+                <span className="font-mono text-xs text-zinc-600 dark:text-zinc-400 tabular-nums shrink-0">
+                  {ev.date}
                 </span>
-                {!isSpotEvent && !milestoneCfg && trackBadge && (
-                  <LevelMark
-                    level={trackBadge.level}
-                    size="xs"
-                    title={`${trackBadge.trackLabel}: ${trackBadge.config.label} (LVL ${trackBadge.level})`}
-                  />
-                )}
-                <span aria-hidden="true" className="text-zinc-400 dark:text-zinc-500 shrink-0">
-                  ·
-                </span>
-                {milestoneCfg && milestoneLevel ? (
-                  <span
-                    className={cn(
-                      "inline-flex items-center gap-1.5 font-semibold truncate",
-                      milestoneCfg.textColor,
-                    )}
-                  >
-                    <LevelMark level={milestoneLevel} size="xs" />
-                    <span className="truncate">{ev.title}</span>
-                  </span>
-                ) : ev.type === "foundations" ? (
-                  <span className="inline-flex items-center gap-1.5 font-semibold text-emerald-600 dark:text-emerald-400 truncate">
-                    <FoundationsMark size="xs" />
-                    <span className="truncate">{ev.title}</span>
-                  </span>
-                ) : isSpotEvent ? (
-                  <span
-                    className={cn(
-                      "inline-flex items-center gap-1.5 font-semibold truncate",
-                      ev.track === "skill"
-                        ? "text-purple-600 dark:text-purple-400"
-                        : "text-blue-600 dark:text-blue-400",
-                    )}
-                  >
-                    <MapPin className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                    <span className="truncate">{ev.title}</span>
-                  </span>
-                ) : (
-                  <span className="font-normal text-zinc-600 dark:text-zinc-300 truncate">
-                    {ev.title}
-                  </span>
-                )}
-                {extraBadge && (
-                  <span className="hidden sm:inline text-xs tabular-nums text-zinc-500 dark:text-zinc-400 shrink-0">
-                    {extraBadge}
-                  </span>
-                )}
-              </div>
-              <span className="font-mono text-xs text-zinc-600 dark:text-zinc-400 tabular-nums shrink-0">
-                {ev.date}
-              </span>
-            </button>
+              </button>
+
+              {hasSafeVideo && ev.videoUrl && (
+                <button
+                  type="button"
+                  onClick={() => openVideo(ev.videoUrl!, `${ev.athleteName} — ${ev.title}`)}
+                  title="Watch verified video proof"
+                  aria-label={`Watch verified video proof for ${ev.athleteName} — ${ev.title}`}
+                  className="min-w-[44px] min-h-[44px] -mr-2 rounded-xl inline-flex items-center justify-center text-zinc-500 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors shrink-0 cursor-pointer"
+                >
+                  <Play className="w-3.5 h-3.5 fill-current" aria-hidden="true" />
+                </button>
+              )}
+            </div>
           );
         })}
       </div>

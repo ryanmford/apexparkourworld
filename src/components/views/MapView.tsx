@@ -30,6 +30,7 @@ import {
   BASEMAP_STORAGE_KEY,
   HAS_VALID_MAPBOX_TOKEN,
   buildSelectedGeoJson,
+  buildSessionRouteGeoJson,
   buildSpotsGeoJson,
   buildUserAccuracyGeoJson,
   countSpotsInViewport,
@@ -75,6 +76,7 @@ export const MapView: React.FC<MapViewProps> = ({
   const setIsMapInspectorOpen = useAppStore((s) => s.setIsMapInspectorOpen);
   const mapResetTrigger = useAppStore((s) => s.mapResetTrigger);
   const sessionQueueIds = useSessionQueueStore((s) => s.spotIds);
+  const setSessionQueueSpotIds = useSessionQueueStore((s) => s.setSpotIds);
   const isSessionQueueOpen = useSessionQueueStore((s) => s.isOpen);
   const setIsSessionQueueOpen = useSessionQueueStore((s) => s.setIsOpen);
   const isOnline = useOnlineStatus();
@@ -137,6 +139,8 @@ export const MapView: React.FC<MapViewProps> = ({
   const clearedParam = searchParams.get("cleared");
   const sortParam = searchParams.get("sort");
   const viewParam = searchParams.get("view");
+  const sessionParam = searchParams.get("session")?.trim() || "";
+  const queueParam = searchParams.get("queue")?.trim() || "";
 
   const trackFilter: TrackFilter =
     trackParam === "speed" || trackParam === "skill" ? trackParam : "all";
@@ -371,6 +375,85 @@ export const MapView: React.FC<MapViewProps> = ({
     }
     return list;
   }, [sessionQueueIds, spotById]);
+
+  const pendingSessionFitRef = useRef<SpotRecord[] | null>(null);
+
+  // Hydrate shared session queues from /map?session=slug1,slug2,... and /map?queue=open
+  useEffect(() => {
+    if (!isActive) return;
+
+    if (sessionParam) {
+      if (spots.length === 0) return;
+      const tokens = sessionParam
+        .split(",")
+        .map((raw) => {
+          try {
+            return decodeURIComponent(raw).trim();
+          } catch {
+            return raw.trim();
+          }
+        })
+        .filter(Boolean);
+
+      const resolvedSpots: SpotRecord[] = [];
+      const seenIds = new Set<string>();
+      for (const token of tokens) {
+        const matched = resolveSpotLookup(token, spots, spotById);
+        if (matched && !seenIds.has(matched.id)) {
+          seenIds.add(matched.id);
+          resolvedSpots.push(matched);
+        }
+      }
+
+      if (resolvedSpots.length > 0) {
+        setSessionQueueSpotIds(resolvedSpots.map((s) => s.id));
+        setStackedSpots([]);
+        setPreviousStackedSpots([]);
+        setIsSessionQueueOpen(true);
+        if (mapReady) {
+          mapCanvasRef.current?.fitToSpots(resolvedSpots);
+        } else {
+          pendingSessionFitRef.current = resolvedSpots;
+        }
+      }
+      updateUrlParam("session", null);
+      return;
+    }
+
+    if (queueParam === "open") {
+      setStackedSpots([]);
+      setPreviousStackedSpots([]);
+      if (queuedSpots.length > 0) {
+        setIsSessionQueueOpen(true);
+        if (mapReady) {
+          mapCanvasRef.current?.fitToSpots(queuedSpots);
+        } else {
+          pendingSessionFitRef.current = queuedSpots;
+        }
+      }
+      updateUrlParam("queue", null);
+    }
+  }, [
+    isActive,
+    mapReady,
+    queueParam,
+    queuedSpots,
+    sessionParam,
+    setIsSessionQueueOpen,
+    setSessionQueueSpotIds,
+    spotById,
+    spots,
+    updateUrlParam,
+  ]);
+
+  useEffect(() => {
+    if (!mapReady || !pendingSessionFitRef.current) return;
+    const targets = pendingSessionFitRef.current;
+    pendingSessionFitRef.current = null;
+    if (targets.length > 0) {
+      mapCanvasRef.current?.fitToSpots(targets);
+    }
+  }, [mapReady]);
 
   // Clean up ?cleared= if user explicitly unpins their athlete
   useEffect(() => {
@@ -870,6 +953,11 @@ export const MapView: React.FC<MapViewProps> = ({
     [userCoords, userLocation?.accuracy],
   );
 
+  const sessionRouteGeoJson = useMemo(
+    () => buildSessionRouteGeoJson(queuedSpots, userCoords),
+    [queuedSpots, userCoords],
+  );
+
   const handleClearNearMe = useCallback(() => {
     stopTracking();
     setFollowMode("off");
@@ -1115,6 +1203,7 @@ export const MapView: React.FC<MapViewProps> = ({
         spotsGeoJson={spotsGeoJson}
         selectedGeoJson={selectedGeoJson}
         userAccuracyGeoJson={userAccuracyGeoJson}
+        sessionRouteGeoJson={sessionRouteGeoJson}
         filteredSpots={filteredSpots}
         filteredSpotById={filteredSpotById}
         spotById={spotById}

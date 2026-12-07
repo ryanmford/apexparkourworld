@@ -1,4 +1,12 @@
-export type PreloadableRouteKey = "home" | "map" | "rankings" | "hof" | "submit" | "onboarding";
+export type PreloadableRouteKey =
+  | "home"
+  | "map"
+  | "rankings"
+  | "hof"
+  | "passport"
+  | "submit"
+  | "onboarding"
+  | "foundations";
 
 const preloaded = new Set<PreloadableRouteKey>();
 let mapboxPreconnected = false;
@@ -45,11 +53,17 @@ export function preloadRouteChunk(key: PreloadableRouteKey): void {
     case "hof":
       promise = import("../components/views/HOFView");
       break;
+    case "passport":
+      promise = import("../components/inspector/PlayerPassport");
+      break;
     case "submit":
       promise = import("../components/common/APWSubmitModal");
       break;
     case "onboarding":
       promise = import("../components/common/APWOnboarding");
+      break;
+    case "foundations":
+      promise = import("../components/common/APWFoundationsModal");
       break;
   }
 
@@ -59,17 +73,21 @@ export function preloadRouteChunk(key: PreloadableRouteKey): void {
   });
 }
 
-/**
- * Resolves the active lazy route chunk key from `window.location.pathname` so `main.tsx`
- * can fire the dynamic chunk import in parallel with React tree mount rather than waterfalling.
- */
-export function resolveInitialRouteKey(pathname: string, basename = "/"): PreloadableRouteKey {
+function stripBasename(pathname: string, basename = "/"): string {
   const cleanBase = basename.replace(/\/+$/, "");
   let rel = pathname || "/";
   if (cleanBase && cleanBase !== "/" && rel.startsWith(cleanBase)) {
     rel = rel.slice(cleanBase.length) || "/";
   }
-  const normalized = rel.toLowerCase();
+  return rel;
+}
+
+/**
+ * Resolves the active lazy route chunk key from `window.location.pathname` so `main.tsx`
+ * can fire the dynamic chunk import in parallel with React tree mount rather than waterfalling.
+ */
+export function resolveInitialRouteKey(pathname: string, basename = "/"): PreloadableRouteKey {
+  const normalized = stripBasename(pathname, basename).toLowerCase();
   if (normalized === "/map" || normalized.startsWith("/map/")) return "map";
   if (
     normalized === "/players" ||
@@ -84,4 +102,36 @@ export function resolveInitialRouteKey(pathname: string, basename = "/"): Preloa
   if (normalized === "/hof" || normalized.startsWith("/hof/")) return "hof";
   return "home";
 }
+
+/**
+ * Extracts the athlete/setter/coach slug from a cold profile deep link (`/players/:slug`,
+ * `/setters/:slug`, or `/coaches/:slug`) so `main.tsx` can warm `PlayerPassport` and
+ * the athlete's detail JSON before React mounts.
+ */
+export function resolveInitialProfileSlug(pathname: string, basename = "/"): string | null {
+  const rel = stripBasename(pathname, basename);
+  const match = rel.match(/^\/(?:players|setters|coaches)\/([^/?#]+)/i);
+  if (!match || !match[1]) return null;
+  try {
+    const decoded = decodeURIComponent(match[1]).trim();
+    return decoded && decoded.length <= 160 ? decoded : null;
+  } catch {
+    const raw = match[1].trim();
+    return raw && raw.length <= 160 ? raw : null;
+  }
+}
+
+/**
+ * Preloads the initial route chunk (plus `PlayerPassport` on profile deep links) and
+ * returns any detected profile slug for parallel detail priming.
+ */
+export function preloadInitialRouteAssets(pathname: string, basename = "/"): string | null {
+  preloadRouteChunk(resolveInitialRouteKey(pathname, basename));
+  const profileSlug = resolveInitialProfileSlug(pathname, basename);
+  if (profileSlug) {
+    preloadRouteChunk("passport");
+  }
+  return profileSlug;
+}
+
 

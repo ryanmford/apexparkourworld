@@ -1,8 +1,22 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useSearchParams } from "react-router-dom";
-import { ArrowLeftRight, ArrowRight, Check, Link2, Map as MapIcon, Pin, X } from "lucide-react";
+import {
+  ArrowLeftRight,
+  ArrowRight,
+  Check,
+  Link2,
+  ListChecks,
+  ListPlus,
+  Map as MapIcon,
+  Pin,
+  X,
+} from "lucide-react";
 import { useDataStore } from "../../store/useDataStore";
 import { useAppStore } from "../../store/useAppStore";
+import {
+  MAX_SESSION_QUEUE_SPOTS,
+  useSessionQueueStore,
+} from "../../store/useSessionQueueStore";
 import { fetchAthleteDetail } from "../../hooks/useAPWData";
 import {
   FOUNDATIONS_REQUIRED_CLIPS,
@@ -39,6 +53,7 @@ interface APWCompareDrawerProps {
     query?: string;
     track?: "speed" | "skill";
     cleared?: "cleared" | "uncleared";
+    openQueue?: boolean;
   }) => void;
 }
 
@@ -59,6 +74,9 @@ export const APWCompareDrawer: React.FC<APWCompareDrawerProps> = ({
   const setOpponentSlug = useAppStore((s) => s.setCompareOpponentSlug);
   const pinnedAthleteSlug = useAppStore((s) => s.pinnedAthleteSlug);
   const openSubmitModal = useAppStore((s) => s.openSubmitModal);
+  const queuedSpotIds = useSessionQueueStore((s) => s.spotIds);
+  const toggleQueueSpot = useSessionQueueStore((s) => s.toggleSpot);
+  const addQueueSpot = useSessionQueueStore((s) => s.addSpot);
   const location = useLocation();
   const [, setSearchParams] = useSearchParams();
   const [query, setQuery] = useState("");
@@ -171,6 +189,7 @@ export const APWCompareDrawer: React.FC<APWCompareDrawerProps> = ({
     resolvedPinned && resolvedPinned.slug !== athlete.slug ? resolvedPinned : null;
 
   const candidates = useMemo<Array<{ athlete: Athlete; sharedCount: number }>>(() => {
+    if (!isOpen) return [];
     const norm = normalizeForSearch(query);
     const pool = allAthletes.filter((a) => a.slug !== athlete.slug);
     const selfIdSet = new Set<number>(
@@ -276,26 +295,33 @@ export const APWCompareDrawer: React.FC<APWCompareDrawerProps> = ({
       })
       .slice(0, 8)
       .map((cand) => ({ athlete: cand, sharedCount: countShared(cand) }));
-  }, [allAthletes, athlete, isCoachContext, isSetterContext, query]);
+  }, [allAthletes, athlete, isCoachContext, isOpen, isSetterContext, query]);
 
   const passSummary = useMemo(
-    () => (opponent ? buildPassTargetSummary(athlete, opponent, { isSetterContext }) : []),
-    [athlete, isSetterContext, opponent],
+    () => (isOpen && opponent ? buildPassTargetSummary(athlete, opponent, { isSetterContext }) : []),
+    [athlete, isOpen, isSetterContext, opponent],
   );
 
   const courseMatrix = useMemo(
-    () => (opponent && !isSetterContext ? buildHeadToHeadCourseMatrix(athlete, opponent) : null),
-    [athlete, isSetterContext, opponent],
+    () =>
+      isOpen && opponent && !isSetterContext
+        ? buildHeadToHeadCourseMatrix(athlete, opponent)
+        : null,
+    [athlete, isOpen, isSetterContext, opponent],
   );
 
   const setterMatrix = useMemo(
-    () => (opponent && isSetterContext ? buildHeadToHeadSetterMatrix(athlete, opponent) : null),
-    [athlete, isSetterContext, opponent],
+    () =>
+      isOpen && opponent && isSetterContext
+        ? buildHeadToHeadSetterMatrix(athlete, opponent)
+        : null,
+    [athlete, isOpen, isSetterContext, opponent],
   );
 
   const spotLookup = useMemo(() => {
     const byId = new Map<string, SpotRecord>();
     const byTrackAndName = new Map<string, SpotRecord>();
+    if (!isOpen) return { byId, byTrackAndName };
     for (const spot of spots) {
       byId.set(spot.id, spot);
       const key = `${spot.track}:${normalizeSpotKey(spot.name)}`;
@@ -304,7 +330,7 @@ export const APWCompareDrawer: React.FC<APWCompareDrawerProps> = ({
       }
     }
     return { byId, byTrackAndName };
-  }, [spots]);
+  }, [isOpen, spots]);
 
   if (!isOpen) return null;
 
@@ -883,13 +909,67 @@ export const APWCompareDrawer: React.FC<APWCompareDrawerProps> = ({
                   </div>
                 </div>
 
-                {matrixTab === "onlyB" && visibleItems.length > 0 && onViewOnMap && (
-                  <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                    {isSetterContext
-                      ? `Spots ${firstNameB} has set that ${firstNameA} hasn't yet — select any mapped spot to inspect it on the map.`
-                      : `Next reps to unlock: courses ${firstNameB} has cleared that ${firstNameA} hasn't yet. Select any mapped course to open it on the map.`}
-                  </p>
-                )}
+                {matrixTab === "onlyB" && visibleItems.length > 0 && onViewOnMap && (() => {
+                  const mappedOnlyBSpots: SpotRecord[] = [];
+                  const seenIds = new Set<string>();
+                  for (const item of activeList) {
+                    const title = "course" in item ? item.course : item.name;
+                    const resolved =
+                      "spotId" in item && typeof item.spotId === "string"
+                        ? spotLookup.byId.get(item.spotId) ||
+                          spotLookup.byTrackAndName.get(`${item.track}:${normalizeSpotKey(title)}`)
+                        : item.track === "speed" || item.track === "skill"
+                          ? spotLookup.byTrackAndName.get(`${item.track}:${normalizeSpotKey(title)}`)
+                          : undefined;
+                    if (resolved && !seenIds.has(resolved.id)) {
+                      seenIds.add(resolved.id);
+                      mappedOnlyBSpots.push(resolved);
+                    }
+                  }
+                  const unqueuedMapped = mappedOnlyBSpots.filter(
+                    (s) => !queuedSpotIds.includes(s.id),
+                  );
+                  const anyQueuedFromBucket = mappedOnlyBSpots.some((s) =>
+                    queuedSpotIds.includes(s.id),
+                  );
+
+                  return (
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                        {isSetterContext
+                          ? `Spots ${firstNameB} has set that ${firstNameA} hasn't yet.`
+                          : `Next reps to unlock: courses ${firstNameB} has cleared that ${firstNameA} hasn't yet.`}
+                      </p>
+                      <div className="flex items-center gap-1.5">
+                        {unqueuedMapped.length >= 2 &&
+                          queuedSpotIds.length < MAX_SESSION_QUEUE_SPOTS && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                for (const s of unqueuedMapped) {
+                                  addQueueSpot(s.id);
+                                }
+                              }}
+                              className="inline-flex items-center gap-1 min-h-[36px] px-2.5 rounded-lg border border-zinc-200 dark:border-white/12 bg-zinc-50 dark:bg-zinc-900 hover:bg-zinc-100 dark:hover:bg-white/10 text-[11px] font-semibold text-zinc-800 dark:text-zinc-200 transition-colors cursor-pointer"
+                            >
+                              <ListPlus className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                              <span>Queue mapped ({unqueuedMapped.length})</span>
+                            </button>
+                          )}
+                        {anyQueuedFromBucket && (
+                          <button
+                            type="button"
+                            onClick={() => onViewOnMap({ openQueue: true })}
+                            className="inline-flex items-center gap-1 min-h-[36px] px-2.5 rounded-lg border border-emerald-500/35 bg-emerald-500/10 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/15 transition-colors cursor-pointer"
+                          >
+                            <ListChecks className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                            <span>Open session ({queuedSpotIds.length})</span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })()}
 
                 {isHydrating && totalItems === 0 ? (
                   <div className="space-y-2 animate-pulse">
@@ -949,10 +1029,13 @@ export const APWCompareDrawer: React.FC<APWCompareDrawerProps> = ({
                       };
 
                       if (matchedSpot && onViewOnMap) {
+                        const isSpotQueued = queuedSpotIds.includes(matchedSpot.id);
+                        const queueLimitReached =
+                          !isSpotQueued && queuedSpotIds.length >= MAX_SESSION_QUEUE_SPOTS;
                         return (
                           <div
                             key={item.key}
-                            className="w-full min-h-[44px] flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl border border-zinc-200/70 dark:border-white/[0.06] bg-white/80 dark:bg-[#09090b]/70 hover:border-zinc-400 dark:hover:border-white/25 hover:bg-white dark:hover:bg-zinc-900 text-xs transition-colors"
+                            className="w-full min-h-[44px] flex items-center justify-between gap-1.5 px-3 py-1.5 rounded-xl border border-zinc-200/70 dark:border-white/[0.06] bg-white/80 dark:bg-[#09090b]/70 hover:border-zinc-400 dark:hover:border-white/25 hover:bg-white dark:hover:bg-zinc-900 text-xs transition-colors"
                           >
                             <button
                               type="button"
@@ -983,6 +1066,38 @@ export const APWCompareDrawer: React.FC<APWCompareDrawerProps> = ({
                                 </span>
                               </span>
                             </button>
+                            {matrixTab === "onlyB" && (
+                              <button
+                                type="button"
+                                disabled={queueLimitReached}
+                                onClick={() => toggleQueueSpot(matchedSpot.id)}
+                                aria-pressed={isSpotQueued}
+                                title={
+                                  queueLimitReached
+                                    ? `Session queue limit (${MAX_SESSION_QUEUE_SPOTS}) reached`
+                                    : isSpotQueued
+                                      ? "Remove from session queue"
+                                      : "Add to map session queue"
+                                }
+                                className={cn(
+                                  "min-h-[44px] sm:min-h-[36px] px-2 rounded-lg border text-[11px] font-semibold inline-flex items-center gap-1 shrink-0 transition-colors",
+                                  queueLimitReached
+                                    ? "border-zinc-200 dark:border-white/10 text-zinc-400 dark:text-zinc-600 cursor-not-allowed"
+                                    : isSpotQueued
+                                      ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 cursor-pointer"
+                                      : "border-zinc-200 dark:border-white/12 bg-zinc-50 dark:bg-zinc-900 hover:bg-zinc-100 dark:hover:bg-white/10 text-zinc-700 dark:text-zinc-200 cursor-pointer",
+                                )}
+                              >
+                                {isSpotQueued ? (
+                                  <ListChecks className="w-3.5 h-3.5" aria-hidden="true" />
+                                ) : (
+                                  <ListPlus className="w-3.5 h-3.5" aria-hidden="true" />
+                                )}
+                                <span className="hidden sm:inline">
+                                  {isSpotQueued ? "Queued" : "Queue"}
+                                </span>
+                              </button>
+                            )}
                             {canVerifyUnlock && (
                               <button
                                 type="button"

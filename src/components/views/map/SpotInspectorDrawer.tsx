@@ -22,6 +22,7 @@ import {
   buildSisterSpotUrl,
   cn,
   copyTextWithFallback,
+  doesRunMatchSpot,
   getNextLevelTarget,
   hasAthleteClearedSpot,
   isSafeHttpUrl,
@@ -128,24 +129,69 @@ export const SpotInspectorDrawer: React.FC<SpotInspectorDrawerProps> = ({
     };
   }, []);
 
-  // Compute players who cleared this spot from the live directory (reading hydrated records from bySlug)
+  // Resolve players who cleared this spot using O(1) precomputed spot.clearers (with fallback for legacy cached snapshots)
   const clearers = useMemo(() => {
-    const matched: Athlete[] = [];
+    interface ResolvedClearer {
+      athlete: Athlete;
+      date?: string;
+      videoUrl?: string;
+      hasSafeVideo: boolean;
+    }
 
+    const findHydratedVideo = (athlete: Athlete): string | undefined => {
+      if (!athlete.runs || athlete.runs.length === 0) return undefined;
+      for (const run of athlete.runs) {
+        if (!run.videoUrl || !isSafeHttpUrl(run.videoUrl)) continue;
+        if (doesRunMatchSpot(run, spot, collidingSpotKeys)) {
+          return run.videoUrl;
+        }
+      }
+      return undefined;
+    };
+
+    if (Array.isArray(spot.clearers) && spot.clearers.length > 0) {
+      const resolved: ResolvedClearer[] = [];
+      const seen = new Set<string>();
+      for (const entry of spot.clearers) {
+        if (!entry.slug || seen.has(entry.slug)) continue;
+        const athlete = resolveAthleteLookup(entry.slug, allAthletes, bySlug);
+        if (!athlete) continue;
+        seen.add(athlete.slug);
+        const videoUrl = entry.videoUrl || findHydratedVideo(athlete);
+        resolved.push({
+          athlete,
+          date: entry.date,
+          videoUrl,
+          hasSafeVideo: Boolean(videoUrl && isSafeHttpUrl(videoUrl)),
+        });
+      }
+      if (resolved.length > 0) {
+        return resolved;
+      }
+    }
+
+    const matched: ResolvedClearer[] = [];
     for (const baseAthlete of allAthletes) {
       const athlete = bySlug[baseAthlete.slug] || baseAthlete;
       if (athlete.totalRuns <= 0) continue;
       if (hasAthleteClearedSpot(athlete, spot, collidingSpotKeys)) {
-        matched.push(athlete);
+        const videoUrl = findHydratedVideo(athlete);
+        matched.push({
+          athlete,
+          videoUrl,
+          hasSafeVideo: Boolean(videoUrl && isSafeHttpUrl(videoUrl)),
+        });
       }
     }
 
     matched.sort((a, b) => {
-      const aLevel = spot.track === "speed" ? a.speedRuns : a.skillRuns;
-      const bLevel = spot.track === "speed" ? b.speedRuns : b.skillRuns;
+      const aLevel = spot.track === "speed" ? a.athlete.speedRuns : a.athlete.skillRuns;
+      const bLevel = spot.track === "speed" ? b.athlete.speedRuns : b.athlete.skillRuns;
       if (bLevel !== aLevel) return bLevel - aLevel;
-      if (b.totalRuns !== a.totalRuns) return b.totalRuns - a.totalRuns;
-      return a.name.localeCompare(b.name);
+      if (b.athlete.totalRuns !== a.athlete.totalRuns) {
+        return b.athlete.totalRuns - a.athlete.totalRuns;
+      }
+      return a.athlete.name.localeCompare(b.athlete.name);
     });
 
     return matched;
@@ -493,9 +539,51 @@ export const SpotInspectorDrawer: React.FC<SpotInspectorDrawerProps> = ({
             {showClearers && (
               <div className="space-y-2 pt-1">
                 <div className="flex flex-wrap gap-1.5">
-                  {visibleClearers.map((player) => {
+                  {visibleClearers.map((entry) => {
+                    const player = entry.athlete;
                     const trackLevel =
                       spot.track === "speed" ? player.speedRuns : player.skillRuns;
+                    if (entry.hasSafeVideo && entry.videoUrl) {
+                      return (
+                        <div
+                          key={player.slug}
+                          className="inline-flex items-center rounded-xl border border-zinc-200 dark:border-white/12 bg-zinc-50 dark:bg-zinc-900 hover:border-zinc-400 dark:hover:border-white/30 transition-colors overflow-hidden"
+                        >
+                          <button
+                            type="button"
+                            onMouseEnter={() => prefetchAthleteDetail(player.slug)}
+                            onMouseLeave={() => cancelPrefetchAthleteDetail(player.slug)}
+                            onFocus={() => prefetchAthleteDetail(player.slug)}
+                            onClick={() => onSelectAthlete(player, "players")}
+                            className="inline-flex items-center gap-1.5 min-h-[44px] px-3 text-xs text-zinc-900 dark:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-white/[0.06] transition-colors cursor-pointer"
+                          >
+                            {player.flag && (
+                              <span className="emoji-font leading-none">
+                                {player.flag.split(" ")[0]}
+                              </span>
+                            )}
+                            <span className="font-medium truncate max-w-[132px]">
+                              {player.name}
+                            </span>
+                            {trackLevel > 0 && <LevelMark level={trackLevel} size="xs" />}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onOpenVideo(
+                                entry.videoUrl!,
+                                `${player.name} — ${spot.name}${entry.date && entry.date !== "?" ? ` (${entry.date})` : ""}`,
+                              )
+                            }
+                            title={`Watch ${player.name}'s verified clear`}
+                            aria-label={`Watch ${player.name}'s verified clear on ${spot.name}`}
+                            className="inline-flex items-center justify-center min-w-[40px] min-h-[44px] px-2.5 border-l border-zinc-200 dark:border-white/10 text-zinc-600 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-200/70 dark:hover:bg-white/10 transition-colors cursor-pointer"
+                          >
+                            <Play className="w-3 h-3 fill-current" aria-hidden="true" />
+                          </button>
+                        </div>
+                      );
+                    }
                     return (
                       <button
                         key={player.slug}

@@ -1,8 +1,14 @@
 import { create } from "zustand";
-import { derivePlayerAndCoachLists, hydrateSnapshot, normalizeLegacyAthlete } from "../lib/apw-utils";
+import {
+  cleanFoundationsAssignmentTitle,
+  derivePlayerAndCoachLists,
+  hydrateSnapshot,
+  normalizeLegacyAthlete,
+} from "../lib/apw-utils";
 import type {
   Athlete,
   ComputedAPWState,
+  FoundationsCatalogItem,
   KpiStats,
   SerializedAPWSnapshot,
   SetterCourseMeta,
@@ -17,6 +23,7 @@ export interface APWDataStoreState {
   allAthletes: Athlete[];
   spots: SpotRecord[];
   unmappedCourses?: SetterCourseMeta[];
+  foundationsCatalog: FoundationsCatalogItem[];
   bySlug: Record<string, Athlete>;
   courseIndex: string[];
   courseLabels: string[];
@@ -80,6 +87,7 @@ export const useDataStore = create<APWDataStoreState>((set) => ({
   allAthletes: [],
   spots: [],
   unmappedCourses: undefined,
+  foundationsCatalog: [],
   bySlug: {},
   courseIndex: [],
   courseLabels: [],
@@ -155,6 +163,11 @@ export const useDataStore = create<APWDataStoreState>((set) => ({
 
       const { players, setters, coaches } = derivePlayerAndCoachLists(mergedAll);
 
+      const nextFoundationsCatalog =
+        computed.foundationsCatalog && computed.foundationsCatalog.length > 0
+          ? computed.foundationsCatalog
+          : prev.foundationsCatalog;
+
       return {
         players,
         setters,
@@ -162,6 +175,7 @@ export const useDataStore = create<APWDataStoreState>((set) => ({
         allAthletes: mergedAll,
         spots: nextSpots,
         unmappedCourses: nextUnmapped,
+        foundationsCatalog: nextFoundationsCatalog,
         bySlug,
         courseIndex: computed.courseIndex ?? prev.courseIndex,
         courseLabels: computed.courseLabels ?? prev.courseLabels,
@@ -207,9 +221,32 @@ export const useDataStore = create<APWDataStoreState>((set) => ({
           (enriched.foundations?.completedCount || 0) &&
         Boolean(prevExisting.foundations?.earned) === Boolean(enriched.foundations?.earned);
 
+      let nextCatalog = prev.foundationsCatalog;
+      if (
+        nextCatalog.length === 0 &&
+        enriched.foundations?.assignments &&
+        enriched.foundations.assignments.length > 0
+      ) {
+        nextCatalog = enriched.foundations.assignments.map((a) => ({
+          number: a.number,
+          title: cleanFoundationsAssignmentTitle(a.title, a.number),
+          completedCount: a.completed ? 1 : 0,
+          proofCount: a.videoUrl ? 1 : 0,
+          ...(a.completed && a.videoUrl
+            ? {
+                sampleVideoUrl: a.videoUrl,
+                sampleAthleteSlug: enriched.slug,
+                sampleAthleteName: enriched.name,
+                sampleAthleteFlag: enriched.flag,
+              }
+            : {}),
+        }));
+      }
+
       if (scalarsUnchanged) {
         return {
           bySlug,
+          foundationsCatalog: nextCatalog,
           detailLoadingSlugs: nextLoading,
           detailErrors: nextErrors,
         };
@@ -225,6 +262,7 @@ export const useDataStore = create<APWDataStoreState>((set) => ({
         setters,
         coaches,
         bySlug,
+        foundationsCatalog: nextCatalog,
         allAthletes: nextAll,
         detailLoadingSlugs: nextLoading,
         detailErrors: nextErrors,

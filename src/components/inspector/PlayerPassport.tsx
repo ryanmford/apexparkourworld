@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import React, { Suspense, lazy, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useLocation, useSearchParams } from "react-router-dom";
 import {
   cn,
@@ -8,8 +8,11 @@ import {
 } from "../../lib/apw-utils";
 import { useAppStore } from "../../store/useAppStore";
 import { useDataStore } from "../../store/useDataStore";
-import { APWCompareDrawer } from "./APWCompareDrawer";
 import { CompactPromoFooter } from "../common/CompactPromoFooter";
+
+const APWCompareDrawer = lazy(() =>
+  import("./APWCompareDrawer").then((m) => ({ default: m.APWCompareDrawer })),
+);
 import { PassportHeader } from "./passport/PassportHeader";
 import { PassportOverviewTab } from "./passport/PassportOverviewTab";
 import { PassportMilestonesTab } from "./passport/PassportMilestonesTab";
@@ -45,6 +48,7 @@ interface PlayerPassportProps {
     query?: string;
     track?: "speed" | "skill";
     cleared?: "cleared" | "uncleared";
+    openQueue?: boolean;
   }) => void;
   onSelectAthlete: (athlete: Athlete, preferredSection?: ProfileSection) => void;
   onSwapComparison?: (nextPrimary: Athlete, nextOpponentSlug: string) => void;
@@ -62,6 +66,7 @@ export const PlayerPassport: React.FC<PlayerPassportProps> = ({
 }) => {
   const openVideo = useAppStore((s) => s.openVideo);
   const pinnedAthleteSlug = useAppStore((s) => s.pinnedAthleteSlug);
+  const isCompareOpen = useAppStore((s) => s.isCompareOpen);
   const setIsCompareOpen = useAppStore((s) => s.setIsCompareOpen);
   const setCompareOpponentSlug = useAppStore((s) => s.setCompareOpponentSlug);
 
@@ -347,24 +352,28 @@ export const PlayerPassport: React.FC<PlayerPassportProps> = ({
         onViewOnMap={onViewOnMap}
       />
 
-      {/* Optional Compare Drawer */}
-      <APWCompareDrawer
-        athlete={athlete}
-        section={section}
-        onViewOnMap={onViewOnMap}
-        onSwapComparison={onSwapComparison}
-        onSelectOpponentProfile={(opp) => {
-          setIsCompareOpen(false);
-          onSelectAthlete(
-            opp,
-            section === "coaches" && opp.coaching
-              ? "coaches"
-              : section === "setters" && opp.setterStats
-                ? "setters"
-                : undefined,
-          );
-        }}
-      />
+      {/* Optional Lazy Compare Drawer */}
+      {(isCompareOpen || Boolean(urlCompareSlug)) && (
+        <Suspense fallback={null}>
+          <APWCompareDrawer
+            athlete={athlete}
+            section={section}
+            onViewOnMap={onViewOnMap}
+            onSwapComparison={onSwapComparison}
+            onSelectOpponentProfile={(opp) => {
+              setIsCompareOpen(false);
+              onSelectAthlete(
+                opp,
+                section === "coaches" && opp.coaching
+                  ? "coaches"
+                  : section === "setters" && opp.setterStats
+                    ? "setters"
+                    : undefined,
+              );
+            }}
+          />
+        </Suspense>
+      )}
 
       {/* WAI-ARIA Tabs */}
       {availableTabs.length > 1 && (

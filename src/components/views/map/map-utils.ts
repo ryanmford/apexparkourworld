@@ -50,6 +50,11 @@ export const SELECTED_HALO_LAYER_ID = "apw-selected-halo";
 export const SELECTED_DOT_LAYER_ID = "apw-selected-dot";
 export const USER_ACCURACY_FILL_LAYER_ID = "apw-user-accuracy-fill";
 export const USER_ACCURACY_STROKE_LAYER_ID = "apw-user-accuracy-stroke";
+export const SESSION_ROUTE_SOURCE_ID = "apw-session-route";
+export const SESSION_ROUTE_CASING_LAYER_ID = "apw-session-route-casing";
+export const SESSION_ROUTE_LINE_LAYER_ID = "apw-session-route-line";
+export const SESSION_STOP_CIRCLE_LAYER_ID = "apw-session-stop-circle";
+export const SESSION_STOP_LABEL_LAYER_ID = "apw-session-stop-label";
 
 export const CLUSTER_MAX_ZOOM = 12;
 export const CLUSTER_CLICK_MAX_ZOOM = 16.5;
@@ -164,6 +169,16 @@ export type SpotFeatureCollection = GeoJSON.FeatureCollection<
 export type UserAccuracyGeoJson = GeoJSON.FeatureCollection<
   GeoJSON.Polygon,
   Record<string, never>
+>;
+
+export type SessionRouteFeatureCollection = GeoJSON.FeatureCollection<
+  GeoJSON.LineString | GeoJSON.Point,
+  {
+    kind: "route" | "stop";
+    order?: number;
+    spotId?: string;
+    track?: "speed" | "skill";
+  }
 >;
 
 export interface BuildSpotsGeoJsonOptions {
@@ -315,6 +330,80 @@ export const buildSpotShareUrl = (spot: SpotRecord, basePathOverride?: string): 
       : "/");
   const normalizedBase = rawBase === "/" ? "" : `/${rawBase.replace(/^\/+|\/+$/g, "")}`;
   const path = `${normalizedBase}/map/${encodeURIComponent(spot.slug)}`;
+  if (typeof window !== "undefined" && window.location?.origin) {
+    return `${window.location.origin}${path}`;
+  }
+  return `https://apexparkourworld.com${path}`;
+};
+
+export const buildSessionRouteGeoJson = (
+  queuedSpots: ReadonlyArray<SpotRecord>,
+  userCoords?: GeoCoords | null,
+): SessionRouteFeatureCollection => {
+  if (queuedSpots.length === 0) {
+    return { type: "FeatureCollection", features: [] };
+  }
+
+  const features: SessionRouteFeatureCollection["features"] = [];
+  const lineCoords: Array<[number, number]> = [];
+  if (
+    userCoords &&
+    Number.isFinite(userCoords.lat) &&
+    Number.isFinite(userCoords.lng)
+  ) {
+    lineCoords.push([userCoords.lng, userCoords.lat]);
+  }
+  for (const spot of queuedSpots) {
+    if (!Number.isFinite(spot.lat) || !Number.isFinite(spot.lng)) continue;
+    lineCoords.push([spot.lng, spot.lat]);
+  }
+
+  if (lineCoords.length >= 2) {
+    features.push({
+      type: "Feature",
+      properties: { kind: "route" },
+      geometry: {
+        type: "LineString",
+        coordinates: lineCoords,
+      },
+    });
+  }
+
+  queuedSpots.forEach((spot, idx) => {
+    if (!Number.isFinite(spot.lat) || !Number.isFinite(spot.lng)) return;
+    features.push({
+      type: "Feature",
+      properties: {
+        kind: "stop",
+        order: idx + 1,
+        spotId: spot.id,
+        track: spot.track,
+      },
+      geometry: {
+        type: "Point",
+        coordinates: [spot.lng, spot.lat],
+      },
+    });
+  });
+
+  return {
+    type: "FeatureCollection",
+    features,
+  };
+};
+
+export const buildSessionShareUrl = (
+  queuedSpots: ReadonlyArray<SpotRecord>,
+  basePathOverride?: string,
+): string => {
+  const rawBase =
+    basePathOverride ??
+    (typeof import.meta !== "undefined" && import.meta.env?.BASE_URL
+      ? import.meta.env.BASE_URL
+      : "/");
+  const normalizedBase = rawBase === "/" ? "" : `/${rawBase.replace(/^\/+|\/+$/g, "")}`;
+  const slugs = queuedSpots.map((s) => encodeURIComponent(s.slug)).join(",");
+  const path = slugs ? `${normalizedBase}/map?session=${slugs}` : `${normalizedBase}/map`;
   if (typeof window !== "undefined" && window.location?.origin) {
     return `${window.location.origin}${path}`;
   }

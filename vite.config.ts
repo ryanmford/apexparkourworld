@@ -235,7 +235,7 @@ export default defineConfig(({ mode }) => {
             if (/\/node_modules\/(lucide-react|@tanstack\/react-virtual)\//.test(normalized)) {
               return 'ui-vendor';
             }
-            if (/\/node_modules\/(zustand|localforage|papaparse)\//.test(normalized)) {
+            if (/\/node_modules\/(zustand|localforage)\//.test(normalized)) {
               return 'state-vendor';
             }
             if (/\/node_modules\/mapbox-gl\//.test(normalized)) {

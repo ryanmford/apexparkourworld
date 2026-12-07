@@ -8,14 +8,18 @@ import {
   buildSessionWalkingRouteUrl,
   buildSisterAppUrl,
   captureIncomingUtmParams,
+  cleanFoundationsAssignmentTitle,
   computeSessionQueueProjection,
   createFoldedSlug,
   foldSpecialLatin,
   getCoachCertPalette,
+  hydrateSnapshot,
   normalizeForSearch,
   rankSearchMatch,
+  serializeDirectorySnapshot,
   withStoredUtmParams,
 } from "../apw-utils";
+import { computeAPWState, type RawAPWPayloads } from "../apw-compute";
 import { appendPromoUtm } from "../promo-policy";
 import { extractInlineScriptHashes, injectStaticCspMeta } from "../apw-static-csp";
 import { resolveAthleteLookup, resolveSpotLookup } from "../apw-meta";
@@ -23,6 +27,8 @@ import {
   CLUSTER_MAX_ZOOM,
   DEFAULT_ZOOM,
   SINGLE_SPOT_FOCUS_ZOOM,
+  buildSessionRouteGeoJson,
+  buildSessionShareUrl,
   buildSpotsGeoJson,
 } from "../../components/views/map/map-utils";
 import {
@@ -30,9 +36,15 @@ import {
   fetchTwemojiFlagWithMeta,
   getCoachCertHexStyle,
   pruneUnusedFlagCacheFiles,
+  pruneUnusedRenderedOgCacheFiles,
+  renderSvgToPngCached,
   resetTwemojiFlagCacheForTests,
 } from "../apw-og";
-import { ensureMapboxPreconnect, resolveInitialRouteKey } from "../route-preload";
+import {
+  ensureMapboxPreconnect,
+  resolveInitialProfileSlug,
+  resolveInitialRouteKey,
+} from "../route-preload";
 import {
   MAX_SESSION_QUEUE_SPOTS,
   SESSION_QUEUE_STORAGE_KEY,
@@ -170,8 +182,10 @@ describe("APW source hygiene contracts", () => {
       path.join(SRC_ROOT, "components/common/APWNavDock.tsx"),
       path.join(SRC_ROOT, "components/common/APWBaseModal.tsx"),
       path.join(SRC_ROOT, "components/common/APWModalShell.tsx"),
+      path.join(SRC_ROOT, "components/common/APWFoundationsModal.tsx"),
       path.join(SRC_ROOT, "components/common/APWVideoModal.tsx"),
       path.join(SRC_ROOT, "components/common/APWGlobalSearch.tsx"),
+      path.join(SRC_ROOT, "components/inspector/passport/StoryCardPreviewModal.tsx"),
       path.join(SRC_ROOT, "components/views/map/MapTopBar.tsx"),
       path.join(SRC_ROOT, "components/views/map/MapCanvas.tsx"),
       path.join(SRC_ROOT, "components/views/map/SessionQueueDrawer.tsx"),
@@ -831,6 +845,212 @@ describe("APW-024 ecosystem upgrades (Mapbox preconnect, UTMs, static CSP, Sessi
       clearInMemoryAthleteDetailsForTests();
       vi.unstubAllGlobals();
     }
+  });
+});
+
+describe("APW-025 upgrades (precomputed spot clearers, Foundations catalog, cold profile deep links, OG PNG cache & Session Queue v2)", () => {
+  it("precomputes deduplicated spot.clearers ordered by discipline runs and aggregates 24-item foundationsCatalog across directory snapshots", () => {
+    expect(cleanFoundationsAssignmentTitle("1. Apply quadrupedal movement", 1)).toBe(
+      "Apply quadrupedal movement",
+    );
+    expect(cleanFoundationsAssignmentTitle("Apply drill 14 (14/26)", 14)).toBe("Apply drill 14");
+    expect(cleanFoundationsAssignmentTitle("#3 — Precision landing", 3)).toBe("Precision landing");
+
+    const payloads: RawAPWPayloads = {
+      speedCoursesCsv: [
+        "Course,City,State,Country,Lead Setter,Coords,Date Set",
+        'Civic Sprint,Denver,CO,USA,Alex Setter,"39.7392, -104.9903",2026-01-05',
+        'Creek Dash,Denver,CO,USA,Alex Setter,"39.7450, -104.9950",2026-01-06',
+      ].join("\n"),
+      speedRankingsMCsv: "",
+      speedRankingsFCsv: "",
+      speedLiveFeedCsv: [
+        "Course,Player,Time,Division,Date,Flag,Video proof",
+        // Maya clears Civic Sprint twice (first without link, later PR with video link) + Creek Dash -> 3 speedRuns
+        "Civic Sprint,Maya Pace,13.4,F,2026-02-01,🇺🇸,",
+        "Civic Sprint,Maya Pace,12.8,F,2026-03-10,🇺🇸,https://youtu.be/mayapr00001",
+        "Creek Dash,Maya Pace,15.1,F,2026-03-11,🇺🇸,https://youtu.be/mayacreek01",
+        // Leo clears Civic Sprint once -> 1 speedRun
+        "Civic Sprint,Leo Vance,14.0,M,2026-02-15,🇫🇷,https://youtu.be/leosprint01",
+      ].join("\n"),
+      skillCoursesCsv: "",
+      skillRankingsMCsv: "",
+      skillRankingsFCsv: "",
+      skillLiveFeedCsv: "",
+      freeLiveFeedCsv: "",
+      coachesCsv: "Name,L1,Strength,Speed,L2\nMaya Pace,100%,0%,0%,0%\nLeo Vance,50%,0%,0%,0%",
+      memberTabs: [
+        {
+          name: "Maya Pace",
+          csv: [
+            "ColA,Assignment,Done,Video Proof,Date",
+            ...Array.from(
+              { length: 24 },
+              (_, idx) =>
+                `,${idx + 1}. Movement drill ${idx + 1},TRUE,https://youtu.be/mayafnd${String(idx + 1).padStart(4, "0")},2026-04-01`,
+            ),
+          ].join("\n"),
+        },
+        {
+          name: "Leo Vance",
+          csv: [
+            "ColA,Assignment,Done,Video Proof,Date",
+            ",1. Movement drill 1,TRUE,https://youtu.be/leofnd00001,2026-04-02",
+            ",2. Movement drill 2,TRUE,add link here,2026-04-02",
+          ].join("\n"),
+        },
+      ],
+    };
+
+    const computed = computeAPWState(payloads);
+    const civicSpot = computed.spots.find((s) => s.name === "Civic Sprint")!;
+    expect(civicSpot).toBeDefined();
+    expect(civicSpot.clearerCount).toBe(2);
+    // Maya (3 speedRuns) ranks ahead of Leo (1 speedRun), deduplicated to 1 entry with her verified PR videoUrl
+    expect(civicSpot.clearers).toEqual([
+      {
+        slug: "maya-pace",
+        date: "2026-03-10",
+        videoUrl: "https://youtu.be/mayapr00001",
+      },
+      {
+        slug: "leo-vance",
+        date: "2026-02-15",
+        videoUrl: "https://youtu.be/leosprint01",
+      },
+    ]);
+
+    expect(computed.foundationsCatalog).toBeDefined();
+    expect(computed.foundationsCatalog).toHaveLength(24);
+    expect(computed.foundationsCatalog![0]).toMatchObject({
+      number: 1,
+      title: "Movement drill 1",
+      completedCount: 2,
+      proofCount: 2,
+      sampleAthleteSlug: "maya-pace",
+      sampleAthleteName: "Maya Pace",
+      sampleVideoUrl: "https://youtu.be/mayafnd0001",
+    });
+    // Assignment #2 had Leo checked without proof link -> completedCount remains 1 (only verified Maya)
+    expect(computed.foundationsCatalog![1].completedCount).toBe(1);
+
+    // Preserved across lean v4 directory snapshot round-trip
+    const dirWire = serializeDirectorySnapshot(computed);
+    expect(dirWire.foundationsCatalog).toHaveLength(24);
+    const hydrated = hydrateSnapshot(dirWire);
+    expect(hydrated.foundationsCatalog).toHaveLength(24);
+    expect(hydrated.spots.find((s) => s.name === "Civic Sprint")?.clearers).toHaveLength(2);
+  });
+
+  it("extracts profile slugs on cold /players/:slug, /setters/:slug, and /coaches/:slug deep links", () => {
+    expect(resolveInitialProfileSlug("/players/maya-pace")).toBe("maya-pace");
+    expect(resolveInitialProfileSlug("/setters/alex-setter/")).toBe("alex-setter");
+    expect(resolveInitialProfileSlug("/coaches/s%C3%B8ren-hansen")).toBe("søren-hansen");
+    expect(
+      resolveInitialProfileSlug("/apexparkourworld/players/maya-pace", "/apexparkourworld/"),
+    ).toBe("maya-pace");
+    expect(resolveInitialProfileSlug("/players")).toBeNull();
+    expect(resolveInitialProfileSlug("/map/civic-sprint")).toBeNull();
+    expect(resolveInitialProfileSlug("/")).toBeNull();
+  });
+
+  it("caches content-hashed rendered OG PNGs on disk and prunes stale PNG artifacts", async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "apw-og-png-cache-"));
+    const svgA =
+      '<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630"><rect width="1200" height="630" fill="#09090b"/></svg>';
+    const svgB =
+      '<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630"><rect width="1200" height="630" fill="#18181b"/></svg>';
+
+    try {
+      const first = await renderSvgToPngCached(svgA, { cacheDir: tmpDir });
+      expect(first.source).toBe("rendered");
+      expect(first.png.subarray(0, 4).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47]))).toBe(true);
+
+      const second = await renderSvgToPngCached(svgA, { cacheDir: tmpDir });
+      expect(second.source).toBe("disk");
+      expect(second.cacheFilename).toBe(first.cacheFilename);
+      expect(second.png.equals(first.png)).toBe(true);
+
+      const third = await renderSvgToPngCached(svgB, { cacheDir: tmpDir });
+      expect(third.source).toBe("rendered");
+      expect(third.cacheFilename).not.toBe(first.cacheFilename);
+
+      const pruned = await pruneUnusedRenderedOgCacheFiles(
+        tmpDir,
+        new Set([third.cacheFilename]),
+      );
+      expect(pruned).toBe(1);
+      expect(fs.existsSync(path.join(tmpDir, first.cacheFilename))).toBe(false);
+      expect(fs.existsSync(path.join(tmpDir, third.cacheFilename))).toBe(true);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it("builds Session Queue v2 WebGL route LineString + numbered stop Point features and shareable /map?session= URLs", () => {
+    const baseSpot = {
+      city: "Denver",
+      state: "CO",
+      country: "USA",
+      flag: "🇺🇸",
+      leadNames: [],
+      leadSlugs: [],
+      assistNames: [],
+      assistSlugs: [],
+    };
+    const s1: SpotRecord = {
+      ...baseSpot,
+      id: "spot-1",
+      slug: "civic-sprint",
+      name: "Civic Sprint",
+      track: "speed",
+      lat: 39.7392,
+      lng: -104.9903,
+    };
+    const s2: SpotRecord = {
+      ...baseSpot,
+      id: "spot-2",
+      slug: "plaza-rail",
+      name: "Plaza Rail",
+      track: "skill",
+      lat: 39.745,
+      lng: -104.995,
+    };
+
+    expect(buildSessionRouteGeoJson([], null).features).toHaveLength(0);
+
+    // Single stop without GPS origin -> 1 stop Point feature, no LineString
+    const single = buildSessionRouteGeoJson([s1], null);
+    expect(single.features).toHaveLength(1);
+    expect(single.features[0].properties).toMatchObject({
+      kind: "stop",
+      order: 1,
+      spotId: "spot-1",
+      track: "speed",
+    });
+
+    // Two stops with GPS origin -> 1 LineString (3 vertices) + 2 numbered stop Points
+    const multiWithGps = buildSessionRouteGeoJson([s1, s2], { lat: 39.73, lng: -104.98 });
+    expect(multiWithGps.features).toHaveLength(3);
+    const routeFeature = multiWithGps.features.find((f) => f.properties.kind === "route")!;
+    expect(routeFeature.geometry.type).toBe("LineString");
+    expect((routeFeature.geometry as GeoJSON.LineString).coordinates).toEqual([
+      [-104.98, 39.73],
+      [-104.9903, 39.7392],
+      [-104.995, 39.745],
+    ]);
+    const stopOrders = multiWithGps.features
+      .filter((f) => f.properties.kind === "stop")
+      .map((f) => f.properties.order);
+    expect(stopOrders).toEqual([1, 2]);
+
+    expect(buildSessionShareUrl([s1, s2], "/")).toBe(
+      "https://apexparkourworld.com/map?session=civic-sprint,plaza-rail",
+    );
+    expect(buildSessionShareUrl([s1, s2], "/apexparkourworld/")).toBe(
+      "https://apexparkourworld.com/apexparkourworld/map?session=civic-sprint,plaza-rail",
+    );
+    expect(buildSessionShareUrl([], "/")).toBe("https://apexparkourworld.com/map");
   });
 });
 

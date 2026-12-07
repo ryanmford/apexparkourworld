@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { MapPin } from "lucide-react";
+import { ListChecks, ListPlus, MapPin } from "lucide-react";
 import {
   cn,
   isSafeHttpUrl,
@@ -7,6 +7,10 @@ import {
   parseUtcDateTimestamp,
 } from "../../../lib/apw-utils";
 import { useDataStore } from "../../../store/useDataStore";
+import {
+  MAX_SESSION_QUEUE_SPOTS,
+  useSessionQueueStore,
+} from "../../../store/useSessionQueueStore";
 import { APWSearchInput } from "../../common/APWSearchInput";
 import { ProofButton } from "./ProofButton";
 import type { Athlete, SetterCourseLog } from "../../../types";
@@ -25,6 +29,7 @@ interface PassportSettersTabProps {
     spotId?: string;
     country?: string;
     query?: string;
+    openQueue?: boolean;
   }) => void;
 }
 
@@ -38,6 +43,8 @@ export const PassportSettersTab: React.FC<PassportSettersTabProps> = ({
   onViewOnMap,
 }) => {
   const spots = useDataStore((s) => s.spots);
+  const queuedSpotIds = useSessionQueueStore((s) => s.spotIds);
+  const toggleQueueSpot = useSessionQueueStore((s) => s.toggleSpot);
   const [trackFilter, setTrackFilter] = useState<"all" | "speed" | "skill">("all");
   const [roleFilter, setRoleFilter] = useState<"all" | "lead" | "assist">("all");
   const [query, setQuery] = useState(initialQuery);
@@ -147,14 +154,26 @@ export const PassportSettersTab: React.FC<PassportSettersTabProps> = ({
           </div>
 
           {onViewOnMap && hasAnyMappedSpot && (
-            <button
-              type="button"
-              onClick={() => onViewOnMap({ setterSlug: athlete.slug })}
-              className="inline-flex items-center gap-1.5 min-h-[44px] px-4 rounded-xl bg-zinc-950 text-white dark:bg-white dark:text-zinc-950 text-xs font-semibold hover:opacity-90 active:scale-[0.98] transition-all cursor-pointer shrink-0"
-            >
-              <MapPin className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>View on map</span>
-            </button>
+            <div className="flex items-center gap-2 shrink-0">
+              {queuedSpotIds.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => onViewOnMap({ openQueue: true })}
+                  className="inline-flex items-center gap-1.5 min-h-[44px] px-3 rounded-xl border border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 text-xs font-semibold hover:bg-emerald-500/15 transition-colors cursor-pointer"
+                >
+                  <ListChecks className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Session ({queuedSpotIds.length})</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => onViewOnMap({ setterSlug: athlete.slug })}
+                className="inline-flex items-center gap-1.5 min-h-[44px] px-4 rounded-xl bg-zinc-950 text-white dark:bg-white dark:text-zinc-950 text-xs font-semibold hover:opacity-90 active:scale-[0.98] transition-all cursor-pointer shrink-0"
+              >
+                <MapPin className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>View on map</span>
+              </button>
+            </div>
           )}
         </div>
 
@@ -395,7 +414,43 @@ export const PassportSettersTab: React.FC<PassportSettersTabProps> = ({
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2 shrink-0">
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {isMapped && (
+                      <button
+                        type="button"
+                        disabled={
+                          !queuedSpotIds.includes(item.spotId) &&
+                          queuedSpotIds.length >= MAX_SESSION_QUEUE_SPOTS
+                        }
+                        onClick={() => toggleQueueSpot(item.spotId)}
+                        aria-pressed={queuedSpotIds.includes(item.spotId)}
+                        aria-label={
+                          queuedSpotIds.includes(item.spotId)
+                            ? `Remove ${item.name} from session queue`
+                            : `Add ${item.name} to session queue`
+                        }
+                        title={
+                          queuedSpotIds.includes(item.spotId)
+                            ? "Remove from session queue"
+                            : "Add to session queue"
+                        }
+                        className={cn(
+                          "min-w-[44px] min-h-[44px] rounded-lg border inline-flex items-center justify-center transition-colors",
+                          !queuedSpotIds.includes(item.spotId) &&
+                            queuedSpotIds.length >= MAX_SESSION_QUEUE_SPOTS
+                            ? "border-zinc-200 dark:border-white/10 text-zinc-400 dark:text-zinc-600 cursor-not-allowed"
+                            : queuedSpotIds.includes(item.spotId)
+                              ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 cursor-pointer"
+                              : "border-zinc-200 dark:border-white/10 text-zinc-600 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/10 cursor-pointer",
+                        )}
+                      >
+                        {queuedSpotIds.includes(item.spotId) ? (
+                          <ListChecks className="w-4 h-4" aria-hidden="true" />
+                        ) : (
+                          <ListPlus className="w-4 h-4" aria-hidden="true" />
+                        )}
+                      </button>
+                    )}
                     {onViewOnMap && isMapped && (
                       <button
                         type="button"

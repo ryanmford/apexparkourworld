@@ -565,25 +565,41 @@ export async function renderAthleteStoryCardBlob(
 }
 
 /**
- * Generates an athlete's 9:16 Story Progression Card PNG and shares it via native Web Share
- * on mobile/coarse-pointer devices or downloads the PNG directly on desktop.
+ * Returns true if the current browser supports sharing a PNG File via the native Web Share API.
  */
-export async function shareOrDownloadStoryCard(
-  athlete: Athlete,
-  options: { section?: ProfileSection } = {},
-): Promise<StoryCardOutcome> {
-  const section = options.section || getAthleteDefaultSection(athlete);
-  const blob = await renderAthleteStoryCardBlob(athlete, { section });
-  if (!blob) return "failed";
+export function canNativeShareStoryCard(): boolean {
+  if (
+    typeof navigator === "undefined" ||
+    typeof navigator.share !== "function" ||
+    typeof navigator.canShare !== "function" ||
+    typeof File !== "function"
+  ) {
+    return false;
+  }
+  try {
+    const probe = new File([new Uint8Array([137, 80, 78, 71])], "apw-story.png", {
+      type: "image/png",
+    });
+    return navigator.canShare({ files: [probe] });
+  } catch {
+    return false;
+  }
+}
 
+/**
+ * Exports an already-rendered 9:16 Story Progression Card PNG Blob via either native Web Share
+ * ("share" mode) or direct PNG download ("download" mode).
+ */
+export async function exportStoryCardBlob(
+  blob: Blob,
+  athlete: Athlete,
+  section: ProfileSection,
+  mode: "share" | "download",
+): Promise<StoryCardOutcome> {
   const filename = `apw-${athlete.slug}-${section}.png`;
-  const isCoarsePointer =
-    typeof window !== "undefined" &&
-    typeof window.matchMedia === "function" &&
-    window.matchMedia("(pointer: coarse)").matches;
 
   if (
-    isCoarsePointer &&
+    mode === "share" &&
     typeof navigator !== "undefined" &&
     typeof navigator.share === "function" &&
     typeof File === "function"
@@ -621,4 +637,24 @@ export async function shareOrDownloadStoryCard(
   } catch {
     return "failed";
   }
+}
+
+/**
+ * Generates an athlete's 9:16 Story Progression Card PNG and shares it via native Web Share
+ * on mobile/coarse-pointer devices or downloads the PNG directly on desktop.
+ */
+export async function shareOrDownloadStoryCard(
+  athlete: Athlete,
+  options: { section?: ProfileSection } = {},
+): Promise<StoryCardOutcome> {
+  const section = options.section || getAthleteDefaultSection(athlete);
+  const blob = await renderAthleteStoryCardBlob(athlete, { section });
+  if (!blob) return "failed";
+
+  const isCoarsePointer =
+    typeof window !== "undefined" &&
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(pointer: coarse)").matches;
+
+  return exportStoryCardBlob(blob, athlete, section, isCoarsePointer ? "share" : "download");
 }

@@ -108,6 +108,25 @@ export function primeInitialSnapshotFetch(): void {
   }
 }
 
+/**
+ * Fires the single-athlete detail JSON request in `main.tsx` on cold `/players/:slug`,
+ * `/setters/:slug`, and `/coaches/:slug` deep links so directory snapshot, passport chunk,
+ * and detail shard resolve concurrently.
+ */
+export function primeInitialAthleteDetailFetch(rawSlug?: string | null): void {
+  if (typeof window === "undefined" || !rawSlug) return;
+  const trimmed = rawSlug.trim();
+  if (!trimmed || trimmed.length > 160) return;
+  const normalized = (
+    /^[a-z0-9-]{1,80}$/i.test(trimmed) ? trimmed.toLowerCase() : createFoldedSlug(trimmed)
+  )
+    .trim()
+    .toLowerCase();
+  if (!normalized || !/^[a-z0-9-]{1,80}$/.test(normalized)) return;
+  if (inflightPrefetches.has(normalized) || inflightDetails.has(normalized)) return;
+  void warmAthleteDetailSilently(normalized);
+}
+
 function getAthleteCacheKey(slug: string): string {
   return `apw_athlete_detail_v2_${slug}`;
 }

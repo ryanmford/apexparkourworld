@@ -3,6 +3,7 @@ import type {
   BeginnerCurriculum,
   CoachStats,
   ComputedAPWState,
+  FoundationsCatalogItem,
   KpiStats,
   ProfileSection,
   RunLog,
@@ -1749,6 +1750,17 @@ export function derivePlayerAndCoachLists(allAthletes: Athlete[]): {
   return { players, setters, coaches };
 }
 
+export function cleanFoundationsAssignmentTitle(rawTitle: string, number?: number): string {
+  const cleaned = (rawTitle || "")
+    .replace(/\s*\(\d+\s*\/\s*\d+\)\s*$/, "")
+    .replace(/^#?\d+(?:\s*[.)—–:-]\s*|\s+)/, "")
+    .trim();
+  if (cleaned) return cleaned;
+  return typeof number === "number" && number > 0
+    ? `Training Assignment ${number}`
+    : "Training Assignment";
+}
+
 export function serializeSnapshot(state: ComputedAPWState): SerializedAPWSnapshot {
   return {
     version: 3,
@@ -1757,6 +1769,7 @@ export function serializeSnapshot(state: ComputedAPWState): SerializedAPWSnapsho
     courseLabels: state.courseLabels,
     spots: state.spots,
     unmappedCourses: state.unmappedCourses,
+    foundationsCatalog: state.foundationsCatalog,
     allAthletes: state.allAthletes,
     recentEvents: state.recentEvents,
     kpiStats: state.kpiStats,
@@ -1896,6 +1909,7 @@ export function serializeDirectorySnapshot(state: ComputedAPWState): SerializedA
     courseLabels,
     spots: remappedSpots,
     unmappedCourses: state.unmappedCourses,
+    foundationsCatalog: state.foundationsCatalog,
     allAthletes: leanAthletes,
     recentEvents: state.recentEvents,
     kpiStats: state.kpiStats,
@@ -2141,6 +2155,11 @@ export function hydrateSnapshot(
             : legacyKpi.totalStyleRuns || 0,
       }
     : raw.kpiStats;
+  const foundationsCatalog: FoundationsCatalogItem[] | undefined =
+    "foundationsCatalog" in raw && Array.isArray(raw.foundationsCatalog)
+      ? raw.foundationsCatalog
+      : undefined;
+
   return {
     players,
     setters,
@@ -2150,6 +2169,7 @@ export function hydrateSnapshot(
     unmappedCourses,
     courseIndex,
     courseLabels,
+    foundationsCatalog,
     recentEvents: normalizedEvents,
     kpiStats: normalizedKpi,
     generatedAt: raw.generatedAt || Date.now(),

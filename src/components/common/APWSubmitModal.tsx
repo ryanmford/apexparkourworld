@@ -164,6 +164,7 @@ export const APWSubmitModal: React.FC = () => {
       isOpen={isOpen}
       onClose={handleClose}
       ariaLabel="Verify your progress"
+      zLayer="overlay"
     >
       <div className="flex items-center justify-between px-5 py-3.5 border-b border-zinc-200 dark:border-white/10">
         <h2 className="font-display text-lg font-bold tracking-tight">

@@ -3,19 +3,23 @@ import { useNavigate } from "react-router-dom";
 import {
   ArrowLeftRight,
   ArrowRight,
+  CheckCircle2,
   Clock,
   Globe,
+  ListPlus,
   Map as MapIcon,
   MapPin,
   Medal,
   Pin,
   Plus,
+  Sparkles,
   Trophy,
   Users,
   X,
 } from "lucide-react";
 import { useDataStore } from "../../store/useDataStore";
 import { useAppStore } from "../../store/useAppStore";
+import { useSessionQueueStore } from "../../store/useSessionQueueStore";
 import { hasBlockingModalForSearch, useModalBehavior } from "../../hooks/useModalBehavior";
 import { cancelPrefetchAthleteDetail, prefetchAthleteDetail } from "../../hooks/useAPWData";
 import {
@@ -63,6 +67,25 @@ interface SearchItem {
   actionIcon?: React.ComponentType<{ className?: string }>;
 }
 
+const LEVEL_TIER_SHORTCUTS: ReadonlyArray<{
+  keyword: string;
+  label: string;
+  minLevel: number;
+  range: string;
+}> = [
+  { keyword: "ether", label: "Ether", minLevel: 100, range: "LVL 100+" },
+  { keyword: "onyx", label: "Onyx", minLevel: 90, range: "LVL 90+" },
+  { keyword: "black", label: "Black", minLevel: 80, range: "LVL 80+" },
+  { keyword: "brown", label: "Brown", minLevel: 70, range: "LVL 70+" },
+  { keyword: "purple", label: "Purple", minLevel: 60, range: "LVL 60+" },
+  { keyword: "blue", label: "Blue", minLevel: 50, range: "LVL 50+" },
+  { keyword: "green", label: "Green", minLevel: 40, range: "LVL 40+" },
+  { keyword: "red", label: "Red", minLevel: 30, range: "LVL 30+" },
+  { keyword: "orange", label: "Orange", minLevel: 20, range: "LVL 20+" },
+  { keyword: "yellow", label: "Yellow", minLevel: 10, range: "LVL 10+" },
+  { keyword: "white", label: "White", minLevel: 1, range: "LVL 1+" },
+];
+
 export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({
   onSelectAthlete,
   onCompareAthlete,
@@ -70,11 +93,13 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({
   const isOpen = useAppStore((s) => s.isSearchOpen);
   const setIsOpen = useAppStore((s) => s.setIsSearchOpen);
   const openSubmitModal = useAppStore((s) => s.openSubmitModal);
+  const setIsFoundationsModalOpen = useAppStore((s) => s.setIsFoundationsModalOpen);
   const pinnedAthleteSlug = useAppStore((s) => s.pinnedAthleteSlug);
   const setPinnedAthleteSlug = useAppStore((s) => s.setPinnedAthleteSlug);
   const recentSearches = useAppStore((s) => s.recentSearches);
   const addRecentSearch = useAppStore((s) => s.addRecentSearch);
   const clearRecentSearches = useAppStore((s) => s.clearRecentSearches);
+  const queuedSpotCount = useSessionQueueStore((s) => s.spotIds.length);
 
   const allAthletes = useDataStore((s) => s.allAthletes);
   const bySlug = useDataStore((s) => s.bySlug);
@@ -154,24 +179,25 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({
 
   const spotBySlug = useMemo(() => {
     const map = new Map<string, (typeof spots)[number]>();
+    if (!isOpen) return map;
     for (const s of spots) map.set(s.slug, s);
     return map;
-  }, [spots]);
+  }, [isOpen, spots]);
 
-  const indexedSpots = useMemo(
-    () =>
-      spots.map((spot) => ({
-        spot,
-        normName: normalizeForSearch(spot.name),
-        normCity: normalizeForSearch(spot.city),
-        hay: normalizeForSearch(
-          `${spot.name} ${spot.city} ${spot.state || ""} ${spot.country} ${spot.track} ${spot.leadNames.join(" ")} ${spot.assistNames.join(" ")}`,
-        ),
-      })),
-    [spots],
-  );
+  const indexedSpots = useMemo(() => {
+    if (!isOpen) return [];
+    return spots.map((spot) => ({
+      spot,
+      normName: normalizeForSearch(spot.name),
+      normCity: normalizeForSearch(spot.city),
+      hay: normalizeForSearch(
+        `${spot.name} ${spot.city} ${spot.state || ""} ${spot.country} ${spot.track} ${spot.leadNames.join(" ")} ${spot.assistNames.join(" ")}`,
+      ),
+    }));
+  }, [isOpen, spots]);
 
   const indexedLocations = useMemo(() => {
+    if (!isOpen) return [];
     const countryMap = new Map<
       string,
       { country: string; flag: string; spotCount: number; playerCount: number }
@@ -313,28 +339,28 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({
     }
 
     return entries;
-  }, [allAthletes, spots]);
+  }, [allAthletes, isOpen, spots]);
 
-  const indexedUnmappedCourses = useMemo(
-    () =>
-      (unmappedCourses || []).map((course) => {
-        const setterNames = [...course.leadSlugs, ...course.assistSlugs]
-          .map((slug) => bySlug[slug]?.name || "")
-          .filter(Boolean)
-          .join(" ");
-        return {
-          course,
-          normName: normalizeForSearch(course.name),
-          normCity: normalizeForSearch(course.city),
-          hay: normalizeForSearch(
-            `${course.name} ${course.city} ${course.country} ${course.track} ${setterNames}`,
-          ),
-        };
-      }),
-    [unmappedCourses, bySlug],
-  );
+  const indexedUnmappedCourses = useMemo(() => {
+    if (!isOpen) return [];
+    return (unmappedCourses || []).map((course) => {
+      const setterNames = [...course.leadSlugs, ...course.assistSlugs]
+        .map((slug) => bySlug[slug]?.name || "")
+        .filter(Boolean)
+        .join(" ");
+      return {
+        course,
+        normName: normalizeForSearch(course.name),
+        normCity: normalizeForSearch(course.city),
+        hay: normalizeForSearch(
+          `${course.name} ${course.city} ${course.country} ${course.track} ${setterNames}`,
+        ),
+      };
+    });
+  }, [bySlug, isOpen, unmappedCourses]);
 
   const items = useMemo<SearchItem[]>(() => {
+    if (!isOpen) return [];
     const norm = normalizeForSearch(deferredQuery);
 
     if (!norm) {
@@ -405,6 +431,21 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({
       }
 
       const quickJumps: SearchItem[] = [
+        ...(queuedSpotCount > 0
+          ? [
+              {
+                key: "jump-session-queue",
+                group: "Quick Jump" as const,
+                actionLabel: `Map Session Queue (${queuedSpotCount})`,
+                actionMeta: "Open your planned walking session & level-up projection",
+                actionIcon: ListPlus,
+                actionRun: () => {
+                  handleClose();
+                  startTransition(() => navigate("/map?queue=open"));
+                },
+              },
+            ]
+          : []),
         {
           key: "jump-map",
           group: "Quick Jump",
@@ -425,6 +466,17 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({
           actionRun: () => {
             handleClose();
             startTransition(() => navigate("/players"));
+          },
+        },
+        {
+          key: "jump-foundations",
+          group: "Quick Jump",
+          actionLabel: "Foundations Curriculum (24 Clips)",
+          actionMeta: "Browse all 24 beginner assignments & community video proofs",
+          actionIcon: CheckCircle2,
+          actionRun: () => {
+            handleClose();
+            setIsFoundationsModalOpen(true);
           },
         },
         {
@@ -476,6 +528,136 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({
     }
 
     const terms = norm.split(/\s+/).filter(Boolean);
+    const commandMatches: SearchItem[] = [];
+    if (norm.length >= 2) {
+      if (
+        terms.some(
+          (t) =>
+            "foundations".startsWith(t) ||
+            "curriculum".startsWith(t) ||
+            "beginner".startsWith(t) ||
+            t === "24",
+        )
+      ) {
+        commandMatches.push({
+          key: "cmd-foundations-explorer",
+          group: "Quick Jump",
+          actionLabel: "Foundations Curriculum (24 Assignments)",
+          actionMeta: "Inspect all 24 assignments & watch verified proof clips",
+          actionIcon: CheckCircle2,
+          actionRun: () => {
+            handleClose();
+            setIsFoundationsModalOpen(true);
+          },
+        });
+        commandMatches.push({
+          key: "cmd-foundations-earners",
+          group: "Quick Jump",
+          actionLabel: "Foundations Badge Earners",
+          actionMeta: "Filter Players leaderboard to verified 24/24 earners",
+          actionIcon: Users,
+          actionRun: () => {
+            handleClose();
+            startTransition(() => navigate("/players?level=foundations"));
+          },
+        });
+      }
+
+      if (
+        terms.some(
+          (t) =>
+            "verify".startsWith(t) ||
+            "submit".startsWith(t) ||
+            "audit".startsWith(t),
+        )
+      ) {
+        commandMatches.push({
+          key: "cmd-verify-progress",
+          group: "Quick Jump",
+          actionLabel: "Verify Progress",
+          actionMeta: "Format & submit a run, Foundations clip, or coaching proof",
+          actionIcon: Plus,
+          actionRun: () => {
+            handleClose();
+            openSubmitModal(null);
+          },
+        });
+      }
+
+      if (
+        terms.some(
+          (t) =>
+            "session".startsWith(t) ||
+            "queue".startsWith(t) ||
+            "walking".startsWith(t),
+        )
+      ) {
+        commandMatches.push({
+          key: "cmd-session-queue",
+          group: "Quick Jump",
+          actionLabel:
+            queuedSpotCount > 0
+              ? `Open Map Session Queue (${queuedSpotCount} queued)`
+              : "Open Map Session Queue",
+          actionMeta: "Plan multi-spot walking routes & preview level-up gains",
+          actionIcon: ListPlus,
+          actionRun: () => {
+            handleClose();
+            startTransition(() => navigate("/map?queue=open"));
+          },
+        });
+      }
+
+      if (terms.some((t) => "uncleared".startsWith(t)) && pinnedAthleteSlug) {
+        commandMatches.push({
+          key: "cmd-map-uncleared",
+          group: "Quick Jump",
+          actionLabel: "Uncleared Spots on Map",
+          actionMeta: "Filter Global Spot Map to courses you haven't cleared yet",
+          actionIcon: MapPin,
+          actionRun: () => {
+            handleClose();
+            startTransition(() => navigate("/map?cleared=uncleared"));
+          },
+        });
+      }
+
+      const requestedTrack = terms.includes("speed")
+        ? "speed"
+        : terms.includes("skill")
+          ? "skill"
+          : terms.includes("free")
+            ? "free"
+            : null;
+      const nonTrackTerms = terms.filter(
+        (t) => t !== "speed" && t !== "skill" && t !== "free" && t !== "level" && t !== "lvl" && t !== "tier",
+      );
+      if (nonTrackTerms.length === 1 && nonTrackTerms[0].length >= 3) {
+        const tierToken = nonTrackTerms[0];
+        for (const tier of LEVEL_TIER_SHORTCUTS) {
+          if (tier.keyword.startsWith(tierToken)) {
+            const trackTitle = requestedTrack
+              ? ` · ${requestedTrack[0].toUpperCase()}${requestedTrack.slice(1)}`
+              : "";
+            const params = new URLSearchParams({ level: String(tier.minLevel) });
+            if (requestedTrack) params.set("sort", requestedTrack);
+            commandMatches.push({
+              key: `cmd-tier-${tier.keyword}-${requestedTrack || "all"}`,
+              group: "Quick Jump",
+              actionLabel: `${tier.label} Tier Players (${tier.range}${trackTitle})`,
+              actionMeta: `Filter Players leaderboard to ${tier.label} level-up tier`,
+              actionIcon: Sparkles,
+              actionRun: () => {
+                handleClose();
+                startTransition(() => navigate(`/players?${params.toString()}`));
+              },
+            });
+            break;
+          }
+        }
+      }
+    }
+
     const wantsCoachIntent = terms.some((t) =>
       /^(?:coach|cert|certified|l1|l2|lvl|strength|progress)$/.test(t),
     );
@@ -806,6 +988,7 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({
       .map((entry) => entry.item);
 
     return [
+      ...commandMatches.slice(0, 3),
       ...playerMatches.sort(rankSort).slice(0, 6),
       ...setterMatches.sort(setterRankSort).slice(0, 4),
       ...coachMatches.sort(rankSort).slice(0, 4),
@@ -822,15 +1005,18 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({
     deferredQuery,
     handleClose,
     indexedLocations,
+    indexedSpots,
+    indexedUnmappedCourses,
+    isOpen,
     navigate,
     onCompareAthlete,
     openSubmitModal,
     pinnedAthleteSlug,
+    queuedSpotCount,
     recentSearches,
     selectAthlete,
+    setIsFoundationsModalOpen,
     spotBySlug,
-    indexedSpots,
-    indexedUnmappedCourses,
   ]);
 
   useEffect(() => {

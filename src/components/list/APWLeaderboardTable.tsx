@@ -9,9 +9,10 @@ import React, {
 } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useWindowVirtualizer } from "@tanstack/react-virtual";
-import { ArrowUp } from "lucide-react";
+import { ArrowUp, Crosshair, RotateCcw } from "lucide-react";
 import {
   FOUNDATIONS_REQUIRED_CLIPS,
+  cn,
   compareCoachesByCredentials,
   compareSettersByRecord,
   getEarnedCoachCertCount,
@@ -63,6 +64,7 @@ export const APWLeaderboardTable: React.FC<APWLeaderboardTableProps> = ({
 }) => {
   const [searchParams, setSearchParams] = useSearchParams();
   const pinnedAthleteSlug = useAppStore((s) => s.pinnedAthleteSlug);
+  const setIsFoundationsModalOpen = useAppStore((s) => s.setIsFoundationsModalOpen);
   const spots = useDataStore((s) => s.spots);
   const unmappedCourses = useDataStore((s) => s.unmappedCourses);
   const urlQuery = searchParams.get("q") || "";
@@ -74,6 +76,7 @@ export const APWLeaderboardTable: React.FC<APWLeaderboardTableProps> = ({
   const toolbarRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const [scrollMargin, setScrollMargin] = useState(0);
+  const [isToolbarScrolledOut, setIsToolbarScrolledOut] = useState(false);
   const [isMobile, setIsMobile] = useState(() =>
     typeof window !== "undefined" ? window.innerWidth < 640 : false,
   );
@@ -563,6 +566,22 @@ export const APWLeaderboardTable: React.FC<APWLeaderboardTableProps> = ({
     };
   }, [mode, filtersOpen, isMobile]);
 
+  // Detect when LeaderboardToolbar scrolls behind APWHeader to surface compact inline controls
+  useEffect(() => {
+    const el = toolbarRef.current;
+    if (!el || typeof IntersectionObserver === "undefined") return;
+    const io = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[0];
+        if (!entry) return;
+        setIsToolbarScrolledOut(!entry.isIntersecting && entry.boundingClientRect.bottom <= 72);
+      },
+      { rootMargin: "-64px 0px 0px 0px", threshold: 0 },
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+
   const isCompactMobileRow =
     isMobile &&
     ((mode === "players" && playerSort !== "total") ||
@@ -680,6 +699,97 @@ export const APWLeaderboardTable: React.FC<APWLeaderboardTableProps> = ({
     updateParam,
   ]);
 
+  const pinnedRank = pinnedIndex >= 0 ? competitionRanks[pinnedIndex] : null;
+
+  const handleJumpToPinned = useCallback(() => {
+    if (pinnedIndex >= 0) {
+      virtualizer.scrollToIndex(pinnedIndex, { align: "center" });
+    } else if (isPinnedInBaseList) {
+      pendingJumpToPinnedRef.current = true;
+      resetAllFilters();
+    }
+  }, [pinnedIndex, virtualizer, isPinnedInBaseList, resetAllFilters]);
+
+  const renderDesktopStickyLeftCell = (singularLabel: string) => (
+    <div className="flex items-center gap-2.5 pl-6 pr-2 h-11 min-w-0">
+      <span className="w-8 text-[11px] font-semibold uppercase tracking-[0.08em] text-zinc-500 dark:text-zinc-400 text-center shrink-0">
+        #
+      </span>
+      {isToolbarScrolledOut ? (
+        <div className="flex items-center gap-1.5 min-w-0 overflow-x-auto no-scrollbar">
+          <div
+            className="inline-flex items-center rounded-lg border border-zinc-200 dark:border-white/10 bg-white dark:bg-zinc-950 p-0.5 shrink-0"
+            role="group"
+            aria-label="Switch leaderboard role"
+          >
+            {(
+              [
+                { id: "players" as const, label: "Players" },
+                { id: "setters" as const, label: "Setters" },
+                { id: "coaches" as const, label: "Coaches" },
+              ] as const
+            ).map((tab) => {
+              const active = mode === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => onModeChange(tab.id)}
+                  className={cn(
+                    "h-7 px-2 rounded-md text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap",
+                    active
+                      ? "bg-zinc-950 text-white dark:bg-white dark:text-zinc-950"
+                      : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white",
+                  )}
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
+          </div>
+          {isPinnedInBaseList && (
+            <button
+              type="button"
+              onClick={handleJumpToPinned}
+              title="Jump to your pinned rank"
+              className="inline-flex items-center gap-1 h-7 px-2 rounded-lg border border-zinc-200 dark:border-white/10 bg-white dark:bg-zinc-950 hover:bg-zinc-100 dark:hover:bg-white/10 text-[11px] font-semibold text-zinc-800 dark:text-zinc-200 transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+            >
+              <Crosshair className="w-3 h-3" aria-hidden="true" />
+              <span className="font-mono tabular-nums">
+                {pinnedRank !== null ? `#${pinnedRank}` : "My rank"}
+              </span>
+            </button>
+          )}
+          {hasAnyFilter && (
+            <button
+              type="button"
+              onClick={resetAllFilters}
+              title="Clear active filters"
+              className="inline-flex items-center gap-1 h-7 px-2 rounded-lg border border-zinc-200 dark:border-white/10 bg-white dark:bg-zinc-950 hover:bg-zinc-100 dark:hover:bg-white/10 text-[11px] font-medium text-zinc-700 dark:text-zinc-300 transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+            >
+              <RotateCcw className="w-3 h-3" aria-hidden="true" />
+              <span>Reset</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={scrollToTopSmooth}
+            title="Scroll back to search and filters"
+            className="inline-flex items-center gap-1 h-7 px-2 rounded-lg text-[11px] font-medium text-zinc-500 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-200/60 dark:hover:bg-white/10 transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+          >
+            <ArrowUp className="w-3 h-3" aria-hidden="true" />
+            <span>Top</span>
+          </button>
+        </div>
+      ) : (
+        <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-zinc-500 dark:text-zinc-400">
+          {singularLabel}
+        </span>
+      )}
+    </div>
+  );
+
   return (
     <div className="w-full max-w-5xl mx-auto rounded-2xl border border-zinc-200 dark:border-white/[0.09] bg-white dark:bg-[#09090b] shadow-sm overflow-x-clip">
       <LeaderboardToolbar
@@ -689,7 +799,7 @@ export const APWLeaderboardTable: React.FC<APWLeaderboardTableProps> = ({
         settersCount={setters.length}
         coachesCount={coaches.length}
         filteredCount={filteredItems.length}
-        pinnedRank={pinnedIndex >= 0 ? competitionRanks[pinnedIndex] : null}
+        pinnedRank={pinnedRank}
         canJumpToPinned={isPinnedInBaseList}
         hasAnyFilter={hasAnyFilter}
         searchInput={searchInput}
@@ -703,17 +813,9 @@ export const APWLeaderboardTable: React.FC<APWLeaderboardTableProps> = ({
         countryFilter={countryFilter}
         availableCountries={availableCountries}
         playerSort={playerSort}
-        setterSort={setterSort}
-        coachSort={coachSort}
         onModeChange={onModeChange}
-        onJumpToPinned={() => {
-          if (pinnedIndex >= 0) {
-            virtualizer.scrollToIndex(pinnedIndex, { align: "center" });
-          } else if (isPinnedInBaseList) {
-            pendingJumpToPinnedRef.current = true;
-            resetAllFilters();
-          }
-        }}
+        onJumpToPinned={handleJumpToPinned}
+        onOpenFoundations={() => setIsFoundationsModalOpen(true)}
         onResetFilters={resetAllFilters}
         onSearchChange={handleSearchChange}
         onToggleFilters={() => setFiltersOpen((v) => !v)}
@@ -749,46 +851,159 @@ export const APWLeaderboardTable: React.FC<APWLeaderboardTableProps> = ({
         onCountryChange={(val) =>
           startTransition(() => updateParam("country", val || null))
         }
-        onPlayerSortChange={(val) => startTransition(() => setPlayerSort(val))}
-        onSetterSortChange={(val) => startTransition(() => setSetterSort(val))}
-        onCoachSortChange={(val) => startTransition(() => setCoachSort(val))}
       />
 
-      {/* Sticky Desktop Column Header Row (safe-area aware offset) */}
+      {/* Sticky Mobile Sort & Quick-Jump Control Bar (constant height, zero mobile backdrop-blur) */}
+      <div className="sm:hidden sticky top-[calc(3.5rem+var(--safe-top))] z-30 h-[52px] px-3 flex items-center justify-between gap-2 bg-zinc-50/95 dark:bg-zinc-900/95 border-b border-zinc-200 dark:border-white/[0.08]">
+        {!isToolbarScrolledOut && (
+          <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-zinc-500 dark:text-zinc-400 shrink-0">
+            Sort
+          </span>
+        )}
+        <div
+          className="inline-flex items-center p-0.5 rounded-xl bg-zinc-200/70 dark:bg-zinc-950/90 border border-zinc-200 dark:border-white/10 overflow-x-auto no-scrollbar min-w-0"
+          role="group"
+          aria-label="Sort leaderboard"
+        >
+          {mode === "players"
+            ? (
+                [
+                  { id: "total", label: "Runs" },
+                  { id: "speed", label: "Speed" },
+                  { id: "skill", label: "Skill" },
+                  { id: "free", label: "Free" },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  aria-pressed={playerSort === opt.id}
+                  onClick={() => startTransition(() => setPlayerSort(opt.id))}
+                  className={cn(
+                    "min-h-[44px] px-2.5 rounded-lg text-xs font-medium transition-colors cursor-pointer shrink-0",
+                    playerSort === opt.id
+                      ? "bg-white dark:bg-zinc-800 text-zinc-950 dark:text-white font-semibold shadow-sm"
+                      : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white",
+                  )}
+                >
+                  {opt.label}
+                </button>
+              ))
+            : mode === "setters"
+              ? (
+                  [
+                    { id: "total", label: "Sets" },
+                    { id: "leads", label: "Leads" },
+                    { id: "speed", label: "Speed" },
+                    { id: "skill", label: "Skill" },
+                    { id: "countries", label: "Countries" },
+                    { id: "cities", label: "Cities" },
+                  ] as const
+                ).map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    aria-pressed={setterSort === opt.id}
+                    onClick={() => startTransition(() => setSetterSort(opt.id))}
+                    className={cn(
+                      "min-h-[44px] px-2.5 rounded-lg text-xs font-medium transition-colors cursor-pointer shrink-0",
+                      setterSort === opt.id
+                        ? "bg-white dark:bg-zinc-800 text-zinc-950 dark:text-white font-semibold shadow-sm"
+                        : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white",
+                    )}
+                  >
+                    {opt.label}
+                  </button>
+                ))
+              : (
+                  [
+                    { id: "certs", label: "Certs" },
+                    { id: "l1", label: "LVL 1" },
+                    { id: "strength", label: "Strength" },
+                    { id: "speed", label: "Speed" },
+                    { id: "l2", label: "LVL 2" },
+                  ] as const
+                ).map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    aria-pressed={coachSort === opt.id}
+                    onClick={() => startTransition(() => setCoachSort(opt.id))}
+                    className={cn(
+                      "min-h-[44px] px-2.5 rounded-lg text-xs font-medium transition-colors cursor-pointer shrink-0",
+                      coachSort === opt.id
+                        ? "bg-white dark:bg-zinc-800 text-zinc-950 dark:text-white font-semibold shadow-sm"
+                        : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white",
+                    )}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+        </div>
+
+        {isToolbarScrolledOut && (
+          <div className="flex items-center gap-1 shrink-0">
+            {isPinnedInBaseList && (
+              <button
+                type="button"
+                onClick={handleJumpToPinned}
+                aria-label="Jump to my rank"
+                className="inline-flex items-center justify-center gap-1 min-w-[44px] min-h-[44px] px-2 rounded-xl border border-zinc-200 dark:border-white/12 bg-white dark:bg-zinc-950 text-xs font-mono font-bold tabular-nums text-zinc-900 dark:text-white cursor-pointer"
+              >
+                <Crosshair className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                {pinnedRank !== null && <span>#{pinnedRank}</span>}
+              </button>
+            )}
+            {hasAnyFilter && (
+              <button
+                type="button"
+                onClick={resetAllFilters}
+                aria-label="Clear active filters"
+                className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-xl border border-zinc-200 dark:border-white/12 bg-white dark:bg-zinc-950 text-zinc-700 dark:text-zinc-300 cursor-pointer"
+              >
+                <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={scrollToTopSmooth}
+              aria-label="Scroll to top of leaderboard"
+              className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-xl border border-zinc-200 dark:border-white/12 bg-white dark:bg-zinc-950 text-zinc-700 dark:text-zinc-300 cursor-pointer"
+            >
+              <ArrowUp className="w-3.5 h-3.5" aria-hidden="true" />
+            </button>
+          </div>
+        )}
+      </div>
+
+      {/* Sticky Desktop Column Header Row (safe-area aware offset, constant 44px height) */}
       <div className="hidden sm:block sticky top-[calc(3.5rem+var(--safe-top))] sm:top-[calc(4rem+var(--safe-top))] z-30 bg-zinc-50/95 dark:bg-zinc-900/95 backdrop-blur-md border-b border-zinc-200 dark:border-white/[0.08]">
-        <div className="flex items-center">
+        <div className="flex items-center h-11">
           {mode === "players" ? (
             <div className="flex-1 grid grid-cols-[1fr_80px_80px_80px_84px] items-center">
-              <div className="flex items-center gap-3 pl-6 pr-2 py-1.5">
-                <span className="w-8 text-[11px] font-semibold uppercase tracking-[0.08em] text-zinc-500 dark:text-zinc-400 text-center shrink-0">
-                  #
-                </span>
-                <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-zinc-500 dark:text-zinc-400">
-                  Player
-                </span>
-              </div>
-              <div className="flex justify-center py-1.5">
+              {renderDesktopStickyLeftCell("Player")}
+              <div className="flex justify-center">
                 <SortButton
                   active={playerSort === "speed"}
                   label="Speed"
                   onClick={() => startTransition(() => setPlayerSort("speed"))}
                 />
               </div>
-              <div className="flex justify-center py-1.5">
+              <div className="flex justify-center">
                 <SortButton
                   active={playerSort === "skill"}
                   label="Skill"
                   onClick={() => startTransition(() => setPlayerSort("skill"))}
                 />
               </div>
-              <div className="flex justify-center py-1.5">
+              <div className="flex justify-center">
                 <SortButton
                   active={playerSort === "free"}
                   label="Free"
                   onClick={() => startTransition(() => setPlayerSort("free"))}
                 />
               </div>
-              <div className="flex justify-end pr-6 py-1.5">
+              <div className="flex justify-end pr-6">
                 <SortButton
                   active={playerSort === "total"}
                   align="right"
@@ -799,50 +1014,43 @@ export const APWLeaderboardTable: React.FC<APWLeaderboardTableProps> = ({
             </div>
           ) : mode === "setters" ? (
             <div className="flex-1 grid grid-cols-[1fr_64px_64px_108px_96px_68px_72px] items-center">
-              <div className="flex items-center gap-3 pl-6 pr-2 py-1.5">
-                <span className="w-8 text-[11px] font-semibold uppercase tracking-[0.08em] text-zinc-500 dark:text-zinc-400 text-center shrink-0">
-                  #
-                </span>
-                <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-zinc-500 dark:text-zinc-400">
-                  Setter
-                </span>
-              </div>
-              <div className="flex justify-center py-1.5">
+              {renderDesktopStickyLeftCell("Setter")}
+              <div className="flex justify-center">
                 <SortButton
                   active={setterSort === "speed"}
                   label="Speed"
                   onClick={() => startTransition(() => setSetterSort("speed"))}
                 />
               </div>
-              <div className="flex justify-center py-1.5">
+              <div className="flex justify-center">
                 <SortButton
                   active={setterSort === "skill"}
                   label="Skill"
                   onClick={() => startTransition(() => setSetterSort("skill"))}
                 />
               </div>
-              <div className="flex justify-center py-1.5">
+              <div className="flex justify-center">
                 <SortButton
                   active={setterSort === "leads"}
                   label="Lead / Assist"
                   onClick={() => startTransition(() => setSetterSort("leads"))}
                 />
               </div>
-              <div className="flex justify-center py-1.5">
+              <div className="flex justify-center">
                 <SortButton
                   active={setterSort === "countries"}
                   label="Countries"
                   onClick={() => startTransition(() => setSetterSort("countries"))}
                 />
               </div>
-              <div className="flex justify-center py-1.5">
+              <div className="flex justify-center">
                 <SortButton
                   active={setterSort === "cities"}
                   label="Cities"
                   onClick={() => startTransition(() => setSetterSort("cities"))}
                 />
               </div>
-              <div className="flex justify-end pr-6 py-1.5">
+              <div className="flex justify-end pr-6">
                 <SortButton
                   active={setterSort === "total"}
                   align="right"
@@ -853,43 +1061,36 @@ export const APWLeaderboardTable: React.FC<APWLeaderboardTableProps> = ({
             </div>
           ) : (
             <div className="flex-1 grid grid-cols-[1fr_76px_84px_76px_76px_84px] items-center">
-              <div className="flex items-center gap-3 pl-6 pr-2 py-1.5">
-                <span className="w-8 text-[11px] font-semibold uppercase tracking-[0.08em] text-zinc-500 dark:text-zinc-400 text-center shrink-0">
-                  #
-                </span>
-                <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-zinc-500 dark:text-zinc-400">
-                  Coach
-                </span>
-              </div>
-              <div className="flex justify-center py-1.5">
+              {renderDesktopStickyLeftCell("Coach")}
+              <div className="flex justify-center">
                 <SortButton
                   active={coachSort === "l1"}
                   label="LVL 1"
                   onClick={() => startTransition(() => setCoachSort("l1"))}
                 />
               </div>
-              <div className="flex justify-center py-1.5">
+              <div className="flex justify-center">
                 <SortButton
                   active={coachSort === "strength"}
                   label="Strength"
                   onClick={() => startTransition(() => setCoachSort("strength"))}
                 />
               </div>
-              <div className="flex justify-center py-1.5">
+              <div className="flex justify-center">
                 <SortButton
                   active={coachSort === "speed"}
                   label="Speed"
                   onClick={() => startTransition(() => setCoachSort("speed"))}
                 />
               </div>
-              <div className="flex justify-center py-1.5">
+              <div className="flex justify-center">
                 <SortButton
                   active={coachSort === "l2"}
                   label="LVL 2"
                   onClick={() => startTransition(() => setCoachSort("l2"))}
                 />
               </div>
-              <div className="flex justify-end pr-6 py-1.5">
+              <div className="flex justify-end pr-6">
                 <SortButton
                   active={coachSort === "certs"}
                   align="right"

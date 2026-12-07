@@ -25,7 +25,8 @@ import {
   getMapboxOgToken,
   pruneUnusedBackdropCacheFiles,
   pruneUnusedFlagCacheFiles,
-  renderSvgToPng,
+  pruneUnusedRenderedOgCacheFiles,
+  renderSvgToPngCached,
 } from "../src/lib/apw-og.ts";
 import { injectStaticCspMeta } from "../src/lib/apw-static-csp.ts";
 import type { Athlete, ComputedAPWState } from "../src/types.ts";
@@ -181,9 +182,26 @@ async function run() {
     },
   ];
 
+  const renderedOgCacheDir = path.join(ROOT, ".cache", "og-rendered");
+  const renderedOgStats = {
+    cacheHits: 0,
+    rendered: 0,
+  };
+  const activeRenderedOgFilenames = new Set<string>();
+  const renderCachedOg = async (svg: string): Promise<Buffer> => {
+    const res = await renderSvgToPngCached(svg, { cacheDir: renderedOgCacheDir });
+    activeRenderedOgFilenames.add(res.cacheFilename);
+    if (res.source === "disk") {
+      renderedOgStats.cacheHits++;
+    } else {
+      renderedOgStats.rendered++;
+    }
+    return res.png;
+  };
+
   for (const view of globalViews) {
     const ogFile = `${view.key}.png`;
-    const png = renderSvgToPng(buildGlobalOgSvg(data, view.key, siteHost));
+    const png = await renderCachedOg(buildGlobalOgSvg(data, view.key, siteHost));
     await fs.writeFile(path.join(ogDir, ogFile), png);
 
     const canonicalUrl =
@@ -301,7 +319,7 @@ async function run() {
     const ogFile = `${ogType}-${athlete.slug}.png`;
     const flagRes = await fetchTwemojiFlagWithMeta(athlete.flag, { cacheDir: flagCacheDir });
     recordFlagResult(flagRes);
-    const png = renderSvgToPng(
+    const png = await renderCachedOg(
       buildAthleteOgSvg(athlete, ogType, siteHost, { flagDataUri: flagRes.dataUri }),
     );
     await fs.writeFile(path.join(ogDir, ogFile), png);
@@ -366,8 +384,8 @@ async function run() {
         backdropStats.failed++;
       }
     }
-    const clearerCount = clearerCountBySpotId.get(spot.id) ?? 0;
-    const png = renderSvgToPng(
+    const clearerCount = spot.clearerCount ?? clearerCountBySpotId.get(spot.id) ?? 0;
+    const png = await renderCachedOg(
       buildSpotOgSvg(spot, siteHost, {
         backdropDataUri,
         flagDataUri: flagRes.dataUri,
@@ -393,7 +411,10 @@ async function run() {
     await fs.writeFile(path.join(routeDir, "index.html"), html);
   });
 
-  const prunedFlags = await pruneUnusedFlagCacheFiles(flagCacheDir, activeFlagFilenames);
+  const [prunedFlags, prunedRenderedOg] = await Promise.all([
+    pruneUnusedFlagCacheFiles(flagCacheDir, activeFlagFilenames),
+    pruneUnusedRenderedOgCacheFiles(renderedOgCacheDir, activeRenderedOgFilenames),
+  ]);
   let prunedBackdrops = 0;
   if (hasMapboxToken) {
     prunedBackdrops = await pruneUnusedBackdropCacheFiles(backdropCacheDir, activeBackdropFilenames);
@@ -404,12 +425,17 @@ async function run() {
   console.log(
     `Twemoji OG flags: ${flagStats.cacheHits} cache hits, ${flagStats.fetched} fetched, ${prunedFlags} pruned, ${flagStats.failed} failed`,
   );
+  console.log(
+    `Rendered OG PNGs: ${renderedOgStats.cacheHits} cache hits, ${renderedOgStats.rendered} rendered, ${prunedRenderedOg} pruned`,
+  );
 
   if (
     backdropStats.fetched > 0 ||
     prunedBackdrops > 0 ||
     flagStats.fetched > 0 ||
-    prunedFlags > 0
+    prunedFlags > 0 ||
+    renderedOgStats.rendered > 0 ||
+    prunedRenderedOg > 0
   ) {
     await fs.mkdir(path.dirname(assetsDirtyMarker), { recursive: true });
     await fs.writeFile(
@@ -417,6 +443,7 @@ async function run() {
       JSON.stringify({
         backdrops: { fetched: backdropStats.fetched, pruned: prunedBackdrops },
         flags: { fetched: flagStats.fetched, pruned: prunedFlags },
+        renderedOg: { rendered: renderedOgStats.rendered, pruned: prunedRenderedOg },
         at: new Date().toISOString(),
       }),
       "utf-8",

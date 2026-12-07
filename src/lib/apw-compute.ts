@@ -5,9 +5,11 @@ import type {
   BeginnerCurriculum,
   ComputedAPWState,
   CurriculumAssignment,
+  FoundationsCatalogItem,
   KpiStats,
   SetterCourseLog,
   SetterCourseMeta,
+  SpotClearerEntry,
   SpotFirstClear,
   SpotRecord,
   TickerEvent,
@@ -17,6 +19,7 @@ import type {
 import {
   buildCoachSearchKey,
   buildSetterSearchKey,
+  cleanFoundationsAssignmentTitle,
   FOUNDATIONS_REQUIRED_CLIPS,
   calculateLevel,
   computeActivityStreaks,
@@ -1410,7 +1413,10 @@ export function computeAPWState(
     if (bucket) bucket.push(spot);
     else spotsByTrackAndKey.set(key, [spot]);
   }
-  const spotClearerSets = new Map<string, Set<string>>();
+  const spotClearerMap = new Map<
+    string,
+    Map<string, { date?: string; videoUrl?: string; ts: number }>
+  >();
   const spotClipCounts = new Map<string, number>();
   const spotFirstClears = new Map<string, { ts: number; entry: SpotFirstClear }>();
 
@@ -1562,12 +1568,37 @@ export function computeAPWState(
                 if (typeof spot.courseId === "number") {
                   courseIdSet.add(spot.courseId);
                 }
-                let clearers = spotClearerSets.get(spot.id);
+                let clearers = spotClearerMap.get(spot.id);
                 if (!clearers) {
-                  clearers = new Set<string>();
-                  spotClearerSets.set(spot.id, clearers);
+                  clearers = new Map<string, { date?: string; videoUrl?: string; ts: number }>();
+                  spotClearerMap.set(spot.id, clearers);
                 }
-                clearers.add(athlete.slug);
+                const runDate = formatted && formatted !== "?" ? formatted : undefined;
+                const prevClear = clearers.get(athlete.slug);
+                if (!prevClear) {
+                  clearers.set(athlete.slug, {
+                    date: runDate,
+                    videoUrl: run.videoUrl,
+                    ts,
+                  });
+                } else {
+                  const preferIncomingProof =
+                    Boolean(run.videoUrl) && (!prevClear.videoUrl || ts >= prevClear.ts);
+                  const preferIncomingDate =
+                    !prevClear.videoUrl && !run.videoUrl && ts > prevClear.ts;
+                  if (preferIncomingProof || preferIncomingDate) {
+                    clearers.set(athlete.slug, {
+                      date: runDate ?? prevClear.date,
+                      videoUrl: run.videoUrl ?? prevClear.videoUrl,
+                      ts: Math.max(ts, prevClear.ts),
+                    });
+                  } else if (!prevClear.date && runDate) {
+                    clearers.set(athlete.slug, {
+                      ...prevClear,
+                      date: runDate,
+                    });
+                  }
+                }
                 spotClipCounts.set(spot.id, (spotClipCounts.get(spot.id) || 0) + 1);
 
                 const existingFirst = spotFirstClears.get(spot.id);
@@ -1934,16 +1965,124 @@ export function computeAPWState(
     );
   });
 
+  const allAthletes = Array.from(athleteMap.values());
+  const athleteBySlug = new Map<string, Athlete>();
+  for (const a of allAthletes) {
+    athleteBySlug.set(a.slug, a);
+  }
+
   for (const spot of spots) {
-    spot.clearerCount = spotClearerSets.get(spot.id)?.size ?? 0;
+    const clearersForSpot = spotClearerMap.get(spot.id);
+    spot.clearerCount = clearersForSpot?.size ?? 0;
     spot.clearClipCount = spotClipCounts.get(spot.id) ?? 0;
+    if (clearersForSpot && clearersForSpot.size > 0) {
+      const sortedEntries: SpotClearerEntry[] = Array.from(clearersForSpot.entries())
+        .sort(([slugA], [slugB]) => {
+          const a = athleteBySlug.get(slugA);
+          const b = athleteBySlug.get(slugB);
+          const aDisc = spot.track === "speed" ? a?.speedRuns || 0 : a?.skillRuns || 0;
+          const bDisc = spot.track === "speed" ? b?.speedRuns || 0 : b?.skillRuns || 0;
+          if (bDisc !== aDisc) return bDisc - aDisc;
+          const totalDiff = (b?.totalRuns || 0) - (a?.totalRuns || 0);
+          if (totalDiff !== 0) return totalDiff;
+          return (a?.name || slugA).localeCompare(b?.name || slugB);
+        })
+        .map(([slug, meta]) => {
+          const entry: SpotClearerEntry = { slug };
+          if (meta.date) entry.date = meta.date;
+          if (meta.videoUrl) entry.videoUrl = meta.videoUrl;
+          return entry;
+        });
+      spot.clearers = sortedEntries;
+    }
     const pioneer = spotFirstClears.get(spot.id);
     if (pioneer) {
       spot.firstClear = pioneer.entry;
     }
   }
 
-  const allAthletes = Array.from(athleteMap.values());
+  // Aggregate canonical 24-assignment Foundations curriculum catalog across parsed member sheets
+  const foundationsAgg = new Map<
+    number,
+    {
+      title: string;
+      isGenericTitle: boolean;
+      completedCount: number;
+      proofCount: number;
+      sampleScore: number;
+      sampleVideoUrl?: string;
+      sampleAthleteSlug?: string;
+      sampleAthleteName?: string;
+      sampleAthleteFlag?: string;
+    }
+  >();
+  let maxFoundationsNum = 0;
+  for (const athlete of allAthletes) {
+    const fnd = athlete.foundations;
+    if (!fnd || !Array.isArray(fnd.assignments) || fnd.assignments.length === 0) continue;
+    for (const assignment of fnd.assignments) {
+      if (!Number.isFinite(assignment.number) || assignment.number < 1) continue;
+      if (assignment.number > maxFoundationsNum) maxFoundationsNum = assignment.number;
+      const cleanTitle = cleanFoundationsAssignmentTitle(assignment.title, assignment.number);
+      const isGeneric = /^training assignment\s+\d+$/i.test(cleanTitle);
+      let slot = foundationsAgg.get(assignment.number);
+      if (!slot) {
+        slot = {
+          title: cleanTitle,
+          isGenericTitle: isGeneric,
+          completedCount: 0,
+          proofCount: 0,
+          sampleScore: -1,
+        };
+        foundationsAgg.set(assignment.number, slot);
+      } else if (slot.isGenericTitle && !isGeneric) {
+        slot.title = cleanTitle;
+        slot.isGenericTitle = false;
+      }
+      if (assignment.completed) slot.completedCount += 1;
+      if (assignment.videoUrl) {
+        slot.proofCount += 1;
+        if (assignment.completed) {
+          const dateTs = assignment.date ? parseSafeDate(assignment.date).ts : 0;
+          const score =
+            (fnd.earned ? 1_000_000 : 0) +
+            Math.min(athlete.totalRuns, 500) * 1_000 +
+            (dateTs > 0 ? Math.floor(dateTs / 86_400_000) : 0);
+          if (score > slot.sampleScore) {
+            slot.sampleScore = score;
+            slot.sampleVideoUrl = assignment.videoUrl;
+            slot.sampleAthleteSlug = athlete.slug;
+            slot.sampleAthleteName = athlete.name;
+            slot.sampleAthleteFlag = athlete.flag || undefined;
+          }
+        }
+      }
+    }
+  }
+
+  let foundationsCatalog: FoundationsCatalogItem[] | undefined;
+  if (foundationsAgg.size > 0) {
+    const targetMax = Math.max(FOUNDATIONS_REQUIRED_CLIPS, maxFoundationsNum);
+    foundationsCatalog = [];
+    for (let num = 1; num <= targetMax; num++) {
+      const slot = foundationsAgg.get(num);
+      foundationsCatalog.push({
+        number: num,
+        title: slot?.title || `Training Assignment ${num}`,
+        completedCount: slot?.completedCount || 0,
+        proofCount: slot?.proofCount || 0,
+        ...(slot?.sampleVideoUrl
+          ? {
+              sampleVideoUrl: slot.sampleVideoUrl,
+              sampleAthleteSlug: slot.sampleAthleteSlug,
+              sampleAthleteName: slot.sampleAthleteName,
+              sampleAthleteFlag: slot.sampleAthleteFlag,
+            }
+          : {}),
+      });
+    }
+  }
+
   const { players, setters, coaches } = derivePlayerAndCoachLists(allAthletes);
   const recentEvents = deduplicateRecentEvents(tickerCandidates, 40);
 
@@ -2028,6 +2167,7 @@ export function computeAPWState(
     unmappedCourses,
     courseIndex,
     courseLabels,
+    foundationsCatalog,
     recentEvents,
     kpiStats,
     generatedAt: Date.now(),

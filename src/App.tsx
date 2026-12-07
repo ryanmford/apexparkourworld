@@ -68,6 +68,13 @@ const APWOnboarding = lazy(() =>
     import("./components/common/APWOnboarding").then((m) => ({ default: m.APWOnboarding })),
   ),
 );
+const APWFoundationsModal = lazy(() =>
+  retryImport(() =>
+    import("./components/common/APWFoundationsModal").then((m) => ({
+      default: m.APWFoundationsModal,
+    })),
+  ),
+);
 
 interface ProfileHistoryItem {
   slug: string;
@@ -128,6 +135,7 @@ export default function App() {
   const triggerMapReset = useAppStore((s) => s.triggerMapReset);
   const isSubmitModalOpen = useAppStore((s) => s.isSubmitModalOpen);
   const isOnboardingOpen = useAppStore((s) => s.isOnboardingOpen);
+  const isFoundationsModalOpen = useAppStore((s) => s.isFoundationsModalOpen);
   const isSearchOpen = useAppStore((s) => s.isSearchOpen);
   const playingVideoUrl = useAppStore((s) => s.playingVideoUrl);
   const spots = useDataStore((s) => s.spots);
@@ -411,6 +419,7 @@ export default function App() {
       query?: string;
       track?: "speed" | "skill";
       cleared?: "cleared" | "uncleared";
+      openQueue?: boolean;
     }) => {
       setModalNav({ items: [], index: -1 });
       setIsCompareOpen(false);
@@ -422,6 +431,7 @@ export default function App() {
       if (params.query) searchParams.set("q", params.query);
       if (params.track) searchParams.set("track", params.track);
       if (params.cleared) searchParams.set("cleared", params.cleared);
+      if (params.openQueue) searchParams.set("queue", "open");
       if (params.spotId) {
         const matchedSpot = spots.find((s) => s.id === params.spotId || s.slug === params.spotId);
         if (
@@ -431,7 +441,8 @@ export default function App() {
           !params.city &&
           !params.query &&
           !params.track &&
-          !params.cleared
+          !params.cleared &&
+          !params.openQueue
         ) {
           navigate(`/map/${encodeURIComponent(matchedSpot.slug)}`);
           return;
@@ -654,7 +665,12 @@ export default function App() {
   );
 
   const hasAnyModalOpen = Boolean(
-    profileMatch || isSearchOpen || isSubmitModalOpen || isOnboardingOpen || playingVideoUrl,
+    profileMatch ||
+      isSearchOpen ||
+      isSubmitModalOpen ||
+      isOnboardingOpen ||
+      isFoundationsModalOpen ||
+      playingVideoUrl,
   );
   const isMapView = activeNavKey === "map";
   const [hasVisitedMap, setHasVisitedMap] = useState(() => isMapView);
@@ -859,6 +875,7 @@ export default function App() {
         {playingVideoUrl && <APWVideoModal />}
         {isSubmitModalOpen && <APWSubmitModal />}
         {isOnboardingOpen && <APWOnboarding />}
+        {isFoundationsModalOpen && <APWFoundationsModal />}
       </Suspense>
       <OfflineIndicator />
     </div>

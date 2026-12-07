@@ -6,14 +6,13 @@ import {
   cn,
   getLevelConfig,
 } from "../../../lib/apw-utils";
+import { preloadRouteChunk } from "../../../lib/route-preload";
 import { APWSearchInput } from "../../common/APWSearchInput";
 import { LevelMark, FoundationsMark } from "../../common/LevelMark";
 import type {
-  CoachSortColumn,
   LeaderboardMode,
   PlayerSortColumn,
   SetterRoleFilter,
-  SetterSortColumn,
   SetterTrackFilter,
 } from "./LeaderboardShared";
 
@@ -46,10 +45,9 @@ interface LeaderboardToolbarProps {
   countryFilter: string;
   availableCountries: string[];
   playerSort: PlayerSortColumn;
-  setterSort: SetterSortColumn;
-  coachSort: CoachSortColumn;
   onModeChange: (mode: LeaderboardMode) => void;
   onJumpToPinned: () => void;
+  onOpenFoundations?: () => void;
   onResetFilters: () => void;
   onSearchChange: (value: string) => void;
   onToggleFilters: () => void;
@@ -58,9 +56,6 @@ interface LeaderboardToolbarProps {
   onSetterRoleChange: (role: SetterRoleFilter) => void;
   onCertChange: (cert: string) => void;
   onCountryChange: (country: string) => void;
-  onPlayerSortChange: (sort: PlayerSortColumn) => void;
-  onSetterSortChange: (sort: SetterSortColumn) => void;
-  onCoachSortChange: (sort: CoachSortColumn) => void;
 }
 
 export const LeaderboardToolbar: React.FC<LeaderboardToolbarProps> = ({
@@ -84,10 +79,9 @@ export const LeaderboardToolbar: React.FC<LeaderboardToolbarProps> = ({
   countryFilter,
   availableCountries,
   playerSort,
-  setterSort,
-  coachSort,
   onModeChange,
   onJumpToPinned,
+  onOpenFoundations,
   onResetFilters,
   onSearchChange,
   onToggleFilters,
@@ -96,9 +90,6 @@ export const LeaderboardToolbar: React.FC<LeaderboardToolbarProps> = ({
   onSetterRoleChange,
   onCertChange,
   onCountryChange,
-  onPlayerSortChange,
-  onSetterSortChange,
-  onCoachSortChange,
 }) => {
   const title =
     mode === "players"
@@ -174,6 +165,21 @@ export const LeaderboardToolbar: React.FC<LeaderboardToolbarProps> = ({
                   <span>
                     {pinnedRank !== null ? `Jump to my rank (#${pinnedRank})` : "Jump to my rank"}
                   </span>
+                </button>
+              </>
+            )}
+            {mode === "players" && onOpenFoundations && (
+              <>
+                <span aria-hidden="true">·</span>
+                <button
+                  type="button"
+                  onMouseEnter={() => preloadRouteChunk("foundations")}
+                  onFocus={() => preloadRouteChunk("foundations")}
+                  onClick={onOpenFoundations}
+                  className="inline-flex items-center gap-1.5 min-h-[44px] -my-2.5 font-semibold text-emerald-700 dark:text-emerald-400 hover:underline cursor-pointer"
+                >
+                  <FoundationsMark size="xs" />
+                  <span>Foundations ({FOUNDATIONS_REQUIRED_CLIPS})</span>
                 </button>
               </>
             )}
@@ -434,89 +440,6 @@ export const LeaderboardToolbar: React.FC<LeaderboardToolbarProps> = ({
           )}
         </div>
       )}
-
-      {/* Mobile Sort Selector */}
-      <div className="sm:hidden flex items-center justify-between gap-2 pt-1">
-        <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-zinc-500 dark:text-zinc-400 shrink-0">
-          Sort by
-        </span>
-        <div className="inline-flex items-center p-0.5 rounded-xl bg-zinc-100 dark:bg-zinc-900/80 border border-zinc-200 dark:border-white/10 overflow-x-auto no-scrollbar">
-          {mode === "players"
-            ? (
-                [
-                  { id: "total", label: "Runs" },
-                  { id: "speed", label: "Speed" },
-                  { id: "skill", label: "Skill" },
-                  { id: "free", label: "Free" },
-                ] as const
-              ).map((opt) => (
-                <button
-                  key={opt.id}
-                  type="button"
-                  aria-pressed={playerSort === opt.id}
-                  onClick={() => onPlayerSortChange(opt.id)}
-                  className={cn(
-                    "min-h-[44px] px-3 rounded-lg text-xs font-medium transition-colors cursor-pointer shrink-0",
-                    playerSort === opt.id
-                      ? "bg-white dark:bg-zinc-800 text-zinc-950 dark:text-white font-semibold shadow-sm"
-                      : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white",
-                  )}
-                >
-                  {opt.label}
-                </button>
-              ))
-            : mode === "setters"
-              ? (
-                  [
-                    { id: "total", label: "Sets" },
-                    { id: "leads", label: "Leads" },
-                    { id: "speed", label: "Speed" },
-                    { id: "skill", label: "Skill" },
-                    { id: "countries", label: "Countries" },
-                    { id: "cities", label: "Cities" },
-                  ] as const
-                ).map((opt) => (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    aria-pressed={setterSort === opt.id}
-                    onClick={() => onSetterSortChange(opt.id)}
-                    className={cn(
-                      "min-h-[44px] px-3 rounded-lg text-xs font-medium transition-colors cursor-pointer shrink-0",
-                      setterSort === opt.id
-                        ? "bg-white dark:bg-zinc-800 text-zinc-950 dark:text-white font-semibold shadow-sm"
-                        : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white",
-                    )}
-                  >
-                    {opt.label}
-                  </button>
-                ))
-              : (
-                  [
-                    { id: "certs", label: "Certs" },
-                    { id: "l1", label: "LVL 1" },
-                    { id: "strength", label: "Strength" },
-                    { id: "speed", label: "Speed" },
-                    { id: "l2", label: "LVL 2" },
-                  ] as const
-                ).map((opt) => (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    aria-pressed={coachSort === opt.id}
-                    onClick={() => onCoachSortChange(opt.id)}
-                    className={cn(
-                      "min-h-[44px] px-3 rounded-lg text-xs font-medium transition-colors cursor-pointer shrink-0",
-                      coachSort === opt.id
-                        ? "bg-white dark:bg-zinc-800 text-zinc-950 dark:text-white font-semibold shadow-sm"
-                        : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white",
-                    )}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
-        </div>
-      </div>
     </div>
   );
 };

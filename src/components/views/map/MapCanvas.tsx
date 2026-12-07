@@ -26,6 +26,11 @@ import {
   SELECTED_DOT_LAYER_ID,
   SELECTED_HALO_LAYER_ID,
   SELECTED_SOURCE_ID,
+  SESSION_ROUTE_CASING_LAYER_ID,
+  SESSION_ROUTE_LINE_LAYER_ID,
+  SESSION_ROUTE_SOURCE_ID,
+  SESSION_STOP_CIRCLE_LAYER_ID,
+  SESSION_STOP_LABEL_LAYER_ID,
   SINGLE_SPOT_FOCUS_ZOOM,
   SPOT_LABEL_LAYER_ID,
   SPOTS_SOURCE_ID,
@@ -45,6 +50,7 @@ import {
   type GeoCoords,
   type LocationFollowMode,
   type MapDisplayMode,
+  type SessionRouteFeatureCollection,
   type SpotFeatureCollection,
   type UserAccuracyGeoJson,
   type UserLocationState,
@@ -93,6 +99,7 @@ interface MapCanvasProps {
   spotsGeoJson: SpotFeatureCollection;
   selectedGeoJson: SpotFeatureCollection;
   userAccuracyGeoJson: UserAccuracyGeoJson;
+  sessionRouteGeoJson: SessionRouteFeatureCollection;
   filteredSpots: SpotRecord[];
   filteredSpotById: Map<string, SpotRecord>;
   spotById: Map<string, SpotRecord>;
@@ -327,6 +334,7 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
       spotsGeoJson,
       selectedGeoJson,
       userAccuracyGeoJson,
+      sessionRouteGeoJson,
       filteredSpots,
       filteredSpotById,
       spotById,
@@ -575,6 +583,7 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
       spotsGeoJson,
       selectedGeoJson,
       userAccuracyGeoJson,
+      sessionRouteGeoJson,
       userLocation,
       followMode,
       onFollowModeChange,
@@ -597,6 +606,7 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
       spotsGeoJson,
       selectedGeoJson,
       userAccuracyGeoJson,
+      sessionRouteGeoJson,
       userLocation,
       followMode,
       onFollowModeChange,
@@ -637,6 +647,7 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
         spotsGeoJson: data,
         selectedGeoJson: selectedData,
         userAccuracyGeoJson: userAccuracyData,
+        sessionRouteGeoJson: sessionRouteData,
         theme: activeTheme,
         basemap: activeBasemap,
       } = latestDataRef.current;
@@ -727,6 +738,54 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
             "line-color": "#4285F4",
             "line-opacity": 0.34,
             "line-width": 1.25,
+          },
+        });
+      }
+
+      const existingSessionSource = map.getSource(SESSION_ROUTE_SOURCE_ID) as
+        | GeoJSONSource
+        | undefined;
+      if (existingSessionSource) {
+        existingSessionSource.setData(sessionRouteData);
+      } else {
+        map.addSource(SESSION_ROUTE_SOURCE_ID, {
+          type: "geojson",
+          data: sessionRouteData,
+        });
+      }
+
+      if (!map.getLayer(SESSION_ROUTE_CASING_LAYER_ID)) {
+        map.addLayer({
+          id: SESSION_ROUTE_CASING_LAYER_ID,
+          type: "line",
+          source: SESSION_ROUTE_SOURCE_ID,
+          filter: ["==", ["get", "kind"], "route"],
+          layout: {
+            "line-cap": "round",
+            "line-join": "round",
+          },
+          paint: {
+            "line-color": isDarkVisual ? "rgba(9, 9, 11, 0.88)" : "rgba(255, 255, 255, 0.94)",
+            "line-width": 6,
+          },
+        });
+      }
+
+      if (!map.getLayer(SESSION_ROUTE_LINE_LAYER_ID)) {
+        map.addLayer({
+          id: SESSION_ROUTE_LINE_LAYER_ID,
+          type: "line",
+          source: SESSION_ROUTE_SOURCE_ID,
+          filter: ["==", ["get", "kind"], "route"],
+          layout: {
+            "line-cap": "round",
+            "line-join": "round",
+          },
+          paint: {
+            "line-color": "#10b981",
+            "line-width": 3,
+            "line-dasharray": [2, 1.75],
+            "line-opacity": 0.94,
           },
         });
       }
@@ -998,6 +1057,44 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
           },
         });
       }
+
+      if (!map.getLayer(SESSION_STOP_CIRCLE_LAYER_ID)) {
+        map.addLayer({
+          id: SESSION_STOP_CIRCLE_LAYER_ID,
+          type: "circle",
+          source: SESSION_ROUTE_SOURCE_ID,
+          filter: ["==", ["get", "kind"], "stop"],
+          paint: {
+            "circle-radius": 8.5,
+            "circle-color": "#059669",
+            "circle-stroke-width": 1.75,
+            "circle-stroke-color": isDarkVisual ? "#09090b" : "#ffffff",
+            "circle-translate": [10, -10],
+            "circle-translate-anchor": "viewport",
+          },
+        });
+      }
+
+      if (!map.getLayer(SESSION_STOP_LABEL_LAYER_ID)) {
+        map.addLayer({
+          id: SESSION_STOP_LABEL_LAYER_ID,
+          type: "symbol",
+          source: SESSION_ROUTE_SOURCE_ID,
+          filter: ["==", ["get", "kind"], "stop"],
+          layout: {
+            "text-field": ["to-string", ["get", "order"]],
+            "text-font": ["DIN Offc Pro Bold", "Arial Unicode MS Bold"],
+            "text-size": 10,
+            "text-allow-overlap": true,
+            "text-ignore-placement": true,
+          },
+          paint: {
+            "text-color": "#ffffff",
+            "text-translate": [10, -10],
+            "text-translate-anchor": "viewport",
+          },
+        });
+      }
     }, []);
 
     // Dynamically import & initialize Mapbox GL JS when Map view is active, token is valid, and online (or already cached in session)
@@ -1170,9 +1267,12 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
           const isCoarse =
             typeof window !== "undefined" &&
             (window.matchMedia("(pointer: coarse)").matches || window.innerWidth < 768);
-          const pointLayers = [SELECTED_DOT_LAYER_ID, POINT_LAYER_ID, SPOT_LABEL_LAYER_ID].filter(
-            (id) => Boolean(mapInstance!.getLayer(id)),
-          );
+          const pointLayers = [
+            SESSION_STOP_CIRCLE_LAYER_ID,
+            SELECTED_DOT_LAYER_ID,
+            POINT_LAYER_ID,
+            SPOT_LABEL_LAYER_ID,
+          ].filter((id) => Boolean(mapInstance!.getLayer(id)));
           const clusterLayers = mapInstance.getLayer(CLUSTER_LAYER_ID) ? [CLUSTER_LAYER_ID] : [];
 
           const distSqToPoint = (coords: [number, number]): number => {
@@ -1539,6 +1639,15 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
         source.setData(userAccuracyGeoJson);
       }
     }, [userAccuracyGeoJson]);
+
+    useEffect(() => {
+      const map = mapRef.current;
+      if (!map) return;
+      const source = map.getSource(SESSION_ROUTE_SOURCE_ID) as GeoJSONSource | undefined;
+      if (source) {
+        source.setData(sessionRouteGeoJson);
+      }
+    }, [sessionRouteGeoJson]);
 
     // Sync Google Maps-style pulsing blue dot + POV viewing cone marker & live camera follow
     useEffect(() => {

@@ -42,7 +42,7 @@ const brotliAsync = promisify(zlib.brotliCompress);
 
 const PORT = Number(process.env.PORT || 3000);
 const CACHE_TTL_MS = 60 * 1000;
-const MEMBER_TABS_TTL_MS = 2 * 60 * 1000;
+const MEMBER_TABS_TTL_MS = 10 * 60 * 1000;
 const MIN_FORCE_REFRESH_MS = 30 * 1000;
 
 const CRITICAL_CORE_FEEDS = new Set([

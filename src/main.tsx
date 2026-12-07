@@ -3,8 +3,11 @@ import { createRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
 import App from "./App.tsx";
 import { ErrorBoundary } from "./components/common/ErrorBoundary.tsx";
-import { primeInitialSnapshotFetch } from "./hooks/useAPWData.ts";
-import { preloadRouteChunk, resolveInitialRouteKey } from "./lib/route-preload.ts";
+import {
+  primeInitialAthleteDetailFetch,
+  primeInitialSnapshotFetch,
+} from "./hooks/useAPWData.ts";
+import { preloadInitialRouteAssets } from "./lib/route-preload.ts";
 import "./index.css";
 
 const routerBasename = import.meta.env.BASE_URL.replace(/\/+$/, "") || "/";
@@ -40,9 +43,12 @@ if (typeof window !== "undefined") {
     }
   });
 
-  // Un-waterfall initial route chunk import + snapshot network fetch before React mounts
-  preloadRouteChunk(resolveInitialRouteKey(window.location.pathname, routerBasename));
+  // Un-waterfall initial route chunk (+ passport modal chunk & detail JSON on profile deep links) before React mounts
+  const initialProfileSlug = preloadInitialRouteAssets(window.location.pathname, routerBasename);
   primeInitialSnapshotFetch();
+  if (initialProfileSlug) {
+    primeInitialAthleteDetailFetch(initialProfileSlug);
+  }
 }
 
 createRoot(document.getElementById("root")!).render(

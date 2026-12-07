@@ -193,10 +193,10 @@ export const MapTopBar: React.FC<MapTopBarProps> = ({
           </div>
         </div>
 
-        {/* Secondary Status / Filter Row (Setter, Country, City, Near Me, Pinned Athlete Cleared overlay, Count) */}
-        <div className="flex flex-wrap items-center gap-2">
+        {/* Secondary Status / Filter Row (single-row horizontal scroll rail on mobile, wrap on desktop) */}
+        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar flex-nowrap sm:flex-wrap -mx-3 px-3 sm:mx-0 sm:px-0">
           {setterParam && (
-            <div className="pointer-events-auto inline-flex items-center gap-1.5 min-h-[44px] pl-3 pr-1 rounded-xl border border-zinc-300 dark:border-white/15 bg-white/95 dark:bg-zinc-950/95 shadow-sm text-xs">
+            <div className="pointer-events-auto shrink-0 inline-flex items-center gap-1.5 min-h-[44px] pl-3 pr-1 rounded-xl border border-zinc-300 dark:border-white/15 bg-white/95 dark:bg-zinc-950/95 shadow-sm text-xs">
               <MapPin
                 className="w-3.5 h-3.5 text-zinc-700 dark:text-zinc-300 shrink-0"
                 aria-hidden="true"
@@ -235,7 +235,7 @@ export const MapTopBar: React.FC<MapTopBarProps> = ({
           )}
 
           {availableCountries.length > 1 && (
-            <div className="pointer-events-auto inline-flex items-center rounded-xl border border-zinc-200/90 dark:border-white/12 bg-white/95 dark:bg-zinc-950/95 shadow-sm overflow-hidden">
+            <div className="pointer-events-auto shrink-0 inline-flex items-center rounded-xl border border-zinc-200/90 dark:border-white/12 bg-white/95 dark:bg-zinc-950/95 shadow-sm overflow-hidden">
               <div className="relative inline-flex items-center">
                 <select
                   aria-label="Filter spots by country"
@@ -277,7 +277,7 @@ export const MapTopBar: React.FC<MapTopBarProps> = ({
           {countryFilter !== "all" &&
             (availableCountries.length <= 1 ||
               !availableCountries.some(([c]) => c === countryFilter)) && (
-              <div className="pointer-events-auto inline-flex items-center gap-1.5 min-h-[44px] pl-3 pr-1 rounded-xl border border-zinc-300 dark:border-white/15 bg-white/95 dark:bg-zinc-950/95 shadow-sm text-xs">
+              <div className="pointer-events-auto shrink-0 inline-flex items-center gap-1.5 min-h-[44px] pl-3 pr-1 rounded-xl border border-zinc-300 dark:border-white/15 bg-white/95 dark:bg-zinc-950/95 shadow-sm text-xs">
                 {countryFlag ? (
                   <span className="emoji-font text-sm leading-none" aria-hidden="true">
                     {countryFlag}
@@ -306,7 +306,7 @@ export const MapTopBar: React.FC<MapTopBarProps> = ({
             )}
 
           {cityFilter !== "all" && (
-            <div className="pointer-events-auto inline-flex items-center gap-1.5 min-h-[44px] pl-3 pr-1 rounded-xl border border-zinc-300 dark:border-white/15 bg-white/95 dark:bg-zinc-950/95 shadow-sm text-xs">
+            <div className="pointer-events-auto shrink-0 inline-flex items-center gap-1.5 min-h-[44px] pl-3 pr-1 rounded-xl border border-zinc-300 dark:border-white/15 bg-white/95 dark:bg-zinc-950/95 shadow-sm text-xs">
               <MapPin
                 className="w-3.5 h-3.5 text-zinc-700 dark:text-zinc-300 shrink-0"
                 aria-hidden="true"
@@ -328,7 +328,7 @@ export const MapTopBar: React.FC<MapTopBarProps> = ({
           )}
 
           {userCoords && (
-            <div className="pointer-events-auto inline-flex items-center gap-1.5 min-h-[44px] pl-3 pr-1 rounded-xl border border-[#4285F4]/35 dark:border-[#4285F4]/40 bg-white/95 dark:bg-zinc-950/95 shadow-sm text-xs text-zinc-950 dark:text-white">
+            <div className="pointer-events-auto shrink-0 inline-flex items-center gap-1.5 min-h-[44px] pl-3 pr-1 rounded-xl border border-[#4285F4]/35 dark:border-[#4285F4]/40 bg-white/95 dark:bg-zinc-950/95 shadow-sm text-xs text-zinc-950 dark:text-white">
               <LocateFixed
                 className="w-3.5 h-3.5 text-[#1A73E8] dark:text-[#4285F4] shrink-0"
                 aria-hidden="true"
@@ -347,7 +347,7 @@ export const MapTopBar: React.FC<MapTopBarProps> = ({
 
           {pinnedAthlete && (
             <div
-              className="pointer-events-auto inline-flex items-center gap-0.5 p-0.5 rounded-xl border border-zinc-200/90 dark:border-white/12 bg-zinc-100/95 dark:bg-zinc-900/95 shadow-sm"
+              className="pointer-events-auto shrink-0 inline-flex items-center gap-0.5 p-0.5 rounded-xl border border-zinc-200/90 dark:border-white/12 bg-zinc-100/95 dark:bg-zinc-900/95 shadow-sm"
               role="group"
               aria-label={`Filter by pinned athlete ${pinnedAthlete.name}`}
             >
@@ -416,7 +416,7 @@ export const MapTopBar: React.FC<MapTopBarProps> = ({
               onClick={onToggleSessionQueue}
               aria-pressed={isSessionQueueOpen}
               className={cn(
-                "pointer-events-auto inline-flex items-center gap-1.5 min-h-[44px] px-3 rounded-xl border text-xs font-semibold shadow-sm transition-colors cursor-pointer",
+                "pointer-events-auto shrink-0 inline-flex items-center gap-1.5 min-h-[44px] px-3 rounded-xl border text-xs font-semibold shadow-sm transition-colors cursor-pointer",
                 isSessionQueueOpen
                   ? "border-zinc-900 dark:border-white bg-zinc-950 text-white dark:bg-white dark:text-zinc-950"
                   : "border-emerald-500/40 bg-white/95 dark:bg-zinc-950/95 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/10",
