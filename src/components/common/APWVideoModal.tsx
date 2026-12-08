@@ -8,6 +8,17 @@ import { cn, formatMediaTimestamp, isSafeHttpUrl, resolveVideoEmbed } from "../.
 const FRAME_STEP_SECONDS = 1 / 30;
 const PLAYBACK_RATES = [0.25, 0.5, 1] as const;
 
+function detectEmbeddedCrossOriginFrame(): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    if (window.self === window.top) return false;
+    void window.top?.location.origin;
+    return false;
+  } catch {
+    return true;
+  }
+}
+
 export const APWVideoModal: React.FC = () => {
   const url = useAppStore((s) => s.playingVideoUrl);
   const title = useAppStore((s) => s.playingVideoTitle);
@@ -15,9 +26,11 @@ export const APWVideoModal: React.FC = () => {
   const [isFrameLoaded, setIsFrameLoaded] = useState(false);
   const [frameTimedOut, setFrameTimedOut] = useState(false);
   const [videoError, setVideoError] = useState(false);
+  const [forceInlinePreview, setForceInlinePreview] = useState(false);
   const [replayNonce, setReplayNonce] = useState(0);
   const [currentTime, setCurrentTime] = useState(0);
   const [playbackRate, setPlaybackRate] = useState<(typeof PLAYBACK_RATES)[number]>(1);
+  const [isEmbeddedFrame] = useState<boolean>(() => detectEmbeddedCrossOriginFrame());
   const dialogRef = useRef<HTMLDivElement>(null);
   const backdropRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -67,6 +80,7 @@ export const APWVideoModal: React.FC = () => {
 
     const handlePopState = () => {
       if (!pushedHistoryRef.current) return;
+      if (window.history.state?.apwVideoModal === true) return;
       pushedHistoryRef.current = false;
       closeVideo();
     };
@@ -87,6 +101,7 @@ export const APWVideoModal: React.FC = () => {
     setReplayNonce(0);
     setCurrentTime(embed?.startSeconds ?? 0);
     setPlaybackRate(1);
+    setForceInlinePreview(false);
   }, [safeUrl, embedSrc, embed?.startSeconds]);
 
   const stepVideoFrame = useCallback((direction: -1 | 1) => {
@@ -159,7 +174,10 @@ export const APWVideoModal: React.FC = () => {
 
   const isPortrait = embed?.layout === "portrait";
   const isInstagram = embed?.provider === "instagram";
+  const isDriveFile = embed?.provider === "gdrive-file";
   const isDriveFolder = embed?.provider === "gdrive-folder";
+  const isDriveBlockedInFrame =
+    (isDriveFile || isDriveFolder) && isEmbeddedFrame && !forceInlinePreview;
 
   return (
     <div
@@ -343,19 +361,72 @@ export const APWVideoModal: React.FC = () => {
                 </div>
               </>
             )
+          ) : isInstagram ? (
+            <div className="p-8 sm:p-10 text-center space-y-4">
+              <div className="w-12 h-12 rounded-2xl bg-white/10 mx-auto flex items-center justify-center text-zinc-100">
+                <Play className="w-5 h-5 fill-current" />
+              </div>
+              <div className="space-y-1.5 max-w-md mx-auto">
+                <p className="font-display text-base font-bold text-white">
+                  Hosted on Instagram
+                </p>
+                <p className="text-xs sm:text-sm text-zinc-300 leading-relaxed">
+                  Instagram blocks inline video playback inside external web apps. Open the verified clip directly in a new tab.
+                </p>
+              </div>
+              <a
+                href={safeUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center justify-center gap-2 min-h-[44px] px-5 py-2.5 rounded-xl bg-white text-zinc-950 text-xs sm:text-sm font-semibold hover:bg-zinc-200 transition-colors cursor-pointer"
+              >
+                <span>Watch on Instagram</span>
+                <ExternalLink className="w-4 h-4" />
+              </a>
+            </div>
+          ) : isDriveBlockedInFrame ? (
+            <div className="p-8 sm:p-10 text-center space-y-4">
+              <div className="w-12 h-12 rounded-2xl bg-white/10 mx-auto flex items-center justify-center text-zinc-100">
+                <Play className="w-5 h-5 fill-current" />
+              </div>
+              <div className="space-y-1.5 max-w-md mx-auto">
+                <p className="font-display text-base font-bold text-white">
+                  Hosted on Google Drive
+                </p>
+                <p className="text-xs sm:text-sm text-zinc-300 leading-relaxed">
+                  Google Drive blocks inline playback inside embedded preview windows. Open the verified proof in a new tab to watch immediately.
+                </p>
+              </div>
+              <div className="flex flex-col sm:flex-row items-center justify-center gap-2.5 pt-1">
+                <a
+                  href={safeUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center justify-center gap-2 min-h-[44px] w-full sm:w-auto px-5 py-2.5 rounded-xl bg-white text-zinc-950 text-xs sm:text-sm font-semibold hover:bg-zinc-200 transition-colors cursor-pointer"
+                >
+                  <span>Open Video on Google Drive</span>
+                  <ExternalLink className="w-4 h-4" />
+                </a>
+                <button
+                  type="button"
+                  onClick={() => setForceInlinePreview(true)}
+                  className="inline-flex items-center justify-center min-h-[44px] w-full sm:w-auto px-4 py-2.5 rounded-xl border border-white/15 bg-white/[0.06] hover:bg-white/10 text-xs font-medium text-zinc-200 transition-colors cursor-pointer"
+                >
+                  Try inline preview
+                </button>
+              </div>
+            </div>
           ) : (
             <>
               <div
                 className={cn(
                   "relative w-full overflow-hidden",
-                  isInstagram || isDriveFolder ? "bg-white" : "bg-black",
+                  isDriveFolder ? "bg-white" : "bg-black",
                   isPortrait
                     ? "aspect-[9/16] max-h-[74dvh] mx-auto"
-                    : isInstagram
-                      ? "h-[min(74dvh,620px)]"
-                      : isDriveFolder
-                        ? "h-[min(70dvh,540px)]"
-                        : "aspect-video",
+                    : isDriveFolder
+                      ? "h-[min(70dvh,540px)]"
+                      : "aspect-video",
                 )}
               >
                 {!isFrameLoaded && (
@@ -415,7 +486,7 @@ export const APWVideoModal: React.FC = () => {
                   href={safeUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 min-h-[44px] px-2 font-medium text-zinc-200 hover:text-white transition-colors"
+                  className="inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-[34px] px-3 rounded-lg bg-white/10 hover:bg-white/15 font-semibold text-zinc-100 hover:text-white transition-colors"
                 >
                   <span>Open in new tab</span>
                   <ExternalLink className="w-3 h-3" />

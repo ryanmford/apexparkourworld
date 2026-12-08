@@ -3,6 +3,7 @@ import { MapPin, Video, X } from "lucide-react";
 import {
   cn,
   getTrackTextColor,
+  isSafeHttpUrl,
   normalizeForSearch,
   parseUtcDateTimestamp,
 } from "../../../lib/apw-utils";
@@ -93,7 +94,7 @@ export const PassportRunsTab: React.FC<PassportRunsTabProps> = ({
       city: r.city || "",
       country: r.country || "",
       flag: r.flag || "",
-      videoUrl: r.videoUrl,
+      videoUrl: isSafeHttpUrl(r.videoUrl) ? r.videoUrl : undefined,
       repeatIndex: r.repeatIndex,
     }));
 
@@ -110,7 +111,7 @@ export const PassportRunsTab: React.FC<PassportRunsTabProps> = ({
           city: "",
           country: "",
           flag: "",
-          videoUrl: a.videoUrl,
+          videoUrl: isSafeHttpUrl(a.videoUrl) ? a.videoUrl : undefined,
         });
       }
     }

@@ -27,12 +27,14 @@ import {
   derivePlayerAndCoachLists,
   doesRunMatchSpot,
   getCollidingSpotNameKeys,
+  isAthleteDetailsHydrated,
   isSafeHttpUrl,
   normalizeForSearch,
   normalizeInstagramHandle,
   normalizeSpotKey,
   resolveCountryFlag,
   resolveCountryFromFlag,
+  resolveVideoEmbed,
 } from "./apw-utils.ts";
 
 export interface FeedIntegrityResult {
@@ -1959,7 +1961,12 @@ export function computeAPWState(
     athlete.courseIds = courseIdSet.size > 0 ? Array.from(courseIdSet) : undefined;
     athlete.setterCourseIds =
       setterCourseIdSet.size > 0 ? Array.from(setterCourseIdSet) : undefined;
-    athlete.detailsLoaded = true;
+    athlete.detailsLoaded = isAthleteDetailsHydrated({
+      detailsLoaded: true,
+      totalRuns: athlete.totalRuns,
+      runs: athlete.runs,
+      foundations: athlete.foundations,
+    });
     athlete.searchKey = normalizeForSearch(
       [athlete.name, ...athlete.cities, ...athlete.countries].join(" "),
     );
@@ -2044,8 +2051,18 @@ export function computeAPWState(
         slot.proofCount += 1;
         if (assignment.completed) {
           const dateTs = assignment.date ? parseSafeDate(assignment.date).ts : 0;
+          const embed = resolveVideoEmbed(assignment.videoUrl);
+          const providerBonus =
+            embed?.provider === "youtube" ||
+            embed?.provider === "direct" ||
+            embed?.provider === "vimeo"
+              ? 5_000_000
+              : embed?.provider === "tiktok" || embed?.provider === "gdrive-file"
+                ? 2_000_000
+                : 0;
           const score =
-            (fnd.earned ? 1_000_000 : 0) +
+            (fnd.earned ? 10_000_000 : 0) +
+            providerBonus +
             Math.min(athlete.totalRuns, 500) * 1_000 +
             (dateTs > 0 ? Math.floor(dateTs / 86_400_000) : 0);
           if (score > slot.sampleScore) {

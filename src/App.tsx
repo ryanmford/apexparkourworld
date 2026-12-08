@@ -3,7 +3,12 @@ import { Navigate, Route, Routes, useLocation, useNavigate, useNavigationType } 
 import { syncThemeDom, useAppStore } from "./store/useAppStore";
 import { useDataStore } from "./store/useDataStore";
 import { fetchAthleteDetail, useAPWData } from "./hooks/useAPWData";
-import { captureIncomingUtmParams, getAthleteDefaultSection, scrollToTopSmooth } from "./lib/apw-utils";
+import {
+  captureIncomingUtmParams,
+  getAthleteDefaultSection,
+  isAthleteDetailsHydrated,
+  scrollToTopSmooth,
+} from "./lib/apw-utils";
 import { getStaticRouteTitle, resolveAthleteLookup, resolveSpotLookup } from "./lib/apw-meta";
 import { APWHeader } from "./components/common/APWHeader";
 import { APWGlobalSearch } from "./components/common/APWGlobalSearch";
@@ -187,7 +192,7 @@ export default function App() {
     if (!profileMatch) return;
     if (activeDetailError) return;
     const targetSlug = activeAthlete?.slug || profileMatch.slug;
-    if (!activeAthlete || !activeAthlete.detailsLoaded) {
+    if (!isAthleteDetailsHydrated(activeAthlete)) {
       void fetchAthleteDetail(targetSlug, false);
     }
   }, [profileMatch, activeAthlete, activeDetailError]);
@@ -871,12 +876,10 @@ export default function App() {
         </ErrorBoundary>
       </APWBaseModal>
 
-      <Suspense fallback={null}>
-        {playingVideoUrl && <APWVideoModal />}
-        {isSubmitModalOpen && <APWSubmitModal />}
-        {isOnboardingOpen && <APWOnboarding />}
-        {isFoundationsModalOpen && <APWFoundationsModal />}
-      </Suspense>
+      <Suspense fallback={null}>{isOnboardingOpen && <APWOnboarding />}</Suspense>
+      <Suspense fallback={null}>{isFoundationsModalOpen && <APWFoundationsModal />}</Suspense>
+      <Suspense fallback={null}>{isSubmitModalOpen && <APWSubmitModal />}</Suspense>
+      <Suspense fallback={null}>{playingVideoUrl && <APWVideoModal />}</Suspense>
       <OfflineIndicator />
     </div>
   );

@@ -43,7 +43,7 @@ export function buildCspPolicy(options: {
     "img-src 'self' data: blob: https:",
     "media-src 'self' https:",
     "connect-src 'self' https://docs.google.com https://*.googleusercontent.com https://*.tiles.mapbox.com https://api.mapbox.com https://events.mapbox.com",
-    "frame-src 'self' https://www.youtube-nocookie.com https://www.youtube.com https://www.instagram.com https://drive.google.com https://player.vimeo.com",
+    "frame-src 'self' https://www.youtube-nocookie.com https://www.youtube.com https://www.instagram.com https://drive.google.com https://player.vimeo.com https://www.tiktok.com",
     "worker-src 'self' blob:",
     "child-src 'self' blob:",
     "object-src 'none'",

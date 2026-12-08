@@ -28,6 +28,7 @@ import {
   getCoachCertPalette,
   getCoachCertSummary,
   getEarnedCoachCertCount,
+  isAthleteDetailsHydrated,
   getEarnedPlayerLevels,
   getLevelConfig,
   normalizeForSearch,
@@ -103,7 +104,7 @@ export const APWCompareDrawer: React.FC<APWCompareDrawerProps> = ({
   // Hydrate opponent full run/setter history on demand so the Shared / Only A / Only B matrix is accurate
   useEffect(() => {
     if (!isOpen || !opponent) return;
-    if (opponent.detailsLoaded === false) {
+    if (!isAthleteDetailsHydrated(opponent)) {
       void fetchAthleteDetail(opponent.slug, false);
     }
   }, [isOpen, opponent]);

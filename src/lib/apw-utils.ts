@@ -1439,6 +1439,16 @@ const YOUTUBE_HOSTS = new Set([
   "www.youtube-nocookie.com",
 ]);
 const YOUTU_BE_HOSTS = new Set(["youtu.be", "www.youtu.be"]);
+const YT_THUMB_HOSTS = new Set([
+  "i.ytimg.com",
+  "i1.ytimg.com",
+  "i2.ytimg.com",
+  "i3.ytimg.com",
+  "i4.ytimg.com",
+  "i9.ytimg.com",
+  "s.ytimg.com",
+  "img.youtube.com",
+]);
 const INSTAGRAM_HOSTS = new Set(["instagram.com", "www.instagram.com", "m.instagram.com"]);
 const VIMEO_HOSTS = new Set(["vimeo.com", "www.vimeo.com", "player.vimeo.com"]);
 const TIKTOK_HOSTS = new Set(["tiktok.com", "www.tiktok.com", "m.tiktok.com"]);
@@ -1466,6 +1476,13 @@ export const extractYouTubeId = (url: string | null | undefined): string | null 
   if (YOUTU_BE_HOSTS.has(host)) {
     const candidate = parsed.pathname.split("/").filter(Boolean)[0] || "";
     return YT_ID_RE.test(candidate) ? candidate : null;
+  }
+
+  if (YT_THUMB_HOSTS.has(host)) {
+    const segments = parsed.pathname.split("/").filter(Boolean);
+    if (segments.length >= 2 && (segments[0] === "vi" || segments[0] === "vi_webp")) {
+      return YT_ID_RE.test(segments[1]) ? segments[1] : null;
+    }
   }
 
   if (YOUTUBE_HOSTS.has(host)) {
@@ -2015,6 +2032,29 @@ export function normalizeLegacyAthlete(rawAthlete: Athlete): Athlete {
   };
 }
 
+/**
+ * Verifies that an athlete record has its full lazy-loaded detail arrays hydrated
+ * (both run history when `totalRuns > 0` and individual Foundations assignment rows
+ * whenever `foundations` summary counts indicate curriculum rows exist).
+ */
+export function isAthleteDetailsHydrated(
+  athlete?: Pick<Athlete, "detailsLoaded" | "totalRuns" | "runs" | "foundations"> | null,
+): boolean {
+  if (!athlete || !athlete.detailsLoaded) return false;
+  if (athlete.totalRuns > 0 && (!Array.isArray(athlete.runs) || athlete.runs.length === 0)) {
+    return false;
+  }
+  const fnd = athlete.foundations;
+  if (
+    fnd &&
+    (fnd.totalCount > 0 || fnd.completedCount > 0 || (fnd.videoProofCount || 0) > 0) &&
+    (!Array.isArray(fnd.assignments) || fnd.assignments.length === 0)
+  ) {
+    return false;
+  }
+  return true;
+}
+
 export function hydrateSnapshot(
   raw: ComputedAPWState | SerializedAPWSnapshot,
 ): ComputedAPWState {
@@ -2078,8 +2118,16 @@ export function hydrateSnapshot(
     const runs = a.runs;
     const audits = a.audits;
     const setterCourses = Array.isArray(a.setterCourses) ? a.setterCourses : [];
-    const detailsLoaded =
+    const rawDetailsLoaded =
       typeof a.detailsLoaded === "boolean" ? a.detailsLoaded : !isDirectory;
+    const detailsLoaded =
+      rawDetailsLoaded &&
+      isAthleteDetailsHydrated({
+        detailsLoaded: true,
+        totalRuns: a.totalRuns,
+        runs,
+        foundations: a.foundations,
+      });
     const videoProofCount =
       typeof a.videoProofCount === "number"
         ? a.videoProofCount

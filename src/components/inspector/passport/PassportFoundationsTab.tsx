@@ -1,6 +1,6 @@
 import React from "react";
 import { Circle } from "lucide-react";
-import { cn } from "../../../lib/apw-utils";
+import { cn, isSafeHttpUrl } from "../../../lib/apw-utils";
 import { useAppStore } from "../../../store/useAppStore";
 import type { Athlete } from "../../../types";
 import { APWEmptyState } from "../../common/APWEmptyState";
@@ -59,72 +59,83 @@ export const PassportFoundationsTab: React.FC<PassportFoundationsTabProps> = ({
           actionLabel={onRetryDetail ? "Retry" : undefined}
           onAction={onRetryDetail}
         />
+      ) : foundations.assignments.length === 0 && foundations.totalCount > 0 ? (
+        <APWEmptyState
+          title="Assignments not loaded yet"
+          description="Load the full curriculum record to inspect all 24 Foundations assignments and video proofs."
+          actionLabel={onRetryDetail ? "Load assignments" : undefined}
+          onAction={onRetryDetail}
+        />
       ) : (
         <ul className="divide-y divide-zinc-100 dark:divide-white/[0.06] rounded-xl border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-zinc-900/40 overflow-hidden">
-          {foundations.assignments.map((item) => (
-            <li
-              key={item.number}
-              className="px-3.5 py-2.5 flex items-center justify-between gap-3 text-xs sm:text-sm"
-            >
-              <div className="flex items-center gap-2.5 min-w-0">
-                {item.completed ? (
-                  <FoundationsMark size="sm" decorative={false} />
-                ) : (
-                  <Circle className="w-4 h-4 text-zinc-400 dark:text-zinc-600 shrink-0" aria-hidden="true" />
-                )}
-                <span
-                  className={cn(
-                    "leading-snug break-words",
-                    item.completed
-                      ? "text-zinc-900 dark:text-zinc-100 font-medium"
-                      : "text-zinc-600 dark:text-zinc-400",
-                  )}
-                >
-                  {item.title}
-                </span>
-              </div>
-
-              <div className="flex items-center gap-2.5 shrink-0">
-                {item.date && (
-                  <span className="hidden sm:inline font-mono text-[11px] text-zinc-600 dark:text-zinc-400 tabular-nums text-right whitespace-nowrap">
-                    {item.date}
-                  </span>
-                )}
-                <div className={PROOF_SLOT_CLASS}>
-                  {item.completed && item.videoUrl ? (
-                    <ProofButton
-                      onClick={() =>
-                        onOpenVideo(item.videoUrl!, `${athlete.name} — ${item.title}`)
-                      }
-                    />
-                  ) : !isViewingOtherAthlete ? (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        openSubmitModal({
-                          category: "foundations",
-                          athleteName: isPinned ? athlete.name : undefined,
-                          targetName: `#${item.number} — ${item.title.replace(/^\d+\.\s+/, "")}`,
-                        })
-                      }
-                      title={
-                        item.checkedWithoutProof
-                          ? "Submit video proof link for this assignment"
-                          : `Verify assignment #${item.number}`
-                      }
-                      className="min-h-[44px] sm:min-h-[36px] px-2.5 rounded-lg border border-zinc-200 dark:border-white/12 bg-white dark:bg-zinc-900 hover:bg-zinc-950 hover:text-white dark:hover:bg-white dark:hover:text-zinc-950 text-xs font-semibold text-zinc-700 dark:text-zinc-200 transition-colors cursor-pointer"
-                    >
-                      Verify
-                    </button>
+          {foundations.assignments.map((item) => {
+            const hasSafeVideo = isSafeHttpUrl(item.videoUrl);
+            return (
+              <li
+                key={item.number}
+                className="px-3.5 py-2.5 flex items-center justify-between gap-3 text-xs sm:text-sm"
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  {item.completed ? (
+                    <FoundationsMark size="sm" decorative={false} />
                   ) : (
-                    <span className="font-mono text-xs text-zinc-400 dark:text-zinc-500">
-                      {item.checkedWithoutProof ? "No link" : "—"}
+                    <Circle className="w-4 h-4 text-zinc-400 dark:text-zinc-600 shrink-0" aria-hidden="true" />
+                  )}
+                  <span
+                    className={cn(
+                      "leading-snug break-words",
+                      item.completed
+                        ? "text-zinc-900 dark:text-zinc-100 font-medium"
+                        : "text-zinc-600 dark:text-zinc-400",
+                    )}
+                  >
+                    {item.title}
+                  </span>
+                </div>
+
+                <div className="flex items-center gap-2.5 shrink-0">
+                  {item.date && (
+                    <span className="hidden sm:inline font-mono text-[11px] text-zinc-600 dark:text-zinc-400 tabular-nums text-right whitespace-nowrap">
+                      {item.date}
                     </span>
                   )}
+                  <div className={PROOF_SLOT_CLASS}>
+                    {hasSafeVideo ? (
+                      <ProofButton
+                        label={item.completed ? "Proof" : "Clip"}
+                        onClick={() =>
+                          onOpenVideo(item.videoUrl!, `${athlete.name} — ${item.title}`)
+                        }
+                      />
+                    ) : !isViewingOtherAthlete ? (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          openSubmitModal({
+                            category: "foundations",
+                            athleteName: isPinned ? athlete.name : undefined,
+                            targetName: `#${item.number} — ${item.title.replace(/^\d+\.\s+/, "")}`,
+                          })
+                        }
+                        title={
+                          item.checkedWithoutProof
+                            ? "Submit video proof link for this assignment"
+                            : `Verify assignment #${item.number}`
+                        }
+                        className="min-h-[44px] sm:min-h-[36px] px-2.5 rounded-lg border border-zinc-200 dark:border-white/12 bg-white dark:bg-zinc-900 hover:bg-zinc-950 hover:text-white dark:hover:bg-white dark:hover:text-zinc-950 text-xs font-semibold text-zinc-700 dark:text-zinc-200 transition-colors cursor-pointer"
+                      >
+                        Verify
+                      </button>
+                    ) : (
+                      <span className="font-mono text-xs text-zinc-400 dark:text-zinc-500">
+                        {item.checkedWithoutProof ? "No link" : "—"}
+                      </span>
+                    )}
+                  </div>
                 </div>
-              </div>
-            </li>
-          ))}
+              </li>
+            );
+          })}
         </ul>
       )}
     </div>

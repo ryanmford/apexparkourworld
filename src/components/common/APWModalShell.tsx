@@ -31,11 +31,11 @@ export const APWModalShell: React.FC<APWModalShellProps> = ({
   onCloseRef.current = onClose;
 
   const handleClose = useCallback(() => {
-    if (
-      pushedHistoryRef.current &&
+    const isTopModalEntry =
       typeof window !== "undefined" &&
-      window.history.state?.apwModalShell === modalHistoryId
-    ) {
+      window.history.state?.apwModalShell === modalHistoryId &&
+      window.history.state?.apwVideoModal !== true;
+    if (pushedHistoryRef.current && isTopModalEntry) {
       pushedHistoryRef.current = false;
       onCloseRef.current();
       window.history.back();
@@ -47,18 +47,29 @@ export const APWModalShell: React.FC<APWModalShellProps> = ({
 
   useModalBehavior(isOpen, handleClose, dialogRef);
 
-  // Intercept hardware/browser Back button so Back dismisses the modal instead of leaving the current view
+  // Intercept hardware/browser Back button so Back dismisses only the topmost modal in a stack
   useEffect(() => {
     if (!isOpen || typeof window === "undefined") return;
     const prevState =
       window.history.state && typeof window.history.state === "object"
         ? window.history.state
         : {};
-    window.history.pushState({ ...prevState, apwModalShell: modalHistoryId }, "");
+    const prevStack: string[] = Array.isArray(prevState.apwModalStack)
+      ? (prevState.apwModalStack as unknown[]).filter((id): id is string => typeof id === "string")
+      : [];
+    const nextStack = [...prevStack.filter((id) => id !== modalHistoryId), modalHistoryId];
+    window.history.pushState(
+      { ...prevState, apwModalShell: modalHistoryId, apwModalStack: nextStack },
+      "",
+    );
     pushedHistoryRef.current = true;
 
     const handlePopState = () => {
       if (!pushedHistoryRef.current) return;
+      const activeStack = Array.isArray(window.history.state?.apwModalStack)
+        ? window.history.state.apwModalStack
+        : [];
+      if (activeStack.includes(modalHistoryId)) return;
       pushedHistoryRef.current = false;
       onCloseRef.current();
     };
@@ -68,7 +79,8 @@ export const APWModalShell: React.FC<APWModalShellProps> = ({
       window.removeEventListener("popstate", handlePopState);
       if (
         pushedHistoryRef.current &&
-        window.history.state?.apwModalShell === modalHistoryId
+        window.history.state?.apwModalShell === modalHistoryId &&
+        window.history.state?.apwVideoModal !== true
       ) {
         pushedHistoryRef.current = false;
         window.history.back();

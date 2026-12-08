@@ -7,6 +7,7 @@ import {
   FOUNDATIONS_REQUIRED_CLIPS,
   cleanFoundationsAssignmentTitle,
   cn,
+  isAthleteDetailsHydrated,
   isSafeHttpUrl,
   normalizeForSearch,
 } from "../../lib/apw-utils";
@@ -71,7 +72,7 @@ export const APWFoundationsModal: React.FC = () => {
   // Hydrate pinned athlete's personal Foundations assignments when opening
   useEffect(() => {
     if (!isOpen || !pinnedAthlete) return;
-    if (!pinnedAthlete.detailsLoaded && !detailLoadingSlugs[pinnedAthlete.slug]) {
+    if (!isAthleteDetailsHydrated(pinnedAthlete) && !detailLoadingSlugs[pinnedAthlete.slug]) {
       void fetchAthleteDetail(pinnedAthlete.slug, false);
     }
   }, [isOpen, pinnedAthlete, detailLoadingSlugs]);
@@ -85,7 +86,7 @@ export const APWFoundationsModal: React.FC = () => {
         : null) ||
       allAthletes.find((a) => a.foundations?.earned) ||
       allAthletes.find((a) => (a.foundations?.completedCount ?? 0) > 0);
-    if (candidate && !candidate.detailsLoaded && !detailLoadingSlugs[candidate.slug]) {
+    if (candidate && !isAthleteDetailsHydrated(candidate) && !detailLoadingSlugs[candidate.slug]) {
       void fetchAthleteDetail(candidate.slug, false);
     }
   }, [isOpen, foundationsCatalog.length, allAthletes, pinnedAthlete, detailLoadingSlugs]);

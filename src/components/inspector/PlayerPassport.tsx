@@ -4,6 +4,7 @@ import {
   cn,
   getAthleteTotalClips,
   getCoachCertSummary,
+  isAthleteDetailsHydrated,
   normalizeForSearch,
 } from "../../lib/apw-utils";
 import { useAppStore } from "../../store/useAppStore";
@@ -85,7 +86,9 @@ export const PlayerPassport: React.FC<PlayerPassportProps> = ({
   }, [athlete.slug, hasSets, spots]);
   const coachSummary = useMemo(() => getCoachCertSummary(coaching), [coaching]);
   const foundations = athlete.foundations;
-  const detailsPending = Boolean(isDetailLoading || (athlete.detailsLoaded === false && !detailError));
+  const detailsPending = Boolean(
+    isDetailLoading || (!isAthleteDetailsHydrated(athlete) && !detailError),
+  );
   const preferCoachReadout = section === "coaches" && Boolean(coaching);
   const preferSetterReadout = section === "setters" && hasSets;
 

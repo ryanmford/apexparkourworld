@@ -3,6 +3,7 @@ import {
   cleanFoundationsAssignmentTitle,
   derivePlayerAndCoachLists,
   hydrateSnapshot,
+  isAthleteDetailsHydrated,
   normalizeLegacyAthlete,
 } from "../lib/apw-utils";
 import type {
@@ -115,25 +116,63 @@ export const useDataStore = create<APWDataStoreState>((set) => ({
         computeSpotsFingerprint(nextSpots, nextUnmapped);
 
       const mergedAll: Athlete[] = computed.allAthletes.map((incoming) => {
-        if (incoming.detailsLoaded) return incoming;
+        if (isAthleteDetailsHydrated(incoming)) return incoming;
         const existing = prev.bySlug[incoming.slug];
+        if (!existing) return incoming;
+
+        const existingHasFoundationsRows = Boolean(
+          existing.foundations &&
+            Array.isArray(existing.foundations.assignments) &&
+            existing.foundations.assignments.length > 0,
+        );
+        const incomingHasFoundationsRows = Boolean(
+          incoming.foundations &&
+            Array.isArray(incoming.foundations.assignments) &&
+            incoming.foundations.assignments.length > 0,
+        );
+        const foundationsScalarsMatch =
+          (existing.foundations?.completedCount || 0) ===
+            (incoming.foundations?.completedCount || 0) &&
+          (existing.foundations?.totalCount || 0) === (incoming.foundations?.totalCount || 0) &&
+          (existing.foundations?.videoProofCount || 0) ===
+            (incoming.foundations?.videoProofCount || 0) &&
+          Boolean(existing.foundations?.earned) === Boolean(incoming.foundations?.earned);
+
+        // Live skipMemberTabs worker sync: incoming has freshly computed runs/audits/setterCourses,
+        // while existing already hydrated Foundations assignment rows from /athletes/:slug.json.
+        const incomingHasLiveRuns = incoming.totalRuns === 0 || incoming.runs.length > 0;
+        if (
+          incomingHasLiveRuns &&
+          existingHasFoundationsRows &&
+          !incomingHasFoundationsRows &&
+          foundationsScalarsMatch
+        ) {
+          const mergedFoundations = existing.foundations;
+          return {
+            ...incoming,
+            foundations: mergedFoundations,
+            detailsLoaded: isAthleteDetailsHydrated({
+              detailsLoaded: true,
+              totalRuns: incoming.totalRuns,
+              runs: incoming.runs,
+              foundations: mergedFoundations,
+            }),
+          };
+        }
+
         const hasSets = Boolean(
-          (existing?.setterStats?.totalSets || 0) > 0 ||
+          (existing.setterStats?.totalSets || 0) > 0 ||
             (incoming.setterStats?.totalSets || 0) > 0,
         );
         if (
-          existing &&
-          existing.detailsLoaded &&
+          isAthleteDetailsHydrated(existing) &&
           existing.totalRuns === incoming.totalRuns &&
           existing.speedRuns === incoming.speedRuns &&
           existing.skillRuns === incoming.skillRuns &&
           existing.freeRuns === incoming.freeRuns &&
           (existing.videoProofCount || 0) === (incoming.videoProofCount || 0) &&
           existing.latestActivityDate === incoming.latestActivityDate &&
-          (existing.foundations?.completedCount || 0) === (incoming.foundations?.completedCount || 0) &&
-          (existing.foundations?.totalCount || 0) === (incoming.foundations?.totalCount || 0) &&
-          (existing.foundations?.videoProofCount || 0) === (incoming.foundations?.videoProofCount || 0) &&
-          Boolean(existing.foundations?.earned) === Boolean(incoming.foundations?.earned) &&
+          foundationsScalarsMatch &&
           (existing.coaching?.total || 0) === (incoming.coaching?.total || 0) &&
           (existing.setterStats?.totalSets || 0) === (incoming.setterStats?.totalSets || 0) &&
           (existing.setterStats?.leadSets || 0) === (incoming.setterStats?.leadSets || 0) &&
@@ -194,12 +233,33 @@ export const useDataStore = create<APWDataStoreState>((set) => ({
   hydrateAthleteDetail: (incoming) => {
     set((prev) => {
       const normalized = normalizeLegacyAthlete(incoming);
+      const prevExisting = prev.bySlug[normalized.slug];
+      const prevHasFresherLiveRuns = Boolean(
+        prevExisting &&
+          prevExisting.totalRuns > normalized.totalRuns &&
+          prevExisting.runs.length >= prevExisting.totalRuns,
+      );
+      const baseAthlete: Athlete = prevHasFresherLiveRuns
+        ? {
+            ...prevExisting!,
+            foundations:
+              normalized.foundations?.assignments && normalized.foundations.assignments.length > 0
+                ? normalized.foundations
+                : prevExisting!.foundations,
+          }
+        : {
+            ...normalized,
+            setterCourses: Array.isArray(normalized.setterCourses) ? normalized.setterCourses : [],
+          };
       const enriched: Athlete = {
-        ...normalized,
-        setterCourses: Array.isArray(normalized.setterCourses) ? normalized.setterCourses : [],
-        detailsLoaded: true,
+        ...baseAthlete,
+        detailsLoaded: isAthleteDetailsHydrated({
+          detailsLoaded: true,
+          totalRuns: baseAthlete.totalRuns,
+          runs: baseAthlete.runs,
+          foundations: baseAthlete.foundations,
+        }),
       };
-      const prevExisting = prev.bySlug[enriched.slug];
       const bySlug = { ...prev.bySlug, [enriched.slug]: enriched };
 
       const nextLoading = { ...prev.detailLoadingSlugs };

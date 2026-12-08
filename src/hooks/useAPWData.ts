@@ -3,6 +3,7 @@ import localforage from "localforage";
 import {
   CONFIG,
   createFoldedSlug,
+  isAthleteDetailsHydrated,
   serializeDirectorySnapshot,
   serializeSnapshot,
 } from "../lib/apw-utils";
@@ -37,6 +38,26 @@ function setInMemoryAthleteDetail(slug: string, athlete: Athlete): void {
     const oldest = inMemoryAthleteDetails.keys().next().value;
     if (oldest) inMemoryAthleteDetails.delete(oldest);
   }
+}
+
+function hasHydratedFoundationsAssignments(athlete?: Athlete | null): boolean {
+  return Boolean(
+    athlete?.foundations &&
+      Array.isArray(athlete.foundations.assignments) &&
+      athlete.foundations.assignments.length > 0,
+  );
+}
+
+function canMergeFoundationsOntoLiveRecord(
+  incoming: Athlete,
+  existingSummary?: Athlete,
+): boolean {
+  return Boolean(
+    existingSummary &&
+      (existingSummary.totalRuns === 0 || existingSummary.runs.length > 0) &&
+      !hasHydratedFoundationsAssignments(existingSummary) &&
+      hasHydratedFoundationsAssignments(incoming),
+  );
 }
 
 function isIncomingDetailDegraded(incoming: Athlete, existingSummary?: Athlete): boolean {
@@ -169,7 +190,12 @@ function warmAthleteDetailSilently(normalized: string): Promise<Athlete | null> 
       const payload = (await res.json()) as { athlete?: Athlete };
       if (!payload?.athlete?.slug) return null;
       const existingSummary = useDataStore.getState().bySlug[normalized];
-      if (isIncomingDetailDegraded(payload.athlete, existingSummary)) return null;
+      if (
+        isIncomingDetailDegraded(payload.athlete, existingSummary) &&
+        !canMergeFoundationsOntoLiveRecord(payload.athlete, existingSummary)
+      ) {
+        return null;
+      }
       setInMemoryAthleteDetail(normalized, payload.athlete);
       void saveCachedAthleteDetail(normalized, payload.athlete);
       return payload.athlete;
@@ -211,19 +237,26 @@ export async function fetchAthleteDetail(
   if (!normalized || !/^[a-z0-9-]{1,80}$/.test(normalized)) return null;
 
   const existing = resolvedExisting || store.bySlug[normalized];
-  if (!force && existing?.detailsLoaded) {
-    return existing;
+  if (!force && isAthleteDetailsHydrated(existing)) {
+    return existing!;
   }
 
   if (!force) {
     const warm = inMemoryAthleteDetails.get(normalized);
-    if (
-      warm &&
-      !isIncomingDetailDegraded(warm, existing) &&
-      matchesDirectoryScalars(warm, existing)
-    ) {
-      useDataStore.getState().hydrateAthleteDetail(warm);
-      return useDataStore.getState().bySlug[normalized] || warm;
+    if (warm && isAthleteDetailsHydrated({ ...warm, detailsLoaded: true })) {
+      if (!isIncomingDetailDegraded(warm, existing) && matchesDirectoryScalars(warm, existing)) {
+        useDataStore.getState().hydrateAthleteDetail(warm);
+        return useDataStore.getState().bySlug[normalized] || warm;
+      }
+      if (canMergeFoundationsOntoLiveRecord(warm, existing)) {
+        const merged: Athlete = {
+          ...existing!,
+          foundations: warm.foundations,
+          detailsLoaded: true,
+        };
+        useDataStore.getState().hydrateAthleteDetail(merged);
+        return useDataStore.getState().bySlug[normalized] || merged;
+      }
     }
   }
 
@@ -236,13 +269,23 @@ export async function fetchAthleteDetail(
       if (pendingPrefetch) {
         const prefetched = await pendingPrefetch;
         const latestSummary = useDataStore.getState().bySlug[normalized];
-        if (
-          prefetched &&
-          !isIncomingDetailDegraded(prefetched, latestSummary) &&
-          matchesDirectoryScalars(prefetched, latestSummary)
-        ) {
-          useDataStore.getState().hydrateAthleteDetail(prefetched);
-          return useDataStore.getState().bySlug[normalized] || prefetched;
+        if (prefetched && isAthleteDetailsHydrated({ ...prefetched, detailsLoaded: true })) {
+          if (
+            !isIncomingDetailDegraded(prefetched, latestSummary) &&
+            matchesDirectoryScalars(prefetched, latestSummary)
+          ) {
+            useDataStore.getState().hydrateAthleteDetail(prefetched);
+            return useDataStore.getState().bySlug[normalized] || prefetched;
+          }
+          if (canMergeFoundationsOntoLiveRecord(prefetched, latestSummary)) {
+            const merged: Athlete = {
+              ...latestSummary!,
+              foundations: prefetched.foundations,
+              detailsLoaded: true,
+            };
+            useDataStore.getState().hydrateAthleteDetail(merged);
+            return useDataStore.getState().bySlug[normalized] || merged;
+          }
         }
       }
     }
@@ -266,7 +309,18 @@ export async function fetchAthleteDetail(
               setInMemoryAthleteDetail(normalized, payload.athlete);
               useDataStore.getState().hydrateAthleteDetail(payload.athlete);
               void saveCachedAthleteDetail(normalized, payload.athlete);
-              return payload.athlete;
+              return useDataStore.getState().bySlug[normalized] || payload.athlete;
+            }
+            if (canMergeFoundationsOntoLiveRecord(payload.athlete, existingSummary)) {
+              const merged: Athlete = {
+                ...existingSummary!,
+                foundations: payload.athlete.foundations,
+                detailsLoaded: true,
+              };
+              setInMemoryAthleteDetail(normalized, merged);
+              useDataStore.getState().hydrateAthleteDetail(merged);
+              void saveCachedAthleteDetail(normalized, merged);
+              return useDataStore.getState().bySlug[normalized] || merged;
             }
           }
         }
@@ -283,11 +337,24 @@ export async function fetchAthleteDetail(
     try {
       const cached = await localforage.getItem<Athlete>(getAthleteCacheKey(normalized));
       const existingSummary = useDataStore.getState().bySlug[normalized];
-      if (cached && cached.slug && !isIncomingDetailDegraded(cached, existingSummary)) {
-        setInMemoryAthleteDetail(normalized, cached);
-        useDataStore.getState().hydrateAthleteDetail(cached);
-        useDataStore.getState().setDetailLoading(normalized, false);
-        return cached;
+      if (cached && cached.slug) {
+        if (!isIncomingDetailDegraded(cached, existingSummary)) {
+          setInMemoryAthleteDetail(normalized, cached);
+          useDataStore.getState().hydrateAthleteDetail(cached);
+          useDataStore.getState().setDetailLoading(normalized, false);
+          return useDataStore.getState().bySlug[normalized] || cached;
+        }
+        if (canMergeFoundationsOntoLiveRecord(cached, existingSummary)) {
+          const merged: Athlete = {
+            ...existingSummary!,
+            foundations: cached.foundations,
+            detailsLoaded: true,
+          };
+          setInMemoryAthleteDetail(normalized, merged);
+          useDataStore.getState().hydrateAthleteDetail(merged);
+          useDataStore.getState().setDetailLoading(normalized, false);
+          return useDataStore.getState().bySlug[normalized] || merged;
+        }
       }
     } catch {
       // ignore storage errors
@@ -319,9 +386,11 @@ export function prefetchAthleteDetail(slug: string): void {
   const normalized = (resolved?.slug || createFoldedSlug(slug)).trim().toLowerCase();
   if (!normalized || !/^[a-z0-9-]{1,80}$/.test(normalized)) return;
   const existing = resolved || store.bySlug[normalized];
-  if (existing?.detailsLoaded) return;
+  if (isAthleteDetailsHydrated(existing)) return;
   const warm = inMemoryAthleteDetails.get(normalized);
-  if (warm && matchesDirectoryScalars(warm, existing)) return;
+  if (warm && isAthleteDetailsHydrated({ ...warm, detailsLoaded: true }) && matchesDirectoryScalars(warm, existing)) {
+    return;
+  }
   if (
     inflightDetails.has(normalized) ||
     inflightPrefetches.has(normalized) ||
@@ -341,11 +410,21 @@ export function prefetchAthleteDetail(slug: string): void {
     prefetchTimers.delete(normalized);
     if (inflightDetails.size + inflightPrefetches.size >= MAX_CONCURRENT_PREFETCH) return;
     const current = useDataStore.getState().bySlug[normalized];
-    if (current?.detailsLoaded || inflightDetails.has(normalized) || inflightPrefetches.has(normalized)) {
+    if (
+      isAthleteDetailsHydrated(current) ||
+      inflightDetails.has(normalized) ||
+      inflightPrefetches.has(normalized)
+    ) {
       return;
     }
     const currentWarm = inMemoryAthleteDetails.get(normalized);
-    if (currentWarm && matchesDirectoryScalars(currentWarm, current)) return;
+    if (
+      currentWarm &&
+      isAthleteDetailsHydrated({ ...currentWarm, detailsLoaded: true }) &&
+      matchesDirectoryScalars(currentWarm, current)
+    ) {
+      return;
+    }
     void warmAthleteDetailSilently(normalized);
   }, PREFETCH_HOVER_DEBOUNCE_MS);
 
@@ -659,6 +738,14 @@ export const useAPWData = (initialProfileSlug?: string | null) => {
                     await localforage
                       .setItem(CONFIG.SNAPSHOT_KEY, prebuilt)
                       .catch(() => {});
+                  } else if (
+                    useDataStore.getState().foundationsCatalog.length === 0 &&
+                    Array.isArray(prebuilt.foundationsCatalog) &&
+                    prebuilt.foundationsCatalog.length > 0
+                  ) {
+                    useDataStore.setState({
+                      foundationsCatalog: prebuilt.foundationsCatalog,
+                    });
                   }
                   if (isFresh) {
                     setFetchStatus({ isLoading: false, isSyncing: false, hasError: false });
@@ -720,9 +807,17 @@ export const useAPWData = (initialProfileSlug?: string | null) => {
             } catch {
               // ignore storage errors
             }
+            const latestCatalog = useDataStore.getState().foundationsCatalog;
+            const snapshotToPersist = serializeDirectorySnapshot(
+              computed.foundationsCatalog && computed.foundationsCatalog.length > 0
+                ? computed
+                : latestCatalog.length > 0
+                  ? { ...computed, foundationsCatalog: latestCatalog }
+                  : computed,
+            );
             await Promise.all([
               localforage
-                .setItem(CONFIG.SNAPSHOT_KEY, serializeDirectorySnapshot(computed))
+                .setItem(CONFIG.SNAPSHOT_KEY, snapshotToPersist)
                 .catch(() => {}),
               localforage.removeItem(CONFIG.ETAG_KEY).catch(() => {}),
             ]);

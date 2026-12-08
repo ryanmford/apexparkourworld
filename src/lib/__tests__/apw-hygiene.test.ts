@@ -11,11 +11,14 @@ import {
   cleanFoundationsAssignmentTitle,
   computeSessionQueueProjection,
   createFoldedSlug,
+  extractYouTubeId,
   foldSpecialLatin,
   getCoachCertPalette,
   hydrateSnapshot,
+  isAthleteDetailsHydrated,
   normalizeForSearch,
   rankSearchMatch,
+  resolveVideoEmbed,
   serializeDirectorySnapshot,
   withStoredUtmParams,
 } from "../apw-utils";
@@ -1051,6 +1054,176 @@ describe("APW-025 upgrades (precomputed spot clearers, Foundations catalog, cold
       "https://apexparkourworld.com/apexparkourworld/map?session=civic-sprint,plaza-rail",
     );
     expect(buildSessionShareUrl([], "/")).toBe("https://apexparkourworld.com/map");
+  });
+
+  it("keeps Foundations details unhydrated after skipMemberTabs fallback, merges static Foundations shards onto fresher live runs, and preserves hydrated assignments", async () => {
+    clearInMemoryAthleteDetailsForTests();
+    const basePayloads: RawAPWPayloads = {
+      speedCoursesCsv: [
+        "Course,City,State,Country,Lead Setter,Coords,Date Set",
+        'Civic Sprint,Denver,CO,USA,Maya Pace,"39.7392, -104.9903",2026-01-05',
+      ].join("\n"),
+      speedRankingsMCsv: "",
+      speedRankingsFCsv: "Name,Flag,Instagram,Hometown\nMaya Pace,🇺🇸,@mayapace,\"Denver, CO\"",
+      speedLiveFeedCsv: [
+        "Course,Player,Time,Division,Date,Flag,Video proof",
+        "Civic Sprint,Maya Pace,12.8,F,2026-03-01,🇺🇸,https://youtu.be/mayasprint1",
+      ].join("\n"),
+      skillCoursesCsv: "",
+      skillRankingsMCsv: "",
+      skillRankingsFCsv: "",
+      skillLiveFeedCsv: "",
+      freeLiveFeedCsv: "",
+      coachesCsv: "Name,L1,Strength,Speed,L2",
+      memberTabs: [
+        {
+          name: "Maya Pace",
+          csv: [
+            "ColA,Assignment,Done,Video Proof,Date",
+            ...Array.from(
+              { length: 24 },
+              (_, idx) =>
+                `,${idx + 1}. Movement drill ${idx + 1},TRUE,https://youtu.be/mayafnd${String(idx + 1).padStart(4, "0")},2026-04-01`,
+            ),
+          ].join("\n"),
+        },
+      ],
+    };
+
+    const fullBuildState = computeAPWState(basePayloads);
+    const fullMayaShard = fullBuildState.allAthletes.find((a) => a.slug === "maya-pace")!;
+    expect(fullMayaShard.foundations?.assignments).toHaveLength(24);
+    expect(isAthleteDetailsHydrated(fullMayaShard)).toBe(true);
+
+    // 1. Static boot hydrates lean directory snapshot (assignments stripped to [])
+    const dirSnapshot = serializeDirectorySnapshot(fullBuildState);
+    useDataStore.getState().hydrateState(dirSnapshot);
+    const afterDir = useDataStore.getState().bySlug["maya-pace"]!;
+    expect(afterDir.foundations?.completedCount).toBe(24);
+    expect(afterDir.foundations?.assignments).toHaveLength(0);
+    expect(isAthleteDetailsHydrated(afterDir)).toBe(false);
+    expect(useDataStore.getState().foundationsCatalog).toHaveLength(24);
+
+    // 2. Live Google Sheets browser fallback runs with skipMemberTabs: true AND +1 new Free Run (0 -> 1)
+    const liveFallbackPayloads: RawAPWPayloads = {
+      ...basePayloads,
+      freeLiveFeedCsv: [
+        "Date,Player,✅ / ❌,Division,Event,Video proof,City,State,Country",
+        "2026-04-10,Maya Pace,✅,F,Roof Flow,https://youtu.be/mayafree001,Denver,CO,USA",
+      ].join("\n"),
+      memberTabs: [],
+    };
+    const prevMap = new Map(
+      Object.entries(useDataStore.getState().bySlug).map(([k, v]) => [k, v]),
+    );
+    const liveComputed = computeAPWState(liveFallbackPayloads, prevMap);
+    const liveMaya = liveComputed.allAthletes.find((a) => a.slug === "maya-pace")!;
+    expect(liveMaya.freeRuns).toBe(1);
+    expect(liveMaya.foundations?.assignments).toHaveLength(0);
+    // Crucial regression guard: skipMemberTabs MUST NOT mark detailsLoaded true while Foundations rows are empty
+    expect(liveMaya.detailsLoaded).toBe(false);
+    expect(isAthleteDetailsHydrated(liveMaya)).toBe(false);
+
+    useDataStore.getState().hydrateState(liveComputed);
+    // Catalog from prebuilt directory snapshot survives liveComputed.foundationsCatalog === undefined
+    expect(useDataStore.getState().foundationsCatalog).toHaveLength(24);
+
+    // 3. Opening Maya's Passport fetches prebuilt /athletes/maya-pace.json (which predated her live Free Run)
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ athlete: fullMayaShard }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+    try {
+      const hydratedMaya = await fetchAthleteDetail("maya-pace", false);
+      expect(hydratedMaya).not.toBeNull();
+      const inStore = useDataStore.getState().bySlug["maya-pace"]!;
+      expect(inStore.freeRuns).toBe(1);
+      expect(inStore.runs).toHaveLength(2);
+      expect(inStore.foundations?.assignments).toHaveLength(24);
+      expect(inStore.foundations?.assignments[0].videoUrl).toBe("https://youtu.be/mayafnd0001");
+      expect(isAthleteDetailsHydrated(inStore)).toBe(true);
+
+      // 4. Subsequent background skipMemberTabs refresh preserves already-hydrated Foundations assignments
+      useDataStore.getState().hydrateState(liveComputed);
+      const afterRefresh = useDataStore.getState().bySlug["maya-pace"]!;
+      expect(afterRefresh.foundations?.assignments).toHaveLength(24);
+      expect(isAthleteDetailsHydrated(afterRefresh)).toBe(true);
+    } finally {
+      globalThis.fetch = originalFetch;
+      clearInMemoryAthleteDetailsForTests();
+    }
+  });
+
+  it("resolves YouTube i.ytimg.com thumbnail links as playable embeds, prefers inline-playable Foundations catalog samples, and allows TikTok in frame-src CSP", () => {
+    const thumbUrl = "https://i.ytimg.com/vi/cJnXQ4Gjs4c/maxresdefault.jpg";
+    expect(extractYouTubeId(thumbUrl)).toBe("cJnXQ4Gjs4c");
+    expect(resolveVideoEmbed(thumbUrl)).toMatchObject({
+      kind: "iframe",
+      provider: "youtube",
+      layout: "landscape",
+      src: "https://www.youtube-nocookie.com/embed/cJnXQ4Gjs4c?autoplay=1&rel=0&playsinline=1",
+    });
+
+    const cspHtml = injectStaticCspMeta("<!doctype html><html><head><meta charset=\"utf-8\" /></head><body></body></html>");
+    expect(cspHtml).toContain("https://www.tiktok.com");
+
+    // Earned graduate with YouTube proof beats earned graduate with higher totalRuns (3 > 1) but Drive/Instagram proof
+    const payloads: RawAPWPayloads = {
+      speedCoursesCsv: [
+        "Course,City,State,Country,Lead Setter,Coords,Date Set",
+        'C1,Denver,CO,USA,Drive Grad,"39.7300, -104.9900",2026-01-01',
+        'C2,Denver,CO,USA,Drive Grad,"39.7400, -104.9800",2026-01-02',
+        'C3,Denver,CO,USA,Drive Grad,"39.7500, -104.9700",2026-01-03',
+      ].join("\n"),
+      speedRankingsMCsv: "Name,Flag\nDrive Grad,🇺🇸\nYoutube Grad,🇺🇸",
+      speedRankingsFCsv: "",
+      speedLiveFeedCsv: [
+        "Course,Player,Time,Division,Date,Flag,Video proof",
+        "C1,Drive Grad,11.0,M,2026-03-01,🇺🇸,https://youtu.be/aaaaaaaaaaa",
+        "C2,Drive Grad,12.0,M,2026-03-02,🇺🇸,https://youtu.be/bbbbbbbbbbb",
+        "C3,Drive Grad,13.0,M,2026-03-03,🇺🇸,https://youtu.be/ccccccccccc",
+        "C1,Youtube Grad,14.0,M,2026-03-01,🇺🇸,https://youtu.be/ddddddddddd",
+      ].join("\n"),
+      skillCoursesCsv: "",
+      skillRankingsMCsv: "",
+      skillRankingsFCsv: "",
+      skillLiveFeedCsv: "",
+      freeLiveFeedCsv: "",
+      coachesCsv: "Name,L1,Strength,Speed,L2",
+      memberTabs: [
+        {
+          name: "Drive Grad",
+          csv: [
+            "ColA,Assignment,Done,Video Proof,Date",
+            ...Array.from(
+              { length: 24 },
+              (_, idx) =>
+                `,${idx + 1}. Drill ${idx + 1},TRUE,https://drive.google.com/file/d/drivefile${idx + 1}/view,2026-04-05`,
+            ),
+          ].join("\n"),
+        },
+        {
+          name: "Youtube Grad",
+          csv: [
+            "ColA,Assignment,Done,Video Proof,Date",
+            ...Array.from(
+              { length: 24 },
+              (_, idx) =>
+                `,${idx + 1}. Drill ${idx + 1},TRUE,https://youtu.be/ytproof${String(idx + 1).padStart(4, "0")},2026-04-01`,
+            ),
+          ].join("\n"),
+        },
+      ],
+    };
+
+    const computed = computeAPWState(payloads);
+    expect(computed.allAthletes.find((a) => a.slug === "drive-grad")?.totalRuns).toBe(3);
+    expect(computed.allAthletes.find((a) => a.slug === "youtube-grad")?.totalRuns).toBe(1);
+    expect(computed.foundationsCatalog?.[0].sampleAthleteSlug).toBe("youtube-grad");
+    expect(computed.foundationsCatalog?.[0].sampleVideoUrl).toBe("https://youtu.be/ytproof0001");
   });
 });
 
