@@ -3,6 +3,7 @@ import { MapPin, Play } from "lucide-react";
 import { cancelPrefetchAthleteDetail, prefetchAthleteDetail } from "../../../hooks/useAPWData";
 import {
   cn,
+  formatEntityFlags,
   getEventMilestoneLevel,
   getLevelConfig,
   getTrackLevelBadge,
@@ -37,9 +38,9 @@ type FeedFilter = "all" | "speed" | "skill" | "free" | "spot";
 
 const FEED_FILTER_OPTIONS: Array<{ id: FeedFilter; label: string; dotClass?: string }> = [
   { id: "all", label: "All" },
-  { id: "speed", label: "Speed", dotClass: "bg-blue-500" },
+  { id: "speed", label: "Speed", dotClass: "bg-[#f4792f]" },
   { id: "skill", label: "Skill", dotClass: "bg-purple-500" },
-  { id: "free", label: "Free", dotClass: "bg-orange-500" },
+  { id: "free", label: "Free", dotClass: "bg-blue-500" },
   { id: "spot", label: "Spots", dotClass: "bg-zinc-400 dark:bg-zinc-500" },
 ];
 
@@ -168,7 +169,7 @@ export const HomeRecentFeed: React.FC<HomeRecentFeedProps> = ({
                 <div className="flex items-center gap-[0.35em] min-w-0 text-sm">
                   {ev.athleteFlag && (
                     <span className="emoji-font text-sm leading-none shrink-0">
-                      {ev.athleteFlag.split(" ")[0]}
+                      {formatEntityFlags(ev.athleteFlag)}
                     </span>
                   )}
                   <span className="font-medium text-zinc-900 dark:text-zinc-100 max-w-[52%] sm:max-w-none truncate shrink-0">
@@ -205,7 +206,7 @@ export const HomeRecentFeed: React.FC<HomeRecentFeedProps> = ({
                         "inline-flex items-center gap-1.5 font-semibold truncate",
                         ev.track === "skill"
                           ? "text-purple-600 dark:text-purple-400"
-                          : "text-blue-600 dark:text-blue-400",
+                          : "text-orange-600 dark:text-orange-400",
                       )}
                     >
                       <MapPin className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />

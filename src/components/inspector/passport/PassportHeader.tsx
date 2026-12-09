@@ -15,6 +15,7 @@ import {
   buildSisterAthleteUrl,
   cn,
   formatCoachCredentials,
+  formatEntityFlags,
   getAthleteTotalClips,
   getCoachCertPalette,
   getEarnedPlayerLevels,
@@ -59,7 +60,7 @@ const SetterReadout: React.FC<{ stats: SetterStats }> = ({ stats }) => (
     </div>
     <div className="flex flex-col items-center justify-center sm:min-w-[74px] px-2.5 py-2 rounded-xl border border-zinc-200 dark:border-white/12 bg-zinc-50 dark:bg-white/[0.04] text-zinc-950 dark:text-white">
       <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-zinc-500 dark:text-zinc-400">
-        <span className="w-1.5 h-1.5 rounded-full bg-blue-500 shrink-0" aria-hidden="true" />
+        <span className="w-1.5 h-1.5 rounded-full bg-[#f4792f] shrink-0" aria-hidden="true" />
         <span>Speed</span>
       </span>
       <span className="font-mono text-2xl font-bold tabular-nums leading-tight mt-0.5">
@@ -312,7 +313,7 @@ export const PassportHeader: React.FC<PassportHeaderProps> = ({
           <div className="flex items-center gap-[0.35em] flex-wrap text-2xl sm:text-3xl">
             {athlete.flag && (
               <span className="emoji-font text-2xl leading-none shrink-0">
-                {athlete.flag.split(" ")[0]}
+                {formatEntityFlags(athlete.flag)}
               </span>
             )}
             <h2 className="font-display font-bold tracking-tight text-zinc-950 dark:text-white leading-tight">
@@ -612,7 +613,7 @@ export const PassportHeader: React.FC<PassportHeaderProps> = ({
                     ? "Open athlete profile on Apex Speed Run"
                     : "Open setter profile on Apex Speed Run"
                 }
-                className="inline-flex items-center gap-1 min-h-[44px] sm:min-h-[38px] px-2.5 rounded-lg text-zinc-600 dark:text-zinc-300 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-zinc-100 dark:hover:bg-white/5 transition-colors"
+                className="inline-flex items-center gap-1 min-h-[44px] sm:min-h-[38px] px-2.5 rounded-lg text-zinc-600 dark:text-zinc-300 hover:text-orange-600 dark:hover:text-orange-400 hover:bg-zinc-100 dark:hover:bg-white/5 transition-colors"
               >
                 <span>Speed Run</span>
                 <ExternalLink className="w-3 h-3" aria-hidden="true" />

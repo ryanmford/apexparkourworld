@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { ListChecks, ListPlus, MapPin } from "lucide-react";
 import {
   cn,
+  formatEntityFlags,
   isSafeHttpUrl,
   normalizeForSearch,
   parseUtcDateTimestamp,
@@ -188,7 +189,7 @@ export const PassportSettersTab: React.FC<PassportSettersTabProps> = ({
           </div>
           <div className="rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#09090b] px-3 py-2.5">
             <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-zinc-500 dark:text-zinc-400">
-              <span className="w-1.5 h-1.5 rounded-full bg-blue-500 shrink-0" aria-hidden="true" />
+              <span className="w-1.5 h-1.5 rounded-full bg-[#f4792f] shrink-0" aria-hidden="true" />
               <span>Speed Sets</span>
             </div>
             <div className="font-mono text-xl font-bold tabular-nums text-zinc-950 dark:text-white mt-0.5">
@@ -353,7 +354,7 @@ export const PassportSettersTab: React.FC<PassportSettersTabProps> = ({
                     <div className="flex items-center gap-2 min-w-0">
                       {item.flag && (
                         <span className="emoji-font text-base leading-none shrink-0">
-                          {item.flag.split(" ")[0]}
+                          {formatEntityFlags(item.flag)}
                         </span>
                       )}
                       {onViewOnMap && isMapped ? (
@@ -383,7 +384,7 @@ export const PassportSettersTab: React.FC<PassportSettersTabProps> = ({
                         className={cn(
                           "font-semibold capitalize",
                           item.track === "speed"
-                            ? "text-blue-600 dark:text-blue-400"
+                            ? "text-orange-600 dark:text-orange-400"
                             : "text-purple-600 dark:text-purple-400",
                         )}
                       >
@@ -418,7 +419,7 @@ export const PassportSettersTab: React.FC<PassportSettersTabProps> = ({
                     {isMapped && (
                       <button
                         type="button"
-                        disabled={
+                        aria-disabled={
                           !queuedSpotIds.includes(item.spotId) &&
                           queuedSpotIds.length >= MAX_SESSION_QUEUE_SPOTS
                         }
@@ -432,16 +433,19 @@ export const PassportSettersTab: React.FC<PassportSettersTabProps> = ({
                         title={
                           queuedSpotIds.includes(item.spotId)
                             ? "Remove from session queue"
-                            : "Add to session queue"
+                            : !queuedSpotIds.includes(item.spotId) &&
+                                queuedSpotIds.length >= MAX_SESSION_QUEUE_SPOTS
+                              ? `Session queue capped at ${MAX_SESSION_QUEUE_SPOTS} spots`
+                              : "Add to session queue"
                         }
                         className={cn(
-                          "min-w-[44px] min-h-[44px] rounded-lg border inline-flex items-center justify-center transition-colors",
+                          "min-w-[44px] min-h-[44px] rounded-lg border inline-flex items-center justify-center transition-colors cursor-pointer",
                           !queuedSpotIds.includes(item.spotId) &&
                             queuedSpotIds.length >= MAX_SESSION_QUEUE_SPOTS
-                            ? "border-zinc-200 dark:border-white/10 text-zinc-400 dark:text-zinc-600 cursor-not-allowed"
+                            ? "border-zinc-200 dark:border-white/10 text-zinc-400 dark:text-zinc-600"
                             : queuedSpotIds.includes(item.spotId)
-                              ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 cursor-pointer"
-                              : "border-zinc-200 dark:border-white/10 text-zinc-600 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/10 cursor-pointer",
+                              ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+                              : "border-zinc-200 dark:border-white/10 text-zinc-600 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/10",
                         )}
                       >
                         {queuedSpotIds.includes(item.spotId) ? (

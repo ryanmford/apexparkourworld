@@ -1,0 +1,232 @@
+import React, { useRef } from "react";
+import {
+  CheckCircle2,
+  Circle,
+  ListChecks,
+  ListPlus,
+  Navigation,
+  X,
+} from "lucide-react";
+import { cn, formatEntityFlags, isSafeHttpUrl } from "../../../lib/apw-utils";
+import { useSwipeSheet } from "../../../hooks/useSwipeSheet";
+import {
+  MAX_SESSION_QUEUE_SPOTS,
+  useSessionQueueStore,
+} from "../../../store/useSessionQueueStore";
+import type { Athlete, SpotRecord } from "../../../types";
+import { formatCourseLength, formatDistance } from "./map-utils";
+
+interface SpotPreviewCardProps {
+  spot: SpotRecord;
+  pinnedAthlete: Athlete | null;
+  isCleared: boolean;
+  clearerCount: number;
+  distanceKm?: number;
+  onExpand: () => void;
+  onClose: () => void;
+}
+
+export const SpotPreviewCard: React.FC<SpotPreviewCardProps> = ({
+  spot,
+  pinnedAthlete,
+  isCleared,
+  clearerCount,
+  distanceKm,
+  onExpand,
+  onClose,
+}) => {
+  const panelRef = useRef<HTMLElement>(null);
+  const isQueued = useSessionQueueStore((s) => s.spotIds.includes(spot.id));
+  const queueFull = useSessionQueueStore(
+    (s) => !s.spotIds.includes(spot.id) && s.spotIds.length >= MAX_SESSION_QUEUE_SPOTS,
+  );
+  const toggleQueueSpot = useSessionQueueStore((s) => s.toggleSpot);
+
+  const swipeHandlers = useSwipeSheet({
+    panelRef,
+    enabled: true,
+    maxWidthPx: 768,
+    dismissDistancePx: 72,
+    dismissVelocityPxPerMs: 0.4,
+    onDismiss: onClose,
+  });
+
+  const mapsUrl =
+    spot.googleMapsUrl && isSafeHttpUrl(spot.googleMapsUrl)
+      ? spot.googleMapsUrl
+      : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
+          `${spot.lat},${spot.lng}`,
+        )}`;
+
+  const locationLabel =
+    [spot.city, spot.state, spot.country].filter(Boolean).join(", ") ||
+    "Location on record";
+  const displayFlags = formatEntityFlags(spot.flag);
+
+  return (
+    <aside
+      ref={panelRef}
+      aria-label={`${spot.name} spot preview`}
+      {...swipeHandlers}
+      className={cn(
+        "apw-sheet-in md:hidden fixed inset-x-3 bottom-[max(12px,var(--safe-bottom))] z-50",
+        "rounded-2xl border border-zinc-200 dark:border-white/12",
+        "bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 shadow-2xl shadow-black/25 dark:shadow-black/75",
+        "px-3.5 pt-2 pb-3.5 space-y-3",
+      )}
+    >
+      <div
+        data-swipe-handle="true"
+        className="flex justify-center pb-0.5 touch-none"
+        aria-hidden="true"
+      >
+        <span className="w-10 h-1 rounded-full bg-zinc-300 dark:bg-zinc-700" />
+      </div>
+
+      <div className="flex items-start justify-between gap-2">
+        <button
+          type="button"
+          onClick={onExpand}
+          className="flex-1 min-w-0 min-h-[44px] text-left space-y-1 cursor-pointer group"
+        >
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] font-semibold">
+            <span
+              className={cn(
+                "inline-flex items-center gap-1.5",
+                spot.track === "speed"
+                  ? "text-orange-600 dark:text-orange-400"
+                  : "text-purple-600 dark:text-purple-400",
+              )}
+            >
+              <span
+                className={cn(
+                  "w-2 h-2 rounded-full shrink-0",
+                  spot.track === "speed" ? "bg-[#f4792f]" : "bg-purple-500",
+                )}
+                aria-hidden="true"
+              />
+              <span>{spot.track === "speed" ? "Speed Course" : "Skill Challenge"}</span>
+            </span>
+
+            {pinnedAthlete && (
+              <>
+                <span className="text-zinc-300 dark:text-zinc-700" aria-hidden="true">
+                  ·
+                </span>
+                {isCleared ? (
+                  <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400">
+                    <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Cleared</span>
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1 text-zinc-500 dark:text-zinc-400">
+                    <Circle className="w-3 h-3" aria-hidden="true" />
+                    <span>Uncleared</span>
+                  </span>
+                )}
+              </>
+            )}
+          </div>
+
+          <h2 className="font-display text-base font-bold tracking-tight text-zinc-950 dark:text-white leading-snug truncate group-hover:underline">
+            {spot.name}
+          </h2>
+
+          <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-zinc-600 dark:text-zinc-400">
+            {displayFlags && (
+              <span className="emoji-font leading-none">{displayFlags}</span>
+            )}
+            <span className="truncate max-w-[200px]">{locationLabel}</span>
+            {typeof distanceKm === "number" && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span className="font-mono tabular-nums text-zinc-700 dark:text-zinc-300">
+                  {formatDistance(distanceKm)}
+                </span>
+              </>
+            )}
+            {clearerCount > 0 && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span className="font-mono tabular-nums">
+                  {clearerCount} cleared
+                </span>
+              </>
+            )}
+            {spot.lengthMeters ? (
+              <>
+                <span aria-hidden="true">·</span>
+                <span className="font-mono tabular-nums">
+                  {formatCourseLength(spot.lengthMeters)}
+                </span>
+              </>
+            ) : null}
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Close spot preview"
+          className="min-w-[44px] min-h-[44px] -mr-1.5 -mt-1 rounded-xl flex items-center justify-center text-zinc-500 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors shrink-0 cursor-pointer"
+        >
+          <X className="w-4 h-4" />
+        </button>
+      </div>
+
+      <div className="grid grid-cols-[1.35fr_1fr_1fr] gap-2">
+        <button
+          type="button"
+          onClick={onExpand}
+          className="min-h-[44px] px-3 rounded-xl bg-zinc-950 text-white dark:bg-white dark:text-zinc-950 text-xs font-semibold inline-flex items-center justify-center hover:opacity-90 active:scale-[0.98] transition-all cursor-pointer whitespace-nowrap"
+        >
+          Inspect spot
+        </button>
+
+        <button
+          type="button"
+          aria-disabled={queueFull}
+          onClick={() => toggleQueueSpot(spot.id)}
+          aria-pressed={isQueued}
+          title={
+            queueFull
+              ? `Session queue limit (${MAX_SESSION_QUEUE_SPOTS} spots) reached`
+              : isQueued
+                ? "Remove from session queue"
+                : "Add to session queue"
+          }
+          className={cn(
+            "min-h-[44px] px-2.5 rounded-xl border text-xs font-medium inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer",
+            queueFull
+              ? "border-zinc-200 dark:border-white/10 bg-zinc-50/50 dark:bg-zinc-900/40 text-zinc-400 dark:text-zinc-600"
+              : isQueued
+                ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 font-semibold"
+                : "border-zinc-200 dark:border-white/12 bg-zinc-50 dark:bg-zinc-900 hover:bg-zinc-100 dark:hover:bg-white/10 text-zinc-800 dark:text-zinc-200",
+          )}
+        >
+          {isQueued ? (
+            <>
+              <ListChecks className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span>Queued</span>
+            </>
+          ) : (
+            <>
+              <ListPlus className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span>Queue</span>
+            </>
+          )}
+        </button>
+
+        <a
+          href={mapsUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="min-h-[44px] px-2.5 rounded-xl border border-zinc-200 dark:border-white/12 bg-zinc-50 dark:bg-zinc-900 hover:bg-zinc-100 dark:hover:bg-white/10 text-xs font-medium text-zinc-800 dark:text-zinc-200 inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
+        >
+          <Navigation className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+          <span>Maps</span>
+        </a>
+      </div>
+    </aside>
+  );
+};

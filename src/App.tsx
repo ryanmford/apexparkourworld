@@ -142,6 +142,7 @@ export default function App() {
   const isOnboardingOpen = useAppStore((s) => s.isOnboardingOpen);
   const isFoundationsModalOpen = useAppStore((s) => s.isFoundationsModalOpen);
   const isSearchOpen = useAppStore((s) => s.isSearchOpen);
+  const setIsSearchOpen = useAppStore((s) => s.setIsSearchOpen);
   const playingVideoUrl = useAppStore((s) => s.playingVideoUrl);
   const spots = useDataStore((s) => s.spots);
   const clearDetailError = useDataStore((s) => s.clearDetailError);
@@ -548,7 +549,7 @@ export default function App() {
     routeState?.openedInApp,
   ]);
 
-  // Remember last Rankings tab (Players | Setters | Coaches) for smart nav dock / header jumps
+  // Remember last Rankings tab (Players | Setters | Coaches | HOF) for smart nav dock jumps
   useEffect(() => {
     const p = resolvedBackground.pathname;
     if (p === "/setters" || p.startsWith("/setters/")) {
@@ -557,16 +558,22 @@ export default function App() {
       setLastRankingsMode("coaches");
     } else if (p === "/players" || p.startsWith("/players/")) {
       setLastRankingsMode("players");
+    } else if (p === "/hof" || p.startsWith("/hof/")) {
+      setLastRankingsMode("hof");
     }
   }, [resolvedBackground.pathname, setLastRankingsMode]);
 
   const activeNavKey: APWNavKey = useMemo(() => {
     const p = resolvedBackground.pathname;
     if (p === "/map" || p.startsWith("/map/")) return "map";
-    if (p.startsWith("/players") || p.startsWith("/setters") || p.startsWith("/coaches")) {
+    if (
+      p.startsWith("/players") ||
+      p.startsWith("/setters") ||
+      p.startsWith("/coaches") ||
+      p.startsWith("/hof")
+    ) {
       return "rankings";
     }
-    if (p.startsWith("/hof")) return "hof";
     return "home";
   }, [resolvedBackground.pathname]);
 
@@ -634,6 +641,10 @@ export default function App() {
         openSubmitModal(null);
         return;
       }
+      if (key === "search") {
+        setIsSearchOpen(true);
+        return;
+      }
       const isSameTab = key === activeNavKey;
       if (isSameTab) {
         if (key === "map") {
@@ -655,7 +666,6 @@ export default function App() {
         if (key === "home") navigate("/");
         else if (key === "map") navigate("/map");
         else if (key === "rankings") navigate(`/${lastRankingsMode}`);
-        else if (key === "hof") navigate("/hof");
       });
     },
     [
@@ -665,6 +675,7 @@ export default function App() {
       location.search,
       navigate,
       openSubmitModal,
+      setIsSearchOpen,
       triggerMapReset,
     ],
   );
@@ -684,6 +695,16 @@ export default function App() {
       setHasVisitedMap(true);
     }
   }, [hasVisitedMap, isMapView]);
+
+  // Reclaim ~150-300MB Mapbox WebGL GPU context after 5 minutes away from /map
+  useEffect(() => {
+    if (isMapView || !hasVisitedMap || playingVideoUrl) return;
+    const idleTimer = window.setTimeout(() => {
+      setHasVisitedMap(false);
+    }, 5 * 60 * 1000);
+    return () => window.clearTimeout(idleTimer);
+  }, [hasVisitedMap, isMapView, playingVideoUrl]);
+
   const shouldMountMapView = isMapView || hasVisitedMap;
 
   return (
@@ -752,6 +773,7 @@ export default function App() {
                   }
                 />
                 <Route path="/home" element={<Navigate to="/" replace />} />
+                <Route path="/stats" element={<Navigate to="/players" replace />} />
                 <Route path="/map" element={null} />
                 <Route path="/map/:spotSlug" element={null} />
                 <Route

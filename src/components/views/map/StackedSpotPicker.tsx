@@ -221,7 +221,7 @@ export const StackedSpotPicker: React.FC<StackedSpotPickerProps> = ({
                     <span
                       className={cn(
                         "w-2.5 h-2.5 rounded-full shrink-0",
-                        spot.track === "speed" ? "bg-blue-500" : "bg-purple-500",
+                        spot.track === "speed" ? "bg-[#f4792f]" : "bg-purple-500",
                       )}
                       aria-hidden="true"
                     />
@@ -252,7 +252,7 @@ export const StackedSpotPicker: React.FC<StackedSpotPickerProps> = ({
               </button>
               <button
                 type="button"
-                disabled={queueFull}
+                aria-disabled={queueFull}
                 onClick={() => toggleQueueSpot(spot.id)}
                 aria-pressed={isQueued}
                 aria-label={
@@ -260,15 +260,21 @@ export const StackedSpotPicker: React.FC<StackedSpotPickerProps> = ({
                     ? `Remove ${spot.name} from session queue`
                     : `Add ${spot.name} to session queue`
                 }
-                title={isQueued ? "Queued in session" : "Add to session queue"}
+                title={
+                  isQueued
+                    ? "Queued in session"
+                    : queueFull
+                      ? `Session queue capped at ${MAX_SESSION_QUEUE_SPOTS} spots`
+                      : "Add to session queue"
+                }
                 className={cn(
-                  "min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center shrink-0 transition-colors outline-none focus-visible:ring-2 focus-visible:ring-zinc-900 dark:focus-visible:ring-white",
+                  "min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center shrink-0 transition-colors cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-zinc-900 dark:focus-visible:ring-white",
                   !directionsUrl && "mr-2 sm:mr-3",
                   queueFull
-                    ? "text-zinc-300 dark:text-zinc-700 cursor-not-allowed"
+                    ? "text-zinc-300 dark:text-zinc-700"
                     : isQueued
-                      ? "text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 cursor-pointer"
-                      : "text-zinc-500 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-200/70 dark:hover:bg-white/10 cursor-pointer",
+                      ? "text-emerald-600 dark:text-emerald-400 bg-emerald-500/10"
+                      : "text-zinc-500 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-200/70 dark:hover:bg-white/10",
                 )}
               >
                 {isQueued ? <ListChecks className="w-4 h-4" /> : <ListPlus className="w-4 h-4" />}

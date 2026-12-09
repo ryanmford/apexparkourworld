@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { UTM_STORAGE_KEY, captureIncomingUtmParams } from "../apw-utils";
 import {
   appendPromoUtm,
   getEligiblePromos,
@@ -33,7 +34,7 @@ describe("APW promo & commercialization policy", () => {
     expect(ids).toContain("setter-cert");
     expect(ids).not.toContain("speed-run");
     expect(ids).not.toContain("skill-run");
-    expect(ids).not.toContain("scaling-skool");
+    expect(ids).not.toContain("coach-mentorship");
     expect(ids).not.toContain("apex-denver");
     expect(ids).not.toContain("apex-merch");
     expect(ids).not.toContain("apex-co");
@@ -65,7 +66,7 @@ describe("APW promo & commercialization policy", () => {
     expect(speedIds).not.toContain("verify-progress");
     expect(speedIds).not.toContain("speed-run");
     expect(speedIds).toContain("skill-run");
-    expect(speedIds).toContain("scaling-skool");
+    expect(speedIds).toContain("coach-mentorship");
     expect(speedIds).toContain("apex-denver");
     expect(speedIds).toContain("apex-merch");
     expect(speedIds).toContain("apex-co");
@@ -84,7 +85,7 @@ describe("APW promo & commercialization policy", () => {
     expect(skillIds).toContain("speed-run");
   });
 
-  it("gives Scaling Skool 3x weight on Coaches leaderboard and 2x weight on other commercialized pages", () => {
+  it("gives Apex Method Mentorship 3x weight on Coaches leaderboard and 2x weight on other commercialized pages", () => {
     const coachesPromos = getEligiblePromos({
       scope: "page",
       pageKind: "coaches",
@@ -96,8 +97,11 @@ describe("APW promo & commercialization policy", () => {
       theme: "dark",
     });
 
-    expect(coachesPromos.find((p) => p.id === "scaling-skool")?.weight).toBe(3);
-    expect(homePromos.find((p) => p.id === "scaling-skool")?.weight).toBe(2);
+    const mentorshipOnCoaches = coachesPromos.find((p) => p.id === "coach-mentorship");
+    expect(mentorshipOnCoaches?.title).toBe("Apex Method Mentorship");
+    expect(mentorshipOnCoaches?.weight).toBe(3);
+    expect(mentorshipOnCoaches?.href).toContain("https://apexmovement.co/coach");
+    expect(homePromos.find((p) => p.id === "coach-mentorship")?.weight).toBe(2);
   });
 
   it("geo-targets Apex Denver: 3x weight in Colorado / near Denver GPS, excluded outside US and on Apex Denver itself", () => {
@@ -143,14 +147,53 @@ describe("APW promo & commercialization policy", () => {
     expect(getEligiblePromos(selfEntityCtx).some((p) => p.id === "apex-denver")).toBe(false);
   });
 
-  it("appends standardized UTM attribution parameters to outbound promo URLs", () => {
-    const out = appendPromoUtm("https://apexmovement.co/coach?theme=dark", "scaling-skool", "page");
+  it("appends standardized UTM attribution parameters and prevents stored session UTMs from overwriting promo utm_source", () => {
+    const out = appendPromoUtm(
+      "https://apexmovement.co/coach?theme=dark",
+      "coach-mentorship",
+      "page",
+    );
     const parsed = new URL(out);
     expect(parsed.searchParams.get("theme")).toBe("dark");
     expect(parsed.searchParams.get("utm_source")).toBe("apexparkourworld");
     expect(parsed.searchParams.get("utm_medium")).toBe("promo_footer");
-    expect(parsed.searchParams.get("utm_campaign")).toBe("scaling-skool");
+    expect(parsed.searchParams.get("utm_campaign")).toBe("coach-mentorship");
     expect(parsed.searchParams.get("utm_content")).toBe("page");
+
+    const store = new Map<string, string>();
+    const sessionStorage = {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        store.set(k, v);
+      },
+      removeItem: (k: string) => {
+        store.delete(k);
+      },
+      clear: () => store.clear(),
+    };
+    try {
+      vi.stubGlobal("window", {
+        sessionStorage,
+        location: { search: "?utm_source=instagram&utm_medium=bio&utm_campaign=launch" },
+      });
+      captureIncomingUtmParams();
+      expect(store.get(UTM_STORAGE_KEY)).toBeTruthy();
+
+      const promos = getEligiblePromos({
+        scope: "page",
+        pageKind: "coaches",
+        theme: "dark",
+      });
+      for (const promo of promos) {
+        if (!promo.href) continue;
+        const url = new URL(promo.href);
+        expect(url.searchParams.get("utm_source")).toBe("apexparkourworld");
+        expect(url.searchParams.get("utm_medium")).toBe("promo_footer");
+        expect(url.searchParams.get("utm_campaign")).toBe(promo.id);
+      }
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("avoids back-to-back repeats across consecutive pickRandomPromo calls", () => {

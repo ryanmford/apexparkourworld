@@ -111,7 +111,7 @@ export const APWHeader: React.FC<APWHeaderProps> = React.memo(
         },
         {
           key: "rankings",
-          to: `/${lastRankingsMode}`,
+          to: `/${lastRankingsMode === "hof" ? "players" : lastRankingsMode}`,
           label: "Rankings",
           match: (p: string) =>
             p.startsWith("/players") || p.startsWith("/setters") || p.startsWith("/coaches"),
@@ -271,7 +271,7 @@ export const APWHeader: React.FC<APWHeaderProps> = React.memo(
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
                     <span
-                      className="w-1 h-4 rounded-full bg-[#3b82f6] shrink-0"
+                      className="w-1 h-4 rounded-full bg-[#f4792f] shrink-0"
                       aria-hidden="true"
                     />
                     <div className="min-w-0">
@@ -287,7 +287,7 @@ export const APWHeader: React.FC<APWHeaderProps> = React.memo(
                   </div>
                   <span className="inline-flex items-center gap-1 shrink-0">
                     {speedBadgeLabel && (
-                      <span className="font-mono text-[10px] font-semibold text-blue-600 dark:text-blue-400">
+                      <span className="font-mono text-[10px] font-semibold text-orange-600 dark:text-orange-400">
                         {speedBadgeLabel}
                       </span>
                     )}
@@ -425,15 +425,6 @@ export const APWHeader: React.FC<APWHeaderProps> = React.memo(
             >
               <Plus className="w-3.5 h-3.5" />
               <span>Verify</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setSearchOpen(true)}
-              aria-label="Search public record"
-              className="md:hidden min-w-[44px] min-h-[44px] rounded-xl border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-zinc-900/80 text-zinc-700 dark:text-zinc-200 flex items-center justify-center transition-colors active:scale-95 cursor-pointer"
-            >
-              <Search className="w-4 h-4" />
             </button>
 
             <PWAInstallButton />

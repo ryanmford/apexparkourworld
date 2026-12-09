@@ -23,6 +23,8 @@ import {
   cn,
   copyTextWithFallback,
   doesRunMatchSpot,
+  extractYouTubeId,
+  formatEntityFlags,
   getNextLevelTarget,
   hasAthleteClearedSpot,
   isSafeHttpUrl,
@@ -84,6 +86,8 @@ export const SpotInspectorDrawer: React.FC<SpotInspectorDrawerProps> = ({
   const [shareFeedback, setShareFeedback] = useState<"idle" | "copied" | "shared">("idle");
   const [showClearers, setShowClearers] = useState(false);
   const [showAllClearers, setShowAllClearers] = useState(false);
+  const [activeShowcaseId, setActiveShowcaseId] = useState<string>("rules");
+  const [failedPosterUrls, setFailedPosterUrls] = useState<Record<string, boolean>>({});
 
   const panelRef = useRef<HTMLElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -116,6 +120,8 @@ export const SpotInspectorDrawer: React.FC<SpotInspectorDrawerProps> = ({
     setShareFeedback("idle");
     setShowClearers(false);
     setShowAllClearers(false);
+    setActiveShowcaseId("rules");
+    setFailedPosterUrls({});
     if (scrollRef.current) {
       scrollRef.current.scrollTop = 0;
     }
@@ -225,6 +231,80 @@ export const SpotInspectorDrawer: React.FC<SpotInspectorDrawerProps> = ({
 
   const hasSafeRules = Boolean(spot.rulesUrl && isSafeHttpUrl(spot.rulesUrl));
 
+  const showcaseVideos = useMemo(() => {
+    interface ShowcaseVideoItem {
+      id: string;
+      label: string;
+      subtitle: string;
+      url: string;
+      modalTitle: string;
+    }
+    const items: ShowcaseVideoItem[] = [];
+    const seenUrls = new Set<string>();
+    const addVideo = (item: ShowcaseVideoItem) => {
+      const key = item.url.trim();
+      if (!key || seenUrls.has(key)) return;
+      seenUrls.add(key);
+      items.push(item);
+    };
+
+    if (hasSafeRules && spot.rulesUrl) {
+      addVideo({
+        id: "rules",
+        label: "Walkthrough",
+        subtitle:
+          spot.track === "speed"
+            ? "Course rules & start/stop touches"
+            : "Challenge rules & demonstration",
+        url: spot.rulesUrl,
+        modalTitle: `${spot.name} — Walkthrough`,
+      });
+    }
+
+    if (firstClearPioneer?.hasSafeVideo && firstClearPioneer.meta.videoUrl) {
+      const pioneerName =
+        firstClearPioneer.athlete?.name || firstClearPioneer.meta.athleteName;
+      const dateStr =
+        firstClearPioneer.meta.date && firstClearPioneer.meta.date !== "?"
+          ? ` · ${firstClearPioneer.meta.date}`
+          : "";
+      addVideo({
+        id: "first-clear",
+        label: "First clear",
+        subtitle: `${pioneerName}${dateStr}`,
+        url: firstClearPioneer.meta.videoUrl,
+        modalTitle: `${pioneerName} — ${spot.name} (First Clear)`,
+      });
+    }
+
+    const topClearer = clearers.find(
+      (c) => c.hasSafeVideo && c.videoUrl && !seenUrls.has(c.videoUrl.trim()),
+    );
+    if (topClearer && topClearer.videoUrl) {
+      const dateStr =
+        topClearer.date && topClearer.date !== "?" ? ` · ${topClearer.date}` : "";
+      addVideo({
+        id: "verified-clear",
+        label: "Verified clear",
+        subtitle: `${topClearer.athlete.name}${dateStr}`,
+        url: topClearer.videoUrl,
+        modalTitle: `${topClearer.athlete.name} — ${spot.name}`,
+      });
+    }
+
+    return items;
+  }, [clearers, firstClearPioneer, hasSafeRules, spot.name, spot.rulesUrl, spot.track]);
+
+  const activeShowcaseVideo =
+    showcaseVideos.find((v) => v.id === activeShowcaseId) || showcaseVideos[0] || null;
+  const activeYoutubeId = activeShowcaseVideo
+    ? extractYouTubeId(activeShowcaseVideo.url)
+    : null;
+  const activePosterUrl =
+    activeShowcaseVideo && activeYoutubeId && !failedPosterUrls[activeShowcaseVideo.url]
+      ? `https://i.ytimg.com/vi/${activeYoutubeId}/hqdefault.jpg`
+      : null;
+
   const handleCopyCoords = async () => {
     const text = `${spot.lat.toFixed(5)}, ${spot.lng.toFixed(5)}`;
     const ok = await copyTextWithFallback(text);
@@ -307,14 +387,14 @@ export const SpotInspectorDrawer: React.FC<SpotInspectorDrawerProps> = ({
                 className={cn(
                   "inline-flex items-center gap-1.5",
                   spot.track === "speed"
-                    ? "text-blue-600 dark:text-blue-400"
+                    ? "text-orange-600 dark:text-orange-400"
                     : "text-purple-600 dark:text-purple-400",
                 )}
               >
                 <span
                   className={cn(
                     "w-2 h-2 rounded-full",
-                    spot.track === "speed" ? "bg-blue-500" : "bg-purple-500",
+                    spot.track === "speed" ? "bg-[#f4792f]" : "bg-purple-500",
                   )}
                   aria-hidden="true"
                 />
@@ -348,7 +428,7 @@ export const SpotInspectorDrawer: React.FC<SpotInspectorDrawerProps> = ({
             {/* Unboxed metadata row */}
             <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-zinc-600 dark:text-zinc-400">
               {spot.flag && (
-                <span className="emoji-font leading-none">{spot.flag.split(" ")[0]}</span>
+                <span className="emoji-font leading-none">{formatEntityFlags(spot.flag)}</span>
               )}
               <span>
                 {[spot.city, spot.state, spot.country].filter(Boolean).join(", ") ||
@@ -403,7 +483,7 @@ export const SpotInspectorDrawer: React.FC<SpotInspectorDrawerProps> = ({
               isCleared
                 ? "border-emerald-500/30 bg-emerald-500/[0.06] text-emerald-700 dark:text-emerald-300"
                 : spot.track === "speed"
-                  ? "border-blue-500/25 bg-blue-500/[0.06] text-blue-700 dark:text-blue-300"
+                  ? "border-orange-500/25 bg-orange-500/[0.06] text-orange-700 dark:text-orange-300"
                   : "border-purple-500/25 bg-purple-500/[0.06] text-purple-700 dark:text-purple-300",
             )}
           >
@@ -426,6 +506,104 @@ export const SpotInspectorDrawer: React.FC<SpotInspectorDrawerProps> = ({
               }
               size="xs"
             />
+          </div>
+        )}
+
+        {/* Zero-Autoplay 16:9 Video Showcase Stage (Walkthrough / First Clear / Verified Clear) */}
+        {activeShowcaseVideo && (
+          <div className="space-y-2">
+            {showcaseVideos.length > 1 && (
+              <div
+                className="flex items-center p-0.5 rounded-xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200/80 dark:border-white/10 overflow-x-auto no-scrollbar"
+                role="group"
+                aria-label="Select spot video source"
+              >
+                {showcaseVideos.map((vid) => {
+                  const isActiveVid = vid.id === activeShowcaseVideo.id;
+                  return (
+                    <button
+                      key={vid.id}
+                      type="button"
+                      aria-pressed={isActiveVid}
+                      onClick={() => setActiveShowcaseId(vid.id)}
+                      className={cn(
+                        "flex-1 min-h-[44px] sm:min-h-[34px] px-2.5 rounded-lg text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0",
+                        isActiveVid
+                          ? "bg-white dark:bg-zinc-800 text-zinc-950 dark:text-white font-semibold shadow-sm"
+                          : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white",
+                      )}
+                    >
+                      {vid.label}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={() =>
+                onOpenVideo(activeShowcaseVideo.url, activeShowcaseVideo.modalTitle)
+              }
+              aria-label={`Play ${activeShowcaseVideo.label.toLowerCase()} video for ${spot.name}`}
+              className="group relative w-full aspect-video rounded-xl overflow-hidden border border-zinc-200 dark:border-white/12 bg-zinc-950 text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900 dark:focus-visible:ring-white"
+            >
+              {activePosterUrl ? (
+                <img
+                  src={activePosterUrl}
+                  alt={activeShowcaseVideo.modalTitle}
+                  loading="lazy"
+                  referrerPolicy="no-referrer"
+                  onError={() =>
+                    setFailedPosterUrls((prev) => ({
+                      ...prev,
+                      [activeShowcaseVideo.url]: true,
+                    }))
+                  }
+                  className="w-full h-full object-cover transition-transform duration-200 group-hover:scale-[1.02]"
+                />
+              ) : (
+                <div
+                  className="w-full h-full bg-gradient-to-br from-zinc-900 via-zinc-950 to-black flex items-center justify-center"
+                  aria-hidden="true"
+                >
+                  <span className="w-11 h-11 rounded-full border border-white/20 bg-white/[0.08] flex items-center justify-center text-white transition-transform duration-150 group-hover:scale-105">
+                    <Play className="w-4 h-4 fill-current translate-x-[1px]" />
+                  </span>
+                </div>
+              )}
+
+              <div
+                className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/85 via-black/35 to-black/10"
+                aria-hidden="true"
+              />
+
+              {activePosterUrl && (
+                <div
+                  className="pointer-events-none absolute inset-0 flex items-center justify-center"
+                  aria-hidden="true"
+                >
+                  <span className="w-11 h-11 rounded-full bg-black/70 border border-white/25 text-white flex items-center justify-center shadow-lg transition-transform duration-150 group-hover:scale-105">
+                    <Play className="w-4 h-4 fill-current translate-x-[1px]" />
+                  </span>
+                </div>
+              )}
+
+              <div className="pointer-events-none absolute inset-x-3 bottom-2.5 flex items-end justify-between gap-2 text-white">
+                <div className="min-w-0">
+                  <div className="text-xs font-semibold truncate">
+                    {activeShowcaseVideo.label}
+                  </div>
+                  <div className="text-[11px] text-zinc-300 truncate">
+                    {activeShowcaseVideo.subtitle}
+                  </div>
+                </div>
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white/15 text-[11px] font-medium whitespace-nowrap shrink-0">
+                  <Play className="w-2.5 h-2.5 fill-current" />
+                  <span>Watch</span>
+                </span>
+              </div>
+            </button>
           </div>
         )}
 
@@ -459,8 +637,9 @@ export const SpotInspectorDrawer: React.FC<SpotInspectorDrawerProps> = ({
                 >
                   {(firstClearPioneer.athlete.flag || firstClearPioneer.meta.athleteFlag) && (
                     <span className="emoji-font leading-none shrink-0">
-                      {(firstClearPioneer.athlete.flag || firstClearPioneer.meta.athleteFlag || "")
-                        .split(" ")[0]}
+                      {formatEntityFlags(
+                        firstClearPioneer.athlete.flag || firstClearPioneer.meta.athleteFlag,
+                      )}
                     </span>
                   )}
                   <span className="font-medium truncate max-w-[180px]">
@@ -483,7 +662,7 @@ export const SpotInspectorDrawer: React.FC<SpotInspectorDrawerProps> = ({
                 <span className="inline-flex items-center gap-1.5 min-h-[44px] px-3 rounded-xl border border-zinc-200 dark:border-white/10 bg-zinc-50/60 dark:bg-zinc-900/50 text-xs font-medium text-zinc-800 dark:text-zinc-200">
                   {firstClearPioneer.meta.athleteFlag && (
                     <span className="emoji-font leading-none">
-                      {firstClearPioneer.meta.athleteFlag.split(" ")[0]}
+                      {formatEntityFlags(firstClearPioneer.meta.athleteFlag)}
                     </span>
                   )}
                   <span>{firstClearPioneer.meta.athleteName}</span>
@@ -559,7 +738,7 @@ export const SpotInspectorDrawer: React.FC<SpotInspectorDrawerProps> = ({
                           >
                             {player.flag && (
                               <span className="emoji-font leading-none">
-                                {player.flag.split(" ")[0]}
+                                {formatEntityFlags(player.flag)}
                               </span>
                             )}
                             <span className="font-medium truncate max-w-[132px]">
@@ -577,7 +756,7 @@ export const SpotInspectorDrawer: React.FC<SpotInspectorDrawerProps> = ({
                             }
                             title={`Watch ${player.name}'s verified clear`}
                             aria-label={`Watch ${player.name}'s verified clear on ${spot.name}`}
-                            className="inline-flex items-center justify-center min-w-[40px] min-h-[44px] px-2.5 border-l border-zinc-200 dark:border-white/10 text-zinc-600 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-200/70 dark:hover:bg-white/10 transition-colors cursor-pointer"
+                            className="inline-flex items-center justify-center min-w-[44px] sm:min-w-[40px] min-h-[44px] px-2.5 border-l border-zinc-200 dark:border-white/10 text-zinc-600 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-200/70 dark:hover:bg-white/10 transition-colors cursor-pointer"
                           >
                             <Play className="w-3 h-3 fill-current" aria-hidden="true" />
                           </button>
@@ -596,7 +775,7 @@ export const SpotInspectorDrawer: React.FC<SpotInspectorDrawerProps> = ({
                       >
                         {player.flag && (
                           <span className="emoji-font leading-none">
-                            {player.flag.split(" ")[0]}
+                            {formatEntityFlags(player.flag)}
                           </span>
                         )}
                         <span className="font-medium truncate max-w-[140px]">
@@ -651,7 +830,7 @@ export const SpotInspectorDrawer: React.FC<SpotInspectorDrawerProps> = ({
                   >
                     {setter?.flag ? (
                       <span className="emoji-font leading-none">
-                        {setter.flag.split(" ")[0]}
+                        {formatEntityFlags(setter.flag)}
                       </span>
                     ) : (
                       <User className="w-3.5 h-3.5 text-zinc-400" aria-hidden="true" />
@@ -685,7 +864,7 @@ export const SpotInspectorDrawer: React.FC<SpotInspectorDrawerProps> = ({
                   >
                     {setter?.flag ? (
                       <span className="emoji-font leading-none">
-                        {setter.flag.split(" ")[0]}
+                        {formatEntityFlags(setter.flag)}
                       </span>
                     ) : (
                       <User className="w-3.5 h-3.5 text-zinc-400" aria-hidden="true" />
@@ -736,7 +915,7 @@ export const SpotInspectorDrawer: React.FC<SpotInspectorDrawerProps> = ({
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
             <button
               type="button"
-              disabled={queueFull}
+              aria-disabled={queueFull}
               onClick={() => toggleQueueSpot(spot.id)}
               aria-pressed={isQueued}
               title={
@@ -747,12 +926,12 @@ export const SpotInspectorDrawer: React.FC<SpotInspectorDrawerProps> = ({
                     : "Add to session queue"
               }
               className={cn(
-                "min-h-[44px] px-2.5 rounded-xl border text-xs font-medium inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap",
+                "min-h-[44px] px-2.5 rounded-xl border text-xs font-medium inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer",
                 queueFull
-                  ? "border-zinc-200 dark:border-white/10 bg-zinc-50/50 dark:bg-zinc-900/40 text-zinc-400 dark:text-zinc-600 cursor-not-allowed"
+                  ? "border-zinc-200 dark:border-white/10 bg-zinc-50/50 dark:bg-zinc-900/40 text-zinc-400 dark:text-zinc-600"
                   : isQueued
-                    ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 font-semibold cursor-pointer"
-                    : "border-zinc-200 dark:border-white/12 bg-zinc-50 dark:bg-zinc-900 hover:bg-zinc-100 dark:hover:bg-white/10 text-zinc-800 dark:text-zinc-200 cursor-pointer",
+                    ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 font-semibold"
+                    : "border-zinc-200 dark:border-white/12 bg-zinc-50 dark:bg-zinc-900 hover:bg-zinc-100 dark:hover:bg-white/10 text-zinc-800 dark:text-zinc-200",
               )}
             >
               {isQueued ? (
@@ -823,16 +1002,18 @@ export const SpotInspectorDrawer: React.FC<SpotInspectorDrawerProps> = ({
             </button>
           </div>
 
-          {hasSafeRules && spot.rulesUrl && (
-            <button
-              type="button"
-              onClick={() => onOpenVideo(spot.rulesUrl!, `${spot.name} — Rules`)}
-              className="w-full min-h-[44px] px-3 rounded-xl border border-zinc-200 dark:border-white/12 bg-white dark:bg-zinc-950 hover:bg-zinc-50 dark:hover:bg-white/[0.06] text-xs font-semibold text-zinc-800 dark:text-zinc-200 inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
-            >
-              <Play className="w-3.5 h-3.5 fill-current" aria-hidden="true" />
-              <span>Watch rules video</span>
-            </button>
-          )}
+          {hasSafeRules &&
+            spot.rulesUrl &&
+            !showcaseVideos.some((v) => v.id === "rules") && (
+              <button
+                type="button"
+                onClick={() => onOpenVideo(spot.rulesUrl!, `${spot.name} — Rules`)}
+                className="w-full min-h-[44px] px-3 rounded-xl border border-zinc-200 dark:border-white/12 bg-white dark:bg-zinc-950 hover:bg-zinc-50 dark:hover:bg-white/[0.06] text-xs font-semibold text-zinc-800 dark:text-zinc-200 inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+              >
+                <Play className="w-3.5 h-3.5 fill-current" aria-hidden="true" />
+                <span>Watch rules video</span>
+              </button>
+            )}
         </div>
 
         <CompactPromoFooter

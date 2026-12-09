@@ -1,4 +1,5 @@
 import React, { useRef } from "react";
+import { useNavigate } from "react-router-dom";
 import { ChevronDown, Crosshair, SlidersHorizontal, X } from "lucide-react";
 import {
   FOUNDATIONS_REQUIRED_CLIPS,
@@ -112,12 +113,22 @@ export const LeaderboardToolbar: React.FC<LeaderboardToolbarProps> = ({
         ? "Search setters"
         : "Search coaches";
 
-  const modeTabs: Array<{ id: LeaderboardMode; label: string; count: number }> = [
+  const navigate = useNavigate();
+  const modeTabs: Array<{ id: LeaderboardMode | "hof"; label: string; count?: number }> = [
     { id: "players", label: "Players", count: playersCount },
     { id: "setters", label: "Setters", count: settersCount },
     { id: "coaches", label: "Coaches", count: coachesCount },
+    { id: "hof", label: "HOF" },
   ];
   const roleTabRefs = useRef<Array<HTMLButtonElement | null>>([]);
+
+  const selectRoleTab = (target: LeaderboardMode | "hof") => {
+    if (target === "hof") {
+      navigate("/hof");
+    } else {
+      onModeChange(target);
+    }
+  };
 
   const handleRoleTabKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>, idx: number) => {
     let nextIndex: number | null = null;
@@ -127,7 +138,7 @@ export const LeaderboardToolbar: React.FC<LeaderboardToolbarProps> = ({
     else if (e.key === "End") nextIndex = modeTabs.length - 1;
     if (nextIndex === null) return;
     e.preventDefault();
-    onModeChange(modeTabs[nextIndex].id);
+    selectRoleTab(modeTabs[nextIndex].id);
     roleTabRefs.current[nextIndex]?.focus();
   };
 
@@ -201,10 +212,11 @@ export const LeaderboardToolbar: React.FC<LeaderboardToolbarProps> = ({
         <div
           role="tablist"
           aria-label="Leaderboard roles"
-          className="inline-flex bg-zinc-100 dark:bg-zinc-900/80 border border-zinc-200 dark:border-white/10 rounded-xl p-1 w-full sm:w-auto"
+          className="flex bg-zinc-100 dark:bg-zinc-900/80 border border-zinc-200 dark:border-white/10 rounded-xl p-1 w-full sm:w-auto"
         >
           {modeTabs.map((tab, idx) => {
             const active = mode === tab.id;
+            const isHof = tab.id === "hof";
             return (
               <button
                 key={tab.id}
@@ -215,26 +227,30 @@ export const LeaderboardToolbar: React.FC<LeaderboardToolbarProps> = ({
                 role="tab"
                 aria-selected={active}
                 tabIndex={active ? 0 : -1}
+                onPointerEnter={() => preloadRouteChunk(isHof ? "hof" : "rankings")}
+                onFocus={() => preloadRouteChunk(isHof ? "hof" : "rankings")}
                 onKeyDown={(e) => handleRoleTabKeyDown(e, idx)}
-                onClick={() => onModeChange(tab.id)}
+                onClick={() => selectRoleTab(tab.id)}
                 className={cn(
-                  "flex-1 sm:flex-initial min-h-[44px] sm:min-h-[38px] px-3 sm:px-4 text-xs font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap inline-flex items-center justify-center gap-1.5",
+                  "grow sm:grow-0 min-h-[44px] sm:min-h-[38px] px-2 sm:px-3.5 text-xs font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap inline-flex items-center justify-center gap-1 sm:gap-1.5",
                   active
                     ? "bg-white dark:bg-zinc-800 text-zinc-950 dark:text-white shadow-sm"
                     : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200",
                 )}
               >
                 <span>{tab.label}</span>
-                <span
-                  className={cn(
-                    "font-mono text-[11px] font-medium tabular-nums",
-                    active
-                      ? "text-zinc-500 dark:text-zinc-300"
-                      : "text-zinc-400 dark:text-zinc-500",
-                  )}
-                >
-                  {tab.count}
-                </span>
+                {typeof tab.count === "number" && (
+                  <span
+                    className={cn(
+                      "hidden sm:inline font-mono text-[11px] font-medium tabular-nums",
+                      active
+                        ? "text-zinc-500 dark:text-zinc-300"
+                        : "text-zinc-400 dark:text-zinc-500",
+                    )}
+                  >
+                    {tab.count}
+                  </span>
+                )}
               </button>
             );
           })}

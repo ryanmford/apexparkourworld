@@ -2,6 +2,7 @@ import React, { useMemo, useState } from "react";
 import { ChevronDown, ChevronUp } from "lucide-react";
 import {
   cn,
+  formatEntityFlags,
   getLevelConfig,
   getTrackTextColor,
   parseUtcDateTimestamp,
@@ -119,7 +120,7 @@ export const PassportMilestonesTab: React.FC<PassportMilestonesTabProps> = ({
                           </span>
                           {c.flag && (
                             <span className="emoji-font text-sm shrink-0">
-                              {c.flag.split(" ")[0]}
+                              {formatEntityFlags(c.flag)}
                             </span>
                           )}
                           <span className="font-medium text-zinc-800 dark:text-zinc-200 truncate">

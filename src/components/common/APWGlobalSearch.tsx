@@ -25,12 +25,14 @@ import { cancelPrefetchAthleteDetail, prefetchAthleteDetail } from "../../hooks/
 import {
   cn,
   formatCoachCredentials,
+  formatEntityFlags,
   getAthleteDefaultSection,
   getAthleteFoundationsClips,
   getCoachCertSummary,
   getEarnedCoachCertCount,
   getEarnedPlayerLevels,
   getSearchShortcutLabel,
+  matchesSingleCharAthletePrefix,
   normalizeForSearch,
   rankSearchMatch,
   resolveCountryFlag,
@@ -210,7 +212,7 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({
     for (const spot of spots) {
       const country = spot.country?.trim();
       const city = spot.city?.trim();
-      const flag = spot.flag?.split(" ")[0] || resolveCountryFlag(country) || "";
+      const flag = resolveCountryFlag(country) || formatEntityFlags(spot.flag, 1) || "";
 
       if (country) {
         const cKey = normalizeForSearch(country);
@@ -236,7 +238,7 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({
     }
 
     for (const athlete of allAthletes) {
-      const aFlag = athlete.flag?.split(" ")[0] || "";
+      const aFlag = formatEntityFlags(athlete.flag, 1) || "";
       for (const rawCountry of athlete.countries || []) {
         const country = rawCountry?.trim();
         if (!country) continue;
@@ -376,7 +378,7 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({
         list.push({
           key: `pinned-map-uncleared-${pinned.slug}`,
           group: "Pinned",
-          actionLabel: "My Uncleared Spots on Map",
+          actionLabel: "My uncleared spots on map",
           actionMeta: `Filter map to spots ${pinned.name} hasn't logged yet`,
           actionIcon: MapPin,
           actionRun: () => {
@@ -388,7 +390,7 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({
           list.push({
             key: `pinned-compare-${pinned.slug}`,
             group: "Pinned",
-            actionLabel: "Compare My Stats",
+            actionLabel: "Compare my stats",
             actionMeta: `Open ${pinned.name} in Side-by-Side Compare`,
             actionIcon: ArrowLeftRight,
             actionRun: () => {
@@ -436,7 +438,7 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({
               {
                 key: "jump-session-queue",
                 group: "Quick Jump" as const,
-                actionLabel: `Map Session Queue (${queuedSpotCount})`,
+                actionLabel: `Map session queue (${queuedSpotCount})`,
                 actionMeta: "Open your planned walking session & level-up projection",
                 actionIcon: ListPlus,
                 actionRun: () => {
@@ -449,7 +451,7 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({
         {
           key: "jump-map",
           group: "Quick Jump",
-          actionLabel: "Global Spot Map",
+          actionLabel: "Global spot map",
           actionMeta: "Explore verified Speed & Skill spots",
           actionIcon: MapIcon,
           actionRun: () => {
@@ -460,7 +462,7 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({
         {
           key: "jump-players",
           group: "Quick Jump",
-          actionLabel: "Players Leaderboard",
+          actionLabel: "Players leaderboard",
           actionMeta: "Speed, Skill & Free level-ups",
           actionIcon: Users,
           actionRun: () => {
@@ -471,7 +473,7 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({
         {
           key: "jump-foundations",
           group: "Quick Jump",
-          actionLabel: "Foundations Curriculum (24 Clips)",
+          actionLabel: "Foundations curriculum (24 clips)",
           actionMeta: "Browse all 24 beginner assignments & community video proofs",
           actionIcon: CheckCircle2,
           actionRun: () => {
@@ -482,7 +484,7 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({
         {
           key: "jump-setters",
           group: "Quick Jump",
-          actionLabel: "Setters Leaderboard",
+          actionLabel: "Setters leaderboard",
           actionMeta: "Course designers & spot leads",
           actionIcon: MapPin,
           actionRun: () => {
@@ -493,7 +495,7 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({
         {
           key: "jump-coaches",
           group: "Quick Jump",
-          actionLabel: "Coaches Leaderboard",
+          actionLabel: "Coaches leaderboard",
           actionMeta: "LVL 1, Strength, Speed & LVL 2",
           actionIcon: Medal,
           actionRun: () => {
@@ -515,12 +517,23 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({
         {
           key: "jump-verify",
           group: "Quick Jump",
-          actionLabel: "Verify Progress",
+          actionLabel: "Verify progress",
           actionMeta: "Submit a clip or coaching proof",
           actionIcon: Plus,
           actionRun: () => {
             handleClose();
             openSubmitModal(null);
+          },
+        },
+        {
+          key: "jump-set-spot",
+          group: "Quick Jump",
+          actionLabel: "Set a spot",
+          actionMeta: "Format & submit a new Speed course or Skill challenge",
+          actionIcon: MapPin,
+          actionRun: () => {
+            handleClose();
+            openSubmitModal({ mode: "set-spot", category: "speed" });
           },
         },
       ];
@@ -542,7 +555,7 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({
         commandMatches.push({
           key: "cmd-foundations-explorer",
           group: "Quick Jump",
-          actionLabel: "Foundations Curriculum (24 Assignments)",
+          actionLabel: "Foundations curriculum (24 assignments)",
           actionMeta: "Inspect all 24 assignments & watch verified proof clips",
           actionIcon: CheckCircle2,
           actionRun: () => {
@@ -553,7 +566,7 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({
         commandMatches.push({
           key: "cmd-foundations-earners",
           group: "Quick Jump",
-          actionLabel: "Foundations Badge Earners",
+          actionLabel: "Foundations badge earners",
           actionMeta: "Filter Players leaderboard to verified 24/24 earners",
           actionIcon: Users,
           actionRun: () => {
@@ -574,12 +587,33 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({
         commandMatches.push({
           key: "cmd-verify-progress",
           group: "Quick Jump",
-          actionLabel: "Verify Progress",
+          actionLabel: "Verify progress",
           actionMeta: "Format & submit a run, Foundations clip, or coaching proof",
           actionIcon: Plus,
           actionRun: () => {
             handleClose();
             openSubmitModal(null);
+          },
+        });
+      }
+
+      if (
+        terms.some(
+          (t) =>
+            "setter".startsWith(t) ||
+            "set".startsWith(t) ||
+            ("spot".startsWith(t) && terms.some((w) => "set".startsWith(w) || "create".startsWith(w) || "new".startsWith(w))),
+        )
+      ) {
+        commandMatches.push({
+          key: "cmd-set-spot",
+          group: "Quick Jump",
+          actionLabel: "Set a spot",
+          actionMeta: "Format & submit a new Speed course or Skill challenge",
+          actionIcon: MapPin,
+          actionRun: () => {
+            handleClose();
+            openSubmitModal({ mode: "set-spot", category: "speed" });
           },
         });
       }
@@ -597,8 +631,8 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({
           group: "Quick Jump",
           actionLabel:
             queuedSpotCount > 0
-              ? `Open Map Session Queue (${queuedSpotCount} queued)`
-              : "Open Map Session Queue",
+              ? `Open map session queue (${queuedSpotCount} queued)`
+              : "Open map session queue",
           actionMeta: "Plan multi-spot walking routes & preview level-up gains",
           actionIcon: ListPlus,
           actionRun: () => {
@@ -612,7 +646,7 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({
         commandMatches.push({
           key: "cmd-map-uncleared",
           group: "Quick Jump",
-          actionLabel: "Uncleared Spots on Map",
+          actionLabel: "Uncleared spots on map",
           actionMeta: "Filter Global Spot Map to courses you haven't cleared yet",
           actionIcon: MapPin,
           actionRun: () => {
@@ -644,7 +678,7 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({
             commandMatches.push({
               key: `cmd-tier-${tier.keyword}-${requestedTrack || "all"}`,
               group: "Quick Jump",
-              actionLabel: `${tier.label} Tier Players (${tier.range}${trackTitle})`,
+              actionLabel: `${tier.label} tier players (${tier.range}${trackTitle})`,
               actionMeta: `Filter Players leaderboard to ${tier.label} level-up tier`,
               actionIcon: Sparkles,
               actionRun: () => {
@@ -673,19 +707,29 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({
     const seenPrimarySlugs = new Set<string>();
     const seenSetterSlugs = new Set<string>();
     const seenCoachSlugs = new Set<string>();
+    const isSingleCharQuery = norm.length === 1;
 
     for (const athlete of allAthletes) {
-      const directMatch = terms.every((t) => athlete.searchKey.includes(t));
+      const singleCharPrefixHit = isSingleCharQuery
+        ? matchesSingleCharAthletePrefix(athlete, norm)
+        : false;
+      const directMatch = isSingleCharQuery
+        ? singleCharPrefixHit
+        : terms.every((t) => athlete.searchKey.includes(t));
       const setterMatch = Boolean(
         athlete.setterStats &&
           athlete.setterStats.totalSets > 0 &&
-          athlete.setterSearchKey &&
-          terms.every((t) => athlete.setterSearchKey!.includes(t)),
+          (isSingleCharQuery
+            ? singleCharPrefixHit
+            : athlete.setterSearchKey &&
+              terms.every((t) => athlete.setterSearchKey!.includes(t))),
       );
       const coachMatch = Boolean(
         athlete.coaching &&
-          athlete.coachSearchKey &&
-          terms.every((t) => athlete.coachSearchKey!.includes(t)),
+          (isSingleCharQuery
+            ? singleCharPrefixHit
+            : athlete.coachSearchKey &&
+              terms.every((t) => athlete.coachSearchKey!.includes(t))),
       );
 
       if (directMatch) {
@@ -1220,7 +1264,7 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({
                             <div className="flex items-center gap-2 min-w-0 text-sm">
                               {athlete.flag && (
                                 <span className="emoji-font text-base leading-none shrink-0">
-                                  {athlete.flag.split(" ")[0]}
+                                  {formatEntityFlags(athlete.flag)}
                                 </span>
                               )}
                               <div className="min-w-0">
@@ -1284,9 +1328,12 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({
                                         </span>
                                       )}
                                       {(() => {
-                                        const displayCountry = isSetterView
-                                          ? athlete.setterStats?.countries?.[0] || athlete.countries[0]
-                                          : athlete.countries[0];
+                                        const countryList = isSetterView
+                                          ? athlete.setterStats?.countries?.length
+                                            ? athlete.setterStats.countries
+                                            : athlete.countries
+                                          : athlete.countries;
+                                        const displayCountry = countryList.slice(0, 2).join(", ");
                                         if (!displayCountry) return null;
                                         return (
                                           <span>

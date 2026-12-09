@@ -7,17 +7,23 @@ import {
   UTM_STORAGE_KEY,
   buildSessionWalkingRouteUrl,
   buildSisterAppUrl,
+  buildSpotSetAuditTemplate,
   captureIncomingUtmParams,
   cleanFoundationsAssignmentTitle,
   computeSessionQueueProjection,
   createFoldedSlug,
   extractYouTubeId,
   foldSpecialLatin,
+  formatEntityFlags,
   getCoachCertPalette,
+  getLevelConfig,
+  getTrackTextColor,
   hydrateSnapshot,
   isAthleteDetailsHydrated,
+  matchesSingleCharAthletePrefix,
   normalizeForSearch,
   rankSearchMatch,
+  resolveCountryEntities,
   resolveVideoEmbed,
   serializeDirectorySnapshot,
   withStoredUtmParams,
@@ -25,7 +31,12 @@ import {
 import { computeAPWState, type RawAPWPayloads } from "../apw-compute";
 import { appendPromoUtm } from "../promo-policy";
 import { extractInlineScriptHashes, injectStaticCspMeta } from "../apw-static-csp";
-import { resolveAthleteLookup, resolveSpotLookup } from "../apw-meta";
+import {
+  getStaticRouteTitle,
+  isKnownAppRoute,
+  resolveAthleteLookup,
+  resolveSpotLookup,
+} from "../apw-meta";
 import {
   CLUSTER_MAX_ZOOM,
   DEFAULT_ZOOM,
@@ -33,6 +44,8 @@ import {
   buildSessionRouteGeoJson,
   buildSessionShareUrl,
   buildSpotsGeoJson,
+  computeSessionCircuitDistanceKm,
+  optimizeNearestNeighborCircuit,
 } from "../../components/views/map/map-utils";
 import {
   buildAthleteOgSvg,
@@ -54,6 +67,7 @@ import {
   useSessionQueueStore,
 } from "../../store/useSessionQueueStore";
 import { useDataStore } from "../../store/useDataStore";
+import { hasPositiveSortMetric } from "../../components/list/leaderboard/LeaderboardShared";
 import {
   clearInMemoryAthleteDetailsForTests,
   fetchAthleteDetail,
@@ -230,10 +244,11 @@ describe("APW source hygiene contracts", () => {
     expect(fs.existsSync(path.join(repoRoot, "pnpm-lock.yaml"))).toBe(false);
   });
 
-  it("keeps MapTopBar and MapCanvas completely free of backdrop-blur over the WebGL canvas", () => {
+  it("keeps MapTopBar, MapCanvas, and SpotPreviewCard completely free of backdrop-blur over the WebGL canvas", () => {
     const mapOverlays = [
       path.join(SRC_ROOT, "components/views/map/MapTopBar.tsx"),
       path.join(SRC_ROOT, "components/views/map/MapCanvas.tsx"),
+      path.join(SRC_ROOT, "components/views/map/SpotPreviewCard.tsx"),
     ];
     for (const file of mapOverlays) {
       const content = fs.readFileSync(file, "utf-8");
@@ -582,10 +597,22 @@ describe("APW-024 ecosystem upgrades (Mapbox preconnect, UTMs, static CSP, Sessi
       expect(new URL(preserved).searchParams.get("utm_source")).toBe("explicit_override");
       expect(new URL(preserved).searchParams.get("utm_term")).toBe("denver_jam");
 
+      // forwardUtms: false omits stored session UTMs so promo attribution stays clean
+      const cleanSister = buildSisterAppUrl("https://apexmovement.co/coach", {
+        theme: "dark",
+        forwardUtms: false,
+      });
+      expect(new URL(cleanSister).searchParams.get("utm_source")).toBeNull();
+
       // Promo footer preserves incoming utm_term while keeping canonical apexparkourworld utm_source
-      const promoUrl = appendPromoUtm("https://apexmovement.co/coach?theme=light", "scaling-skool", "page");
+      const promoUrl = appendPromoUtm(
+        "https://apexmovement.co/coach?theme=light",
+        "coach-mentorship",
+        "page",
+      );
       const parsedPromo = new URL(promoUrl);
       expect(parsedPromo.searchParams.get("utm_source")).toBe("apexparkourworld");
+      expect(parsedPromo.searchParams.get("utm_campaign")).toBe("coach-mentorship");
       expect(parsedPromo.searchParams.get("utm_term")).toBe("denver_jam");
     } finally {
       vi.unstubAllGlobals();
@@ -1226,4 +1253,203 @@ describe("APW-025 upgrades (precomputed spot clearers, Foundations catalog, cold
     expect(computed.foundationsCatalog?.[0].sampleVideoUrl).toBe("https://youtu.be/ytproof0001");
   });
 });
+
+describe("APW-027 upgrades (multi-country entities, featuredClip preservation, Speed/Free accent swap & Session Queue cap feedback)", () => {
+  it("resolves multi-country cells and multi-flag strings without truncating dual flags", () => {
+    const dual = resolveCountryEntities("Tunisia, France", "🇹🇳 🇫🇷");
+    expect(dual.map((e) => e.name)).toEqual(["Tunisia", "France"]);
+    expect(dual.map((e) => e.flag)).toEqual(["🇹🇳", "🇫🇷"]);
+    expect(formatEntityFlags("🇹🇳 🇫🇷")).toBe("🇹🇳 🇫🇷");
+    expect(formatEntityFlags("🇭🇰 🇺🇸 🇬🇧 🇯🇵", 3)).toBe("🇭🇰 🇺🇸 🇬🇧");
+  });
+
+  it("aligns Speed (Fire Orange) and Free (Electric Blue) track accents while preserving Level-Up tier colors", () => {
+    expect(getTrackTextColor("speed")).toContain("orange");
+    expect(getTrackTextColor("skill")).toContain("purple");
+    expect(getTrackTextColor("free")).toContain("blue");
+
+    // Level-Up System tiers strictly retain Orange for 20–29 and Blue for 50–59
+    expect(getLevelConfig(24).label).toBe("Orange");
+    expect(getLevelConfig(54).label).toBe("Blue");
+  });
+
+  it("precomputes featuredClip on directory snapshots and triggers lastCapRejectedAt when Session Queue exceeds 25 spots", () => {
+    const payloads: RawAPWPayloads = {
+      speedCoursesCsv: [
+        "Course,City,State,Country,Lead Setter,Coords,Date Set",
+        'Civic Sprint,Denver,CO,USA,Maya Pace,"39.7392, -104.9903",2026-01-05',
+      ].join("\n"),
+      speedRankingsMCsv: "",
+      speedRankingsFCsv: 'Name,Flag,Country\nMaya Pace,🇹🇳 🇫🇷,"Tunisia, France"',
+      speedLiveFeedCsv: [
+        "Course,Player,Time,Division,Date,Flag,Video proof",
+        "Civic Sprint,Maya Pace,12.8,F,2026-03-10,🇹🇳 🇫🇷,https://youtu.be/mayafeat001",
+      ].join("\n"),
+      skillCoursesCsv: "",
+      skillRankingsMCsv: "",
+      skillRankingsFCsv: "",
+      skillLiveFeedCsv: "",
+      freeLiveFeedCsv: "",
+      coachesCsv: "Name,L1,Strength,Speed,L2",
+      memberTabs: [],
+    };
+
+    const computed = computeAPWState(payloads);
+    const maya = computed.allAthletes.find((a) => a.slug === "maya-pace")!;
+    expect(maya.flag).toBe("🇹🇳 🇫🇷");
+    expect(maya.countries).toEqual(expect.arrayContaining(["Tunisia", "France", "USA"]));
+    expect(maya.featuredClip).toMatchObject({
+      track: "speed",
+      course: "Civic Sprint",
+      videoUrl: "https://youtu.be/mayafeat001",
+    });
+
+    const dirWire = serializeDirectorySnapshot(computed);
+    const hydrated = hydrateSnapshot(dirWire);
+    const hydratedMaya = hydrated.allAthletes.find((a) => a.slug === "maya-pace")!;
+    expect(hydratedMaya.featuredClip?.videoUrl).toBe("https://youtu.be/mayafeat001");
+
+    // Session queue cap rejection feedback
+    const localStorage = createMemoryStorage();
+    try {
+      vi.stubGlobal("window", { localStorage });
+      useSessionQueueStore.getState().clearQueue();
+      const fullIds = Array.from({ length: MAX_SESSION_QUEUE_SPOTS }, (_, i) => `spot-${i}`);
+      useSessionQueueStore.getState().setSpotIds(fullIds);
+      expect(useSessionQueueStore.getState().lastCapRejectedAt).toBe(0);
+
+      expect(useSessionQueueStore.getState().toggleSpot("spot-overflow")).toBe(false);
+      expect(useSessionQueueStore.getState().lastCapRejectedAt).toBeGreaterThan(0);
+
+      useSessionQueueStore.getState().dismissCapWarning();
+      expect(useSessionQueueStore.getState().lastCapRejectedAt).toBe(0);
+
+      useSessionQueueStore.getState().addSpot("spot-overflow-2");
+      expect(useSessionQueueStore.getState().lastCapRejectedAt).toBeGreaterThan(0);
+
+      useSessionQueueStore.getState().removeSpot("spot-0");
+      expect(useSessionQueueStore.getState().lastCapRejectedAt).toBe(0);
+    } finally {
+      useSessionQueueStore.getState().clearQueue();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("hides 0-score players, setters, and coaches when sorting by a specific category", () => {
+    const speedOnlyPlayer: Athlete = {
+      id: "p1",
+      slug: "speed-only",
+      name: "Speed Only",
+      searchKey: "speed only",
+      gender: "open",
+      totalRuns: 8,
+      level: 8,
+      speedRuns: 8,
+      speedLevel: 8,
+      skillRuns: 0,
+      skillLevel: 0,
+      freeRuns: 0,
+      freeLevel: 0,
+      uniqueCities: 1,
+      uniqueCountries: 1,
+      cities: ["Denver"],
+      countries: ["USA"],
+      runs: [],
+      audits: [],
+      setterStats: {
+        totalSets: 2,
+        leadSets: 0,
+        assistSets: 2,
+        speedSets: 2,
+        skillSets: 0,
+        speedLeadSets: 0,
+        skillLeadSets: 0,
+        uniqueCities: 1,
+        uniqueCountries: 1,
+      },
+      coaching: {
+        l1: 100,
+        strength: 0,
+        speed: 50,
+        l2: 0,
+        total: 150,
+      },
+    };
+
+    expect(hasPositiveSortMetric(speedOnlyPlayer, "players", "total", "certs")).toBe(true);
+    expect(hasPositiveSortMetric(speedOnlyPlayer, "players", "speed", "certs")).toBe(true);
+    expect(hasPositiveSortMetric(speedOnlyPlayer, "players", "skill", "certs")).toBe(false);
+    expect(hasPositiveSortMetric(speedOnlyPlayer, "players", "free", "certs")).toBe(false);
+
+    expect(hasPositiveSortMetric(speedOnlyPlayer, "setters", "total", "certs", "total")).toBe(true);
+    expect(hasPositiveSortMetric(speedOnlyPlayer, "setters", "total", "certs", "speed")).toBe(true);
+    expect(hasPositiveSortMetric(speedOnlyPlayer, "setters", "total", "certs", "skill")).toBe(false);
+    expect(hasPositiveSortMetric(speedOnlyPlayer, "setters", "total", "certs", "leads")).toBe(false);
+
+    expect(hasPositiveSortMetric(speedOnlyPlayer, "coaches", "total", "certs")).toBe(true);
+    expect(hasPositiveSortMetric(speedOnlyPlayer, "coaches", "total", "l1")).toBe(true);
+    expect(hasPositiveSortMetric(speedOnlyPlayer, "coaches", "total", "speed")).toBe(true);
+    expect(hasPositiveSortMetric(speedOnlyPlayer, "coaches", "total", "strength")).toBe(false);
+    expect(hasPositiveSortMetric(speedOnlyPlayer, "coaches", "total", "l2")).toBe(false);
+  });
+
+  it("enforces strict 1-char athlete prefix matching, builds Set-a-Spot audit templates, optimizes GPS-free session circuits, and recognizes /stats", () => {
+    const sample = {
+      name: "Søren Vance",
+      slug: "soren-vance",
+      instagram: "@parkour_soren",
+    };
+    expect(matchesSingleCharAthletePrefix(sample, "s")).toBe(true);
+    expect(matchesSingleCharAthletePrefix(sample, "v")).toBe(true);
+    expect(matchesSingleCharAthletePrefix(sample, "p")).toBe(true); // @parkour_soren prefix
+    // Rejects arbitrary letters from country/city ("u" in United States, "d" in Denver, "n" inside Soren)
+    expect(matchesSingleCharAthletePrefix(sample, "u")).toBe(false);
+    expect(matchesSingleCharAthletePrefix(sample, "d")).toBe(false);
+    expect(matchesSingleCharAthletePrefix(sample, "n")).toBe(false);
+
+    const speedSet = buildSpotSetAuditTemplate({
+      track: "speed",
+      spotName: "Civic Center Sprint",
+      location: "Denver, United States",
+      coordinates: "39.7392, -104.9903",
+      leadSetter: "Søren Vance",
+      assistSetters: "Maya Pace",
+      rulesVideoUrl: "https://youtu.be/dQw4w9WgXcQ",
+    });
+    expect(speedSet).toContain("APW Spot Set — Speed Course");
+    expect(speedSet).toContain("Course Name: Civic Center Sprint");
+    expect(speedSet).toContain("Assist Setters: Maya Pace");
+    expect(speedSet).toContain("Rules / Walkthrough Video: https://youtu.be/dQw4w9WgXcQ");
+
+    const skillSetDefaults = buildSpotSetAuditTemplate({ track: "skill" });
+    expect(skillSetDefaults).toContain("APW Spot Set — Skill Challenge");
+    expect(skillSetDefaults).toContain("Challenge Name: [Challenge Name]");
+    expect(skillSetDefaults).not.toContain("Assist Setters:");
+
+    // GPS-free circuit optimization anchors on stop #1 and swaps distant stop #2 behind nearby stop #3
+    const stops = [
+      { id: "stop-a", lat: 39.7392, lng: -104.9903 }, // Downtown Denver
+      { id: "stop-far", lat: 40.015, lng: -105.2705 }, // Boulder (~39 km away)
+      { id: "stop-near", lat: 39.7405, lng: -104.989 }, // 1 block from stop-a
+    ];
+    const unoptimizedKm = computeSessionCircuitDistanceKm(stops, null);
+    const optimized = optimizeNearestNeighborCircuit(stops, null);
+    expect(optimized.map((s) => s.id)).toEqual(["stop-a", "stop-near", "stop-far"]);
+    const optimizedKm = computeSessionCircuitDistanceKm(optimized, null);
+    expect(optimizedKm).toBeLessThan(unoptimizedKm);
+
+    // GPS-anchored optimization starts from Boulder anchor -> picks stop-far first
+    const boulderAnchored = optimizeNearestNeighborCircuit(stops, {
+      lat: 40.016,
+      lng: -105.271,
+    });
+    expect(boulderAnchored[0].id).toBe("stop-far");
+
+    // /stats parity route recognition
+    expect(isKnownAppRoute("/stats")).toBe(true);
+    expect(isKnownAppRoute("/stats/")).toBe(true);
+    expect(getStaticRouteTitle("/stats")).toBe("Players Leaderboard | APEX PARKOUR WORLD");
+  });
+});
+
 

@@ -1,6 +1,7 @@
 import Papa from "papaparse";
 import type {
   Athlete,
+  AthleteFeaturedClip,
   AuditMilestone,
   BeginnerCurriculum,
   ComputedAPWState,
@@ -19,21 +20,23 @@ import type {
 import {
   buildCoachSearchKey,
   buildSetterSearchKey,
-  cleanFoundationsAssignmentTitle,
-  FOUNDATIONS_REQUIRED_CLIPS,
   calculateLevel,
+  canonicalizeCountryName,
+  cleanFoundationsAssignmentTitle,
   computeActivityStreaks,
   createSlug,
   derivePlayerAndCoachLists,
   doesRunMatchSpot,
+  formatEntityFlags,
+  FOUNDATIONS_REQUIRED_CLIPS,
   getCollidingSpotNameKeys,
   isAthleteDetailsHydrated,
   isSafeHttpUrl,
   normalizeForSearch,
   normalizeInstagramHandle,
   normalizeSpotKey,
+  resolveCountryEntities,
   resolveCountryFlag,
-  resolveCountryFromFlag,
   resolveVideoEmbed,
 } from "./apw-utils.ts";
 
@@ -747,7 +750,11 @@ export function computeAPWState(
 
       const city = getCell(row, cityCol);
       const state = getCell(row, stateCol);
-      const country = getCell(row, countryCol);
+      const rawCountryCell = getCell(row, countryCol);
+      const rawFlag = formatEntityFlags(getCell(row, flagCol));
+      const courseCountryEntities = resolveCountryEntities(rawCountryCell, rawFlag);
+      const country =
+        courseCountryEntities[0]?.name || canonicalizeCountryName(rawCountryCell);
       const normSpot = normalizeSpotKey(courseName);
       const normCity = normalizeForSearch(city);
       const normCountry = normalizeForSearch(country);
@@ -761,8 +768,8 @@ export function computeAPWState(
         uniqueSpots.add(dedupeKey);
       }
 
-      const rawFlag = getCell(row, flagCol);
-      const flag = resolveCountryFlag(country, rawFlag);
+      const flag =
+        courseCountryEntities[0]?.flag || resolveCountryFlag(country, rawFlag);
       const googleMapsUrl = extractSafeHttpUrl(getCell(row, googleMapsCol));
       const coords =
         parseCoordinates(getCell(row, coordsCol)) ||
@@ -891,10 +898,13 @@ export function computeAPWState(
       const division = getCell(row, divisionCol).toUpperCase();
       const rawDate = getCell(row, dateCol) || "?";
       const { formatted: formattedDate, ts } = parseSafeDate(rawDate);
-      const rowFlag = getCell(row, flagCol).replace(/\s+/g, " ");
+      const rowFlag = formatEntityFlags(getCell(row, flagCol));
       const videoUrl = extractSafeHttpUrl(getCell(row, videoCol));
       const rowCity = getCell(row, cityCol);
-      const rowCountry = getCell(row, countryCol);
+      const rawRowCountry = getCell(row, countryCol);
+      const rowCountryEntities = resolveCountryEntities(rawRowCountry, rowFlag);
+      const rowCountry =
+        rowCountryEntities[0]?.name || canonicalizeCountryName(rawRowCountry);
 
       const courseKey = course.trim().toLowerCase();
       const normSpot = normalizeSpotKey(course);
@@ -934,14 +944,23 @@ export function computeAPWState(
           seenExactRows.add(exactKey);
         }
 
-        if (rowFlag && !athlete.flag) {
+        if (rowFlag && (!athlete.flag || rowFlag.length > athlete.flag.length)) {
           athlete.flag = rowFlag;
+        }
+        if (rowCountryEntities.length > 1) {
+          for (const ent of rowCountryEntities) {
+            if (ent.name && !athlete.countries.includes(ent.name)) {
+              athlete.countries.push(ent.name);
+            }
+          }
         }
 
         const resolvedCity = loc?.city || rowCity || "";
         const resolvedCountry = loc?.country || rowCountry || "";
         const resolvedFlag =
-          loc?.flag || (resolvedCountry ? resolveCountryFlag(resolvedCountry, "") : "");
+          loc?.flag ||
+          rowCountryEntities[0]?.flag ||
+          (resolvedCountry ? resolveCountryFlag(resolvedCountry, "") : "");
         const resolvedLocation =
           loc?.full || [resolvedCity, resolvedCountry].filter(Boolean).join(", ") || "Unknown Location";
 
@@ -996,10 +1015,14 @@ export function computeAPWState(
       const event = getCell(row, eventCol);
       const city = getCell(row, cityCol);
       const state = getCell(row, stateCol);
-      const country = getCell(row, countryCol);
-      const rowFlag = getCell(row, flagCol).replace(/\s+/g, " ");
+      const rawFreeCountry = getCell(row, countryCol);
+      const rowFlag = formatEntityFlags(getCell(row, flagCol));
+      const freeCountryEntities = resolveCountryEntities(rawFreeCountry, rowFlag);
+      const country =
+        freeCountryEntities[0]?.name || canonicalizeCountryName(rawFreeCountry);
       const resolvedFlag =
         rowFlag ||
+        freeCountryEntities[0]?.flag ||
         (country ? countryFlags.get(normalizeForSearch(country)) || resolveCountryFlag(country) : "");
       const videoUrl = extractSafeHttpUrl(getCell(row, videoCol));
 
@@ -1031,8 +1054,15 @@ export function computeAPWState(
           seenExactFreeRows.add(exactKey);
         }
 
-        if (resolvedFlag && !athlete.flag) {
+        if (resolvedFlag && (!athlete.flag || resolvedFlag.length > athlete.flag.length)) {
           athlete.flag = resolvedFlag;
+        }
+        if (freeCountryEntities.length > 1) {
+          for (const ent of freeCountryEntities) {
+            if (ent.name && !athlete.countries.includes(ent.name)) {
+              athlete.countries.push(ent.name);
+            }
+          }
         }
 
         athlete.runs.push({
@@ -1078,26 +1108,41 @@ export function computeAPWState(
       const speed = parsePercentPoints(getCell(row, speedCol));
       const l2 = parsePercentPoints(getCell(row, l2Col));
       const total = l1 + strength + speed + l2;
-      const rawFlag = getCell(row, flagCol).replace(/\s+/g, " ");
+      const rawFlag = formatEntityFlags(getCell(row, flagCol));
       const rawCountry = getCell(row, countryCol);
+      const coachCountries = resolveCountryEntities(rawCountry, rawFlag);
+      const combinedCoachFlag =
+        rawFlag ||
+        formatEntityFlags(coachCountries.map((c) => c.flag).filter(Boolean).join(" "));
 
       const athlete = getOrCreateAthlete(name, "");
       if (athlete) {
         athlete.coaching = { l1, strength, speed, l2, total };
-        if (rawFlag && !athlete.flag) {
-          athlete.flag = rawFlag;
-        } else if (rawCountry && !athlete.flag) {
-          const inferredFlag = resolveCountryFlag(rawCountry);
-          if (inferredFlag) athlete.flag = inferredFlag;
+        if (
+          combinedCoachFlag &&
+          (!athlete.flag || combinedCoachFlag.length > athlete.flag.length)
+        ) {
+          athlete.flag = combinedCoachFlag;
         }
-        if (rawCountry) {
-          athlete.homeCountry = rawCountry;
-          if (!athlete.countries.includes(rawCountry)) {
-            athlete.countries.push(rawCountry);
+        if (coachCountries.length > 0) {
+          if (!athlete.homeCountry) {
+            athlete.homeCountry = coachCountries[0].name;
+          }
+          for (const ent of coachCountries) {
+            if (ent.name && !athlete.countries.includes(ent.name)) {
+              athlete.countries.push(ent.name);
+            }
           }
         } else if (athlete.flag && !athlete.homeCountry) {
-          const inferred = resolveCountryFromFlag(athlete.flag);
-          if (inferred) athlete.homeCountry = inferred;
+          const inferred = resolveCountryEntities("", athlete.flag);
+          if (inferred.length > 0) {
+            athlete.homeCountry = inferred[0].name;
+            for (const ent of inferred) {
+              if (ent.name && !athlete.countries.includes(ent.name)) {
+                athlete.countries.push(ent.name);
+              }
+            }
+          }
         }
       }
     }
@@ -1180,13 +1225,14 @@ export function computeAPWState(
     }
   }
 
-  // Rankings (flags, divisions, Instagram handles, and explicit hometowns)
+  // Rankings (flags, countries, divisions, Instagram handles, and explicit hometowns)
   const processRankings = (rankings: string[][], division: string) => {
-    const header = findHeaderRow(rankings, [["name", "player"], ["flag", "🏴"]]);
+    const header = findHeaderRow(rankings, [["name", "player"], ["flag", "🏴", "country"]]);
     if (!header) return;
 
     const nameCol = header.getCol(["name", "player"]);
     const flagCol = header.getCol(["flag", "🏴"]);
+    const countryCol = header.getCol(["country", "nation", "nationality", "representing"]);
     const igCol = header.getCol(["ig", "instagram", "instagram handle", "ig handle"]);
     const hometownCol = header.getCol(["home town", "hometown", "home city"]);
 
@@ -1203,9 +1249,24 @@ export function computeAPWState(
         athlete.gender = division === "F" ? "women" : "men";
       }
 
-      const flag = getCell(row, flagCol).replace(/\s+/g, " ");
-      if (flag && !athlete.flag) {
-        athlete.flag = flag;
+      const rawFlag = formatEntityFlags(getCell(row, flagCol));
+      const rawCountry = getCell(row, countryCol);
+      const rankCountries = resolveCountryEntities(rawCountry, rawFlag);
+      const combinedFlag =
+        rawFlag ||
+        formatEntityFlags(rankCountries.map((c) => c.flag).filter(Boolean).join(" "));
+      if (combinedFlag && (!athlete.flag || combinedFlag.length > athlete.flag.length)) {
+        athlete.flag = combinedFlag;
+      }
+      if (rankCountries.length > 0) {
+        if (!athlete.homeCountry) {
+          athlete.homeCountry = rankCountries[0].name;
+        }
+        for (const ent of rankCountries) {
+          if (ent.name && !athlete.countries.includes(ent.name)) {
+            athlete.countries.push(ent.name);
+          }
+        }
       }
 
       if (igCol >= 0 && !athlete.instagram) {
@@ -1263,6 +1324,12 @@ export function computeAPWState(
   const spotSlugCount = new Map<string, number>();
 
   for (const record of parsedCourseRecords) {
+    if (record.city) globalCities.add(record.city);
+    if (record.country) {
+      for (const ent of resolveCountryEntities(record.country, record.flag)) {
+        if (ent.name) globalCountries.add(ent.name);
+      }
+    }
     const normCourse = normalizeSpotKey(record.name);
     const normCity = normalizeForSearch(record.city);
     const normCountry = normalizeForSearch(record.country);
@@ -1477,7 +1544,12 @@ export function computeAPWState(
     }
 
     const citySet = new Set<string>();
-    const countrySet = new Set<string>(athlete.countries);
+    const countrySet = new Set<string>();
+    for (const rawC of athlete.countries) {
+      for (const ent of resolveCountryEntities(rawC, "")) {
+        if (ent.name) countrySet.add(ent.name);
+      }
+    }
     const courseSearchSet = new Set<string>();
     const courseIdSet = new Set<number>();
 
@@ -1643,8 +1715,12 @@ export function computeAPWState(
         globalCities.add(run.city);
       }
       if (run.country) {
-        countrySet.add(run.country);
-        globalCountries.add(run.country);
+        for (const ent of resolveCountryEntities(run.country, run.flag)) {
+          if (ent.name) {
+            countrySet.add(ent.name);
+            globalCountries.add(ent.name);
+          }
+        }
       }
       if (run.videoUrl) {
         athleteVideoProofs += 1;
@@ -1899,18 +1975,61 @@ export function computeAPWState(
       athlete.setterCourses = undefined;
     }
 
-    // Derive homeCountry from nationality flag when absent so coaches who logged runs abroad keep their home region
-    if (!athlete.homeCountry && athlete.flag) {
-      const inferredCountry = resolveCountryFromFlag(athlete.flag);
-      if (inferredCountry) {
-        athlete.homeCountry = inferredCountry;
+    // Derive homeCountry and dual-flag countries from nationality flag(s) when absent
+    if (athlete.flag) {
+      const flagEntities = resolveCountryEntities("", athlete.flag);
+      if (!athlete.homeCountry && flagEntities.length > 0) {
+        athlete.homeCountry = flagEntities[0].name;
+      }
+      for (const ent of flagEntities) {
+        if (ent.name) countrySet.add(ent.name);
       }
     }
-    if (athlete.coaching && athlete.homeCountry) {
-      countrySet.add(athlete.homeCountry);
-    } else if (countrySet.size === 0 && athlete.homeCountry) {
-      countrySet.add(athlete.homeCountry);
+    if (athlete.homeCountry) {
+      const canonicalHome = canonicalizeCountryName(athlete.homeCountry);
+      athlete.homeCountry = canonicalHome;
+      if (athlete.coaching || countrySet.size === 0) {
+        countrySet.add(canonicalHome);
+      }
     }
+
+    // Precompute best playable clip for Spotlight cards & quick preview without hydrating full run logs
+    let bestEmbedClip: { clip: AthleteFeaturedClip; ts: number; idx: number } | null = null;
+    let bestAnyClip: { clip: AthleteFeaturedClip; ts: number; idx: number } | null = null;
+    for (let sIdx = 0; sIdx < sortedRuns.length; sIdx++) {
+      const { run: sRun, ts: sTs } = sortedRuns[sIdx];
+      if (!sRun.videoUrl) continue;
+      const candidate: AthleteFeaturedClip = {
+        videoUrl: sRun.videoUrl,
+        course: sRun.course,
+        track: sRun.track,
+        date: sRun.date,
+        city: sRun.city || undefined,
+        flag: sRun.flag || undefined,
+      };
+      const embed = resolveVideoEmbed(sRun.videoUrl);
+      const isInlinePlayable =
+        embed?.provider === "youtube" ||
+        embed?.provider === "direct" ||
+        embed?.provider === "vimeo";
+      if (isInlinePlayable) {
+        if (
+          !bestEmbedClip ||
+          sTs > bestEmbedClip.ts ||
+          (sTs === bestEmbedClip.ts && sIdx >= bestEmbedClip.idx)
+        ) {
+          bestEmbedClip = { clip: candidate, ts: sTs, idx: sIdx };
+        }
+      }
+      if (
+        !bestAnyClip ||
+        sTs > bestAnyClip.ts ||
+        (sTs === bestAnyClip.ts && sIdx >= bestAnyClip.idx)
+      ) {
+        bestAnyClip = { clip: candidate, ts: sTs, idx: sIdx };
+      }
+    }
+    athlete.featuredClip = bestEmbedClip?.clip ?? bestAnyClip?.clip;
 
     const setterCourseIdSet = new Set<number>();
     if (athlete.setterCourses && athlete.setterCourses.length > 0) {

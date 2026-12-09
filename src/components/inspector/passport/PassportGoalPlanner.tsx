@@ -87,9 +87,9 @@ export const PassportGoalPlanner: React.FC<PassportGoalPlannerProps> = ({
   );
 
   const trackTabs: Array<{ id: PlannerTrack; label: string; dotClass: string }> = [
-    { id: "speed", label: "Speed", dotClass: "bg-blue-500" },
+    { id: "speed", label: "Speed", dotClass: "bg-[#f4792f]" },
     { id: "skill", label: "Skill", dotClass: "bg-purple-500" },
-    { id: "free", label: "Free", dotClass: "bg-orange-500" },
+    { id: "free", label: "Free", dotClass: "bg-blue-500" },
     ...(coachSummary ? [{ id: "coaching" as const, label: "Coaching", dotClass: "bg-sky-500" }] : []),
   ];
 

@@ -144,6 +144,15 @@ export interface AuditMilestone {
   courses: AuditCourseEntry[];
 }
 
+export interface AthleteFeaturedClip {
+  videoUrl: string;
+  course: string;
+  track: Track;
+  date: string;
+  city?: string;
+  flag?: string;
+}
+
 export interface Athlete {
   id: string;
   slug: string;
@@ -167,6 +176,7 @@ export interface Athlete {
   hometown?: string;
   instagram?: string;
   latestActivityDate?: string;
+  featuredClip?: AthleteFeaturedClip;
   coaching?: CoachStats;
   setterStats?: SetterStats;
   foundations?: BeginnerCurriculum;

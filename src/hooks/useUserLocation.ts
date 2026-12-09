@@ -58,14 +58,21 @@ export interface UseUserLocationResult {
   stopTracking: () => void;
 }
 
-export const useUserLocation = (): UseUserLocationResult => {
+export interface UseUserLocationOptions {
+  isActive?: boolean;
+}
+
+export const useUserLocation = (options?: UseUserLocationOptions): UseUserLocationResult => {
+  const isActive = options?.isActive ?? true;
   const userLocation = useAppStore((s) => s.userLocation);
   const setUserLocation = useAppStore((s) => s.setUserLocation);
   const [isLocating, setIsLocating] = useState(false);
   const [geoError, setGeoError] = useState<string | null>(null);
 
   const watchIdRef = useRef<number | null>(null);
+  const wantsTrackingRef = useRef(false);
   const compassActiveRef = useRef(false);
+  const compassPermissionGrantedRef = useRef(false);
   const smoothedHeadingRef = useRef<number | null>(null);
   const headingSourceRef = useRef<"compass" | "gps" | null>(null);
   const lastCompassAtRef = useRef<number>(0);
@@ -123,7 +130,7 @@ export const useUserLocation = (): UseUserLocationResult => {
   const handleOrientationRef = useRef(handleOrientation);
   handleOrientationRef.current = handleOrientation;
 
-  const attachCompass = useCallback(() => {
+  const attachCompass = useCallback((allowPermissionPrompt = true) => {
     if (compassActiveRef.current || typeof window === "undefined") return;
     if (!("DeviceOrientationEvent" in window)) return;
 
@@ -144,15 +151,26 @@ export const useUserLocation = (): UseUserLocationResult => {
 
     const ctor = window.DeviceOrientationEvent as unknown as DeviceOrientationEventWithPermission;
     if (typeof ctor?.requestPermission === "function") {
+      if (compassPermissionGrantedRef.current) {
+        startListening();
+        return;
+      }
+      if (!allowPermissionPrompt) {
+        return;
+      }
       void ctor
         .requestPermission()
         .then((res) => {
-          if (res === "granted") startListening();
+          if (res === "granted") {
+            compassPermissionGrantedRef.current = true;
+            startListening();
+          }
         })
         .catch(() => {
           // User declined or browser rejected compass permission; GPS still works cleanly
         });
     } else {
+      compassPermissionGrantedRef.current = true;
       startListening();
     }
   }, []);
@@ -169,6 +187,7 @@ export const useUserLocation = (): UseUserLocationResult => {
   }, []);
 
   const stopTracking = useCallback(() => {
+    wantsTrackingRef.current = false;
     clearWatch();
     detachCompass();
     pendingFirstFixRef.current = null;
@@ -249,6 +268,8 @@ export const useUserLocation = (): UseUserLocationResult => {
           pendingFirstFixRef.current = null;
 
           if (err.code === err.PERMISSION_DENIED) {
+            wantsTrackingRef.current = false;
+            detachCompass();
             const msg = (err.message || "").toLowerCase();
             if (msg.includes("permissions policy") || msg.includes("feature policy")) {
               setGeoError(
@@ -270,14 +291,15 @@ export const useUserLocation = (): UseUserLocationResult => {
         },
       );
     },
-    [clearWatch, setUserLocation],
+    [clearWatch, detachCompass, setUserLocation],
   );
 
   const startTracking = useCallback(
     (onFirstFix?: (loc: UserLocationState) => void) => {
       setGeoError(null);
+      wantsTrackingRef.current = true;
       // Must request iOS compass permission synchronously inside the user tap gesture
-      attachCompass();
+      attachCompass(true);
 
       if (watchIdRef.current !== null && userLocation) {
         onFirstFix?.(userLocation);
@@ -296,6 +318,36 @@ export const useUserLocation = (): UseUserLocationResult => {
     },
     [attachCompass, startWatch, userLocation],
   );
+
+  // Pause hardware GPS & 60Hz compass listeners when navigating away from /map or backgrounding the browser tab,
+  // preserving the last known userLocation in store and seamlessly resuming on return.
+  useEffect(() => {
+    const syncHardwareSensors = () => {
+      const isDocVisible =
+        typeof document === "undefined" || document.visibilityState === "visible";
+      if (!isActive || !isDocVisible) {
+        clearWatch();
+        detachCompass();
+        setIsLocating(false);
+        return;
+      }
+      if (wantsTrackingRef.current) {
+        attachCompass(false);
+        if (watchIdRef.current === null) {
+          startWatch(!usedLowAccuracyFallbackRef.current);
+        }
+      }
+    };
+
+    syncHardwareSensors();
+    if (typeof document !== "undefined") {
+      document.addEventListener("visibilitychange", syncHardwareSensors);
+      return () => {
+        document.removeEventListener("visibilitychange", syncHardwareSensors);
+      };
+    }
+    return undefined;
+  }, [attachCompass, clearWatch, detachCompass, isActive, startWatch]);
 
   useEffect(() => {
     return () => {

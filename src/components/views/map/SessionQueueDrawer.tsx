@@ -23,7 +23,14 @@ import { useSwipeSheet } from "../../../hooks/useSwipeSheet";
 import { useSessionQueueStore } from "../../../store/useSessionQueueStore";
 import { LevelMark } from "../../common/LevelMark";
 import type { Athlete, SpotRecord } from "../../../types";
-import { buildSessionShareUrl, formatDistance, haversineKm, type GeoCoords } from "./map-utils";
+import {
+  buildSessionShareUrl,
+  computeSessionCircuitDistanceKm,
+  formatDistance,
+  haversineKm,
+  optimizeNearestNeighborCircuit,
+  type GeoCoords,
+} from "./map-utils";
 
 interface SessionQueueDrawerProps {
   queuedSpots: SpotRecord[];
@@ -110,33 +117,16 @@ export const SessionQueueDrawer: React.FC<SessionQueueDrawerProps> = ({
     [queuedSpots, userCoords],
   );
 
+  const circuitDistanceKm = useMemo(
+    () => computeSessionCircuitDistanceKm(queuedSpots, userCoords),
+    [queuedSpots, userCoords],
+  );
+
+  const canOptimizeOrder = userCoords ? queuedSpots.length >= 2 : queuedSpots.length >= 3;
+
   const handleOptimizeNearestOrder = () => {
-    if (!userCoords || queuedSpots.length < 2) return;
-    const remaining = [...queuedSpots];
-    const ordered: SpotRecord[] = [];
-    let cursor: GeoCoords = userCoords;
-
-    while (remaining.length > 0) {
-      let bestIdx = 0;
-      let bestDist = haversineKm(cursor, {
-        lat: remaining[0].lat,
-        lng: remaining[0].lng,
-      });
-      for (let i = 1; i < remaining.length; i += 1) {
-        const d = haversineKm(cursor, {
-          lat: remaining[i].lat,
-          lng: remaining[i].lng,
-        });
-        if (d < bestDist) {
-          bestDist = d;
-          bestIdx = i;
-        }
-      }
-      const [picked] = remaining.splice(bestIdx, 1);
-      ordered.push(picked);
-      cursor = { lat: picked.lat, lng: picked.lng };
-    }
-
+    if (!canOptimizeOrder) return;
+    const ordered = optimizeNearestNeighborCircuit(queuedSpots, userCoords);
     setSpotIds(ordered.map((s) => s.id));
   };
 
@@ -169,15 +159,25 @@ export const SessionQueueDrawer: React.FC<SessionQueueDrawerProps> = ({
             <h2 className="font-display text-base sm:text-lg font-bold text-zinc-950 dark:text-white truncate">
               {queuedSpots.length} {queuedSpots.length === 1 ? "spot" : "spots"} planned
             </h2>
+            {queuedSpots.length >= 2 && circuitDistanceKm > 0 && (
+              <div className="font-mono text-[11px] tabular-nums text-zinc-500 dark:text-zinc-400">
+                {formatDistance(circuitDistanceKm)} circuit
+                {userCoords ? " from you" : " from stop 1"}
+              </div>
+            )}
           </div>
 
           <div className="flex items-center gap-1 shrink-0">
-            {userCoords && queuedSpots.length >= 2 && (
+            {canOptimizeOrder && (
               <button
                 type="button"
                 onClick={handleOptimizeNearestOrder}
-                title="Sort stops by walking proximity from your location"
-                className="inline-flex items-center gap-1.5 min-h-[44px] px-2.5 rounded-xl border border-zinc-200 dark:border-white/12 bg-zinc-50 dark:bg-zinc-900 hover:bg-zinc-100 dark:hover:bg-white/10 text-xs font-medium text-zinc-800 dark:text-zinc-200 transition-colors cursor-pointer"
+                title={
+                  userCoords
+                    ? "Sort stops by walking proximity from your location"
+                    : "Sort stops by walking proximity starting from stop #1"
+                }
+                className="inline-flex items-center gap-1.5 min-h-[44px] px-2.5 rounded-xl border border-zinc-200 dark:border-white/12 bg-zinc-50 dark:bg-zinc-900 hover:bg-zinc-100 dark:hover:bg-white/10 text-xs font-medium text-zinc-800 dark:text-zinc-200 transition-colors cursor-pointer whitespace-nowrap"
               >
                 <RouteIcon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                 <span>Nearest order</span>
@@ -215,9 +215,9 @@ export const SessionQueueDrawer: React.FC<SessionQueueDrawerProps> = ({
           {pinnedAthlete ? (
             <>
               <div className="grid grid-cols-2 gap-2">
-                <div className="rounded-lg border border-blue-500/20 bg-blue-500/[0.06] px-2.5 py-2 flex items-center justify-between gap-2">
+                <div className="rounded-lg border border-orange-500/20 bg-orange-500/[0.06] px-2.5 py-2 flex items-center justify-between gap-2">
                   <div className="min-w-0">
-                    <div className="text-[11px] font-semibold text-blue-700 dark:text-blue-300">
+                    <div className="text-[11px] font-semibold text-orange-700 dark:text-orange-300">
                       Speed
                     </div>
                     <div className="font-mono text-xs font-bold tabular-nums text-zinc-950 dark:text-white">
@@ -270,7 +270,7 @@ export const SessionQueueDrawer: React.FC<SessionQueueDrawerProps> = ({
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-medium text-zinc-800 dark:text-zinc-200">
                 {projection.speedGain > 0 && (
                   <span className="inline-flex items-center gap-1.5">
-                    <span className="w-2 h-2 rounded-full bg-blue-500" aria-hidden="true" />
+                    <span className="w-2 h-2 rounded-full bg-[#f4792f]" aria-hidden="true" />
                     <span className="font-mono tabular-nums">+{projection.speedGain}</span>
                     <span>Speed</span>
                   </span>
@@ -315,7 +315,7 @@ export const SessionQueueDrawer: React.FC<SessionQueueDrawerProps> = ({
                       <span
                         className={cn(
                           "w-2 h-2 rounded-full shrink-0",
-                          spot.track === "speed" ? "bg-blue-500" : "bg-purple-500",
+                          spot.track === "speed" ? "bg-[#f4792f]" : "bg-purple-500",
                         )}
                         aria-hidden="true"
                       />

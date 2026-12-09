@@ -1,6 +1,6 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
 import { CheckCircle2, ChevronDown, Globe, List, ListChecks, LocateFixed, Map as MapIcon, MapPin, Pin, X } from "lucide-react";
-import { cn, resolveCountryFlag } from "../../../lib/apw-utils";
+import { cn, formatEntityFlags, resolveCountryFlag } from "../../../lib/apw-utils";
 import { APWSearchInput } from "../../common/APWSearchInput";
 import type { Athlete, ProfileSection } from "../../../types";
 import type { ClearedFilter, GeoCoords, MapDisplayMode, TrackFilter } from "./map-utils";
@@ -81,6 +81,19 @@ export const MapTopBar: React.FC<MapTopBarProps> = ({
   onToggleSessionQueue,
 }) => {
   const countryFlag = countryFilter !== "all" ? resolveCountryFlag(countryFilter) : "";
+  const [confirmingUnpin, setConfirmingUnpin] = useState(false);
+
+  useEffect(() => {
+    setConfirmingUnpin(false);
+  }, [pinnedAthlete?.slug]);
+
+  useEffect(() => {
+    if (!confirmingUnpin) return;
+    const timer = window.setTimeout(() => {
+      setConfirmingUnpin(false);
+    }, 2500);
+    return () => window.clearTimeout(timer);
+  }, [confirmingUnpin]);
 
   return (
     <div
@@ -107,7 +120,7 @@ export const MapTopBar: React.FC<MapTopBarProps> = ({
               {(
                 [
                   { id: "all", label: "All", count: counts.all },
-                  { id: "speed", label: "Speed", count: counts.speed, dot: "bg-blue-500" },
+                  { id: "speed", label: "Speed", count: counts.speed, dot: "bg-[#f4792f]" },
                   { id: "skill", label: "Skill", count: counts.skill, dot: "bg-purple-500" },
                 ] as const
               ).map((item) => {
@@ -210,7 +223,7 @@ export const MapTopBar: React.FC<MapTopBarProps> = ({
                 >
                   {activeSetter.flag && (
                     <span className="emoji-font leading-none">
-                      {activeSetter.flag.split(" ")[0]}
+                      {formatEntityFlags(activeSetter.flag)}
                     </span>
                   )}
                   <span>{activeSetter.name}</span>
@@ -399,12 +412,36 @@ export const MapTopBar: React.FC<MapTopBarProps> = ({
               {onUnpinAthlete && (
                 <button
                   type="button"
-                  onClick={onUnpinAthlete}
-                  aria-label={`Unpin ${pinnedAthlete.name}`}
-                  title={`Unpin ${pinnedAthlete.name}`}
-                  className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] sm:min-w-[38px] sm:min-h-[38px] rounded-lg text-zinc-500 hover:text-zinc-950 dark:hover:text-white hover:bg-white/70 dark:hover:bg-white/10 transition-colors cursor-pointer"
+                  onClick={() => {
+                    if (confirmingUnpin) {
+                      setConfirmingUnpin(false);
+                      onUnpinAthlete();
+                    } else {
+                      setConfirmingUnpin(true);
+                    }
+                  }}
+                  aria-label={
+                    confirmingUnpin
+                      ? `Confirm unpin ${pinnedAthlete.name}`
+                      : `Unpin ${pinnedAthlete.name}`
+                  }
+                  title={
+                    confirmingUnpin
+                      ? `Tap again to unpin ${pinnedAthlete.name}`
+                      : `Unpin ${pinnedAthlete.name}`
+                  }
+                  className={cn(
+                    "inline-flex items-center justify-center min-h-[44px] sm:min-h-[38px] rounded-lg transition-colors cursor-pointer whitespace-nowrap",
+                    confirmingUnpin
+                      ? "px-2.5 bg-red-500/12 text-red-600 dark:text-red-400 text-xs font-semibold"
+                      : "min-w-[44px] sm:min-w-[38px] text-zinc-500 hover:text-zinc-950 dark:hover:text-white hover:bg-white/70 dark:hover:bg-white/10",
+                  )}
                 >
-                  <X className="w-3.5 h-3.5" aria-hidden="true" />
+                  {confirmingUnpin ? (
+                    <span>Unpin?</span>
+                  ) : (
+                    <X className="w-3.5 h-3.5" aria-hidden="true" />
+                  )}
                 </button>
               )}
             </div>

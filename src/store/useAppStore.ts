@@ -59,8 +59,8 @@ interface AppStoreState {
   addRecentSearch: (item: RecentSearchItem) => void;
   addRecentSearchSlug: (slug: string) => void;
   clearRecentSearches: () => void;
-  lastRankingsMode: ProfileSection;
-  setLastRankingsMode: (mode: ProfileSection) => void;
+  lastRankingsMode: ProfileSection | "hof";
+  setLastRankingsMode: (mode: ProfileSection | "hof") => void;
   isMapInspectorOpen: boolean;
   setIsMapInspectorOpen: (open: boolean) => void;
   mapViewport: MapViewportState | null;
@@ -155,10 +155,12 @@ const getInitialRecentSearches = (): RecentSearchItem[] => {
   }
 };
 
-const getInitialLastRankingsMode = (): ProfileSection => {
+const getInitialLastRankingsMode = (): ProfileSection | "hof" => {
   try {
     const saved = localStorage.getItem(LAST_RANKINGS_MODE_KEY);
-    if (saved === "players" || saved === "setters" || saved === "coaches") return saved;
+    if (saved === "players" || saved === "setters" || saved === "coaches" || saved === "hof") {
+      return saved;
+    }
   } catch {
     // ignore storage errors
   }

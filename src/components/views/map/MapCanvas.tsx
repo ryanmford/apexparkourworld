@@ -85,6 +85,7 @@ export interface PinnedTrackTargetInfo {
 }
 
 interface MapCanvasProps {
+  isActive?: boolean;
   viewMode: MapDisplayMode;
   theme: ThemeMode;
   basemap: BasemapStyle;
@@ -320,6 +321,7 @@ const createUserLocationMarkerDom = (): {
 export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
   (
     {
+      isActive = true,
       viewMode,
       theme,
       basemap,
@@ -825,7 +827,7 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
               ],
               "#10b981",
               ["all", [">", ["get", "speedCount"], 0], ["==", ["get", "skillCount"], 0]],
-              "#3b82f6",
+              "#f4792f",
               ["all", [">", ["get", "skillCount"], 0], ["==", ["get", "speedCount"], 0]],
               "#a855f7",
               clusterMixedStroke,
@@ -889,10 +891,10 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
               "match",
               ["get", "track"],
               "speed",
-              "#3b82f6",
+              "#f4792f",
               "skill",
               "#a855f7",
-              "#3b82f6",
+              "#f4792f",
             ],
             "circle-opacity": 0.16,
             "circle-radius": [
@@ -913,10 +915,10 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
               "match",
               ["get", "track"],
               "speed",
-              "#3b82f6",
+              "#f4792f",
               "skill",
               "#a855f7",
-              "#3b82f6",
+              "#f4792f",
             ],
             "circle-stroke-opacity": 0.72,
           },
@@ -934,10 +936,10 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
               "match",
               ["get", "track"],
               "speed",
-              "#3b82f6",
+              "#f4792f",
               "skill",
               "#a855f7",
-              "#3b82f6",
+              "#f4792f",
             ],
             "circle-radius": [
               "interpolate",
@@ -1024,10 +1026,10 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
               "match",
               ["get", "track"],
               "speed",
-              "#3b82f6",
+              "#f4792f",
               "skill",
               "#a855f7",
-              "#3b82f6",
+              "#f4792f",
             ],
             "circle-opacity": 0.24,
             "circle-stroke-width": 2,
@@ -1047,10 +1049,10 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
               "match",
               ["get", "track"],
               "speed",
-              "#3b82f6",
+              "#f4792f",
               "skill",
               "#a855f7",
-              "#3b82f6",
+              "#f4792f",
             ],
             "circle-stroke-width": 2.5,
             "circle-stroke-color": ["case", ["==", ["get", "cleared"], 1], "#10b981", pinStroke],
@@ -1598,8 +1600,9 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
       };
     }, [teardownMap]);
 
-    // Swap Mapbox style seamlessly when APW theme or Street/Satellite toggle changes
+    // Swap Mapbox style seamlessly when APW theme or Street/Satellite toggle changes (deferred while off-tab)
     useEffect(() => {
+      if (!isActive) return;
       const map = mapRef.current;
       if (!map) return;
       const nextStyleUrl = getStyleUrl(theme, basemap);
@@ -1607,11 +1610,11 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
       currentStyleUrlRef.current = nextStyleUrl;
       popupRef.current?.remove();
       map.setStyle(nextStyleUrl);
-    }, [basemap, theme]);
+    }, [basemap, isActive, theme]);
 
-    // Push updated GeoJSON directly to Mapbox GPU sources without gating on isStyleLoaded()
-    // (isStyleLoaded() returns false while vector tiles stream, which previously dropped updates).
+    // Push updated GeoJSON directly to Mapbox GPU sources while active (skipping off-tab WebGL churn)
     useEffect(() => {
+      if (!isActive) return;
       const map = mapRef.current;
       if (!map) return;
       const source = map.getSource(SPOTS_SOURCE_ID) as GeoJSONSource | undefined;
@@ -1620,34 +1623,37 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
       } else if (map.isStyleLoaded()) {
         syncMapLayers(map);
       }
-    }, [spotsGeoJson, syncMapLayers]);
+    }, [isActive, spotsGeoJson, syncMapLayers]);
 
     useEffect(() => {
+      if (!isActive) return;
       const map = mapRef.current;
       if (!map) return;
       const source = map.getSource(SELECTED_SOURCE_ID) as GeoJSONSource | undefined;
       if (source) {
         source.setData(selectedGeoJson);
       }
-    }, [selectedGeoJson]);
+    }, [isActive, selectedGeoJson]);
 
     useEffect(() => {
+      if (!isActive) return;
       const map = mapRef.current;
       if (!map) return;
       const source = map.getSource(USER_LOCATION_SOURCE_ID) as GeoJSONSource | undefined;
       if (source) {
         source.setData(userAccuracyGeoJson);
       }
-    }, [userAccuracyGeoJson]);
+    }, [isActive, userAccuracyGeoJson]);
 
     useEffect(() => {
+      if (!isActive) return;
       const map = mapRef.current;
       if (!map) return;
       const source = map.getSource(SESSION_ROUTE_SOURCE_ID) as GeoJSONSource | undefined;
       if (source) {
         source.setData(sessionRouteGeoJson);
       }
-    }, [sessionRouteGeoJson]);
+    }, [isActive, sessionRouteGeoJson]);
 
     // Sync Google Maps-style pulsing blue dot + POV viewing cone marker & live camera follow
     useEffect(() => {

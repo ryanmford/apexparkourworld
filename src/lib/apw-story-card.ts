@@ -1,7 +1,9 @@
 import {
   FOUNDATIONS_REQUIRED_CLIPS,
+  formatEntityFlags,
   getAthleteDefaultSection,
   getAthleteTotalClips,
+  getEarnedCoachCertCount,
   getLevelConfig,
   getNextLevelTarget,
 } from "./apw-utils";
@@ -188,7 +190,7 @@ export async function renderAthleteStoryCardBlob(
       ? "rgba(56, 189, 248, 0.14)"
       : isSetterFocus
         ? "rgba(244, 244, 245, 0.09)"
-        : "rgba(59, 130, 246, 0.13)",
+        : "rgba(254, 115, 44, 0.12)",
   );
   glow.addColorStop(1, "rgba(3, 3, 3, 0)");
   ctx.fillStyle = glow;
@@ -256,7 +258,7 @@ export async function renderAthleteStoryCardBlob(
   ctx.stroke();
 
   // 3. Athlete Identity Block
-  const flagToken = athlete.flag ? athlete.flag.split(" ")[0] : "";
+  const flagToken = formatEntityFlags(athlete.flag);
   const displayName = flagToken ? `${flagToken}  ${athlete.name}` : athlete.name;
 
   let nameFontSize = 68;
@@ -349,9 +351,9 @@ export async function renderAthleteStoryCardBlob(
         label: "SPEED COURSES",
         value: String(s.speedSets),
         sub: `${s.speedLeadSets} LEAD · APEX SPEED RUN`,
-        border: "#3b82f6",
-        bg: "#0d1829",
-        accent: "#60a5fa",
+        border: "#f4792f",
+        bg: "#2b1206",
+        accent: "#fb923c",
       },
       {
         label: "SKILL CHALLENGES",
@@ -391,9 +393,9 @@ export async function renderAthleteStoryCardBlob(
     });
   } else {
     const disciplines = [
-      { label: "SPEED", dot: "#3b82f6", level: athlete.speedLevel, runs: athlete.speedRuns },
+      { label: "SPEED", dot: "#f4792f", level: athlete.speedLevel, runs: athlete.speedRuns },
       { label: "SKILL", dot: "#a855f7", level: athlete.skillLevel, runs: athlete.skillRuns },
-      { label: "FREE", dot: "#f97316", level: athlete.freeLevel, runs: athlete.freeRuns },
+      { label: "FREE", dot: "#3b82f6", level: athlete.freeLevel, runs: athlete.freeRuns },
     ];
     const rowH = 224;
     const rowGap = 24;
@@ -657,4 +659,452 @@ export async function shareOrDownloadStoryCard(
     window.matchMedia("(pointer: coarse)").matches;
 
   return exportStoryCardBlob(blob, athlete, section, isCoarsePointer ? "share" : "download");
+}
+
+function countSharedIds(idsA?: number[], idsB?: number[]): number {
+  if (!idsA || !idsB || idsA.length === 0 || idsB.length === 0) return 0;
+  const setA = new Set<number>(idsA);
+  let shared = 0;
+  for (let i = 0; i < idsB.length; i++) {
+    if (setA.has(idsB[i])) shared += 1;
+  }
+  return shared;
+}
+
+/**
+ * Renders a 1080×1920 (9:16) Head-to-Head VS Story Card PNG Blob comparing two athletes
+ * across Player, Setter, or Coach records.
+ */
+export async function renderCompareStoryCardBlob(
+  athleteA: Athlete,
+  athleteB: Athlete,
+  options: { section?: ProfileSection } = {},
+): Promise<Blob | null> {
+  if (typeof document === "undefined") return null;
+  await waitForFontsReady();
+
+  const W = 1080;
+  const H = 1920;
+  const canvas = document.createElement("canvas");
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return null;
+
+  const section = options.section || getAthleteDefaultSection(athleteA);
+  const isCoachFocus =
+    section === "coaches" && Boolean(athleteA.coaching || athleteB.coaching);
+  const isSetterFocus =
+    section === "setters" &&
+    Boolean(
+      (athleteA.setterStats && athleteA.setterStats.totalSets > 0) ||
+        (athleteB.setterStats && athleteB.setterStats.totalSets > 0),
+    );
+
+  // 1. Obsidian canvas + subtle architectural radial glow
+  ctx.fillStyle = "#030303";
+  ctx.fillRect(0, 0, W, H);
+
+  const glow = ctx.createRadialGradient(W * 0.5, 180, 40, W * 0.5, 240, 760);
+  glow.addColorStop(
+    0,
+    isCoachFocus
+      ? "rgba(56, 189, 248, 0.14)"
+      : isSetterFocus
+        ? "rgba(244, 244, 245, 0.10)"
+        : "rgba(254, 115, 44, 0.13)",
+  );
+  glow.addColorStop(1, "rgba(3, 3, 3, 0)");
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, W, 940);
+
+  const cardX = 56;
+  const cardY = 88;
+  const cardW = W - cardX * 2;
+  const cardH = H - cardY * 2;
+  fillAndStrokeCard(ctx, cardX, cardY, cardW, cardH, 40, "#09090b", "#27272a", 2);
+
+  const padX = cardX + 64;
+  const innerW = cardW - 128;
+
+  // 2. Top Brand Header
+  ctx.textBaseline = "alphabetic";
+  ctx.font = '700 28px "Space Grotesk", system-ui, sans-serif';
+  ctx.fillStyle = "#ffffff";
+  ctx.fillText("APEX PARKOUR WORLD", padX, cardY + 86);
+
+  ctx.font = '600 18px "JetBrains Mono", ui-monospace, monospace';
+  ctx.fillStyle = "#71717a";
+  ctx.fillText("HEAD-TO-HEAD PUBLIC RECORD", padX, cardY + 120);
+
+  const roleLabel = isCoachFocus
+    ? "COACH MATCHUP"
+    : isSetterFocus
+      ? "SETTER MATCHUP"
+      : "PLAYER MATCHUP";
+  const roleTextColor = isCoachFocus ? "#38bdf8" : "#e4e4e7";
+  const roleBorderColor = isCoachFocus ? "#0369a1" : "#27272a";
+  const roleBgColor = isCoachFocus ? "#082f49" : "#111114";
+
+  ctx.font = '700 18px "JetBrains Mono", ui-monospace, monospace';
+  const roleTextW = ctx.measureText(roleLabel).width;
+  const roleBoxW = roleTextW + 44;
+  const roleBoxX = cardX + cardW - 64 - roleBoxW;
+  const roleBoxY = cardY + 58;
+  fillAndStrokeCard(ctx, roleBoxX, roleBoxY, roleBoxW, 50, 14, roleBgColor, roleBorderColor, 2);
+  ctx.fillStyle = roleTextColor;
+  ctx.fillText(roleLabel, roleBoxX + 22, roleBoxY + 32);
+
+  // Hairline divider
+  ctx.strokeStyle = "rgba(255,255,255,0.08)";
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(padX, cardY + 158);
+  ctx.lineTo(padX + innerW, cardY + 158);
+  ctx.stroke();
+
+  // 3. Dual Contender Banner
+  const bannerY = cardY + 188;
+  const bannerH = 196;
+  fillAndStrokeCard(ctx, padX, bannerY, innerW, bannerH, 26, "#111114", "#27272a", 2);
+
+  // Center VS Pill
+  const vsW = 78;
+  const vsH = 44;
+  const vsX = padX + (innerW - vsW) / 2;
+  const vsY = bannerY + (bannerH - vsH) / 2;
+  fillAndStrokeCard(ctx, vsX, vsY, vsW, vsH, 14, "#18181b", "#3f3f46", 2);
+  ctx.font = '700 20px "JetBrains Mono", ui-monospace, monospace';
+  ctx.fillStyle = "#a1a1aa";
+  const vsTextW = ctx.measureText("VS").width;
+  ctx.fillText("VS", vsX + (vsW - vsTextW) / 2, vsY + 29);
+
+  const sideMaxW = (innerW - vsW) / 2 - 48;
+  const flagA = formatEntityFlags(athleteA.flag);
+  const flagB = formatEntityFlags(athleteB.flag);
+
+  // Left Athlete (A)
+  ctx.font = '600 18px "JetBrains Mono", "Apple Color Emoji", "Noto Color Emoji", monospace';
+  ctx.fillStyle = "#a1a1aa";
+  const metaA = [flagA, athleteA.homeCountry || athleteA.countries[0] || "APW"]
+    .filter(Boolean)
+    .join("  ");
+  ctx.fillText(truncateCanvasText(ctx, metaA, sideMaxW), padX + 32, bannerY + 60);
+
+  ctx.font = '700 38px "Space Grotesk", system-ui, sans-serif';
+  ctx.fillStyle = "#ffffff";
+  ctx.fillText(truncateCanvasText(ctx, athleteA.name, sideMaxW), padX + 32, bannerY + 114);
+
+  const subA = `${getAthleteTotalClips(athleteA)} CLIPS · ${athleteA.uniqueCountries} ${athleteA.uniqueCountries === 1 ? "COUNTRY" : "COUNTRIES"}`;
+  ctx.font = '600 16px "JetBrains Mono", ui-monospace, monospace';
+  ctx.fillStyle = "#71717a";
+  ctx.fillText(truncateCanvasText(ctx, subA, sideMaxW), padX + 32, bannerY + 154);
+
+  // Right Athlete (B) — right-aligned
+  ctx.font = '600 18px "JetBrains Mono", "Apple Color Emoji", "Noto Color Emoji", monospace';
+  ctx.fillStyle = "#a1a1aa";
+  const metaB = [athleteB.homeCountry || athleteB.countries[0] || "APW", flagB]
+    .filter(Boolean)
+    .join("  ");
+  const metaBTrunc = truncateCanvasText(ctx, metaB, sideMaxW);
+  ctx.fillText(metaBTrunc, padX + innerW - 32 - ctx.measureText(metaBTrunc).width, bannerY + 60);
+
+  ctx.font = '700 38px "Space Grotesk", system-ui, sans-serif';
+  ctx.fillStyle = "#ffffff";
+  const nameBTrunc = truncateCanvasText(ctx, athleteB.name, sideMaxW);
+  ctx.fillText(nameBTrunc, padX + innerW - 32 - ctx.measureText(nameBTrunc).width, bannerY + 114);
+
+  const subB = `${getAthleteTotalClips(athleteB)} CLIPS · ${athleteB.uniqueCountries} ${athleteB.uniqueCountries === 1 ? "COUNTRY" : "COUNTRIES"}`;
+  ctx.font = '600 16px "JetBrains Mono", ui-monospace, monospace';
+  ctx.fillStyle = "#71717a";
+  const subBTrunc = truncateCanvasText(ctx, subB, sideMaxW);
+  ctx.fillText(subBTrunc, padX + innerW - 32 - ctx.measureText(subBTrunc).width, bannerY + 154);
+
+  // 4. 5-Row Head-to-Head Comparison Matrix
+  interface VsMetricRow {
+    label: string;
+    aVal: number;
+    bVal: number;
+    prefix?: string;
+    suffix?: string;
+    scaleMax?: number;
+    accentColor: string;
+  }
+
+  const metricRows: VsMetricRow[] = isCoachFocus
+    ? [
+        {
+          label: "CERTIFICATIONS EARNED",
+          aVal: getEarnedCoachCertCount(athleteA.coaching),
+          bVal: getEarnedCoachCertCount(athleteB.coaching),
+          scaleMax: 4,
+          accentColor: "#38bdf8",
+        },
+        {
+          label: "LVL 1 CERTIFICATION",
+          aVal: athleteA.coaching?.l1 || 0,
+          bVal: athleteB.coaching?.l1 || 0,
+          suffix: "%",
+          scaleMax: 100,
+          accentColor: "#34d399",
+        },
+        {
+          label: "STRENGTH CERTIFICATION",
+          aVal: athleteA.coaching?.strength || 0,
+          bVal: athleteB.coaching?.strength || 0,
+          suffix: "%",
+          scaleMax: 100,
+          accentColor: "#34d399",
+        },
+        {
+          label: "SPEED CERTIFICATION",
+          aVal: athleteA.coaching?.speed || 0,
+          bVal: athleteB.coaching?.speed || 0,
+          suffix: "%",
+          scaleMax: 100,
+          accentColor: "#f4792f",
+        },
+        {
+          label: "LVL 2 CERTIFICATION",
+          aVal: athleteA.coaching?.l2 || 0,
+          bVal: athleteB.coaching?.l2 || 0,
+          suffix: "%",
+          scaleMax: 100,
+          accentColor: "#38bdf8",
+        },
+      ]
+    : isSetterFocus
+      ? [
+          {
+            label: "TOTAL COURSES SET",
+            aVal: athleteA.setterStats?.totalSets || 0,
+            bVal: athleteB.setterStats?.totalSets || 0,
+            accentColor: "#ffffff",
+          },
+          {
+            label: "LEAD COURSES SET",
+            aVal: athleteA.setterStats?.leadSets || 0,
+            bVal: athleteB.setterStats?.leadSets || 0,
+            accentColor: "#e4e4e7",
+          },
+          {
+            label: "SPEED COURSES SET",
+            aVal: athleteA.setterStats?.speedSets || 0,
+            bVal: athleteB.setterStats?.speedSets || 0,
+            accentColor: "#f4792f",
+          },
+          {
+            label: "SKILL CHALLENGES SET",
+            aVal: athleteA.setterStats?.skillSets || 0,
+            bVal: athleteB.setterStats?.skillSets || 0,
+            accentColor: "#a855f7",
+          },
+          {
+            label: "CITIES DESIGNED",
+            aVal: athleteA.setterStats?.uniqueCities || 0,
+            bVal: athleteB.setterStats?.uniqueCities || 0,
+            accentColor: "#38bdf8",
+          },
+        ]
+      : [
+          {
+            label: "SPEED LEVEL",
+            aVal: athleteA.speedLevel,
+            bVal: athleteB.speedLevel,
+            prefix: "LVL ",
+            accentColor: "#f4792f",
+          },
+          {
+            label: "SKILL LEVEL",
+            aVal: athleteA.skillLevel,
+            bVal: athleteB.skillLevel,
+            prefix: "LVL ",
+            accentColor: "#a855f7",
+          },
+          {
+            label: "FREE LEVEL",
+            aVal: athleteA.freeLevel,
+            bVal: athleteB.freeLevel,
+            prefix: "LVL ",
+            accentColor: "#3b82f6",
+          },
+          {
+            label: "VERIFIED CLIPS",
+            aVal: getAthleteTotalClips(athleteA),
+            bVal: getAthleteTotalClips(athleteB),
+            accentColor: "#ffffff",
+          },
+          {
+            label: "COUNTRIES EXPLORED",
+            aVal: athleteA.uniqueCountries,
+            bVal: athleteB.uniqueCountries,
+            accentColor: "#34d399",
+          },
+        ];
+
+  const rowsTop = bannerY + bannerH + 30;
+  const rowH = 180;
+  const rowGap = 20;
+
+  metricRows.forEach((row, idx) => {
+    const y = rowsTop + idx * (rowH + rowGap);
+    const aWins = row.aVal > row.bVal;
+    const bWins = row.bVal > row.aVal;
+    const delta = row.aVal - row.bVal;
+    const maxScale = row.scaleMax
+      ? Math.max(row.scaleMax, row.aVal, row.bVal)
+      : Math.max(1, row.aVal, row.bVal);
+
+    fillAndStrokeCard(ctx, padX, y, innerW, rowH, 24, "#0c0c0f", "#27272a", 2);
+
+    // Center Metric Label + Delta Tag
+    const deltaTxt = delta > 0 ? `+${delta}` : delta === 0 ? "EVEN" : `${delta}`;
+    const centerLabel = `${row.label}  ·  ${deltaTxt}`;
+    ctx.font = '700 18px "JetBrains Mono", ui-monospace, monospace';
+    ctx.fillStyle = "#a1a1aa";
+    const clW = ctx.measureText(centerLabel).width;
+    ctx.fillText(centerLabel, padX + (innerW - clW) / 2, y + 46);
+
+    // Left Value (A)
+    const aText = `${row.prefix || ""}${row.aVal}${row.suffix || ""}`;
+    ctx.font = '700 50px "JetBrains Mono", ui-monospace, monospace';
+    ctx.fillStyle = aWins ? row.accentColor : row.aVal === row.bVal ? "#e4e4e7" : "#71717a";
+    ctx.fillText(aText, padX + 34, y + 114);
+
+    // Right Value (B)
+    const bText = `${row.prefix || ""}${row.bVal}${row.suffix || ""}`;
+    ctx.fillStyle = bWins ? row.accentColor : row.aVal === row.bVal ? "#e4e4e7" : "#71717a";
+    const bTextW = ctx.measureText(bText).width;
+    ctx.fillText(bText, padX + innerW - 34 - bTextW, y + 114);
+
+    // Dual opposing bars
+    const barGap = 18;
+    const halfBarW = (innerW - 68 - barGap) / 2;
+    const barY = y + 142;
+
+    // Left track (fills right-to-left from center)
+    const leftTrackX = padX + 34;
+    drawRoundedRect(ctx, leftTrackX, barY, halfBarW, 12, 6);
+    ctx.fillStyle = "rgba(255,255,255,0.08)";
+    ctx.fill();
+    if (row.aVal > 0) {
+      const fillW = Math.max(14, Math.round((row.aVal / maxScale) * halfBarW));
+      drawRoundedRect(ctx, leftTrackX + halfBarW - fillW, barY, fillW, 12, 6);
+      ctx.fillStyle = aWins ? row.accentColor : "#71717a";
+      ctx.fill();
+    }
+
+    // Right track (fills left-to-right from center)
+    const rightTrackX = leftTrackX + halfBarW + barGap;
+    drawRoundedRect(ctx, rightTrackX, barY, halfBarW, 12, 6);
+    ctx.fillStyle = "rgba(255,255,255,0.08)";
+    ctx.fill();
+    if (row.bVal > 0) {
+      const fillW = Math.max(14, Math.round((row.bVal / maxScale) * halfBarW));
+      drawRoundedRect(ctx, rightTrackX, barY, fillW, 12, 6);
+      ctx.fillStyle = bWins ? row.accentColor : "#71717a";
+      ctx.fill();
+    }
+  });
+
+  // 5. Bottom Overlap & Matchup Strip
+  const stripY = cardY + cardH - 230;
+  ctx.strokeStyle = "rgba(255,255,255,0.08)";
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(padX, stripY);
+  ctx.lineTo(padX + innerW, stripY);
+  ctx.stroke();
+
+  const sharedCourses = isSetterFocus
+    ? countSharedIds(athleteA.setterCourseIds, athleteB.setterCourseIds)
+    : countSharedIds(athleteA.courseIds, athleteB.courseIds);
+  const combinedClips = getAthleteTotalClips(athleteA) + getAthleteTotalClips(athleteB);
+  const combinedSets =
+    (athleteA.setterStats?.totalSets || 0) + (athleteB.setterStats?.totalSets || 0);
+  const rowsWonA = metricRows.filter((r) => r.aVal > r.bVal).length;
+  const rowsWonB = metricRows.filter((r) => r.bVal > r.aVal).length;
+
+  const stripStats = [
+    { label: "CATEGORY EDGE", value: `${rowsWonA} – ${rowsWonB}` },
+    {
+      label: isSetterFocus ? "SHARED SETS" : "SHARED COURSES",
+      value: String(sharedCourses),
+    },
+    { label: "COMBINED CLIPS", value: String(combinedClips) },
+    { label: "COMBINED SETS", value: String(combinedSets) },
+  ];
+  const colW = innerW / stripStats.length;
+  stripStats.forEach((st, idx) => {
+    const sx = padX + idx * colW;
+    ctx.font = '600 15px "JetBrains Mono", ui-monospace, monospace';
+    ctx.fillStyle = "#71717a";
+    ctx.fillText(st.label, sx, stripY + 46);
+
+    ctx.font = '700 36px "JetBrains Mono", ui-monospace, monospace';
+    ctx.fillStyle = "#f4f4f5";
+    ctx.fillText(st.value, sx, stripY + 98);
+  });
+
+  // 6. Canonical Matchup URL Footer
+  const footerY = cardY + cardH - 52;
+  const canonicalUrl = `apexparkourworld.com/${section}/${athleteA.slug}?compare=${athleteB.slug}`;
+  ctx.font = '600 20px "JetBrains Mono", ui-monospace, monospace';
+  ctx.fillStyle = "#e4e4e7";
+  ctx.fillText(truncateCanvasText(ctx, canonicalUrl, innerW), padX, footerY);
+
+  return new Promise<Blob | null>((resolve) => {
+    canvas.toBlob((blob) => resolve(blob), "image/png");
+  });
+}
+
+/**
+ * Exports a rendered 9:16 Head-to-Head VS Story Card PNG Blob via native Web Share or download.
+ */
+export async function exportCompareStoryCardBlob(
+  blob: Blob,
+  athleteA: Athlete,
+  athleteB: Athlete,
+  mode: "share" | "download",
+): Promise<StoryCardOutcome> {
+  const filename = `apw-${athleteA.slug}-vs-${athleteB.slug}.png`;
+
+  if (
+    mode === "share" &&
+    typeof navigator !== "undefined" &&
+    typeof navigator.share === "function" &&
+    typeof File === "function"
+  ) {
+    try {
+      const file = new File([blob], filename, { type: "image/png" });
+      const canShareFiles =
+        typeof navigator.canShare === "function" && navigator.canShare({ files: [file] });
+      if (canShareFiles) {
+        await navigator.share({
+          title: `${athleteA.name} vs ${athleteB.name} — APEX PARKOUR WORLD`,
+          files: [file],
+        });
+        return "shared";
+      }
+    } catch (err) {
+      if (err instanceof DOMException && err.name === "AbortError") {
+        return "cancelled";
+      }
+    }
+  }
+
+  try {
+    const objectUrl = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = objectUrl;
+    link.download = filename;
+    link.rel = "noopener";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(objectUrl), 10_000);
+    return "downloaded";
+  } catch {
+    return "failed";
+  }
 }

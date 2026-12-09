@@ -1,9 +1,10 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useSearchParams } from "react-router-dom";
 import {
   ArrowLeftRight,
   ArrowRight,
   Check,
+  Download,
   Link2,
   ListChecks,
   ListPlus,
@@ -24,6 +25,7 @@ import {
   buildHeadToHeadSetterMatrix,
   buildPassTargetSummary,
   cn,
+  formatEntityFlags,
   getAthleteTotalClips,
   getCoachCertPalette,
   getCoachCertSummary,
@@ -31,6 +33,7 @@ import {
   isAthleteDetailsHydrated,
   getEarnedPlayerLevels,
   getLevelConfig,
+  matchesSingleCharAthletePrefix,
   normalizeForSearch,
   normalizeSpotKey,
   rankSearchMatch,
@@ -40,6 +43,12 @@ import { resolveAthleteLookup } from "../../lib/apw-meta";
 import { APWSearchInput } from "../common/APWSearchInput";
 import { LevelMark } from "../common/LevelMark";
 import type { Athlete, ProfileSection, SpotRecord } from "../../types";
+
+const StoryCardPreviewModal = lazy(() =>
+  import("./passport/StoryCardPreviewModal").then((m) => ({
+    default: m.StoryCardPreviewModal,
+  })),
+);
 
 interface APWCompareDrawerProps {
   athlete: Athlete;
@@ -83,6 +92,7 @@ export const APWCompareDrawer: React.FC<APWCompareDrawerProps> = ({
   const [query, setQuery] = useState("");
   const [matrixTab, setMatrixTab] = useState<"shared" | "onlyA" | "onlyB">("shared");
   const [matrixExpanded, setMatrixExpanded] = useState(false);
+  const [isVsStoryOpen, setIsVsStoryOpen] = useState(false);
   const [copyState, setCopyState] = useState<"idle" | "copied" | "shared" | "failed">("idle");
   const copyTimerRef = useRef<number | null>(null);
 
@@ -112,6 +122,7 @@ export const APWCompareDrawer: React.FC<APWCompareDrawerProps> = ({
   useEffect(() => {
     setMatrixTab("shared");
     setMatrixExpanded(false);
+    setIsVsStoryOpen(false);
   }, [athlete.slug, opponentSlug]);
 
   const updateCompareParam = (slug: string | null) => {
@@ -272,12 +283,14 @@ export const APWCompareDrawer: React.FC<APWCompareDrawerProps> = ({
         .slice(0, 6);
     }
     const terms = norm.split(/\s+/).filter(Boolean);
+    const isSingleCharQuery = norm.length === 1;
     return pool
-      .filter(
-        (a) =>
-          terms.every((t) => a.searchKey.includes(t)) ||
-          Boolean(a.setterSearchKey && terms.every((t) => a.setterSearchKey!.includes(t))) ||
-          Boolean(a.coachSearchKey && terms.every((t) => a.coachSearchKey!.includes(t))),
+      .filter((a) =>
+        isSingleCharQuery
+          ? matchesSingleCharAthletePrefix(a, norm)
+          : terms.every((t) => a.searchKey.includes(t)) ||
+            Boolean(a.setterSearchKey && terms.every((t) => a.setterSearchKey!.includes(t))) ||
+            Boolean(a.coachSearchKey && terms.every((t) => a.coachSearchKey!.includes(t))),
       )
       .sort((a, b) => {
         const rankDiff = rankSearchMatch(a.name, norm) - rankSearchMatch(b.name, norm);
@@ -482,28 +495,39 @@ export const APWCompareDrawer: React.FC<APWCompareDrawerProps> = ({
         </div>
         <div className="flex items-center gap-1">
           {opponent && (
-            <button
-              type="button"
-              onClick={handleCopyMatchupLink}
-              className="inline-flex items-center gap-1.5 min-h-[44px] px-2.5 rounded-lg text-xs font-medium text-zinc-600 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-200/60 dark:hover:bg-white/10 transition-colors cursor-pointer"
-            >
-              {copyState === "copied" || copyState === "shared" ? (
-                <>
-                  <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                  <span className="text-emerald-600 dark:text-emerald-400">
-                    {copyState === "shared" ? "Shared" : "Copied"}
-                  </span>
-                </>
-              ) : copyState === "failed" ? (
-                <span className="text-red-600 dark:text-red-400">Copy failed</span>
-              ) : (
-                <>
-                  <Link2 className="w-3.5 h-3.5" />
-                  <span className="hidden sm:inline">Copy compare link</span>
-                  <span className="sm:hidden">Share</span>
-                </>
-              )}
-            </button>
+            <>
+              <button
+                type="button"
+                onClick={() => setIsVsStoryOpen(true)}
+                aria-label="Preview and download 9:16 Head-to-Head VS Story Card"
+                className="inline-flex items-center gap-1.5 min-h-[44px] px-2.5 rounded-lg text-xs font-medium text-zinc-600 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-200/60 dark:hover:bg-white/10 transition-colors cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span>VS Story</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleCopyMatchupLink}
+                className="inline-flex items-center gap-1.5 min-h-[44px] px-2.5 rounded-lg text-xs font-medium text-zinc-600 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-200/60 dark:hover:bg-white/10 transition-colors cursor-pointer"
+              >
+                {copyState === "copied" || copyState === "shared" ? (
+                  <>
+                    <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                    <span className="text-emerald-600 dark:text-emerald-400">
+                      {copyState === "shared" ? "Shared" : "Copied"}
+                    </span>
+                  </>
+                ) : copyState === "failed" ? (
+                  <span className="text-red-600 dark:text-red-400">Copy failed</span>
+                ) : (
+                  <>
+                    <Link2 className="w-3.5 h-3.5" />
+                    <span className="hidden sm:inline">Copy compare link</span>
+                    <span className="sm:hidden">Link</span>
+                  </>
+                )}
+              </button>
+            </>
           )}
           <button
             type="button"
@@ -582,7 +606,7 @@ export const APWCompareDrawer: React.FC<APWCompareDrawerProps> = ({
                     <span className="inline-flex items-center gap-[0.35em] text-xs sm:text-sm font-medium text-zinc-900 dark:text-zinc-100 truncate max-w-full">
                       {cand.flag && (
                         <span className="emoji-font leading-none shrink-0">
-                          {cand.flag.split(" ")[0]}
+                          {formatEntityFlags(cand.flag)}
                         </span>
                       )}
                       <span className="truncate">{cand.name}</span>
@@ -624,6 +648,11 @@ export const APWCompareDrawer: React.FC<APWCompareDrawerProps> = ({
         <div className="space-y-4">
           <div className="flex items-center justify-between gap-2 text-xs sm:text-sm">
             <span className="inline-flex items-center gap-[0.35em] font-bold text-zinc-950 dark:text-white truncate min-w-0">
+              {athlete.flag && (
+                <span className="emoji-font leading-none shrink-0">
+                  {formatEntityFlags(athlete.flag)}
+                </span>
+              )}
               <span className="truncate">{athlete.name}</span>
               {athleteLevels.length > 0 && (
                 <span className="inline-flex items-center gap-1 shrink-0">
@@ -660,6 +689,11 @@ export const APWCompareDrawer: React.FC<APWCompareDrawerProps> = ({
                 onClick={() => onSelectOpponentProfile(opponent)}
                 className="min-h-[44px] px-1.5 font-bold text-zinc-950 dark:text-white hover:underline truncate inline-flex items-center gap-[0.35em] cursor-pointer"
               >
+                {opponent.flag && (
+                  <span className="emoji-font leading-none shrink-0">
+                    {formatEntityFlags(opponent.flag)}
+                  </span>
+                )}
                 <span className="truncate">{opponent.name}</span>
                 {opponentLevels.length > 0 && (
                   <span className="inline-flex items-center gap-1 shrink-0">
@@ -951,7 +985,7 @@ export const APWCompareDrawer: React.FC<APWCompareDrawerProps> = ({
                                   addQueueSpot(s.id);
                                 }
                               }}
-                              className="inline-flex items-center gap-1 min-h-[36px] px-2.5 rounded-lg border border-zinc-200 dark:border-white/12 bg-zinc-50 dark:bg-zinc-900 hover:bg-zinc-100 dark:hover:bg-white/10 text-[11px] font-semibold text-zinc-800 dark:text-zinc-200 transition-colors cursor-pointer"
+                              className="inline-flex items-center gap-1 min-h-[44px] sm:min-h-[36px] px-2.5 rounded-lg border border-zinc-200 dark:border-white/12 bg-zinc-50 dark:bg-zinc-900 hover:bg-zinc-100 dark:hover:bg-white/10 text-[11px] font-semibold text-zinc-800 dark:text-zinc-200 transition-colors cursor-pointer"
                             >
                               <ListPlus className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                               <span>Queue mapped ({unqueuedMapped.length})</span>
@@ -961,7 +995,7 @@ export const APWCompareDrawer: React.FC<APWCompareDrawerProps> = ({
                           <button
                             type="button"
                             onClick={() => onViewOnMap({ openQueue: true })}
-                            className="inline-flex items-center gap-1 min-h-[36px] px-2.5 rounded-lg border border-emerald-500/35 bg-emerald-500/10 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/15 transition-colors cursor-pointer"
+                            className="inline-flex items-center gap-1 min-h-[44px] sm:min-h-[36px] px-2.5 rounded-lg border border-emerald-500/35 bg-emerald-500/10 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/15 transition-colors cursor-pointer"
                           >
                             <ListChecks className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                             <span>Open session ({queuedSpotIds.length})</span>
@@ -988,10 +1022,10 @@ export const APWCompareDrawer: React.FC<APWCompareDrawerProps> = ({
                     {visibleItems.map((item) => {
                       const dotColor =
                         item.track === "speed"
-                          ? "bg-blue-500"
+                          ? "bg-[#f4792f]"
                           : item.track === "skill"
                             ? "bg-purple-500"
-                            : "bg-orange-500";
+                            : "bg-blue-500";
                       const title = "course" in item ? item.course : item.name;
                       const matchedSpot =
                         "spotId" in item && typeof item.spotId === "string"
@@ -1070,7 +1104,7 @@ export const APWCompareDrawer: React.FC<APWCompareDrawerProps> = ({
                             {matrixTab === "onlyB" && (
                               <button
                                 type="button"
-                                disabled={queueLimitReached}
+                                aria-disabled={queueLimitReached}
                                 onClick={() => toggleQueueSpot(matchedSpot.id)}
                                 aria-pressed={isSpotQueued}
                                 title={
@@ -1166,6 +1200,20 @@ export const APWCompareDrawer: React.FC<APWCompareDrawerProps> = ({
             );
           })()}
         </div>
+      )}
+
+      {opponent && isVsStoryOpen && (
+        <Suspense fallback={null}>
+          <StoryCardPreviewModal
+            isOpen={isVsStoryOpen}
+            onClose={() => setIsVsStoryOpen(false)}
+            athlete={athlete}
+            opponent={opponent}
+            initialSection={
+              isCoachContext ? "coaches" : isSetterContext ? "setters" : "players"
+            }
+          />
+        </Suspense>
       )}
     </div>
   );

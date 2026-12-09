@@ -171,6 +171,27 @@ export const getSortMetric = (
   return getEarnedCoachCertCount(c) * 1000 + c.total;
 };
 
+export const hasPositiveSortMetric = (
+  athlete: Athlete,
+  mode: LeaderboardMode,
+  playerSort: PlayerSortColumn,
+  coachSort: CoachSortColumn,
+  setterSort: SetterSortColumn = "total",
+  setterTrackFilter: SetterTrackFilter = "all",
+  setterRoleFilter: SetterRoleFilter = "all",
+  scopedSetterStats?: SetterStats,
+): boolean =>
+  getSortMetric(
+    athlete,
+    mode,
+    playerSort,
+    coachSort,
+    setterSort,
+    setterTrackFilter,
+    setterRoleFilter,
+    scopedSetterStats,
+  ) > 0;
+
 export const SortButton: React.FC<{
   active: boolean;
   label: React.ReactNode;

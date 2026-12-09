@@ -16,7 +16,7 @@ const IS_STATIC_DEPLOY = import.meta.env.VITE_STATIC_DEPLOY === "true";
 const STATIC_POLL_INTERVAL_MS = 10 * 60 * 1000;
 const STATIC_VISIBILITY_THROTTLE_MS = 5 * 60 * 1000;
 const SERVER_VISIBILITY_THROTTLE_MS = 60 * 1000;
-const STATIC_SNAPSHOT_FRESH_MS = 95 * 60 * 1000;
+const STATIC_SNAPSHOT_FRESH_MS = 5 * 60 * 1000;
 const ETAG_HINT_STORAGE_KEY = "apw_etag_hint_v1";
 const PREFETCH_HOVER_DEBOUNCE_MS = 130;
 const MAX_CONCURRENT_PREFETCH = 2;
@@ -733,7 +733,7 @@ export const useAPWData = (initialProfileSlug?: string | null) => {
                   const prebuiltTs = prebuilt.generatedAt || 0;
                   const isFresh =
                     prebuiltTs > 0 && Date.now() - prebuiltTs < STATIC_SNAPSHOT_FRESH_MS;
-                  if (forceRefresh || !restoredFromCache || prebuiltTs > currentUpdated) {
+                  if (!restoredFromCache || prebuiltTs >= currentUpdated) {
                     hydrateState(prebuilt);
                     await localforage
                       .setItem(CONFIG.SNAPSHOT_KEY, prebuilt)

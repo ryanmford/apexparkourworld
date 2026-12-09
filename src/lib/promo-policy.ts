@@ -11,7 +11,7 @@ export type PromoId =
   | "setter-cert"
   | "speed-run"
   | "skill-run"
-  | "scaling-skool"
+  | "coach-mentorship"
   | "apex-denver"
   | "apex-merch"
   | "apex-co";
@@ -189,16 +189,16 @@ export function getEligiblePromos(ctx: PromoContext): ResolvedPromoItem[] {
 
   const speedHref = appendPromoUtm(
     spot && spot.track === "speed"
-      ? buildSisterSpotUrl(spot, theme)
-      : buildSisterAppUrl(CONFIG.LINKS.SPEED_RUN, { theme }),
+      ? buildSisterSpotUrl(spot, theme, { forwardUtms: false })
+      : buildSisterAppUrl(CONFIG.LINKS.SPEED_RUN, { theme, forwardUtms: false }),
     "speed-run",
     scope,
   );
 
   const skillHref = appendPromoUtm(
     spot && spot.track === "skill"
-      ? buildSisterSpotUrl(spot, theme)
-      : buildSisterAppUrl(CONFIG.LINKS.SKILL_RUN, { theme }),
+      ? buildSisterSpotUrl(spot, theme, { forwardUtms: false })
+      : buildSisterAppUrl(CONFIG.LINKS.SKILL_RUN, { theme, forwardUtms: false }),
     "skill-run",
     scope,
   );
@@ -249,7 +249,7 @@ export function getEligiblePromos(ctx: PromoContext): ResolvedPromoItem[] {
           : "Compete on timed parkour courses worldwide",
       href: speedHref,
       icon: "gauge",
-      accent: "blue",
+      accent: "orange",
       weight: 1,
     },
     {
@@ -268,13 +268,13 @@ export function getEligiblePromos(ctx: PromoContext): ResolvedPromoItem[] {
 
     // --- PAID / COMMERCIAL POOL (Strictly blocked on personal profiles) ---
     {
-      id: "scaling-skool",
+      id: "coach-mentorship",
       tier: "paid",
-      title: "Apex Parkour Scaling Skool",
-      subtitle: "Scale your parkour coaching, training & business",
+      title: "Apex Method Mentorship",
+      subtitle: "Turn parkour craft into coaching systems & income",
       href: appendPromoUtm(
-        buildSisterAppUrl(CONFIG.LINKS.SCALING_SKOOL, { theme }),
-        "scaling-skool",
+        buildSisterAppUrl(CONFIG.LINKS.COACH_MENTORSHIP, { theme, forwardUtms: false }),
+        "coach-mentorship",
         scope,
       ),
       icon: "trending-up",
@@ -307,7 +307,7 @@ export function getEligiblePromos(ctx: PromoContext): ResolvedPromoItem[] {
       title: "Apex Movement CO",
       subtitle: "Coaching mentorship & the full Apex ecosystem",
       href: appendPromoUtm(
-        buildSisterAppUrl(CONFIG.LINKS.HQ, { theme }),
+        buildSisterAppUrl(CONFIG.LINKS.HQ, { theme, forwardUtms: false }),
         "apex-co",
         scope,
       ),

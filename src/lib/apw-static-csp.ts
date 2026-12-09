@@ -24,16 +24,55 @@ export function extractInlineScriptHashes(html: string): string[] {
   return hashes;
 }
 
+/**
+ * Strictly validates an optional external API origin (`VITE_API_ORIGIN`) for CSP `connect-src`.
+ * Rejects paths, query strings, wildcards, credentials, and non-HTTP(S) protocols.
+ */
+export function normalizeCspConnectOrigin(rawOrigin?: string): string | null {
+  const trimmed = (rawOrigin || "").trim().replace(/\/+$/, "");
+  if (!trimmed) return null;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return null;
+    if (parsed.username || parsed.password) return null;
+    if (parsed.pathname !== "/" && parsed.pathname !== "") return null;
+    if (parsed.search || parsed.hash) return null;
+    if (!parsed.origin || parsed.origin === "null") return null;
+    return parsed.origin;
+  } catch {
+    return null;
+  }
+}
+
 export function buildCspPolicy(options: {
   isProd: boolean;
   inlineScriptHashes?: string[];
   includeFrameAncestors?: boolean;
+  extraConnectOrigin?: string;
 }): string {
-  const { isProd, inlineScriptHashes = [], includeFrameAncestors = false } = options;
+  const {
+    isProd,
+    inlineScriptHashes = [],
+    includeFrameAncestors = false,
+    extraConnectOrigin = process.env.VITE_API_ORIGIN,
+  } = options;
   const scriptSrc =
     isProd && inlineScriptHashes.length > 0
       ? `script-src 'self' ${inlineScriptHashes.join(" ")}`
       : "script-src 'self' 'unsafe-inline'";
+
+  const connectSources = [
+    "'self'",
+    "https://docs.google.com",
+    "https://*.googleusercontent.com",
+    "https://*.tiles.mapbox.com",
+    "https://api.mapbox.com",
+    "https://events.mapbox.com",
+  ];
+  const normalizedExtraOrigin = normalizeCspConnectOrigin(extraConnectOrigin);
+  if (normalizedExtraOrigin && !connectSources.includes(normalizedExtraOrigin)) {
+    connectSources.push(normalizedExtraOrigin);
+  }
 
   return [
     "default-src 'self'",
@@ -42,7 +81,7 @@ export function buildCspPolicy(options: {
     "font-src 'self' data:",
     "img-src 'self' data: blob: https:",
     "media-src 'self' https:",
-    "connect-src 'self' https://docs.google.com https://*.googleusercontent.com https://*.tiles.mapbox.com https://api.mapbox.com https://events.mapbox.com",
+    `connect-src ${connectSources.join(" ")}`,
     "frame-src 'self' https://www.youtube-nocookie.com https://www.youtube.com https://www.instagram.com https://drive.google.com https://player.vimeo.com https://www.tiktok.com",
     "worker-src 'self' blob:",
     "child-src 'self' blob:",

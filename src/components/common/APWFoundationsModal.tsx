@@ -7,6 +7,7 @@ import {
   FOUNDATIONS_REQUIRED_CLIPS,
   cleanFoundationsAssignmentTitle,
   cn,
+  formatEntityFlags,
   isAthleteDetailsHydrated,
   isSafeHttpUrl,
   normalizeForSearch,
@@ -258,7 +259,7 @@ export const APWFoundationsModal: React.FC = () => {
             <div className="pt-2.5 border-t border-emerald-500/20 space-y-1.5">
               <div className="flex items-center justify-between gap-2 text-xs">
                 <span className="font-medium text-zinc-800 dark:text-zinc-200 truncate">
-                  {pinnedAthlete.flag ? `${pinnedAthlete.flag.split(" ")[0]} ` : ""}
+                  {pinnedAthlete.flag ? `${formatEntityFlags(pinnedAthlete.flag)} ` : ""}
                   {pinnedAthlete.name}
                   {isPinnedDetailLoading ? " · syncing..." : ""}
                 </span>
@@ -429,7 +430,9 @@ export const APWFoundationsModal: React.FC = () => {
                         {!isOwnClip && row.sampleVideoUrl && row.sampleAthleteName && (
                           <span className="font-sans truncate max-w-[200px]">
                             Sample:{" "}
-                            {row.sampleAthleteFlag ? `${row.sampleAthleteFlag.split(" ")[0]} ` : ""}
+                            {row.sampleAthleteFlag
+                              ? `${formatEntityFlags(row.sampleAthleteFlag)} `
+                              : ""}
                             {row.sampleAthleteName}
                           </span>
                         )}

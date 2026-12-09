@@ -1,9 +1,9 @@
 import React, { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { Crosshair } from "lucide-react";
+import { Crosshair, ListChecks, X } from "lucide-react";
 import { useDataStore } from "../../store/useDataStore";
 import { useAppStore } from "../../store/useAppStore";
-import { useSessionQueueStore } from "../../store/useSessionQueueStore";
+import { MAX_SESSION_QUEUE_SPOTS, useSessionQueueStore } from "../../store/useSessionQueueStore";
 import { useOnlineStatus } from "../../hooks/useOnlineStatus";
 import { useUserLocation } from "../../hooks/useUserLocation";
 import { ensureMapboxPreconnect } from "../../lib/route-preload";
@@ -16,6 +16,7 @@ import {
   normalizeForSearch,
   normalizeSpotKey,
   parseUtcDateTimestamp,
+  resolveCountryEntities,
 } from "../../lib/apw-utils";
 import { resolveAthleteLookup, resolveSpotLookup } from "../../lib/apw-meta";
 import { APWEmptyState } from "../common/APWEmptyState";
@@ -24,6 +25,7 @@ import { MapCanvas, hasLoadedMapInSession, type MapCanvasHandle } from "./map/Ma
 import { MapTopBar } from "./map/MapTopBar";
 import { MapListView } from "./map/MapListView";
 import { StackedSpotPicker } from "./map/StackedSpotPicker";
+import { SpotPreviewCard } from "./map/SpotPreviewCard";
 import { SpotInspectorDrawer } from "./map/SpotInspectorDrawer";
 import { SessionQueueDrawer } from "./map/SessionQueueDrawer";
 import {
@@ -79,6 +81,8 @@ export const MapView: React.FC<MapViewProps> = ({
   const setSessionQueueSpotIds = useSessionQueueStore((s) => s.setSpotIds);
   const isSessionQueueOpen = useSessionQueueStore((s) => s.isOpen);
   const setIsSessionQueueOpen = useSessionQueueStore((s) => s.setIsOpen);
+  const lastCapRejectedAt = useSessionQueueStore((s) => s.lastCapRejectedAt);
+  const dismissCapWarning = useSessionQueueStore((s) => s.dismissCapWarning);
   const isOnline = useOnlineStatus();
 
   const routerLocation = useLocation();
@@ -170,11 +174,36 @@ export const MapView: React.FC<MapViewProps> = ({
     return "map";
   });
 
-  // Co-located spot picker state
+  // Co-located spot picker & mobile compact preview sheet state
   const [stackedSpots, setStackedSpots] = useState<SpotRecord[]>([]);
   const [previousStackedSpots, setPreviousStackedSpots] = useState<SpotRecord[]>([]);
+  const [isMobileViewport, setIsMobileViewport] = useState<boolean>(() =>
+    typeof window !== "undefined" && typeof window.matchMedia === "function"
+      ? window.matchMedia("(max-width: 767px)").matches
+      : false,
+  );
+  const [isMobileSpotExpanded, setIsMobileSpotExpanded] = useState<boolean>(() =>
+    Boolean(decodedSpotSlug || spotParam),
+  );
 
-  // Live user geolocation + compass POV tracking ("Near Me")
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
+    const mql = window.matchMedia("(max-width: 767px)");
+    const sync = () => setIsMobileViewport(mql.matches);
+    sync();
+    mql.addEventListener("change", sync);
+    return () => mql.removeEventListener("change", sync);
+  }, []);
+
+  useEffect(() => {
+    if (!lastCapRejectedAt) return;
+    const timer = window.setTimeout(() => {
+      dismissCapWarning();
+    }, 3400);
+    return () => window.clearTimeout(timer);
+  }, [dismissCapWarning, lastCapRejectedAt]);
+
+  // Live user geolocation + compass POV tracking ("Near Me") — pauses off-tab & in background
   const {
     userLocation,
     isLocating,
@@ -182,7 +211,7 @@ export const MapView: React.FC<MapViewProps> = ({
     dismissGeoError,
     startTracking,
     stopTracking,
-  } = useUserLocation();
+  } = useUserLocation({ isActive });
   const [followMode, setFollowMode] = useState<LocationFollowMode>("off");
   const userCoords: GeoCoords | null = useMemo(
     () => (userLocation ? { lat: userLocation.lat, lng: userLocation.lng } : null),
@@ -485,6 +514,23 @@ export const MapView: React.FC<MapViewProps> = ({
     return map;
   }, [spots]);
 
+  const spotCountryNamesById = useMemo(() => {
+    const map = new Map<string, string[]>();
+    for (const spot of spots) {
+      const entities = resolveCountryEntities(spot.country, spot.flag);
+      if (entities.length > 0) {
+        map.set(
+          spot.id,
+          entities.map((e) => e.name),
+        );
+      } else {
+        const fallback = spot.country?.trim();
+        map.set(spot.id, fallback ? [fallback] : []);
+      }
+    }
+    return map;
+  }, [spots]);
+
   // Available countries contextualized to the active setter and discipline filter
   const { availableCountries, countryBaseTotal } = useMemo(() => {
     const countsByCountry = new Map<string, number>();
@@ -499,13 +545,14 @@ export const MapView: React.FC<MapViewProps> = ({
       }
       if (trackFilter !== "all" && spot.track !== trackFilter) continue;
       total += 1;
-      const c = spot.country?.trim();
-      if (!c) continue;
-      countsByCountry.set(c, (countsByCountry.get(c) || 0) + 1);
+      const names = spotCountryNamesById.get(spot.id) || [];
+      for (const c of names) {
+        countsByCountry.set(c, (countsByCountry.get(c) || 0) + 1);
+      }
     }
     const list = Array.from(countsByCountry.entries()).sort((a, b) => a[0].localeCompare(b[0]));
     return { availableCountries: list, countryBaseTotal: total };
-  }, [effectiveSetterSlug, spots, trackFilter]);
+  }, [effectiveSetterSlug, spotCountryNamesById, spots, trackFilter]);
 
   // Base spots filtered by setter + country + city + search (used for track & cleared counts)
   const baseMatchingSpots = useMemo(() => {
@@ -523,8 +570,12 @@ export const MapView: React.FC<MapViewProps> = ({
       ) {
         return false;
       }
-      if (normCountryFilter && normalizeForSearch(spot.country) !== normCountryFilter) {
-        return false;
+      if (normCountryFilter) {
+        const names = spotCountryNamesById.get(spot.id) || [];
+        const matchesCountry =
+          names.some((c) => normalizeForSearch(c) === normCountryFilter) ||
+          normalizeForSearch(spot.country) === normCountryFilter;
+        if (!matchesCountry) return false;
       }
       if (normCityFilter && normalizeForSearch(spot.city) !== normCityFilter) {
         return false;
@@ -535,7 +586,15 @@ export const MapView: React.FC<MapViewProps> = ({
       }
       return true;
     });
-  }, [cityFilter, countryFilter, deferredQuery, effectiveSetterSlug, spotSearchIndex, spots]);
+  }, [
+    cityFilter,
+    countryFilter,
+    deferredQuery,
+    effectiveSetterSlug,
+    spotCountryNamesById,
+    spotSearchIndex,
+    spots,
+  ]);
 
   const counts = useMemo(() => {
     let all = 0;
@@ -645,10 +704,11 @@ export const MapView: React.FC<MapViewProps> = ({
     };
   }, [isActive, isAnyDrawerOpen, setIsMapInspectorOpen]);
 
-  // Reset session-pushed flag whenever no spot is active in the URL
+  // Reset session-pushed flag & mobile preview expansion whenever no spot is active in the URL
   useEffect(() => {
     if (!decodedSpotSlug && !spotParam) {
       pushedSpotInSessionRef.current = false;
+      setIsMobileSpotExpanded(false);
     }
   }, [decodedSpotSlug, spotParam]);
 
@@ -671,7 +731,11 @@ export const MapView: React.FC<MapViewProps> = ({
   const handleSelectSpot = useCallback(
     (
       spot: SpotRecord | null,
-      options?: { keepStackBack?: boolean; targetView?: MapDisplayMode },
+      options?: {
+        keepStackBack?: boolean;
+        targetView?: MapDisplayMode;
+        expandMobile?: boolean;
+      },
     ) => {
       if (!options?.keepStackBack) {
         setStackedSpots([]);
@@ -680,10 +744,12 @@ export const MapView: React.FC<MapViewProps> = ({
         setStackedSpots([]);
       }
       if (!spot) {
+        setIsMobileSpotExpanded(false);
         clearSelectedSpotInUrl();
         return;
       }
 
+      setIsMobileSpotExpanded(Boolean(options?.expandMobile));
       setIsSessionQueueOpen(false);
 
       const switchingToMap = options?.targetView === "map" && canUseInteractiveMap;
@@ -1189,6 +1255,7 @@ export const MapView: React.FC<MapViewProps> = ({
 
       <MapCanvas
         ref={mapCanvasRef}
+        isActive={isActive}
         viewMode={viewMode}
         theme={theme}
         basemap={basemap}
@@ -1304,9 +1371,52 @@ export const MapView: React.FC<MapViewProps> = ({
           mapInitError={mapInitError}
           canUseInteractiveMap={canUseInteractiveMap}
           onRetryMap={handleRetryMap}
-          onSelectSpot={(spot) => handleSelectSpot(spot)}
+          onSelectSpot={(spot) => handleSelectSpot(spot, { expandMobile: true })}
           onFocusPinFromList={handleFocusPinFromList}
         />
+      )}
+
+      {/* Non-blocking Session Queue 25-spot Cap Warning Toast */}
+      {lastCapRejectedAt > 0 && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="pointer-events-none fixed md:absolute inset-x-0 z-[60] flex justify-center px-3"
+          style={{ top: topBarHeight + 10 }}
+        >
+          <div className="pointer-events-auto inline-flex items-center gap-2 pl-3.5 pr-1 py-1 min-h-[44px] rounded-2xl border border-amber-500/35 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 text-xs shadow-xl">
+            <ListChecks
+              className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0"
+              aria-hidden="true"
+            />
+            <span className="font-medium">
+              Session queue max reached ({MAX_SESSION_QUEUE_SPOTS} spots)
+            </span>
+            {queuedSpots.length > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  dismissCapWarning();
+                  setStackedSpots([]);
+                  setPreviousStackedSpots([]);
+                  clearSelectedSpotInUrl();
+                  setIsSessionQueueOpen(true);
+                }}
+                className="min-h-[44px] px-2.5 rounded-xl font-semibold text-zinc-950 dark:text-white underline cursor-pointer whitespace-nowrap"
+              >
+                Open session
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={dismissCapWarning}
+              aria-label="Dismiss session queue limit notice"
+              className="min-w-[44px] min-h-[44px] -my-1 rounded-xl flex items-center justify-center text-zinc-500 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
       )}
 
       {/* Empty Filter Hint Banner in Map Mode */}
@@ -1372,11 +1482,11 @@ export const MapView: React.FC<MapViewProps> = ({
                 className={cn(
                   "inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-[40px] px-2.5 rounded-xl text-[11px] font-medium whitespace-nowrap transition-colors cursor-pointer",
                   trackFilter === "speed" && clearedFilter === "uncleared"
-                    ? "bg-blue-500/15 text-blue-700 dark:text-blue-300 ring-1 ring-blue-500/40"
+                    ? "bg-orange-500/15 text-orange-700 dark:text-orange-300 ring-1 ring-orange-500/40"
                     : "text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/10",
                 )}
               >
-                <span className="w-1.5 h-1.5 rounded-full bg-blue-500 shrink-0" aria-hidden="true" />
+                <span className="w-1.5 h-1.5 rounded-full bg-[#f4792f] shrink-0" aria-hidden="true" />
                 <LevelMark
                   level={
                     levelRadar.speedTarget.isMax
@@ -1452,14 +1562,24 @@ export const MapView: React.FC<MapViewProps> = ({
           clearerCountBySpotId={clearerCountBySpotId}
           onSelectFromStack={(spot) => {
             setPreviousStackedSpots(stackedSpots);
-            handleSelectSpot(spot, { keepStackBack: true });
+            handleSelectSpot(spot, { keepStackBack: true, expandMobile: true });
           }}
           onClose={() => handleSelectSpot(null)}
         />
       )}
 
-      {/* Spot Inspector Drawer */}
-      {selectedSpot && (
+      {/* Mobile Compact Spot Preview Card -> expands to full SpotInspectorDrawer */}
+      {selectedSpot && isMobileViewport && !isMobileSpotExpanded ? (
+        <SpotPreviewCard
+          spot={selectedSpot}
+          pinnedAthlete={pinnedAthlete}
+          isCleared={selectedIsCleared}
+          clearerCount={clearerCountBySpotId.get(selectedSpot.id) ?? selectedSpot.clearerCount ?? 0}
+          distanceKm={selectedDistanceKm}
+          onExpand={() => setIsMobileSpotExpanded(true)}
+          onClose={() => handleSelectSpot(null)}
+        />
+      ) : selectedSpot ? (
         <SpotInspectorDrawer
           spot={selectedSpot}
           collidingSpotKeys={collidingSpotKeys}
@@ -1480,7 +1600,7 @@ export const MapView: React.FC<MapViewProps> = ({
           onSelectAthlete={onSelectAthlete}
           onOpenVideo={openVideo}
         />
-      )}
+      ) : null}
 
       {/* Session Queue Planner Drawer */}
       {!selectedSpot && stackedSpots.length === 0 && showSessionQueueDrawer && (
@@ -1493,7 +1613,7 @@ export const MapView: React.FC<MapViewProps> = ({
           canUseInteractiveMap={canUseInteractiveMap}
           onSelectSpot={(spot) => {
             mapCanvasRef.current?.scheduleFlyToSpot(spot.id);
-            handleSelectSpot(spot, { targetView: "map" });
+            handleSelectSpot(spot, { targetView: "map", expandMobile: true });
           }}
           onFitQueue={(targets) => {
             if (viewMode !== "map" && canUseInteractiveMap) {

@@ -1,10 +1,10 @@
 import React, { useEffect, useState } from "react";
-import { Home, MapPin, Plus, Trophy, Users } from "lucide-react";
+import { Home, MapPin, Plus, Search, Trophy } from "lucide-react";
 import { cn } from "../../lib/apw-utils";
 import { preloadRouteChunk } from "../../lib/route-preload";
 import { useAppStore } from "../../store/useAppStore";
 
-export type APWNavKey = "home" | "map" | "submit" | "rankings" | "hof";
+export type APWNavKey = "home" | "map" | "submit" | "rankings" | "search";
 
 interface APWNavDockProps {
   activeKey: APWNavKey;
@@ -19,8 +19,8 @@ const NAV_ITEMS: Array<{
   { id: "home", label: "Home", icon: Home },
   { id: "map", label: "Map", icon: MapPin },
   { id: "submit", label: "Verify progress", icon: Plus },
-  { id: "rankings", label: "Rankings", icon: Users },
-  { id: "hof", label: "Hall of Fame", icon: Trophy },
+  { id: "rankings", label: "Rankings", icon: Trophy },
+  { id: "search", label: "Search", icon: Search },
 ];
 
 export const APWNavDock = React.memo<APWNavDockProps>(({ activeKey, onSelect }) => {
@@ -28,6 +28,7 @@ export const APWNavDock = React.memo<APWNavDockProps>(({ activeKey, onSelect }) 
   const [isKeyboardOpen, setIsKeyboardOpen] = useState(false);
   const [optimisticKey, setOptimisticKey] = useState<APWNavKey | null>(null);
   const isMapInspectorOpen = useAppStore((s) => s.isMapInspectorOpen);
+  const lastRankingsMode = useAppStore((s) => s.lastRankingsMode);
 
   // Sync optimistic tab state & expand dock gracefully whenever switching top-level views
   useEffect(() => {
@@ -102,8 +103,21 @@ export const APWNavDock = React.memo<APWNavDockProps>(({ activeKey, onSelect }) 
 
   const displayKey = optimisticKey ?? activeKey;
   const activeIndex = NAV_ITEMS.findIndex((item) => item.id === displayKey);
-  const showSlidingIndicator = activeIndex >= 0 && displayKey !== "submit";
+  const showSlidingIndicator =
+    activeIndex >= 0 && displayKey !== "submit" && displayKey !== "search";
   const hideDock = isKeyboardOpen || isMapInspectorOpen;
+
+  const warmNavTarget = (id: APWNavKey) => {
+    if (id === "rankings" && lastRankingsMode === "hof") {
+      preloadRouteChunk("hof");
+      return;
+    }
+    if (id === "search") {
+      preloadRouteChunk("passport");
+      return;
+    }
+    preloadRouteChunk(id);
+  };
 
   return (
     <div
@@ -144,17 +158,19 @@ export const APWNavDock = React.memo<APWNavDockProps>(({ activeKey, onSelect }) 
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const isSubmit = item.id === "submit";
+            const isSearch = item.id === "search";
+            const isModalTrigger = isSubmit || isSearch;
             const active = displayKey === item.id;
 
             return (
               <button
                 key={item.id}
                 type="button"
-                onPointerEnter={() => preloadRouteChunk(item.id)}
-                onTouchStart={() => preloadRouteChunk(item.id)}
-                onFocus={() => preloadRouteChunk(item.id)}
+                onPointerEnter={() => warmNavTarget(item.id)}
+                onTouchStart={() => warmNavTarget(item.id)}
+                onFocus={() => warmNavTarget(item.id)}
                 onClick={() => {
-                  if (!isSubmit && item.id !== activeKey) {
+                  if (!isModalTrigger && item.id !== activeKey) {
                     setOptimisticKey(item.id);
                   }
                   onSelect(item.id);
@@ -181,10 +197,10 @@ export const APWNavDock = React.memo<APWNavDockProps>(({ activeKey, onSelect }) 
                 >
                   <Icon
                     size={isSubmit ? 24 : 21}
-                    strokeWidth={isSubmit ? 2.5 : active ? 2.5 : 2}
+                    strokeWidth={isSubmit ? 2.5 : active ? 2.4 : 2}
                     className={cn(
                       "transition-shadow duration-200",
-                      active && !isSubmit
+                      active && !isModalTrigger
                         ? "dark:drop-shadow-[0_0_8px_rgba(255,255,255,0.45)]"
                         : "",
                     )}

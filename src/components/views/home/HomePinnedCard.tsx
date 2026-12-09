@@ -9,6 +9,7 @@ import {
   FOUNDATIONS_REQUIRED_CLIPS,
   cn,
   formatCoachCredentials,
+  formatEntityFlags,
   getAthleteDefaultSection,
   getAthleteTotalClips,
   getCollidingSpotNameKeys,
@@ -145,7 +146,7 @@ export const HomePinnedCard: React.FC<HomePinnedCardProps> = ({
           <div className="flex items-center gap-[0.35em] flex-wrap pr-11 sm:pr-0 text-lg sm:text-xl">
             {athlete.flag && (
               <span className="emoji-font text-xl leading-none shrink-0">
-                {athlete.flag.split(" ")[0]}
+                {formatEntityFlags(athlete.flag)}
               </span>
             )}
             <span className="font-display font-bold text-zinc-950 dark:text-white truncate group-hover:underline">
@@ -215,7 +216,7 @@ export const HomePinnedCard: React.FC<HomePinnedCardProps> = ({
                 className={cn(
                   "w-3.5 h-3.5 shrink-0",
                   nearestUncleared.spot.track === "speed"
-                    ? "text-blue-600 dark:text-blue-400"
+                    ? "text-orange-600 dark:text-orange-400"
                     : "text-purple-600 dark:text-purple-400",
                 )}
                 aria-hidden="true"
@@ -237,7 +238,7 @@ export const HomePinnedCard: React.FC<HomePinnedCardProps> = ({
                 className={cn(
                   "w-3.5 h-3.5",
                   mapSpotTrack === "speed"
-                    ? "text-blue-600 dark:text-blue-400"
+                    ? "text-orange-600 dark:text-orange-400"
                     : "text-purple-600 dark:text-purple-400",
                 )}
                 aria-hidden="true"
@@ -255,7 +256,7 @@ export const HomePinnedCard: React.FC<HomePinnedCardProps> = ({
                 })
               }
               title="Submit a Free Run clip for verification"
-              className="relative z-10 inline-flex items-center gap-1.5 min-h-[44px] px-3.5 rounded-xl border border-orange-500/35 bg-orange-500/[0.08] hover:bg-orange-500/[0.14] active:scale-[0.98] text-xs font-medium text-orange-700 dark:text-orange-300 transition-all cursor-pointer"
+              className="relative z-10 inline-flex items-center gap-1.5 min-h-[44px] px-3.5 rounded-xl border border-blue-500/35 bg-blue-500/[0.08] hover:bg-blue-500/[0.14] active:scale-[0.98] text-xs font-medium text-blue-700 dark:text-blue-300 transition-all cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" aria-hidden="true" />
               <span>Verify Free</span>

@@ -2,7 +2,11 @@ import React, { useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import { useDataStore } from "../../store/useDataStore";
 import { useAppStore } from "../../store/useAppStore";
-import { getEarnedCoachCertCount, pickDeterministic } from "../../lib/apw-utils";
+import {
+  getEarnedCoachCertCount,
+  isSafeHttpUrl,
+  pickDeterministic,
+} from "../../lib/apw-utils";
 import { resolveAthleteLookup } from "../../lib/apw-meta";
 import { APWLiveTicker } from "../common/APWLiveTicker";
 import { CompactPromoFooter } from "../common/CompactPromoFooter";
@@ -14,6 +18,13 @@ import { HomeSpotlights } from "./home/HomeSpotlights";
 import { HomeRecentFeed } from "./home/HomeRecentFeed";
 import { HomeLevelKey } from "./home/HomeLevelKey";
 import type { Athlete, ProfileSection } from "../../types";
+
+const preferPlayableClipPool = (pool: Athlete[]): Athlete[] => {
+  const withClip = pool.filter(
+    (a) => Boolean(a.featuredClip?.videoUrl && isSafeHttpUrl(a.featuredClip.videoUrl)),
+  );
+  return withClip.length > 0 ? withClip : pool;
+};
 
 interface HomeViewProps {
   onSelectAthlete: (athlete: Athlete, section?: ProfileSection) => void;
@@ -44,8 +55,6 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const setOnboardingOpen = useAppStore((s) => s.setIsOnboardingOpen);
   const pinnedAthleteSlug = useAppStore((s) => s.pinnedAthleteSlug);
   const setPinnedAthleteSlug = useAppStore((s) => s.setPinnedAthleteSlug);
-  const pinPromptDismissed = useAppStore((s) => s.pinPromptDismissed);
-  const dismissPinPrompt = useAppStore((s) => s.dismissPinPrompt);
   const theme = useAppStore((s) => s.theme);
 
   const pinnedAthlete = useMemo(
@@ -57,7 +66,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
     const usedSlugs = new Set<string>();
 
     const eligiblePlayers = players.filter((p) => p.totalRuns >= 10);
-    const playerPool = eligiblePlayers.length ? eligiblePlayers : players;
+    const playerPool = preferPlayableClipPool(eligiblePlayers.length ? eligiblePlayers : players);
     const pickedPlayer = pickDeterministic(playerPool, 1);
     if (pickedPlayer) usedSlugs.add(pickedPlayer.slug);
 
@@ -65,7 +74,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
     const baseSetterPool = activeSetters.length ? activeSetters : setters;
     const distinctSetterPool = baseSetterPool.filter((s) => !usedSlugs.has(s.slug));
     const pickedSetter = pickDeterministic(
-      distinctSetterPool.length ? distinctSetterPool : baseSetterPool,
+      preferPlayableClipPool(distinctSetterPool.length ? distinctSetterPool : baseSetterPool),
       4,
     );
     if (pickedSetter) usedSlugs.add(pickedSetter.slug);
@@ -79,7 +88,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
         : coaches;
     const distinctCoachPool = baseCoachPool.filter((c) => !usedSlugs.has(c.slug));
     const pickedCoach = pickDeterministic(
-      distinctCoachPool.length ? distinctCoachPool : baseCoachPool,
+      preferPlayableClipPool(distinctCoachPool.length ? distinctCoachPool : baseCoachPool),
       2,
     );
     if (pickedCoach) usedSlugs.add(pickedCoach.slug);
@@ -87,7 +96,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
     const earnedFoundations = allAthletes.filter((a) => a.foundations?.earned);
     const distinctFoundations = earnedFoundations.filter((a) => !usedSlugs.has(a.slug));
     const pickedFoundations = pickDeterministic(
-      distinctFoundations.length ? distinctFoundations : earnedFoundations,
+      preferPlayableClipPool(
+        distinctFoundations.length ? distinctFoundations : earnedFoundations,
+      ),
       3,
     );
 
@@ -120,12 +131,11 @@ export const HomeView: React.FC<HomeViewProps> = ({
             onFindSpots={(track) => navigate(`/map?track=${track}&cleared=uncleared`)}
             onUnpin={() => setPinnedAthleteSlug(null)}
           />
-        ) : !pinPromptDismissed && allAthletes.length > 0 ? (
+        ) : allAthletes.length > 0 ? (
           <HomePinPromptCard
             allAthletes={allAthletes}
             onPinAthlete={(slug) => setPinnedAthleteSlug(slug)}
             onSelectAthlete={onSelectAthlete}
-            onDismiss={dismissPinPrompt}
           />
         ) : null}
 

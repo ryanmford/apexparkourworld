@@ -44,6 +44,7 @@ export const CONFIG = {
   },
   LINKS: {
     HQ: "https://apexmovement.co",
+    COACH_MENTORSHIP: "https://apexmovement.co/coach",
     SCALING_SKOOL: "https://apexmovement.co/coach",
     DENVER: "https://apexdenver.com",
     SHOP: "https://shop.apexmovement.com/",
@@ -270,6 +271,30 @@ const COUNTRY_FLAG_MAP: Record<string, string> = {
   nepal: "🇳🇵",
   australia: "🇦🇺",
   "new zealand": "🇳🇿",
+  tunisia: "🇹🇳",
+  algeria: "🇩🇿",
+  senegal: "🇸🇳",
+  ghana: "🇬🇭",
+  lebanon: "🇱🇧",
+  iran: "🇮🇷",
+  pakistan: "🇵🇰",
+  "sri lanka": "🇱🇰",
+  bangladesh: "🇧🇩",
+  kazakhstan: "🇰🇿",
+  uzbekistan: "🇺🇿",
+  georgia: "🇬🇪",
+  armenia: "🇦🇲",
+  azerbaijan: "🇦🇿",
+  "trinidad and tobago": "🇹🇹",
+  bahamas: "🇧🇸",
+  barbados: "🇧🇧",
+  macau: "🇲🇴",
+  "bosnia and herzegovina": "🇧🇦",
+  "north macedonia": "🇲🇰",
+  albania: "🇦🇱",
+  montenegro: "🇲🇪",
+  moldova: "🇲🇩",
+  belarus: "🇧🇾",
 };
 
 const FLAG_COUNTRY_CANONICAL: Record<string, string> = {
@@ -360,20 +385,222 @@ const FLAG_COUNTRY_CANONICAL: Record<string, string> = {
   "🇳🇵": "Nepal",
   "🇦🇺": "Australia",
   "🇳🇿": "New Zealand",
+  "🇹🇳": "Tunisia",
+  "🇩🇿": "Algeria",
+  "🇸🇳": "Senegal",
+  "🇬🇭": "Ghana",
+  "🇱🇧": "Lebanon",
+  "🇮🇷": "Iran",
+  "🇵🇰": "Pakistan",
+  "🇱🇰": "Sri Lanka",
+  "🇧🇩": "Bangladesh",
+  "🇰🇿": "Kazakhstan",
+  "🇺🇿": "Uzbekistan",
+  "🇬🇪": "Georgia",
+  "🇦🇲": "Armenia",
+  "🇦🇿": "Azerbaijan",
+  "🇹🇹": "Trinidad and Tobago",
+  "🇧🇸": "Bahamas",
+  "🇧🇧": "Barbados",
+  "🇲🇴": "Macau",
+  "🇧🇦": "Bosnia and Herzegovina",
+  "🇲🇰": "North Macedonia",
+  "🇦🇱": "Albania",
+  "🇲🇪": "Montenegro",
+  "🇲🇩": "Moldova",
+  "🇧🇾": "Belarus",
+};
+
+const COUNTRY_ALIAS_MAP: Record<string, string> = {
+  usa: "USA",
+  us: "USA",
+  "u s": "USA",
+  "u s a": "USA",
+  "united states": "USA",
+  "united states of america": "USA",
+  uk: "United Kingdom",
+  "u k": "United Kingdom",
+  "great britain": "United Kingdom",
+  britain: "United Kingdom",
+  "united kingdom": "United Kingdom",
+  england: "England",
+  scotland: "Scotland",
+  wales: "Wales",
+  "northern ireland": "Northern Ireland",
+  uae: "United Arab Emirates",
+  "u a e": "United Arab Emirates",
+  "united arab emirates": "United Arab Emirates",
+  "republica dominicana": "Dominican Republic",
+  "dominican republic": "Dominican Republic",
+  brasil: "Brazil",
+  brazil: "Brazil",
+  espana: "Spain",
+  spain: "Spain",
+  italia: "Italy",
+  italy: "Italy",
+  deutschland: "Germany",
+  germany: "Germany",
+  holland: "Netherlands",
+  "the netherlands": "Netherlands",
+  netherlands: "Netherlands",
+  czechia: "Czech Republic",
+  "czech republic": "Czech Republic",
+  turkiye: "Turkey",
+  turkey: "Turkey",
+  korea: "South Korea",
+  "south korea": "South Korea",
+  "republic of korea": "South Korea",
+  rok: "South Korea",
+  prc: "China",
+  hk: "Hong Kong",
+  "hong kong": "Hong Kong",
+  pr: "Puerto Rico",
+  "puerto rico": "Puerto Rico",
+  nz: "New Zealand",
+  "new zealand": "New Zealand",
+  rsa: "South Africa",
+  "south africa": "South Africa",
+};
+
+const FLAG_EMOJI_TOKEN_RE =
+  /\u{1F3F4}[\u{E0020}-\u{E007E}]+\u{E007F}|[\u{1F1E6}-\u{1F1FF}]{2}/gu;
+
+/**
+ * Extracts all deduplicated Unicode flag emojis (both ISO regional-indicator pairs and
+ * subdivision tag flags like England/Scotland/Wales) in appearance order.
+ */
+export const extractFlagTokens = (rawFlag?: string | null): string[] => {
+  if (!rawFlag) return [];
+  const matches = rawFlag.match(FLAG_EMOJI_TOKEN_RE);
+  if (!matches || matches.length === 0) return [];
+  const out: string[] = [];
+  for (const token of matches) {
+    if (!out.includes(token)) out.push(token);
+  }
+  return out;
+};
+
+/**
+ * Formats an entity's flag string preserving multi-country dual/triple flags (e.g. "🇹🇳 🇫🇷")
+ * instead of truncating after the first space.
+ */
+export const formatEntityFlags = (rawFlag?: string | null, maxFlags = 3): string => {
+  if (!rawFlag) return "";
+  const tokens = extractFlagTokens(rawFlag);
+  if (tokens.length > 0) {
+    return tokens.slice(0, maxFlags).join(" ");
+  }
+  return rawFlag.trim().split(/\s+/)[0] || "";
+};
+
+export const canonicalizeCountryName = (raw?: string | null): string => {
+  if (!raw) return "";
+  const stripped = raw
+    .replace(FLAG_EMOJI_TOKEN_RE, " ")
+    .replace(/[()[\]]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!stripped || stripped === "?" || stripped === "-" || stripped === "—" || /^n\/a$/i.test(stripped)) {
+    return "";
+  }
+  const norm = normalizeForSearch(stripped)
+    .replace(/\./g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!norm) return "";
+  const compactDots = normalizeForSearch(stripped).replace(/\./g, "").trim();
+  const alias = COUNTRY_ALIAS_MAP[norm] || COUNTRY_ALIAS_MAP[compactDots];
+  if (alias) return alias;
+
+  const flag = COUNTRY_FLAG_MAP[norm] || COUNTRY_FLAG_MAP[compactDots];
+  if (flag && stripped.length <= 3 && FLAG_COUNTRY_CANONICAL[flag]) {
+    return FLAG_COUNTRY_CANONICAL[flag];
+  }
+
+  if (stripped.length > 3 && /[A-Z]/.test(stripped) && !/[a-z]/.test(stripped)) {
+    return stripped
+      .toLowerCase()
+      .replace(/(^|[\s\-'])\p{L}/gu, (m) => m.toUpperCase());
+  }
+  return stripped;
+};
+
+export interface ResolvedCountryEntity {
+  key: string;
+  name: string;
+  flag: string;
+}
+
+/**
+ * Splits multi-country cells (e.g. "Tunisia, France", "Hong Kong / USA") and multi-flag strings
+ * ("🇹🇳 🇫🇷") into deduplicated canonical `{ key, name, flag }` records.
+ */
+export const resolveCountryEntities = (
+  rawCountry?: string | null,
+  rawFlag?: string | null,
+): ResolvedCountryEntity[] => {
+  const results: ResolvedCountryEntity[] = [];
+  const seenKeys = new Set<string>();
+  const flagTokens = [
+    ...extractFlagTokens(rawFlag),
+    ...extractFlagTokens(rawCountry),
+  ].filter((f, idx, arr) => arr.indexOf(f) === idx);
+  const usedFlags = new Set<string>();
+
+  const rawParts = (rawCountry || "")
+    .split(/[,/&|;+]+/)
+    .map((part) => part.trim())
+    .filter(Boolean);
+
+  for (let i = 0; i < rawParts.length; i++) {
+    const inlineFlags = extractFlagTokens(rawParts[i]);
+    const name = canonicalizeCountryName(rawParts[i]);
+    if (!name) continue;
+    const key = normalizeForSearch(name);
+    if (!key || seenKeys.has(key)) continue;
+    seenKeys.add(key);
+
+    const mappedFlag = COUNTRY_FLAG_MAP[key] || inlineFlags[0] || flagTokens[i] || "";
+    if (mappedFlag) usedFlags.add(mappedFlag);
+    results.push({ key, name, flag: mappedFlag });
+  }
+
+  for (const flag of flagTokens) {
+    if (usedFlags.has(flag)) continue;
+    const canonicalFromFlag = FLAG_COUNTRY_CANONICAL[flag];
+    if (!canonicalFromFlag) continue;
+    const key = normalizeForSearch(canonicalFromFlag);
+    if (!key || seenKeys.has(key)) continue;
+    seenKeys.add(key);
+    usedFlags.add(flag);
+    results.push({ key, name: canonicalFromFlag, flag });
+  }
+
+  return results;
 };
 
 export const resolveCountryFlag = (country?: string | null, explicitFlag?: string | null): string => {
-  const cleanExplicit = (explicitFlag || "").trim().split(/\s+/)[0];
+  const entities = resolveCountryEntities(country, explicitFlag);
+  if (entities.length > 0) {
+    const joined = entities
+      .map((e) => e.flag)
+      .filter(Boolean)
+      .filter((f, idx, arr) => arr.indexOf(f) === idx)
+      .join(" ");
+    if (joined) return joined;
+  }
+  const cleanExplicit = formatEntityFlags(explicitFlag);
   if (cleanExplicit) return cleanExplicit;
-  const key = normalizeForSearch(country);
+  const key = normalizeForSearch(canonicalizeCountryName(country) || country);
   if (!key) return "";
   return COUNTRY_FLAG_MAP[key] || "";
 };
 
 export const resolveCountryFromFlag = (flag?: string | null): string => {
-  const token = (flag || "").trim().split(/\s+/)[0];
-  if (!token) return "";
-  return FLAG_COUNTRY_CANONICAL[token] || "";
+  const tokens = extractFlagTokens(flag);
+  const first = tokens[0] || (flag || "").trim().split(/\s+/)[0];
+  if (!first) return "";
+  return FLAG_COUNTRY_CANONICAL[first] || "";
 };
 
 export const isApplePlatform = (): boolean => {
@@ -481,7 +708,7 @@ export function withStoredUtmParams(rawUrl: string): string {
 
 export const buildSisterAppUrl = (
   baseUrl: string,
-  options?: { path?: string; theme?: ThemeMode },
+  options?: { path?: string; theme?: ThemeMode; forwardUtms?: boolean },
 ): string => {
   const hashIdx = baseUrl.indexOf("#");
   const baseWithoutHash = hashIdx >= 0 ? baseUrl.slice(0, hashIdx) : baseUrl;
@@ -498,7 +725,7 @@ export const buildSisterAppUrl = (
   const withTheme = options?.theme
     ? `${url}${url.includes("?") ? "&" : "?"}theme=${options.theme}${finalHash}`
     : `${url}${finalHash}`;
-  return withStoredUtmParams(withTheme);
+  return options?.forwardUtms === false ? withTheme : withStoredUtmParams(withTheme);
 };
 
 /**
@@ -508,6 +735,7 @@ export const buildSisterAppUrl = (
 export const buildSisterSpotUrl = (
   spot: Pick<SpotRecord, "name" | "track">,
   theme?: ThemeMode,
+  options?: { forwardUtms?: boolean },
 ): string => {
   const base = spot.track === "speed" ? CONFIG.LINKS.SPEED_RUN : CONFIG.LINKS.SKILL_RUN;
   const segment = spot.track === "speed" ? "courses" : "challenges";
@@ -515,6 +743,7 @@ export const buildSisterSpotUrl = (
   return buildSisterAppUrl(base, {
     path: courseSlug ? `/${segment}/${encodeURIComponent(courseSlug)}` : undefined,
     theme,
+    forwardUtms: options?.forwardUtms,
   });
 };
 
@@ -648,8 +877,17 @@ export const buildAthleteLocations = (
   fallbackCountries: string[] = [],
   fallbackCities: string[] = [],
 ): AthleteLocationsSummary => {
+  const normalizedFallbackCountries = Array.from(
+    new Set(
+      fallbackCountries.flatMap((raw) => {
+        const entities = resolveCountryEntities(raw);
+        return entities.length > 0 ? entities.map((e) => e.name) : [canonicalizeCountryName(raw)].filter(Boolean);
+      }),
+    ),
+  );
+
   if (!runs || runs.length === 0) {
-    const countries: LocationCountrySummary[] = fallbackCountries.map((country) => ({
+    const countries: LocationCountrySummary[] = normalizedFallbackCountries.map((country) => ({
       country,
       flag: resolveCountryFlag(country),
       runCount: 0,
@@ -691,17 +929,30 @@ export const buildAthleteLocations = (
   let geolocatedRuns = 0;
 
   for (const run of runs) {
-    const country = (run.country || "").trim();
+    const rawCountry = (run.country || "").trim();
     const city = (run.city || "").trim();
-    if (!country && !city) continue;
+    if (!rawCountry && !city) continue;
 
     geolocatedRuns += 1;
-    const flag = resolveCountryFlag(country, run.flag);
+    const countryEntities = rawCountry ? resolveCountryEntities(rawCountry, run.flag) : [];
+    const primaryCountry =
+      countryEntities[0]?.name || canonicalizeCountryName(rawCountry);
+    const primaryFlag =
+      countryEntities[0]?.flag || resolveCountryFlag(primaryCountry, run.flag);
     const validDate = isValidIsoDate(run.date) ? run.date : undefined;
     const trackKey: Track =
       run.track === "speed" || run.track === "skill" ? run.track : "free";
 
-    if (country) {
+    const countriesToCredit =
+      countryEntities.length > 0
+        ? countryEntities
+        : primaryCountry
+          ? [{ key: normalizeForSearch(primaryCountry), name: primaryCountry, flag: primaryFlag }]
+          : [];
+
+    for (const cItem of countriesToCredit) {
+      const country = cItem.name;
+      const flag = cItem.flag || primaryFlag;
       let cEntry = countryMap.get(country);
       if (!cEntry) {
         cEntry = {
@@ -748,13 +999,13 @@ export const buildAthleteLocations = (
     }
 
     if (city) {
-      const globalKey = `${country}::${city}`;
+      const globalKey = `${primaryCountry}::${city}`;
       let gCity = globalCityMap.get(globalKey);
       if (!gCity) {
         gCity = {
           city,
-          country,
-          flag,
+          country: primaryCountry,
+          flag: primaryFlag,
           runCount: 0,
           firstDate: validDate,
           lastDate: validDate,
@@ -763,7 +1014,7 @@ export const buildAthleteLocations = (
         };
         globalCityMap.set(globalKey, gCity);
       }
-      if (!gCity.flag && flag) gCity.flag = flag;
+      if (!gCity.flag && primaryFlag) gCity.flag = primaryFlag;
       gCity.runCount += 1;
       gCity.tracks[trackKey] += 1;
       if (run.videoUrl) gCity.proofCount += 1;
@@ -1396,9 +1647,9 @@ export const getEventMilestoneLevel = (ev: Pick<TickerEvent, "type" | "milestone
 export const getTrackTextColor = (
   track?: Track | "foundations" | "SPE" | "SKI" | "FRE" | "FND",
 ): string => {
-  if (track === "speed" || track === "SPE") return "text-blue-600 dark:text-blue-400";
+  if (track === "speed" || track === "SPE") return "text-orange-600 dark:text-orange-400";
   if (track === "skill" || track === "SKI") return "text-purple-600 dark:text-purple-400";
-  if (track === "free" || track === "FRE") return "text-orange-600 dark:text-orange-400";
+  if (track === "free" || track === "FRE") return "text-blue-600 dark:text-blue-400";
   if (track === "foundations" || track === "FND") return "text-emerald-600 dark:text-emerald-400";
   return "text-zinc-500 dark:text-zinc-400";
 };
@@ -2023,8 +2274,29 @@ export function normalizeLegacyAthlete(rawAthlete: Athlete): Athlete {
         return mapped !== aud.track ? { ...aud, track: mapped } : aud;
       })
     : [];
+  const canonicalCountries = Array.isArray(rawAthlete.countries)
+    ? Array.from(
+        new Set(
+          rawAthlete.countries.flatMap((c) => {
+            const ents = resolveCountryEntities(c);
+            return ents.length > 0
+              ? ents.map((e) => e.name)
+              : [canonicalizeCountryName(c)].filter(Boolean);
+          }),
+        ),
+      )
+    : [];
+  const normalizedHomeCountry = rawAthlete.homeCountry
+    ? resolveCountryEntities(rawAthlete.homeCountry, rawAthlete.flag)[0]?.name ||
+      canonicalizeCountryName(rawAthlete.homeCountry) ||
+      rawAthlete.homeCountry
+    : undefined;
+  const formattedFlag = rawAthlete.flag ? formatEntityFlags(rawAthlete.flag) : rawAthlete.flag;
   return {
     ...rawAthlete,
+    ...(formattedFlag ? { flag: formattedFlag } : {}),
+    ...(normalizedHomeCountry ? { homeCountry: normalizedHomeCountry } : {}),
+    countries: canonicalCountries,
     freeRuns,
     freeLevel,
     runs,
@@ -2619,11 +2891,38 @@ export type AuditSubmissionCategory =
   | "foundations"
   | "coaching";
 
+export type SubmitModalMode = "verify" | "set-spot";
+
 export interface AuditPostTemplateInput {
+  mode?: SubmitModalMode;
   category: AuditSubmissionCategory;
   athleteName?: string;
   targetName?: string;
   location?: string;
+}
+
+/**
+ * Matches 1-character athlete search queries strictly against word prefixes of the
+ * athlete's name, slug tokens, or @instagram handle (preventing single letters inside
+ * country/city names from matching unrelated profiles).
+ */
+export function matchesSingleCharAthletePrefix(
+  athlete: Pick<Athlete, "name" | "slug" | "instagram">,
+  singleCharToken: string,
+): boolean {
+  const token = normalizeForSearch(singleCharToken);
+  if (!token) return false;
+  const nameTokens = normalizeForSearch(athlete.name).split(/\s+/).filter(Boolean);
+  if (nameTokens.some((word) => word.startsWith(token))) return true;
+  if (athlete.slug) {
+    const slugTokens = normalizeForSearch(athlete.slug).split(/[\s-]+/).filter(Boolean);
+    if (slugTokens.some((word) => word.startsWith(token))) return true;
+  }
+  if (athlete.instagram) {
+    const ig = normalizeForSearch(athlete.instagram.replace(/^@+/, ""));
+    if (ig.startsWith(token)) return true;
+  }
+  return false;
 }
 
 /**
@@ -2671,6 +2970,43 @@ export function buildAuditPostTemplate(input: AuditPostTemplateInput): string {
     courseField,
     `Location: ${loc}`,
     "Video Proof: [Paste public YouTube, Instagram, or Google Drive URL]",
+  ].join("\n");
+}
+
+export interface SpotSetAuditTemplateInput {
+  track: "speed" | "skill";
+  spotName?: string;
+  location?: string;
+  coordinates?: string;
+  rulesVideoUrl?: string;
+  leadSetter?: string;
+  assistSetters?: string;
+}
+
+/**
+ * Generates a ready-to-paste Apex Parkour Skool course/challenge setter validation template.
+ */
+export function buildSpotSetAuditTemplate(input: SpotSetAuditTemplateInput): string {
+  const isSpeed = input.track === "speed";
+  const formatLabel = isSpeed ? "Speed Course" : "Skill Challenge";
+  const spotLabel = isSpeed ? "Course Name" : "Challenge Name";
+  const spotName = input.spotName?.trim() || (isSpeed ? "[Course Name]" : "[Challenge Name]");
+  const loc = input.location?.trim() || "[City, Country]";
+  const coords = input.coordinates?.trim() || "[Latitude, Longitude — e.g. 39.7392, -104.9903]";
+  const lead = input.leadSetter?.trim() || "[Lead Setter Name]";
+  const assists = input.assistSetters?.trim();
+  const rulesUrl =
+    input.rulesVideoUrl?.trim() ||
+    "[Paste public YouTube, Instagram, or Google Drive rules/walkthrough video URL]";
+
+  return [
+    `APW Spot Set — ${formatLabel}`,
+    `${spotLabel}: ${spotName}`,
+    `Location: ${loc}`,
+    `GPS Coordinates: ${coords}`,
+    `Lead Setter: ${lead}`,
+    ...(assists ? [`Assist Setters: ${assists}`] : []),
+    `Rules / Walkthrough Video: ${rulesUrl}`,
   ].join("\n");
 }
 

@@ -26,14 +26,13 @@ import {
   resolveSpotLookup,
   safeDecodeRouteSegment,
 } from "./src/lib/apw-meta.ts";
-import {
-  buildAthleteOgSvg,
-  buildGlobalOgSvg,
-  buildSpotOgSvg,
-  fetchMapboxSpotBackdropDataUri,
-  fetchTwemojiFlagDataUri,
-  renderSvgToPng,
-} from "./src/lib/apw-og.ts";
+let ogModulePromise: Promise<typeof import("./src/lib/apw-og.ts")> | null = null;
+function loadOgModule() {
+  if (!ogModulePromise) {
+    ogModulePromise = import("./src/lib/apw-og.ts");
+  }
+  return ogModulePromise;
+}
 import { buildCspPolicy, extractInlineScriptHashes } from "./src/lib/apw-static-csp.ts";
 import type { Athlete, ComputedAPWState, SpotRecord } from "./src/types.ts";
 
@@ -543,9 +542,10 @@ async function buildFreshSnapshot(forceMemberRefresh = false): Promise<SnapshotC
 
   // Pre-warm the default Home OG PNG on the next tick so social crawlers hit warm cache
   setImmediate(() => {
-    void getCachedOgPngAsync("view:home", entry.directory.etag, async () =>
-      renderSvgToPng(buildGlobalOgSvg(entry.data, "home", CANONICAL_SITE_HOST)),
-    ).catch(() => {
+    void getCachedOgPngAsync("view:home", entry.directory.etag, async () => {
+      const { buildGlobalOgSvg, renderSvgToPng } = await loadOgModule();
+      return renderSvgToPng(buildGlobalOgSvg(entry.data, "home", CANONICAL_SITE_HOST));
+    }).catch(() => {
       // non-fatal warm-up error
     });
   });
@@ -939,8 +939,20 @@ function renderHtmlWithMeta(template: string, meta: DynamicMeta, origin: string)
   return html;
 }
 
+const SOCIAL_OR_SEARCH_CRAWLER_RE =
+  /Twitterbot|facebookexternalhit|Facebot|Slackbot|Discordbot|WhatsApp|LinkedInBot|TelegramBot|Applebot|Googlebot|bingbot|DuckDuckBot|Baiduspider|YandexBot|Pinterest|Embedly|Quora Link Preview|redditbot|vkShare|Iframely/i;
+
+function isSocialOrSearchCrawler(userAgent?: string | string[]): boolean {
+  const ua = Array.isArray(userAgent) ? userAgent.join(" ") : String(userAgent || "");
+  return SOCIAL_OR_SEARCH_CRAWLER_RE.test(ua);
+}
+
 async function getSnapshotWithShortWait(timeoutMs = 2000): Promise<SnapshotCacheEntry | null> {
   if (snapshotCache) return snapshotCache;
+  if (timeoutMs <= 0) {
+    void getSnapshot().catch(() => null);
+    return null;
+  }
   try {
     return await Promise.race([
       getSnapshot(),
@@ -1097,7 +1109,17 @@ async function startServer() {
           ? rawView
           : "home";
 
-      const cache = await getSnapshotWithShortWait(4000);
+      const [
+        cache,
+        {
+          buildAthleteOgSvg,
+          buildGlobalOgSvg,
+          buildSpotOgSvg,
+          fetchMapboxSpotBackdropDataUri,
+          fetchTwemojiFlagDataUri,
+          renderSvgToPng,
+        },
+      ] = await Promise.all([getSnapshotWithShortWait(4000), loadOgModule()]);
       const siteHost = CANONICAL_SITE_HOST;
 
       if (!cache) {
@@ -1193,6 +1215,17 @@ async function startServer() {
     return res.redirect(301, `/${search}`);
   });
 
+  // Cross-app parity redirect: /stats (Apex Speed Run route) -> /players
+  app.get(["/stats", "/stats/"], (req, res) => {
+    let search = "";
+    try {
+      search = new URL(req.originalUrl, "http://localhost").search;
+    } catch {
+      // Keep empty search string if URL parsing fails
+    }
+    return res.redirect(301, `/players${search}`);
+  });
+
   app.get("/robots.txt", (req, res) => {
     const origin = getRequestOrigin(req);
     res.setHeader("Content-Type", "text/plain; charset=utf-8");
@@ -1239,29 +1272,37 @@ async function startServer() {
 
   if (!isProd) {
     const disableHmr = process.env.DISABLE_HMR === "true";
-    const { createServer: createViteServer } = await import("vite");
-    const vite = await createViteServer({
-      server: {
-        middlewareMode: true,
-        hmr: disableHmr ? false : { server: httpServer },
-        ...(disableHmr ? { ws: false as const } : {}),
-      },
-      appType: "custom",
+    const vitePromise = import("vite").then(({ createServer: createViteServer }) =>
+      createViteServer({
+        server: {
+          middlewareMode: true,
+          hmr: disableHmr ? false : { server: httpServer },
+          ...(disableHmr ? { ws: false as const } : {}),
+        },
+        appType: "custom",
+      }),
+    );
+
+    app.use((req, res, next) => {
+      vitePromise.then((vite) => vite.middlewares(req, res, next)).catch(next);
     });
-    app.use(vite.middlewares);
 
     app.get("*", async (req, res, next) => {
+      let viteInstance: Awaited<typeof vitePromise> | null = null;
       try {
+        viteInstance = await vitePromise;
         const url = req.originalUrl;
         let template = await fs.readFile(path.resolve(process.cwd(), "index.html"), "utf-8");
-        template = await vite.transformIndexHtml(url, template);
+        template = await viteInstance.transformIndexHtml(url, template);
         const isDeepProfile = /^\/(players|setters|coaches)\/[^/]+\/?$/i.test(req.path);
         const spotQuery = typeof req.query.spot === "string" ? req.query.spot : undefined;
         const setterQuery = typeof req.query.setter === "string" ? req.query.setter : undefined;
         const isDeepMap =
           /^\/map\/[^/]+\/?$/i.test(req.path) ||
           (req.path.startsWith("/map") && Boolean(spotQuery || setterQuery));
-        const cache = isDeepProfile || isDeepMap ? await getSnapshotWithShortWait(2000) : snapshotCache;
+        const coldWaitMs = isSocialOrSearchCrawler(req.headers["user-agent"]) ? 1800 : 0;
+        const cache =
+          isDeepProfile || isDeepMap ? await getSnapshotWithShortWait(coldWaitMs) : snapshotCache;
         const meta = getDynamicMeta(req.path, cache, { spot: spotQuery, setter: setterQuery });
         const html = renderHtmlWithMeta(template, meta, getRequestOrigin(req));
         res
@@ -1269,7 +1310,7 @@ async function startServer() {
           .set({ "Content-Type": "text/html; charset=utf-8" })
           .end(html);
       } catch (e) {
-        vite.ssrFixStacktrace(e as Error);
+        viteInstance?.ssrFixStacktrace(e as Error);
         next(e);
       }
     });
@@ -1307,7 +1348,9 @@ async function startServer() {
         const isDeepMap =
           /^\/map\/[^/]+\/?$/i.test(req.path) ||
           (req.path.startsWith("/map") && Boolean(spotQuery || setterQuery));
-        const cache = isDeepProfile || isDeepMap ? await getSnapshotWithShortWait(2000) : snapshotCache;
+        const coldWaitMs = isSocialOrSearchCrawler(req.headers["user-agent"]) ? 1800 : 0;
+        const cache =
+          isDeepProfile || isDeepMap ? await getSnapshotWithShortWait(coldWaitMs) : snapshotCache;
         const activeEtag = cache?.directory.etag || "cold";
         if (activeEtag !== htmlCacheEtag) {
           htmlCache.clear();

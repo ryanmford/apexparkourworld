@@ -4,6 +4,7 @@ import { useDataStore } from "../../store/useDataStore";
 import { cancelPrefetchAthleteDetail, prefetchAthleteDetail } from "../../hooks/useAPWData";
 import {
   cn,
+  formatEntityFlags,
   getEventMilestoneLevel,
   getLevelConfig,
   getTrackLevelBadge,
@@ -41,6 +42,7 @@ export const APWLiveTicker: React.FC<APWLiveTickerProps> = ({
   const isLoading = useDataStore((s) => s.isLoading);
   const firstGroupRef = useRef<HTMLDivElement>(null);
   const [measuredWidth, setMeasuredWidth] = useState(0);
+  const [isTouchPaused, setIsTouchPaused] = useState(false);
 
   const { items, uniqueCount } = useMemo<{ items: TickerEvent[]; uniqueCount: number }>(() => {
     if (!recentEvents.length) return { items: [], uniqueCount: 0 };
@@ -133,7 +135,7 @@ export const APWLiveTicker: React.FC<APWLiveTickerProps> = ({
             <span className="font-medium leading-none text-zinc-900 dark:text-zinc-100 inline-flex items-center gap-[0.35em]">
               {ev.athleteFlag && (
                 <span className="emoji-font text-xs leading-none">
-                  {ev.athleteFlag.split(" ")[0]}
+                  {formatEntityFlags(ev.athleteFlag)}
                 </span>
               )}
               <span>{ev.athleteName}</span>
@@ -165,7 +167,7 @@ export const APWLiveTicker: React.FC<APWLiveTickerProps> = ({
                   "font-semibold leading-none inline-flex items-center gap-1.5",
                   ev.track === "skill"
                     ? "text-purple-600 dark:text-purple-400"
-                    : "text-blue-600 dark:text-blue-400",
+                    : "text-orange-600 dark:text-orange-400",
                 )}
               >
                 <MapPin className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
@@ -192,12 +194,18 @@ export const APWLiveTicker: React.FC<APWLiveTickerProps> = ({
     <div
       role="region"
       aria-label="Recent public progression activity"
+      onTouchStart={() => setIsTouchPaused(true)}
+      onTouchEnd={() => setIsTouchPaused(false)}
+      onTouchCancel={() => setIsTouchPaused(false)}
       className="apw-marquee-root w-full h-11 flex items-center border-b border-zinc-200/70 dark:border-white/[0.06] bg-zinc-50/90 dark:bg-zinc-950/90 overflow-hidden"
     >
       <div className="w-full h-11 overflow-hidden ticker-edge-mask flex items-center">
         <div
           className="apw-marquee-track items-center h-11"
-          style={{ ["--apw-marquee-duration" as string]: `${durationSeconds}s` }}
+          style={{
+            ["--apw-marquee-duration" as string]: `${durationSeconds}s`,
+            animationPlayState: isTouchPaused ? "paused" : undefined,
+          }}
         >
           {renderGroup("a", false)}
           {renderGroup("b", true)}

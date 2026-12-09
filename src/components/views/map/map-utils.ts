@@ -392,6 +392,101 @@ export const buildSessionRouteGeoJson = (
   };
 };
 
+/**
+ * Orders session stops greedily by nearest walking proximity.
+ * When `anchor` (live GPS) is provided, starts from `anchor` and orders all stops (>= 2).
+ * When `anchor` is omitted/null, keeps `spots[0]` as the starting anchor and orders remaining stops (>= 3).
+ */
+export const optimizeNearestNeighborCircuit = <T extends Pick<SpotRecord, "id" | "lat" | "lng">>(
+  spots: ReadonlyArray<T>,
+  anchor?: GeoCoords | null,
+): T[] => {
+  const hasValidAnchor = Boolean(
+    anchor && Number.isFinite(anchor.lat) && Number.isFinite(anchor.lng),
+  );
+  if (hasValidAnchor && anchor) {
+    if (spots.length < 2) return [...spots];
+    const remaining = [...spots];
+    const ordered: T[] = [];
+    let cursor: GeoCoords = { lat: anchor.lat, lng: anchor.lng };
+
+    while (remaining.length > 0) {
+      let bestIdx = 0;
+      let bestDist = haversineKm(cursor, {
+        lat: remaining[0].lat,
+        lng: remaining[0].lng,
+      });
+      for (let i = 1; i < remaining.length; i += 1) {
+        const d = haversineKm(cursor, {
+          lat: remaining[i].lat,
+          lng: remaining[i].lng,
+        });
+        if (d < bestDist) {
+          bestDist = d;
+          bestIdx = i;
+        }
+      }
+      const [picked] = remaining.splice(bestIdx, 1);
+      ordered.push(picked);
+      cursor = { lat: picked.lat, lng: picked.lng };
+    }
+    return ordered;
+  }
+
+  if (spots.length < 3) return [...spots];
+  const [first, ...rest] = spots;
+  const remaining = [...rest];
+  const ordered: T[] = [first];
+  let cursor: GeoCoords = { lat: first.lat, lng: first.lng };
+
+  while (remaining.length > 0) {
+    let bestIdx = 0;
+    let bestDist = haversineKm(cursor, {
+      lat: remaining[0].lat,
+      lng: remaining[0].lng,
+    });
+    for (let i = 1; i < remaining.length; i += 1) {
+      const d = haversineKm(cursor, {
+        lat: remaining[i].lat,
+        lng: remaining[i].lng,
+      });
+      if (d < bestDist) {
+        bestDist = d;
+        bestIdx = i;
+      }
+    }
+    const [picked] = remaining.splice(bestIdx, 1);
+    ordered.push(picked);
+    cursor = { lat: picked.lat, lng: picked.lng };
+  }
+
+  return ordered;
+};
+
+/**
+ * Computes total straight-line circuit distance (km) across ordered session stops,
+ * optionally including the initial leg from `anchor` (user GPS) to stop #1.
+ */
+export const computeSessionCircuitDistanceKm = (
+  spots: ReadonlyArray<Pick<SpotRecord, "lat" | "lng">>,
+  anchor?: GeoCoords | null,
+): number => {
+  const valid = spots.filter((s) => Number.isFinite(s.lat) && Number.isFinite(s.lng));
+  if (valid.length === 0) return 0;
+
+  let totalKm = 0;
+  if (anchor && Number.isFinite(anchor.lat) && Number.isFinite(anchor.lng)) {
+    totalKm += haversineKm(anchor, { lat: valid[0].lat, lng: valid[0].lng });
+  }
+  for (let i = 1; i < valid.length; i += 1) {
+    totalKm += haversineKm(
+      { lat: valid[i - 1].lat, lng: valid[i - 1].lng },
+      { lat: valid[i].lat, lng: valid[i].lng },
+    );
+  }
+  return totalKm;
+};
+
 export const buildSessionShareUrl = (
   queuedSpots: ReadonlyArray<SpotRecord>,
   basePathOverride?: string,

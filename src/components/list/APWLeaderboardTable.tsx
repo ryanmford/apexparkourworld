@@ -7,7 +7,7 @@ import React, {
   useState,
   useTransition,
 } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { useWindowVirtualizer } from "@tanstack/react-virtual";
 import { ArrowUp, Crosshair, RotateCcw } from "lucide-react";
 import {
@@ -27,6 +27,7 @@ import {
   SortButton,
   computeScopedSetterStatsMap,
   getSortMetric,
+  hasPositiveSortMetric,
   type CoachSortColumn,
   type LeaderboardMode,
   type PlayerSortColumn,
@@ -62,6 +63,7 @@ export const APWLeaderboardTable: React.FC<APWLeaderboardTableProps> = ({
   onSelectAthlete,
   onCompareAthlete,
 }) => {
+  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const pinnedAthleteSlug = useAppStore((s) => s.pinnedAthleteSlug);
   const setIsFoundationsModalOpen = useAppStore((s) => s.setIsFoundationsModalOpen);
@@ -233,6 +235,19 @@ export const APWLeaderboardTable: React.FC<APWLeaderboardTableProps> = ({
     const counts = new Map<string, number>();
     const source = mode === "players" ? players : mode === "setters" ? setters : coaches;
     for (const a of source) {
+      if (
+        !hasPositiveSortMetric(
+          a,
+          mode,
+          playerSort,
+          coachSort,
+          mode === "setters" ? (compatibleRawSetterSort ?? "total") : setterSort,
+          setterTrackFilter,
+          setterRoleFilter,
+        )
+      ) {
+        continue;
+      }
       const countryList =
         mode === "setters" && a.setterStats?.countries && a.setterStats.countries.length > 0
           ? a.setterStats.countries
@@ -241,10 +256,25 @@ export const APWLeaderboardTable: React.FC<APWLeaderboardTableProps> = ({
         counts.set(c, (counts.get(c) || 0) + 1);
       }
     }
+    if (countryFilter && !counts.has(countryFilter)) {
+      counts.set(countryFilter, 0);
+    }
     return Array.from(counts.entries())
       .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
       .map(([country]) => country);
-  }, [mode, players, setters, coaches]);
+  }, [
+    mode,
+    players,
+    setters,
+    coaches,
+    playerSort,
+    coachSort,
+    compatibleRawSetterSort,
+    setterSort,
+    setterTrackFilter,
+    setterRoleFilter,
+    countryFilter,
+  ]);
 
   const hasCompleteCourseIndex = Array.isArray(unmappedCourses);
 
@@ -310,6 +340,7 @@ export const APWLeaderboardTable: React.FC<APWLeaderboardTableProps> = ({
     if (mode === "players") {
       return players
         .filter((a) => {
+          if (!hasPositiveSortMetric(a, "players", playerSort, coachSort)) return false;
           if (
             terms.length > 0 &&
             !terms.every(
@@ -378,14 +409,19 @@ export const APWLeaderboardTable: React.FC<APWLeaderboardTableProps> = ({
           }
           const s = getEffectiveSetterStats(a);
           if (!s || s.totalSets <= 0) return false;
-          if (setterTrackFilter === "speed" && setterRoleFilter === "lead") {
-            if (s.speedLeadSets <= 0) return false;
-          } else if (setterTrackFilter === "skill" && setterRoleFilter === "lead") {
-            if (s.skillLeadSets <= 0) return false;
-          } else {
-            if (setterTrackFilter === "speed" && s.speedSets <= 0) return false;
-            if (setterTrackFilter === "skill" && s.skillSets <= 0) return false;
-            if (setterRoleFilter === "lead" && s.leadSets <= 0) return false;
+          if (
+            !hasPositiveSortMetric(
+              a,
+              "setters",
+              playerSort,
+              coachSort,
+              setterSort,
+              setterTrackFilter,
+              setterRoleFilter,
+              s,
+            )
+          ) {
+            return false;
           }
           return true;
         })
@@ -456,6 +492,7 @@ export const APWLeaderboardTable: React.FC<APWLeaderboardTableProps> = ({
     return coaches
       .filter((a) => {
         if (!a.coaching) return false;
+        if (!hasPositiveSortMetric(a, "coaches", playerSort, coachSort)) return false;
         const coachHay = a.coachSearchKey || a.searchKey;
         if (terms.length > 0 && !terms.every((t) => coachHay.includes(t))) return false;
         if (countryFilter && !a.countries.includes(countryFilter)) return false;
@@ -534,8 +571,28 @@ export const APWLeaderboardTable: React.FC<APWLeaderboardTableProps> = ({
   const isPinnedInBaseList = useMemo(() => {
     if (!pinnedAthleteSlug) return false;
     const base = mode === "players" ? players : mode === "setters" ? setters : coaches;
-    return base.some((a) => a.slug === pinnedAthleteSlug);
-  }, [coaches, mode, pinnedAthleteSlug, players, setters]);
+    const pinned = base.find((a) => a.slug === pinnedAthleteSlug);
+    if (!pinned) return false;
+    return hasPositiveSortMetric(
+      pinned,
+      mode,
+      playerSort,
+      coachSort,
+      mode === "setters" ? (compatibleRawSetterSort ?? "total") : setterSort,
+      "all",
+      "all",
+    );
+  }, [
+    coaches,
+    coachSort,
+    compatibleRawSetterSort,
+    mode,
+    pinnedAthleteSlug,
+    playerSort,
+    players,
+    setterSort,
+    setters,
+  ]);
 
   const pinnedIndex = useMemo(() => {
     if (!pinnedAthleteSlug) return -1;
@@ -620,6 +677,10 @@ export const APWLeaderboardTable: React.FC<APWLeaderboardTableProps> = ({
     (mode === "coaches" && certFilter ? 1 : 0) +
     (countryFilter ? 1 : 0);
   const hasAnyFilter = Boolean(searchInput.trim()) || activeFilterCount > 0;
+  const hasNonDefaultSort =
+    (mode === "players" && playerSort !== "total") ||
+    (mode === "setters" && isExplicitSetterSort) ||
+    (mode === "coaches" && coachSort !== "certs");
 
   const activeFilterChips = useMemo<ActiveFilterChip[]>(() => {
     const chips: ActiveFilterChip[] = [];
@@ -724,9 +785,10 @@ export const APWLeaderboardTable: React.FC<APWLeaderboardTableProps> = ({
           >
             {(
               [
-                { id: "players" as const, label: "Players" },
-                { id: "setters" as const, label: "Setters" },
-                { id: "coaches" as const, label: "Coaches" },
+                { id: "players" as const, label: "PLAY" },
+                { id: "setters" as const, label: "SET" },
+                { id: "coaches" as const, label: "COACH" },
+                { id: "hof" as const, label: "HOF" },
               ] as const
             ).map((tab) => {
               const active = mode === tab.id;
@@ -735,7 +797,10 @@ export const APWLeaderboardTable: React.FC<APWLeaderboardTableProps> = ({
                   key={tab.id}
                   type="button"
                   aria-pressed={active}
-                  onClick={() => onModeChange(tab.id)}
+                  onClick={() => {
+                    if (tab.id === "hof") navigate("/hof");
+                    else onModeChange(tab.id);
+                  }}
                   className={cn(
                     "h-7 px-2 rounded-md text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap",
                     active
@@ -855,13 +920,8 @@ export const APWLeaderboardTable: React.FC<APWLeaderboardTableProps> = ({
 
       {/* Sticky Mobile Sort & Quick-Jump Control Bar (constant height, zero mobile backdrop-blur) */}
       <div className="sm:hidden sticky top-[calc(3.5rem+var(--safe-top))] z-30 h-[52px] px-3 flex items-center justify-between gap-2 bg-zinc-50/95 dark:bg-zinc-900/95 border-b border-zinc-200 dark:border-white/[0.08]">
-        {!isToolbarScrolledOut && (
-          <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-zinc-500 dark:text-zinc-400 shrink-0">
-            Sort
-          </span>
-        )}
         <div
-          className="inline-flex items-center p-0.5 rounded-xl bg-zinc-200/70 dark:bg-zinc-950/90 border border-zinc-200 dark:border-white/10 overflow-x-auto no-scrollbar min-w-0"
+          className="flex flex-1 items-center p-0.5 rounded-xl bg-zinc-200/70 dark:bg-zinc-950/90 border border-zinc-200 dark:border-white/10 overflow-x-auto no-scrollbar min-w-0"
           role="group"
           aria-label="Sort leaderboard"
         >
@@ -880,7 +940,7 @@ export const APWLeaderboardTable: React.FC<APWLeaderboardTableProps> = ({
                   aria-pressed={playerSort === opt.id}
                   onClick={() => startTransition(() => setPlayerSort(opt.id))}
                   className={cn(
-                    "min-h-[44px] px-2.5 rounded-lg text-xs font-medium transition-colors cursor-pointer shrink-0",
+                    "grow min-h-[44px] px-2 rounded-lg text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 inline-flex items-center justify-center",
                     playerSort === opt.id
                       ? "bg-white dark:bg-zinc-800 text-zinc-950 dark:text-white font-semibold shadow-sm"
                       : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white",
@@ -906,7 +966,7 @@ export const APWLeaderboardTable: React.FC<APWLeaderboardTableProps> = ({
                     aria-pressed={setterSort === opt.id}
                     onClick={() => startTransition(() => setSetterSort(opt.id))}
                     className={cn(
-                      "min-h-[44px] px-2.5 rounded-lg text-xs font-medium transition-colors cursor-pointer shrink-0",
+                      "grow min-h-[44px] px-2 rounded-lg text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 inline-flex items-center justify-center",
                       setterSort === opt.id
                         ? "bg-white dark:bg-zinc-800 text-zinc-950 dark:text-white font-semibold shadow-sm"
                         : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white",
@@ -930,7 +990,7 @@ export const APWLeaderboardTable: React.FC<APWLeaderboardTableProps> = ({
                     aria-pressed={coachSort === opt.id}
                     onClick={() => startTransition(() => setCoachSort(opt.id))}
                     className={cn(
-                      "min-h-[44px] px-2.5 rounded-lg text-xs font-medium transition-colors cursor-pointer shrink-0",
+                      "grow min-h-[44px] px-2 rounded-lg text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 inline-flex items-center justify-center",
                       coachSort === opt.id
                         ? "bg-white dark:bg-zinc-800 text-zinc-950 dark:text-white font-semibold shadow-sm"
                         : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white",
@@ -1116,8 +1176,16 @@ export const APWLeaderboardTable: React.FC<APWLeaderboardTableProps> = ({
                   ? "Try clearing filters or searching another setter, spot, city, or country."
                   : "Try clearing filters or searching another name, certification, city, or country."
             }
-            actionLabel="Clear filters"
-            onAction={resetAllFilters}
+            actionLabel={
+              hasAnyFilter ? "Clear filters" : hasNonDefaultSort ? "Show all" : undefined
+            }
+            onAction={
+              hasAnyFilter
+                ? resetAllFilters
+                : hasNonDefaultSort
+                  ? () => startTransition(() => updateParam("sort", null))
+                  : undefined
+            }
           />
         ) : (
           <div

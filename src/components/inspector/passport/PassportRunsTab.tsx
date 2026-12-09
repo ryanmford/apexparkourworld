@@ -2,6 +2,7 @@ import React, { useMemo } from "react";
 import { MapPin, Video, X } from "lucide-react";
 import {
   cn,
+  formatEntityFlags,
   getTrackTextColor,
   isSafeHttpUrl,
   normalizeForSearch,
@@ -261,7 +262,7 @@ export const PassportRunsTab: React.FC<PassportRunsTabProps> = ({
                     <div className="flex items-center gap-1.5 min-w-0">
                       {clip.flag && (
                         <span className="emoji-font text-sm shrink-0">
-                          {clip.flag.split(" ")[0]}
+                          {formatEntityFlags(clip.flag)}
                         </span>
                       )}
                       <span className="font-medium text-zinc-900 dark:text-zinc-100 truncate">

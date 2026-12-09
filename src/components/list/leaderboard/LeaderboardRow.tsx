@@ -3,6 +3,7 @@ import { ArrowLeftRight, Check } from "lucide-react";
 import {
   cn,
   formatCoachCredentials,
+  formatEntityFlags,
   getCoachCertSummary,
 } from "../../../lib/apw-utils";
 import {
@@ -194,7 +195,7 @@ export const LeaderboardRow: React.FC<LeaderboardRowProps> = React.memo(
                 </span>
                 {athlete.flag && (
                   <span className="emoji-font text-base leading-none shrink-0">
-                    {athlete.flag.split(" ")[0]}
+                    {formatEntityFlags(athlete.flag)}
                   </span>
                 )}
                 <span className="font-medium text-sm text-zinc-900 dark:text-zinc-100 truncate">
@@ -252,7 +253,7 @@ export const LeaderboardRow: React.FC<LeaderboardRowProps> = React.memo(
                   </>
                 ) : mode === "setters" && setter ? (
                   <div className="flex items-center flex-wrap gap-x-2 gap-y-0.5 text-[11px] font-mono tabular-nums text-zinc-600 dark:text-zinc-400">
-                    <span className="text-blue-600 dark:text-blue-400 font-semibold">
+                    <span className="text-orange-600 dark:text-orange-400 font-semibold">
                       Speed {displayedSpeedSets}
                     </span>
                     <span aria-hidden="true" className="text-zinc-300 dark:text-zinc-700">
@@ -340,7 +341,7 @@ export const LeaderboardRow: React.FC<LeaderboardRowProps> = React.memo(
               <div className="flex items-center gap-[0.35em] min-w-0 text-sm">
                 {athlete.flag && (
                   <span className="emoji-font text-base leading-none shrink-0">
-                    {athlete.flag.split(" ")[0]}
+                    {formatEntityFlags(athlete.flag)}
                   </span>
                 )}
                 <span className="font-medium text-zinc-900 dark:text-zinc-100 truncate">
@@ -384,7 +385,7 @@ export const LeaderboardRow: React.FC<LeaderboardRowProps> = React.memo(
                     className={cn(
                       "font-mono text-sm font-bold tabular-nums",
                       displayedSpeedSets > 0
-                        ? "text-blue-600 dark:text-blue-400"
+                        ? "text-orange-600 dark:text-orange-400"
                         : "text-zinc-300 dark:text-zinc-700",
                     )}
                   >

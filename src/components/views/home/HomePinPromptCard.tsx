@@ -1,14 +1,16 @@
 import React, { useDeferredValue, useMemo, useState } from "react";
-import { Pin, X } from "lucide-react";
+import { ArrowUpRight, Pin, Plus, X } from "lucide-react";
 import { cancelPrefetchAthleteDetail, prefetchAthleteDetail } from "../../../hooks/useAPWData";
 import {
   formatCoachCredentials,
+  formatEntityFlags,
   getAthleteDefaultSection,
   getEarnedCoachCertCount,
   getEarnedPlayerLevels,
   normalizeForSearch,
   rankSearchMatch,
 } from "../../../lib/apw-utils";
+import { useAppStore } from "../../../store/useAppStore";
 import { APWSearchInput } from "../../common/APWSearchInput";
 import { FoundationsMark, LevelMark } from "../../common/LevelMark";
 import type { Athlete, ProfileSection } from "../../../types";
@@ -17,7 +19,7 @@ interface HomePinPromptCardProps {
   allAthletes: Athlete[];
   onPinAthlete: (slug: string) => void;
   onSelectAthlete: (athlete: Athlete, section?: ProfileSection) => void;
-  onDismiss: () => void;
+  onDismiss?: () => void;
 }
 
 export const HomePinPromptCard: React.FC<HomePinPromptCardProps> = ({
@@ -28,15 +30,22 @@ export const HomePinPromptCard: React.FC<HomePinPromptCardProps> = ({
 }) => {
   const [query, setQuery] = useState("");
   const deferredQuery = useDeferredValue(query);
+  const openSubmitModal = useAppStore((s) => s.openSubmitModal);
 
   const matches = useMemo(() => {
     const norm = normalizeForSearch(deferredQuery);
     if (!norm) return [];
+    const isSingleChar = norm.length === 1;
     const terms = norm.split(/\s+/).filter(Boolean);
     const candidates: Array<{ athlete: Athlete; rank: number; weight: number }> = [];
 
     for (const athlete of allAthletes) {
-      if (!terms.every((t) => athlete.searchKey.includes(t))) continue;
+      if (isSingleChar) {
+        const nameWords = normalizeForSearch(athlete.name).split(/\s+/);
+        if (!nameWords.some((w) => w.startsWith(norm))) continue;
+      } else if (!terms.every((t) => athlete.searchKey.includes(t))) {
+        continue;
+      }
       const rank = rankSearchMatch(athlete.name, norm);
       const weight =
         athlete.totalRuns +
@@ -55,6 +64,7 @@ export const HomePinPromptCard: React.FC<HomePinPromptCardProps> = ({
     return candidates.slice(0, 5).map((c) => c.athlete);
   }, [allAthletes, deferredQuery]);
 
+  const trimmedQuery = query.trim();
   const hasQuery = normalizeForSearch(deferredQuery).length > 0;
 
   return (
@@ -70,20 +80,28 @@ export const HomePinPromptCard: React.FC<HomePinPromptCardProps> = ({
               Keep your level-ups, uncleared map spots, and side-by-side comparisons one tap away.
             </p>
           </div>
-          <button
-            type="button"
-            onClick={onDismiss}
-            aria-label="Dismiss pin profile prompt"
-            title="Dismiss"
-            className="-mr-2 -mt-1.5 min-w-[44px] min-h-[44px] rounded-xl inline-flex items-center justify-center text-zinc-500 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors shrink-0 cursor-pointer"
-          >
-            <X className="w-4 h-4" aria-hidden="true" />
-          </button>
+          {onDismiss && (
+            <button
+              type="button"
+              onClick={onDismiss}
+              aria-label="Dismiss pin profile prompt"
+              title="Dismiss"
+              className="-mr-2 -mt-1.5 min-w-[44px] min-h-[44px] rounded-xl inline-flex items-center justify-center text-zinc-500 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors shrink-0 cursor-pointer"
+            >
+              <X className="w-4 h-4" aria-hidden="true" />
+            </button>
+          )}
         </div>
 
         <APWSearchInput
           value={query}
           onValueChange={setQuery}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && matches.length > 0) {
+              e.preventDefault();
+              onPinAthlete(matches[0].slug);
+            }
+          }}
           placeholder="search your name to pin..."
           aria-label="Search your name to pin"
           containerClassName="max-w-md"
@@ -92,9 +110,23 @@ export const HomePinPromptCard: React.FC<HomePinPromptCardProps> = ({
         {hasQuery && (
           <div className="pt-0.5">
             {matches.length === 0 ? (
-              <p className="text-xs text-zinc-500 dark:text-zinc-400 py-1">
-                No public record matches "{query.trim()}" yet.
-              </p>
+              <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-zinc-200 dark:border-white/10 bg-zinc-50/70 dark:bg-zinc-900/40 px-3.5 py-2.5">
+                <p className="text-xs text-zinc-600 dark:text-zinc-400">
+                  No public record matches &ldquo;{trimmedQuery}&rdquo; yet.
+                </p>
+                <button
+                  type="button"
+                  onClick={() =>
+                    openSubmitModal({
+                      athleteName: trimmedQuery.length >= 2 ? trimmedQuery : undefined,
+                    })
+                  }
+                  className="inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-[36px] px-3.5 rounded-xl bg-zinc-950 text-white dark:bg-white dark:text-zinc-950 text-xs font-semibold hover:opacity-90 transition-opacity cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  <Plus className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  <span>Submit your first clip</span>
+                </button>
+              </div>
             ) : (
               <ul className="divide-y divide-zinc-100 dark:divide-white/[0.06] rounded-xl border border-zinc-200 dark:border-white/10 bg-zinc-50/70 dark:bg-zinc-900/40 overflow-hidden">
                 {matches.map((athlete) => {
@@ -114,56 +146,64 @@ export const HomePinPromptCard: React.FC<HomePinPromptCardProps> = ({
                   if (athlete.coaching) {
                     metaParts.push(formatCoachCredentials(athlete.coaching, { compact: true }));
                   }
-                  if (athlete.countries[0]) {
-                    metaParts.push(athlete.countries[0]);
+                  if (athlete.countries.length > 0) {
+                    metaParts.push(athlete.countries.slice(0, 2).join(", "));
                   }
 
                   return (
                     <li
                       key={athlete.slug}
-                      className="flex items-center justify-between gap-2 px-3 py-1.5 hover:bg-zinc-100/80 dark:hover:bg-white/[0.04] transition-colors"
+                      className="flex items-center justify-between gap-1.5 px-3 py-1.5 hover:bg-zinc-100/80 dark:hover:bg-white/[0.04] transition-colors"
                     >
                       <button
                         type="button"
                         onMouseEnter={() => prefetchAthleteDetail(athlete.slug)}
                         onMouseLeave={() => cancelPrefetchAthleteDetail(athlete.slug)}
                         onFocus={() => prefetchAthleteDetail(athlete.slug)}
-                        onClick={() => onSelectAthlete(athlete, defaultSection)}
-                        className="flex-1 min-w-0 min-h-[44px] text-left flex items-center gap-2 cursor-pointer"
+                        onClick={() => onPinAthlete(athlete.slug)}
+                        aria-label={`Pin ${athlete.name} as my profile`}
+                        className="flex-1 min-w-0 min-h-[44px] text-left flex items-center justify-between gap-2 cursor-pointer"
                       >
-                        {athlete.flag && (
-                          <span className="emoji-font text-base leading-none shrink-0">
-                            {athlete.flag.split(" ")[0]}
-                          </span>
-                        )}
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-1.5 min-w-0">
-                            <span className="text-sm font-semibold text-zinc-900 dark:text-white truncate">
-                              {athlete.name}
+                        <div className="flex items-center gap-2 min-w-0">
+                          {athlete.flag && (
+                            <span className="emoji-font text-base leading-none shrink-0">
+                              {formatEntityFlags(athlete.flag)}
                             </span>
-                            {earnedLevels.map((b) => (
-                              <LevelMark key={b.trackLabel} level={b.level} size="xs" />
-                            ))}
-                            {athlete.foundations?.earned && (
-                              <FoundationsMark size="xs" decorative={false} />
+                          )}
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5 min-w-0">
+                              <span className="text-sm font-semibold text-zinc-900 dark:text-white truncate">
+                                {athlete.name}
+                              </span>
+                              {earnedLevels.map((b) => (
+                                <LevelMark key={b.trackLabel} level={b.level} size="xs" />
+                              ))}
+                              {athlete.foundations?.earned && (
+                                <FoundationsMark size="xs" decorative={false} />
+                              )}
+                            </div>
+                            {metaParts.length > 0 && (
+                              <div className="text-xs text-zinc-500 dark:text-zinc-400 truncate tabular-nums">
+                                {metaParts.join(" · ")}
+                              </div>
                             )}
                           </div>
-                          {metaParts.length > 0 && (
-                            <div className="text-xs text-zinc-500 dark:text-zinc-400 truncate tabular-nums">
-                              {metaParts.join(" · ")}
-                            </div>
-                          )}
                         </div>
+
+                        <span className="inline-flex items-center justify-center gap-1.5 min-h-[36px] px-3 rounded-xl bg-zinc-950 text-white dark:bg-white dark:text-zinc-950 text-xs font-semibold shrink-0 whitespace-nowrap">
+                          <Pin className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                          <span>Pin</span>
+                        </span>
                       </button>
 
                       <button
                         type="button"
-                        onClick={() => onPinAthlete(athlete.slug)}
-                        aria-label={`Pin ${athlete.name} as my profile`}
-                        className="inline-flex items-center justify-center gap-1.5 min-h-[44px] sm:min-h-[36px] px-3.5 rounded-xl bg-zinc-950 text-white dark:bg-white dark:text-zinc-950 text-xs font-semibold hover:opacity-90 transition-opacity shrink-0 cursor-pointer whitespace-nowrap"
+                        onClick={() => onSelectAthlete(athlete, defaultSection)}
+                        title={`View ${athlete.name}'s passport`}
+                        aria-label={`View ${athlete.name}'s passport`}
+                        className="min-w-[44px] min-h-[44px] rounded-xl inline-flex items-center justify-center text-zinc-500 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-200/70 dark:hover:bg-white/10 transition-colors shrink-0 cursor-pointer"
                       >
-                        <Pin className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                        <span>Pin</span>
+                        <ArrowUpRight className="w-4 h-4" aria-hidden="true" />
                       </button>
                     </li>
                   );

@@ -177,13 +177,13 @@ export const APWActivityChart: React.FC<APWActivityChartProps> = ({
                   {activeBucket.total} {activeBucket.total === 1 ? "clip" : "clips"}
                 </span>
                 {activeBucket.speed > 0 && (
-                  <span className="text-blue-600 dark:text-blue-400">{activeBucket.speed} Speed</span>
+                  <span className="text-orange-600 dark:text-orange-400">{activeBucket.speed} Speed</span>
                 )}
                 {activeBucket.skill > 0 && (
                   <span className="text-purple-600 dark:text-purple-400">{activeBucket.skill} Skill</span>
                 )}
                 {activeBucket.free > 0 && (
-                  <span className="text-orange-600 dark:text-orange-400">{activeBucket.free} Free</span>
+                  <span className="text-blue-600 dark:text-blue-400">{activeBucket.free} Free</span>
                 )}
                 {activeBucket.foundations > 0 && (
                   <span className="text-emerald-600 dark:text-emerald-400">
@@ -205,7 +205,7 @@ export const APWActivityChart: React.FC<APWActivityChartProps> = ({
             <div className="flex items-center gap-3 text-zinc-500 dark:text-zinc-400">
               {hasSpeed && (
                 <span className="inline-flex items-center gap-1">
-                  <span className="w-2 h-2 rounded-[2px] bg-blue-500" aria-hidden="true" />
+                  <span className="w-2 h-2 rounded-[2px] bg-[#f4792f]" aria-hidden="true" />
                   <span>Speed</span>
                 </span>
               )}
@@ -217,7 +217,7 @@ export const APWActivityChart: React.FC<APWActivityChartProps> = ({
               )}
               {hasFree && (
                 <span className="inline-flex items-center gap-1">
-                  <span className="w-2 h-2 rounded-[2px] bg-orange-500" aria-hidden="true" />
+                  <span className="w-2 h-2 rounded-[2px] bg-blue-500" aria-hidden="true" />
                   <span>Free</span>
                 </span>
               )}
@@ -293,13 +293,13 @@ export const APWActivityChart: React.FC<APWActivityChartProps> = ({
                       />
                     )}
                     {b.free > 0 && (
-                      <div className="w-full bg-orange-500" style={{ height: `${freeShare}%` }} />
+                      <div className="w-full bg-blue-500" style={{ height: `${freeShare}%` }} />
                     )}
                     {b.skill > 0 && (
                       <div className="w-full bg-purple-500" style={{ height: `${skillShare}%` }} />
                     )}
                     {b.speed > 0 && (
-                      <div className="w-full bg-blue-500" style={{ height: `${speedShare}%` }} />
+                      <div className="w-full bg-[#f4792f]" style={{ height: `${speedShare}%` }} />
                     )}
                   </div>
                 ) : (

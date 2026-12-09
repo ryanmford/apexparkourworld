@@ -42,7 +42,9 @@ function persistSpotIds(spotIds: string[]): void {
 export interface SessionQueueState {
   spotIds: string[];
   isOpen: boolean;
+  lastCapRejectedAt: number;
   setIsOpen: (open: boolean) => void;
+  dismissCapWarning: () => void;
   toggleSpot: (spotId: string) => boolean;
   addSpot: (spotId: string) => void;
   removeSpot: (spotId: string) => void;
@@ -54,7 +56,9 @@ export interface SessionQueueState {
 export const useSessionQueueStore = create<SessionQueueState>((set, get) => ({
   spotIds: readInitialSpotIds(),
   isOpen: false,
+  lastCapRejectedAt: 0,
   setIsOpen: (open) => set({ isOpen: open }),
+  dismissCapWarning: () => set({ lastCapRejectedAt: 0 }),
   toggleSpot: (spotId) => {
     const id = (spotId || "").trim();
     if (!id) return false;
@@ -62,10 +66,15 @@ export const useSessionQueueStore = create<SessionQueueState>((set, get) => ({
     if (current.includes(id)) {
       const next = current.filter((item) => item !== id);
       persistSpotIds(next);
-      set({ spotIds: next, ...(next.length === 0 ? { isOpen: false } : {}) });
+      set({
+        spotIds: next,
+        lastCapRejectedAt: 0,
+        ...(next.length === 0 ? { isOpen: false } : {}),
+      });
       return false;
     }
     if (current.length >= MAX_SESSION_QUEUE_SPOTS) {
+      set({ lastCapRejectedAt: Date.now() });
       return false;
     }
     const next = [...current, id];
@@ -77,7 +86,11 @@ export const useSessionQueueStore = create<SessionQueueState>((set, get) => ({
     const id = (spotId || "").trim();
     if (!id) return;
     const current = get().spotIds;
-    if (current.includes(id) || current.length >= MAX_SESSION_QUEUE_SPOTS) return;
+    if (current.includes(id)) return;
+    if (current.length >= MAX_SESSION_QUEUE_SPOTS) {
+      set({ lastCapRejectedAt: Date.now() });
+      return;
+    }
     const next = [...current, id];
     persistSpotIds(next);
     set({ spotIds: next });
@@ -87,7 +100,11 @@ export const useSessionQueueStore = create<SessionQueueState>((set, get) => ({
     const next = current.filter((item) => item !== spotId);
     if (next.length === current.length) return;
     persistSpotIds(next);
-    set({ spotIds: next, ...(next.length === 0 ? { isOpen: false } : {}) });
+    set({
+      spotIds: next,
+      lastCapRejectedAt: 0,
+      ...(next.length === 0 ? { isOpen: false } : {}),
+    });
   },
   moveSpot: (spotId, direction) => {
     const current = get().spotIds;
@@ -112,10 +129,14 @@ export const useSessionQueueStore = create<SessionQueueState>((set, get) => ({
       if (next.length >= MAX_SESSION_QUEUE_SPOTS) break;
     }
     persistSpotIds(next);
-    set({ spotIds: next, ...(next.length === 0 ? { isOpen: false } : {}) });
+    set({
+      spotIds: next,
+      ...(next.length < MAX_SESSION_QUEUE_SPOTS ? { lastCapRejectedAt: 0 } : {}),
+      ...(next.length === 0 ? { isOpen: false } : {}),
+    });
   },
   clearQueue: () => {
     persistSpotIds([]);
-    set({ spotIds: [], isOpen: false });
+    set({ spotIds: [], isOpen: false, lastCapRejectedAt: 0 });
   },
 }));

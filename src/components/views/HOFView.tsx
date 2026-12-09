@@ -1,5 +1,5 @@
-import React, { useEffect, useMemo, useState } from "react";
-import { useLocation } from "react-router-dom";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import {
   Award,
   CalendarCheck,
@@ -19,6 +19,7 @@ import {
   compareCoachesByCredentials,
   compareSettersByRecord,
   formatCoachCredentials,
+  formatEntityFlags,
   getAllRounderFloor,
   getAthleteDefaultSection,
   getAthleteFoundationsClips,
@@ -29,6 +30,7 @@ import {
   getLevelConfig,
   scrollIntoViewSmooth,
 } from "../../lib/apw-utils";
+import { preloadRouteChunk } from "../../lib/route-preload";
 import { LeaderboardSkeleton } from "../common/Skeletons";
 import { APWEmptyState } from "../common/APWEmptyState";
 import { LevelMark, FoundationsMark } from "../common/LevelMark";
@@ -45,7 +47,7 @@ interface HOFBoardItem {
   metric: string;
   metricColor?: string;
   metricLevel?: number;
-  detail: string;
+  detail?: string;
 }
 
 interface HOFBoardSpec {
@@ -81,6 +83,7 @@ function computeBoardRanks(items: HOFBoardItem[]): number[] {
 
 export const HOFView: React.FC<HOFViewProps> = ({ onSelectAthlete }) => {
   const location = useLocation();
+  const navigate = useNavigate();
   const isOnline = useOnlineStatus();
   const players = useDataStore((s) => s.players);
   const setters = useDataStore((s) => s.setters);
@@ -92,6 +95,7 @@ export const HOFView: React.FC<HOFViewProps> = ({ onSelectAthlete }) => {
   const triggerRefresh = useDataStore((s) => s.triggerRefresh);
   const [expandedBoards, setExpandedBoards] = useState<Record<string, boolean>>({});
   const [activeWindowOverride, setActiveWindowOverride] = useState<"30d" | "year" | null>(null);
+  const roleTabRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
   const { has30dActivity, hasYearActivity } = useMemo(
     () => ({
@@ -240,7 +244,7 @@ export const HOFView: React.FC<HOFViewProps> = ({ onSelectAthlete }) => {
       });
 
     const topCoaches = [...coaches]
-      .filter((c) => Boolean(c.coaching))
+      .filter((c) => Boolean(c.coaching && c.coaching.total > 0))
       .sort((a, b) => compareCoachesByCredentials(a.coaching!, b.coaching!))
       .slice(0, EXPANDED_BOARD_LIMIT)
       .map((athlete) => {
@@ -329,16 +333,15 @@ export const HOFView: React.FC<HOFViewProps> = ({ onSelectAthlete }) => {
       .filter((a) => a.foundations?.earned)
       .sort(
         (a, b) =>
-          b.totalRuns + (b.coaching?.total || 0) - (a.totalRuns + (a.coaching?.total || 0)),
+          getAthleteTotalClips(b) - getAthleteTotalClips(a) ||
+          b.totalRuns - a.totalRuns ||
+          a.name.localeCompare(b.name),
       )
       .map((athlete) => ({
         athlete,
         rankKey: athlete.foundations?.completedCount ?? FOUNDATIONS_REQUIRED_CLIPS,
         metric: `${athlete.foundations?.completedCount ?? FOUNDATIONS_REQUIRED_CLIPS}/${athlete.foundations?.totalCount ?? FOUNDATIONS_REQUIRED_CLIPS}`,
         metricColor: "text-emerald-600 dark:text-emerald-400",
-        detail: athlete.coaching
-          ? formatCoachCredentials(athlete.coaching, { compact: true })
-          : `${getAthleteTotalClips(athlete)} clips`,
       }));
 
     return [
@@ -350,8 +353,8 @@ export const HOFView: React.FC<HOFViewProps> = ({ onSelectAthlete }) => {
               subtitle: `Verified video proof on all ${FOUNDATIONS_REQUIRED_CLIPS} beginner curriculum assignments.`,
               isFoundations: true,
               iconColor: "text-emerald-500",
-              section: "auto" as const,
-              badgeCategory: "auto" as const,
+              section: "players" as const,
+              badgeCategory: "players" as const,
               unranked: true,
               items: foundationsGrads,
             },
@@ -490,15 +493,81 @@ export const HOFView: React.FC<HOFViewProps> = ({ onSelectAthlete }) => {
     return () => window.clearTimeout(timer);
   }, [location.hash, boards.length]);
 
+  const roleTabs: Array<{ id: ProfileSection | "hof"; label: string; count?: number }> = [
+    { id: "players", label: "Players", count: players.length },
+    { id: "setters", label: "Setters", count: setters.length },
+    { id: "coaches", label: "Coaches", count: coaches.length },
+    { id: "hof", label: "HOF" },
+  ];
+
+  const handleRoleTabKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>, idx: number) => {
+    let nextIndex: number | null = null;
+    if (e.key === "ArrowRight") nextIndex = (idx + 1) % roleTabs.length;
+    else if (e.key === "ArrowLeft") nextIndex = (idx - 1 + roleTabs.length) % roleTabs.length;
+    else if (e.key === "Home") nextIndex = 0;
+    else if (e.key === "End") nextIndex = roleTabs.length - 1;
+    if (nextIndex === null) return;
+    e.preventDefault();
+    const nextTab = roleTabs[nextIndex];
+    roleTabRefs.current[nextIndex]?.focus();
+    if (nextTab.id !== "hof") {
+      navigate(`/${nextTab.id}`);
+    }
+  };
+
   return (
-    <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8 sm:py-12 space-y-8">
-      <div className="space-y-2 max-w-2xl">
-        <h1 className="font-display text-2xl sm:text-4xl font-bold tracking-tight text-zinc-950 dark:text-white">
-          Hall of Fame
-        </h1>
-        <p className="text-sm sm:text-base text-zinc-600 dark:text-zinc-400">
-          Cross-discipline progression records across Speed, Skill, Free, Course Setters, Coaching, video proofs, and global travel.
-        </p>
+    <div className="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-10 space-y-6 sm:space-y-8">
+      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+        <div className="space-y-1.5 max-w-2xl">
+          <h1 className="font-display text-xl sm:text-3xl font-bold tracking-tight text-zinc-950 dark:text-white">
+            Hall of Fame
+          </h1>
+          <p className="text-xs sm:text-sm text-zinc-600 dark:text-zinc-400">
+            Cross-discipline progression records across Speed, Skill, Free, Course Setters, Coaching, video proofs, and global travel.
+          </p>
+        </div>
+
+        <div
+          role="tablist"
+          aria-label="Leaderboard roles"
+          className="flex bg-zinc-100 dark:bg-zinc-900/80 border border-zinc-200 dark:border-white/10 rounded-xl p-1 w-full sm:w-auto shrink-0"
+        >
+          {roleTabs.map((tab, idx) => {
+            const active = tab.id === "hof";
+            const isHof = tab.id === "hof";
+            return (
+              <button
+                key={tab.id}
+                ref={(el) => {
+                  roleTabRefs.current[idx] = el;
+                }}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                tabIndex={active ? 0 : -1}
+                onPointerEnter={() => preloadRouteChunk(isHof ? "hof" : "rankings")}
+                onFocus={() => preloadRouteChunk(isHof ? "hof" : "rankings")}
+                onKeyDown={(e) => handleRoleTabKeyDown(e, idx)}
+                onClick={() => {
+                  if (!isHof) navigate(`/${tab.id}`);
+                }}
+                className={cn(
+                  "grow sm:grow-0 min-h-[44px] sm:min-h-[38px] px-2 sm:px-3.5 text-xs font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap inline-flex items-center justify-center gap-1 sm:gap-1.5",
+                  active
+                    ? "bg-white dark:bg-zinc-800 text-zinc-950 dark:text-white shadow-sm"
+                    : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200",
+                )}
+              >
+                <span>{tab.label}</span>
+                {typeof tab.count === "number" && tab.count > 0 && (
+                  <span className="hidden sm:inline font-mono text-[11px] font-medium tabular-nums text-zinc-400 dark:text-zinc-500">
+                    {tab.count}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       {!isLoading && allAthletes.length > 0 && boards.length > 1 && (
@@ -638,7 +707,10 @@ export const HOFView: React.FC<HOFViewProps> = ({ onSelectAthlete }) => {
                           onMouseLeave={() => cancelPrefetchAthleteDetail(entry.athlete.slug)}
                           onFocus={() => prefetchAthleteDetail(entry.athlete.slug)}
                           onClick={() => onSelectAthlete(entry.athlete, targetSection)}
-                          className="w-full min-h-[52px] px-5 py-3 flex items-center justify-between gap-3 text-left hover:bg-zinc-50 dark:hover:bg-white/[0.03] transition-colors cursor-pointer"
+                          className={cn(
+                            "w-full px-5 flex items-center justify-between gap-3 text-left hover:bg-zinc-50 dark:hover:bg-white/[0.03] transition-colors cursor-pointer",
+                            entry.detail ? "min-h-[52px] py-3" : "min-h-[46px] py-2",
+                          )}
                         >
                           <div className="flex items-center gap-3 min-w-0">
                             {board.unranked ? (
@@ -666,7 +738,7 @@ export const HOFView: React.FC<HOFViewProps> = ({ onSelectAthlete }) => {
                             <div className="flex items-center gap-[0.35em] min-w-0 text-sm">
                               {entry.athlete.flag && (
                                 <span className="emoji-font text-base leading-none shrink-0">
-                                  {entry.athlete.flag.split(" ")[0]}
+                                  {formatEntityFlags(entry.athlete.flag)}
                                 </span>
                               )}
                               <div className="min-w-0">
@@ -687,9 +759,11 @@ export const HOFView: React.FC<HOFViewProps> = ({ onSelectAthlete }) => {
                                     </span>
                                   )}
                                 </div>
-                                <div className="text-xs text-zinc-500 dark:text-zinc-400 tabular-nums truncate">
-                                  {entry.detail}
-                                </div>
+                                {entry.detail ? (
+                                  <div className="text-xs text-zinc-500 dark:text-zinc-400 tabular-nums truncate">
+                                    {entry.detail}
+                                  </div>
+                                ) : null}
                               </div>
                             </div>
                           </div>

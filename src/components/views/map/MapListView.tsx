@@ -1,7 +1,7 @@
 import React, { useRef } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { CheckCircle2, ChevronDown, Compass, ListChecks, ListPlus, LocateFixed, WifiOff, X } from "lucide-react";
-import { cn } from "../../../lib/apw-utils";
+import { cn, formatEntityFlags } from "../../../lib/apw-utils";
 import { MAX_SESSION_QUEUE_SPOTS, useSessionQueueStore } from "../../../store/useSessionQueueStore";
 import { APWEmptyState } from "../../common/APWEmptyState";
 import type { Athlete, SpotRecord } from "../../../types";
@@ -106,14 +106,21 @@ export const MapListView: React.FC<MapListViewProps> = ({
             <select
               aria-label="Sort spots"
               value={listSort}
-              onChange={(e) => onListSortChange(e.target.value as ListSortKey)}
+              onChange={(e) => {
+                const next = e.target.value as ListSortKey;
+                if (next === "nearest" && !userCoords) {
+                  onNearMe();
+                } else {
+                  onListSortChange(next);
+                }
+              }}
               className="appearance-none min-h-[44px] pl-3.5 pr-9 rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#09090b] apw-input-text text-zinc-900 dark:text-zinc-100 font-medium cursor-pointer"
             >
               <option value="newest">Sort: Newest set</option>
               <option value="cleared">Sort: Most cleared</option>
               <option value="name">Sort: Name A–Z</option>
               <option value="country">Sort: Country</option>
-              {userCoords && <option value="nearest">Sort: Nearest to me</option>}
+              <option value="nearest">Sort: Nearest to me</option>
             </select>
             <ChevronDown
               className="pointer-events-none absolute right-2.5 w-4 h-4 text-zinc-500 dark:text-zinc-400"
@@ -222,7 +229,7 @@ export const MapListView: React.FC<MapListViewProps> = ({
                         <span
                           className={cn(
                             "w-2.5 h-2.5 rounded-full shrink-0",
-                            spot.track === "speed" ? "bg-blue-500" : "bg-purple-500",
+                            spot.track === "speed" ? "bg-[#f4792f]" : "bg-purple-500",
                           )}
                           aria-hidden="true"
                         />
@@ -247,7 +254,7 @@ export const MapListView: React.FC<MapListViewProps> = ({
                       <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-zinc-600 dark:text-zinc-400 pl-[18px]">
                         {spot.flag && (
                           <span className="emoji-font leading-none">
-                            {spot.flag.split(" ")[0]}
+                            {formatEntityFlags(spot.flag)}
                           </span>
                         )}
                         <span>{locationText || "Location on record"}</span>
@@ -277,7 +284,10 @@ export const MapListView: React.FC<MapListViewProps> = ({
                     <div className="flex items-center gap-1.5 shrink-0">
                       <button
                         type="button"
-                        disabled={!queuedSpotIds.includes(spot.id) && queuedSpotIds.length >= MAX_SESSION_QUEUE_SPOTS}
+                        aria-disabled={
+                          !queuedSpotIds.includes(spot.id) &&
+                          queuedSpotIds.length >= MAX_SESSION_QUEUE_SPOTS
+                        }
                         onClick={() => toggleQueueSpot(spot.id)}
                         aria-pressed={queuedSpotIds.includes(spot.id)}
                         aria-label={
@@ -288,15 +298,18 @@ export const MapListView: React.FC<MapListViewProps> = ({
                         title={
                           queuedSpotIds.includes(spot.id)
                             ? "Queued in session"
-                            : "Add to session queue"
+                            : !queuedSpotIds.includes(spot.id) &&
+                                queuedSpotIds.length >= MAX_SESSION_QUEUE_SPOTS
+                              ? `Session queue limit (${MAX_SESSION_QUEUE_SPOTS} spots) reached`
+                              : "Add to session queue"
                         }
                         className={cn(
-                          "inline-flex items-center justify-center gap-1.5 min-w-[44px] min-h-[44px] px-2.5 rounded-xl border text-xs font-medium transition-colors",
+                          "inline-flex items-center justify-center gap-1.5 min-w-[44px] min-h-[44px] px-2.5 rounded-xl border text-xs font-medium transition-colors cursor-pointer",
                           queuedSpotIds.includes(spot.id)
-                            ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 font-semibold cursor-pointer"
+                            ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 font-semibold"
                             : queuedSpotIds.length >= MAX_SESSION_QUEUE_SPOTS
-                              ? "border-zinc-200 dark:border-white/10 text-zinc-300 dark:text-zinc-700 cursor-not-allowed"
-                              : "border-zinc-200 dark:border-white/10 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/10 cursor-pointer",
+                              ? "border-zinc-200 dark:border-white/10 text-zinc-300 dark:text-zinc-700"
+                              : "border-zinc-200 dark:border-white/10 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/10",
                         )}
                       >
                         {queuedSpotIds.includes(spot.id) ? (

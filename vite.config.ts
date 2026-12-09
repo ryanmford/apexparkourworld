@@ -147,9 +147,10 @@ export default defineConfig(({ mode }) => {
                 url.pathname === '/api/snapshot' ||
                 url.pathname.endsWith('/snapshot.json') ||
                 url.pathname.endsWith('/snapshot-directory.json'),
-              handler: 'StaleWhileRevalidate',
+              handler: 'NetworkFirst',
               options: {
                 cacheName: 'apw-snapshot-cache',
+                networkTimeoutSeconds: 4,
                 expiration: {
                   maxEntries: 4,
                   maxAgeSeconds: 60 * 60 * 24,
@@ -192,7 +193,7 @@ export default defineConfig(({ mode }) => {
           ],
         },
         devOptions: {
-          enabled: !disableHmr,
+          enabled: false,
           type: 'module',
         },
       }),
