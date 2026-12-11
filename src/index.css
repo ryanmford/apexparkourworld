@@ -529,7 +529,7 @@ html.dark .apw-map-popup .mapboxgl-popup-tip {
 }
 
 .apw-map-popup-dot.apw-dot-skill {
-  background-color: #a855f7;
+  background-color: #3b82f6;
 }
 
 .apw-map-popup-meta {
@@ -590,11 +590,11 @@ html.dark .apw-map-popup-status.apw-status-speed {
 }
 
 .apw-map-popup-status.apw-status-skill {
-  color: #9333ea;
+  color: #1d4ed8;
 }
 
 html.dark .apw-map-popup-status.apw-status-skill {
-  color: #c084fc;
+  color: #60a5fa;
 }
 
 /* Google Maps-style live user location dot, pulsing wave & POV viewing cone */

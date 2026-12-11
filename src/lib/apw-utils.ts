@@ -1648,8 +1648,8 @@ export const getTrackTextColor = (
   track?: Track | "foundations" | "SPE" | "SKI" | "FRE" | "FND",
 ): string => {
   if (track === "speed" || track === "SPE") return "text-orange-600 dark:text-orange-400";
-  if (track === "skill" || track === "SKI") return "text-purple-600 dark:text-purple-400";
-  if (track === "free" || track === "FRE") return "text-blue-600 dark:text-blue-400";
+  if (track === "skill" || track === "SKI") return "text-blue-600 dark:text-blue-400";
+  if (track === "free" || track === "FRE") return "text-purple-600 dark:text-purple-400";
   if (track === "foundations" || track === "FND") return "text-emerald-600 dark:text-emerald-400";
   return "text-zinc-500 dark:text-zinc-400";
 };

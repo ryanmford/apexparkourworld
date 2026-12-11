@@ -48,8 +48,8 @@ const SpotlightClipPreviewStage: React.FC<{
     clip.track === "speed"
       ? "bg-[#f4792f]"
       : clip.track === "skill"
-        ? "bg-purple-500"
-        : "bg-blue-500";
+        ? "bg-blue-500"
+        : "bg-purple-500";
 
   return (
     <button

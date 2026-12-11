@@ -259,7 +259,7 @@ export const LeaderboardRow: React.FC<LeaderboardRowProps> = React.memo(
                     <span aria-hidden="true" className="text-zinc-300 dark:text-zinc-700">
                       ·
                     </span>
-                    <span className="text-purple-600 dark:text-purple-400 font-semibold">
+                    <span className="text-blue-600 dark:text-blue-400 font-semibold">
                       Skill {displayedSkillSets}
                     </span>
                     <span aria-hidden="true" className="text-zinc-300 dark:text-zinc-700">
@@ -397,7 +397,7 @@ export const LeaderboardRow: React.FC<LeaderboardRowProps> = React.memo(
                     className={cn(
                       "font-mono text-sm font-bold tabular-nums",
                       displayedSkillSets > 0
-                        ? "text-purple-600 dark:text-purple-400"
+                        ? "text-blue-600 dark:text-blue-400"
                         : "text-zinc-300 dark:text-zinc-700",
                     )}
                   >

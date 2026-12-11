@@ -166,7 +166,7 @@ export const APWLiveTicker: React.FC<APWLiveTickerProps> = ({
                 className={cn(
                   "font-semibold leading-none inline-flex items-center gap-1.5",
                   ev.track === "skill"
-                    ? "text-purple-600 dark:text-purple-400"
+                    ? "text-blue-600 dark:text-blue-400"
                     : "text-orange-600 dark:text-orange-400",
                 )}
               >

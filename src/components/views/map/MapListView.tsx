@@ -229,7 +229,7 @@ export const MapListView: React.FC<MapListViewProps> = ({
                         <span
                           className={cn(
                             "w-2.5 h-2.5 rounded-full shrink-0",
-                            spot.track === "speed" ? "bg-[#f4792f]" : "bg-purple-500",
+                            spot.track === "speed" ? "bg-[#f4792f]" : "bg-blue-500",
                           )}
                           aria-hidden="true"
                         />

@@ -397,13 +397,13 @@ export const SpotInspectorDrawer: React.FC<SpotInspectorDrawerProps> = ({
                   "inline-flex items-center gap-1.5",
                   spot.track === "speed"
                     ? "text-orange-600 dark:text-orange-400"
-                    : "text-purple-600 dark:text-purple-400",
+                    : "text-blue-600 dark:text-blue-400",
                 )}
               >
                 <span
                   className={cn(
                     "w-2 h-2 rounded-full",
-                    spot.track === "speed" ? "bg-[#f4792f]" : "bg-purple-500",
+                    spot.track === "speed" ? "bg-[#f4792f]" : "bg-blue-500",
                   )}
                   aria-hidden="true"
                 />
@@ -493,7 +493,7 @@ export const SpotInspectorDrawer: React.FC<SpotInspectorDrawerProps> = ({
                 ? "border-emerald-500/30 bg-emerald-500/[0.06] text-emerald-700 dark:text-emerald-300"
                 : spot.track === "speed"
                   ? "border-orange-500/25 bg-orange-500/[0.06] text-orange-700 dark:text-orange-300"
-                  : "border-purple-500/25 bg-purple-500/[0.06] text-purple-700 dark:text-purple-300",
+                  : "border-blue-500/25 bg-blue-500/[0.06] text-blue-700 dark:text-blue-300",
             )}
           >
             <span className="font-medium leading-snug">

@@ -180,10 +180,10 @@ export const APWActivityChart: React.FC<APWActivityChartProps> = ({
                   <span className="text-orange-600 dark:text-orange-400">{activeBucket.speed} Speed</span>
                 )}
                 {activeBucket.skill > 0 && (
-                  <span className="text-purple-600 dark:text-purple-400">{activeBucket.skill} Skill</span>
+                  <span className="text-blue-600 dark:text-blue-400">{activeBucket.skill} Skill</span>
                 )}
                 {activeBucket.free > 0 && (
-                  <span className="text-blue-600 dark:text-blue-400">{activeBucket.free} Free</span>
+                  <span className="text-purple-600 dark:text-purple-400">{activeBucket.free} Free</span>
                 )}
                 {activeBucket.foundations > 0 && (
                   <span className="text-emerald-600 dark:text-emerald-400">
@@ -211,13 +211,13 @@ export const APWActivityChart: React.FC<APWActivityChartProps> = ({
               )}
               {hasSkill && (
                 <span className="inline-flex items-center gap-1">
-                  <span className="w-2 h-2 rounded-[2px] bg-purple-500" aria-hidden="true" />
+                  <span className="w-2 h-2 rounded-[2px] bg-blue-500" aria-hidden="true" />
                   <span>Skill</span>
                 </span>
               )}
               {hasFree && (
                 <span className="inline-flex items-center gap-1">
-                  <span className="w-2 h-2 rounded-[2px] bg-blue-500" aria-hidden="true" />
+                  <span className="w-2 h-2 rounded-[2px] bg-purple-500" aria-hidden="true" />
                   <span>Free</span>
                 </span>
               )}
@@ -293,10 +293,10 @@ export const APWActivityChart: React.FC<APWActivityChartProps> = ({
                       />
                     )}
                     {b.free > 0 && (
-                      <div className="w-full bg-blue-500" style={{ height: `${freeShare}%` }} />
+                      <div className="w-full bg-purple-500" style={{ height: `${freeShare}%` }} />
                     )}
                     {b.skill > 0 && (
-                      <div className="w-full bg-purple-500" style={{ height: `${skillShare}%` }} />
+                      <div className="w-full bg-blue-500" style={{ height: `${skillShare}%` }} />
                     )}
                     {b.speed > 0 && (
                       <div className="w-full bg-[#f4792f]" style={{ height: `${speedShare}%` }} />

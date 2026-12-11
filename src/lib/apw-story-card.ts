@@ -365,9 +365,9 @@ export async function renderAthleteStoryCardBlob(
         label: "SKILL CHALLENGES",
         value: String(s.skillSets),
         sub: `${s.skillLeadSets} LEAD · APEX SKILL RUN`,
-        border: "#a855f7",
-        bg: "#1a1026",
-        accent: "#c084fc",
+        border: "#3b82f6",
+        bg: "#0d1829",
+        accent: "#60a5fa",
       },
       {
         label: "GLOBAL FOOTPRINT",
@@ -400,8 +400,8 @@ export async function renderAthleteStoryCardBlob(
   } else {
     const disciplines = [
       { label: "SPEED", dot: "#f4792f", level: athlete.speedLevel, runs: athlete.speedRuns },
-      { label: "SKILL", dot: "#a855f7", level: athlete.skillLevel, runs: athlete.skillRuns },
-      { label: "FREE", dot: "#3b82f6", level: athlete.freeLevel, runs: athlete.freeRuns },
+      { label: "SKILL", dot: "#3b82f6", level: athlete.skillLevel, runs: athlete.skillRuns },
+      { label: "FREE", dot: "#a855f7", level: athlete.freeLevel, runs: athlete.freeRuns },
     ];
     const rowH = 224;
     const rowGap = 24;
@@ -903,7 +903,7 @@ export async function renderCompareStoryCardBlob(
             label: "SKILL CHALLENGES SET",
             aVal: athleteA.setterStats?.skillSets || 0,
             bVal: athleteB.setterStats?.skillSets || 0,
-            accentColor: "#a855f7",
+            accentColor: "#3b82f6",
           },
           {
             label: "CITIES DESIGNED",
@@ -925,14 +925,14 @@ export async function renderCompareStoryCardBlob(
             aVal: athleteA.skillLevel,
             bVal: athleteB.skillLevel,
             prefix: "LVL ",
-            accentColor: "#a855f7",
+            accentColor: "#3b82f6",
           },
           {
             label: "FREE LEVEL",
             aVal: athleteA.freeLevel,
             bVal: athleteB.freeLevel,
             prefix: "LVL ",
-            accentColor: "#3b82f6",
+            accentColor: "#a855f7",
           },
           {
             label: "VERIFIED CLIPS",
@@ -1135,9 +1135,9 @@ export async function renderSpotStoryCardBlob(
   if (!ctx) return null;
 
   const isSpeed = spot.track === "speed";
-  const accentHex = isSpeed ? "#f4792f" : "#a855f7";
-  const accentLightHex = isSpeed ? "#fb923c" : "#c084fc";
-  const accentBgHex = isSpeed ? "#2b1206" : "#1a1026";
+  const accentHex = isSpeed ? "#f4792f" : "#3b82f6";
+  const accentLightHex = isSpeed ? "#fb923c" : "#60a5fa";
+  const accentBgHex = isSpeed ? "#2b1206" : "#0d1829";
   const clearerCount =
     typeof options.clearerCount === "number"
       ? options.clearerCount
@@ -1157,7 +1157,7 @@ export async function renderSpotStoryCardBlob(
   ctx.fillRect(0, 0, W, H);
 
   const glow = ctx.createRadialGradient(W * 0.5, 160, 40, W * 0.5, 220, 740);
-  glow.addColorStop(0, isSpeed ? "rgba(244, 121, 47, 0.16)" : "rgba(168, 85, 247, 0.16)");
+  glow.addColorStop(0, isSpeed ? "rgba(244, 121, 47, 0.16)" : "rgba(59, 130, 246, 0.16)");
   glow.addColorStop(1, "rgba(3, 3, 3, 0)");
   ctx.fillStyle = glow;
   ctx.fillRect(0, 0, W, 920);

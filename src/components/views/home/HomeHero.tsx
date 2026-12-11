@@ -42,8 +42,8 @@ export const HomeHero: React.FC<HomeHeroProps> = ({
             <span className="inline-flex items-center gap-2.5">
               <span className="inline-flex items-center gap-1" aria-hidden="true">
                 <span className="w-3.5 h-[2px] rounded-full bg-[#f4792f]" />
-                <span className="w-3.5 h-[2px] rounded-full bg-[#a855f7]" />
                 <span className="w-3.5 h-[2px] rounded-full bg-[#3b82f6]" />
+                <span className="w-3.5 h-[2px] rounded-full bg-[#a855f7]" />
               </span>
               <span className="whitespace-nowrap">Speed · Skill · Free · Coach</span>
             </span>

@@ -1517,11 +1517,11 @@ export const MapView: React.FC<MapViewProps> = ({
                 className={cn(
                   "inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-[40px] px-2.5 rounded-xl text-[11px] font-medium whitespace-nowrap transition-colors cursor-pointer",
                   trackFilter === "skill" && clearedFilter === "uncleared"
-                    ? "bg-purple-500/15 text-purple-700 dark:text-purple-300 ring-1 ring-purple-500/40"
+                    ? "bg-blue-500/15 text-blue-700 dark:text-blue-300 ring-1 ring-blue-500/40"
                     : "text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/10",
                 )}
               >
-                <span className="w-1.5 h-1.5 rounded-full bg-purple-500 shrink-0" aria-hidden="true" />
+                <span className="w-1.5 h-1.5 rounded-full bg-blue-500 shrink-0" aria-hidden="true" />
                 <LevelMark
                   level={
                     levelRadar.skillTarget.isMax

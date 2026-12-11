@@ -29,7 +29,7 @@ import {
   withStoredUtmParams,
 } from "../apw-utils";
 import { computeAPWState, type RawAPWPayloads } from "../apw-compute";
-import { appendPromoUtm } from "../promo-policy";
+import { appendPromoUtm, getEligiblePromos } from "../promo-policy";
 import { extractInlineScriptHashes, injectStaticCspMeta } from "../apw-static-csp";
 import {
   getStaticRouteTitle,
@@ -49,6 +49,7 @@ import {
 } from "../../components/views/map/map-utils";
 import {
   buildAthleteOgSvg,
+  buildSpotOgSvg,
   fetchTwemojiFlagWithMeta,
   getCoachCertHexStyle,
   pruneUnusedFlagCacheFiles,
@@ -58,6 +59,7 @@ import {
 } from "../apw-og";
 import {
   ensureMapboxPreconnect,
+  isSlowOrSaveDataConnection,
   resolveInitialProfileSlug,
   resolveInitialRouteKey,
 } from "../route-preload";
@@ -1331,14 +1333,19 @@ describe("APW-027 upgrades (multi-country entities, featuredClip preservation, S
     expect(formatEntityFlags("🇭🇰 🇺🇸 🇬🇧 🇯🇵", 3)).toBe("🇭🇰 🇺🇸 🇬🇧");
   });
 
-  it("aligns Speed (Fire Orange) and Free (Electric Blue) track accents while preserving Level-Up tier colors", () => {
+  it("aligns Speed (Fire Orange), Skill (Electric Blue), and Free (Electric Violet) track accents while preserving Level-Up tier colors", () => {
     expect(getTrackTextColor("speed")).toContain("orange");
-    expect(getTrackTextColor("skill")).toContain("purple");
-    expect(getTrackTextColor("free")).toContain("blue");
+    expect(getTrackTextColor("skill")).toContain("blue");
+    expect(getTrackTextColor("SKI")).toContain("blue");
+    expect(getTrackTextColor("free")).toContain("purple");
+    expect(getTrackTextColor("FRE")).toContain("purple");
 
-    // Level-Up System tiers strictly retain Orange for 20–29 and Blue for 50–59
+    // Level-Up System tiers strictly retain Orange for 20–29, Blue for 50–59, and Purple for 60–69
     expect(getLevelConfig(24).label).toBe("Orange");
     expect(getLevelConfig(54).label).toBe("Blue");
+    expect(getLevelConfig(54).textColor).toContain("blue");
+    expect(getLevelConfig(64).label).toBe("Purple");
+    expect(getLevelConfig(64).textColor).toContain("purple");
   });
 
   it("precomputes featuredClip on directory snapshots and triggers lastCapRejectedAt when Session Queue exceeds 25 spots", () => {
@@ -1561,3 +1568,144 @@ describe("APW-030 cross-app parity & regression guards", () => {
     expect(prerenderSrc).toContain("`${siteBaseUrl}/submit`");
   });
 });
+
+describe("APW-031 / HQ-015 ecosystem sync guards", () => {
+  it("enforces HQ-015 Skill (Electric Blue #3b82f6) and Free (Electric Violet #a855f7) discipline accents across UI, Mapbox, OG, promos, and AGENTS.md", () => {
+    const headerSrc = fs.readFileSync(
+      path.join(SRC_ROOT, "components/common/APWHeader.tsx"),
+      "utf-8",
+    );
+    expect(headerSrc).toMatch(/bg-\[#3b82f6\][\s\S]{0,360}APEX SKILL RUN/);
+
+    const heroSrc = fs.readFileSync(
+      path.join(SRC_ROOT, "components/views/home/HomeHero.tsx"),
+      "utf-8",
+    );
+    const barOrder = [
+      heroSrc.indexOf("bg-[#f4792f]"),
+      heroSrc.indexOf("bg-[#3b82f6]"),
+      heroSrc.indexOf("bg-[#a855f7]"),
+    ];
+    expect(barOrder.every((idx) => idx >= 0)).toBe(true);
+    expect(barOrder).toEqual([...barOrder].sort((a, b) => a - b));
+
+    const mapCanvasSrc = fs.readFileSync(
+      path.join(SRC_ROOT, "components/views/map/MapCanvas.tsx"),
+      "utf-8",
+    );
+    expect(mapCanvasSrc).toContain('"#3b82f6"');
+    expect(mapCanvasSrc).not.toContain('"#a855f7"');
+
+    const skillSpot: SpotRecord = {
+      id: "skill:boulder-rail",
+      slug: "boulder-rail",
+      track: "skill",
+      name: "Boulder Rail",
+      city: "Boulder",
+      state: "CO",
+      country: "USA",
+      flag: "🇺🇸",
+      lat: 40.015,
+      lng: -105.2705,
+      leadNames: ["Maya Pace"],
+      leadSlugs: ["maya-pace"],
+      assistNames: [],
+      assistSlugs: [],
+    };
+    const spotOg = buildSpotOgSvg(skillSpot);
+    expect(spotOg).toContain("SKILL CHALLENGE");
+    expect(spotOg).toContain("#3b82f6");
+    expect(spotOg).not.toContain("#a855f7");
+
+    const setterAthlete: Athlete = {
+      id: "s1",
+      slug: "maya-pace",
+      name: "Maya Pace",
+      searchKey: "maya pace",
+      gender: "open",
+      totalRuns: 55,
+      level: 55,
+      speedRuns: 0,
+      speedLevel: 0,
+      skillRuns: 55,
+      skillLevel: 55,
+      freeRuns: 0,
+      freeLevel: 0,
+      uniqueCities: 1,
+      uniqueCountries: 1,
+      cities: ["Boulder"],
+      countries: ["USA"],
+      runs: [],
+      audits: [],
+      setterStats: {
+        totalSets: 4,
+        leadSets: 4,
+        assistSets: 0,
+        speedSets: 1,
+        skillSets: 3,
+        speedLeadSets: 1,
+        skillLeadSets: 3,
+        uniqueCities: 1,
+        uniqueCountries: 1,
+      },
+    };
+    const setterOg = buildAthleteOgSvg(setterAthlete, "setter", "apexparkourworld.com");
+    expect(setterOg).toContain("SKILL SETS");
+    expect(setterOg).toContain("#3b82f6");
+    expect(setterOg).not.toContain("#a855f7");
+
+    const promos = getEligiblePromos({
+      scope: "page",
+      pageKind: "home",
+      theme: "dark",
+    });
+    expect(promos.find((p) => p.id === "skill-run")?.accent).toBe("blue");
+    expect(promos.find((p) => p.id === "speed-run")?.accent).toBe("orange");
+
+    const agentsMd = fs.readFileSync(path.resolve(process.cwd(), "AGENTS.md"), "utf-8");
+    expect(agentsMd).toContain("Electric Blue (`#3b82f6`) for **Skill** / Apex Skill Run");
+    expect(agentsMd).toContain("Electric Violet (`#a855f7`) for **Free**");
+  });
+
+  it("respects Save-Data and 2G connections in isSlowOrSaveDataConnection while keeping 3-font Latin preloads, Skool UTM forwarding, and Workbox redirect ignores", () => {
+    try {
+      vi.stubGlobal("navigator", { connection: { saveData: true, effectiveType: "4g" } });
+      expect(isSlowOrSaveDataConnection()).toBe(true);
+
+      vi.stubGlobal("navigator", { connection: { saveData: false, effectiveType: "slow-2g" } });
+      expect(isSlowOrSaveDataConnection()).toBe(true);
+
+      vi.stubGlobal("navigator", { connection: { saveData: false, effectiveType: "2g" } });
+      expect(isSlowOrSaveDataConnection()).toBe(true);
+
+      vi.stubGlobal("navigator", { connection: { saveData: false, effectiveType: "4g" } });
+      expect(isSlowOrSaveDataConnection()).toBe(false);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+
+    const indexHtml = fs.readFileSync(path.resolve(process.cwd(), "index.html"), "utf-8");
+    expect(indexHtml).toContain("fonts/space-grotesk-latin-wght-normal.woff2");
+    expect(indexHtml).toContain("fonts/inter-latin-wght-normal.woff2");
+    expect(indexHtml).toContain("fonts/jetbrains-mono-latin-wght-normal.woff2");
+    expect(indexHtml).toMatch(/#root:empty::before\s*\{[^}]*"JetBrains Mono"/);
+
+    const submitSrc = fs.readFileSync(
+      path.join(SRC_ROOT, "components/common/APWSubmitModal.tsx"),
+      "utf-8",
+    );
+    expect(submitSrc).toContain("withStoredUtmParams(CONFIG.LINKS.SKOOL)");
+    expect(submitSrc).toContain("withStoredUtmParams(CONFIG.LINKS.SKOOL_VERIFY)");
+
+    const footerSrc = fs.readFileSync(
+      path.join(SRC_ROOT, "components/common/APWFooter.tsx"),
+      "utf-8",
+    );
+    expect(footerSrc).toContain("withStoredUtmParams(CONFIG.LINKS.SKOOL)");
+
+    const viteConfigSrc = fs.readFileSync(path.resolve(process.cwd(), "vite.config.ts"), "utf-8");
+    expect(viteConfigSrc).toContain("'**/submit/**'");
+    expect(viteConfigSrc).toContain("'**/stats/**'");
+  });
+});
+

@@ -217,7 +217,7 @@ export const HomePinnedCard: React.FC<HomePinnedCardProps> = ({
                   "w-3.5 h-3.5 shrink-0",
                   nearestUncleared.spot.track === "speed"
                     ? "text-orange-600 dark:text-orange-400"
-                    : "text-purple-600 dark:text-purple-400",
+                    : "text-blue-600 dark:text-blue-400",
                 )}
                 aria-hidden="true"
               />
@@ -239,7 +239,7 @@ export const HomePinnedCard: React.FC<HomePinnedCardProps> = ({
                   "w-3.5 h-3.5",
                   mapSpotTrack === "speed"
                     ? "text-orange-600 dark:text-orange-400"
-                    : "text-purple-600 dark:text-purple-400",
+                    : "text-blue-600 dark:text-blue-400",
                 )}
                 aria-hidden="true"
               />
@@ -256,7 +256,7 @@ export const HomePinnedCard: React.FC<HomePinnedCardProps> = ({
                 })
               }
               title="Submit a Free Run clip for verification"
-              className="relative z-10 inline-flex items-center gap-1.5 min-h-[44px] px-3.5 rounded-xl border border-blue-500/35 bg-blue-500/[0.08] hover:bg-blue-500/[0.14] active:scale-[0.98] text-xs font-medium text-blue-700 dark:text-blue-300 transition-all cursor-pointer"
+              className="relative z-10 inline-flex items-center gap-1.5 min-h-[44px] px-3.5 rounded-xl border border-purple-500/35 bg-purple-500/[0.08] hover:bg-purple-500/[0.14] active:scale-[0.98] text-xs font-medium text-purple-700 dark:text-purple-300 transition-all cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" aria-hidden="true" />
               <span>Verify Free</span>

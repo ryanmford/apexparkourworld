@@ -417,8 +417,8 @@ export function buildAthleteOgSvg(
         label: "SKILL SETS",
         value: String(stats.skillSets),
         sub: "APEX SKILL RUN",
-        border: "#a855f7",
-        bg: "#1a1026",
+        border: "#3b82f6",
+        bg: "#0d1829",
       },
     ];
     const boxW = 336;
@@ -804,8 +804,8 @@ export function buildSpotOgSvg(
 ): string {
   const cleanHost = siteHost.replace(/^https?:\/\//i, "").replace(/\/+$/, "") || "apexparkourworld.com";
   const isSpeed = spot.track === "speed";
-  const accentHex = isSpeed ? "#f4792f" : "#a855f7";
-  const badgeBg = isSpeed ? "#2b1206" : "#1a1026";
+  const accentHex = isSpeed ? "#f4792f" : "#3b82f6";
+  const badgeBg = isSpeed ? "#2b1206" : "#0d1829";
   const badgeLabel = isSpeed ? "SPEED COURSE" : "SKILL CHALLENGE";
   const hasBackdrop = Boolean(options?.backdropDataUri);
   const safeFlagUri = isSafeFlagSvgDataUri(options?.flagDataUri) ? options.flagDataUri : null;

@@ -305,7 +305,7 @@ export const APWHeader: React.FC<APWHeaderProps> = React.memo(
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
                     <span
-                      className="w-1 h-4 rounded-full bg-[#a855f7] shrink-0"
+                      className="w-1 h-4 rounded-full bg-[#3b82f6] shrink-0"
                       aria-hidden="true"
                     />
                     <div className="min-w-0">
@@ -321,7 +321,7 @@ export const APWHeader: React.FC<APWHeaderProps> = React.memo(
                   </div>
                   <span className="inline-flex items-center gap-1 shrink-0">
                     {skillBadgeLabel && (
-                      <span className="font-mono text-[10px] font-semibold text-purple-600 dark:text-purple-400">
+                      <span className="font-mono text-[10px] font-semibold text-blue-600 dark:text-blue-400">
                         {skillBadgeLabel}
                       </span>
                     )}

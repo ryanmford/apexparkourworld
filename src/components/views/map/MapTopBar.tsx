@@ -127,7 +127,7 @@ export const MapTopBar: React.FC<MapTopBarProps> = ({
                 [
                   { id: "all", label: "All", count: counts.all },
                   { id: "speed", label: "Speed", count: counts.speed, dot: "bg-[#f4792f]" },
-                  { id: "skill", label: "Skill", count: counts.skill, dot: "bg-purple-500" },
+                  { id: "skill", label: "Skill", count: counts.skill, dot: "bg-blue-500" },
                 ] as const
               ).map((item) => {
                 const active = trackFilter === item.id;

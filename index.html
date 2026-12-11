@@ -104,7 +104,21 @@
     </script>
     <link
       rel="preload"
+      href="%BASE_URL%fonts/space-grotesk-latin-wght-normal.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link
+      rel="preload"
       href="%BASE_URL%fonts/inter-latin-wght-normal.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link
+      rel="preload"
+      href="%BASE_URL%fonts/jetbrains-mono-latin-wght-normal.woff2"
       as="font"
       type="font/woff2"
       crossorigin
@@ -124,7 +138,7 @@
       #root:empty::before {
         content: "SYNCING PUBLIC RECORD";
         color: #a1a1aa;
-        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
         font-weight: 700;
         letter-spacing: 0.35em;
         font-size: 11px;

@@ -198,7 +198,7 @@ export const PassportSettersTab: React.FC<PassportSettersTabProps> = ({
           </div>
           <div className="rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#09090b] px-3 py-2.5">
             <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-zinc-500 dark:text-zinc-400">
-              <span className="w-1.5 h-1.5 rounded-full bg-purple-500 shrink-0" aria-hidden="true" />
+              <span className="w-1.5 h-1.5 rounded-full bg-blue-500 shrink-0" aria-hidden="true" />
               <span>Skill Sets</span>
             </div>
             <div className="font-mono text-xl font-bold tabular-nums text-zinc-950 dark:text-white mt-0.5">
@@ -385,7 +385,7 @@ export const PassportSettersTab: React.FC<PassportSettersTabProps> = ({
                           "font-semibold capitalize",
                           item.track === "speed"
                             ? "text-orange-600 dark:text-orange-400"
-                            : "text-purple-600 dark:text-purple-400",
+                            : "text-blue-600 dark:text-blue-400",
                         )}
                       >
                         {item.track}

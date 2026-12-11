@@ -11,6 +11,23 @@ export type PreloadableRouteKey =
 const preloaded = new Set<PreloadableRouteKey>();
 let mapboxPreconnected = false;
 
+interface NetworkInformationLike {
+  saveData?: boolean;
+  effectiveType?: string;
+}
+
+/**
+ * Respects user `Save-Data` preferences and `slow-2g` / `2g` cellular links so hover/focus
+ * speculative chunk preloads never waste constrained bandwidth.
+ */
+export function isSlowOrSaveDataConnection(): boolean {
+  if (typeof navigator === "undefined") return false;
+  const conn = (navigator as Navigator & { connection?: NetworkInformationLike }).connection;
+  if (!conn) return false;
+  if (conn.saveData === true) return true;
+  return conn.effectiveType === "slow-2g" || conn.effectiveType === "2g";
+}
+
 /**
  * Lazily injects `<link rel="preconnect" href="https://api.mapbox.com" crossorigin>` only when
  * the user lands on or hovers/focuses the Map route, avoiding wasted TLS handshakes on Home/Rankings/HOF.
@@ -32,7 +49,13 @@ export function ensureMapboxPreconnect(): void {
  * Idempotently warms lazy route/modal chunks on pointer hover, touchstart, or keyboard focus
  * so tab switches glide without suspense stalls or main-thread parse drops.
  */
-export function preloadRouteChunk(key: PreloadableRouteKey): void {
+export function preloadRouteChunk(
+  key: PreloadableRouteKey,
+  options?: { essential?: boolean },
+): void {
+  if (!options?.essential && isSlowOrSaveDataConnection()) {
+    return;
+  }
   if (key === "map") {
     ensureMapboxPreconnect();
   }
@@ -128,13 +151,13 @@ export function resolveInitialProfileSlug(pathname: string, basename = "/"): str
  */
 export function preloadInitialRouteAssets(pathname: string, basename = "/"): string | null {
   const initialKey = resolveInitialRouteKey(pathname, basename);
-  preloadRouteChunk(initialKey);
+  preloadRouteChunk(initialKey, { essential: true });
   if (initialKey === "submit") {
-    preloadRouteChunk("home");
+    preloadRouteChunk("home", { essential: true });
   }
   const profileSlug = resolveInitialProfileSlug(pathname, basename);
   if (profileSlug) {
-    preloadRouteChunk("passport");
+    preloadRouteChunk("passport", { essential: true });
   }
   return profileSlug;
 }

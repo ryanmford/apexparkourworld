@@ -11,6 +11,7 @@ import {
   cn,
   copyTextWithFallback,
   rankSearchMatch,
+  withStoredUtmParams,
   type AuditSubmissionCategory,
   type SubmitModalMode,
 } from "../../lib/apw-utils";
@@ -447,7 +448,7 @@ export const APWSubmitModal: React.FC = () => {
                   <p className="text-xs sm:text-sm text-zinc-600 dark:text-zinc-400 mt-1 leading-relaxed">
                     Copy the template below and paste it with your proof link in{" "}
                     <a
-                      href={CONFIG.LINKS.SKOOL}
+                      href={withStoredUtmParams(CONFIG.LINKS.SKOOL)}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="text-zinc-950 dark:text-white font-medium underline underline-offset-2 decoration-zinc-400 dark:decoration-zinc-500 hover:decoration-current transition-colors"
@@ -508,7 +509,7 @@ export const APWSubmitModal: React.FC = () => {
                             "w-3.5 h-3.5 shrink-0",
                             category === "speed"
                               ? "text-orange-600 dark:text-orange-400"
-                              : "text-purple-600 dark:text-purple-400",
+                              : "text-blue-600 dark:text-blue-400",
                           )}
                           aria-hidden="true"
                         />
@@ -750,7 +751,7 @@ export const APWSubmitModal: React.FC = () => {
                 "rounded-xl border p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5",
                 sisterAppBridge.track === "speed"
                   ? "border-orange-500/25 bg-orange-500/[0.06]"
-                  : "border-purple-500/25 bg-purple-500/[0.06]",
+                  : "border-blue-500/25 bg-blue-500/[0.06]",
               )}
             >
               <div className="min-w-0 space-y-0.5">
@@ -759,7 +760,7 @@ export const APWSubmitModal: React.FC = () => {
                     "text-xs font-semibold",
                     sisterAppBridge.track === "speed"
                       ? "text-orange-700 dark:text-orange-300"
-                      : "text-purple-700 dark:text-purple-300",
+                      : "text-blue-700 dark:text-blue-300",
                   )}
                 >
                   {mode === "set-spot"
@@ -808,7 +809,7 @@ export const APWSubmitModal: React.FC = () => {
             </button>
 
             <a
-              href={CONFIG.LINKS.SKOOL_VERIFY}
+              href={withStoredUtmParams(CONFIG.LINKS.SKOOL_VERIFY)}
               target="_blank"
               rel="noopener noreferrer"
               className="w-full min-h-[46px] px-4 py-2.5 rounded-xl bg-zinc-950 text-white dark:bg-white dark:text-zinc-950 text-sm font-semibold flex items-center justify-center gap-2 hover:opacity-90 active:scale-[0.99] transition-all whitespace-nowrap"

@@ -1,6 +1,6 @@
 import React, { useCallback, useState } from "react";
 import { ArrowUpRight, Instagram, RefreshCw, X, Youtube } from "lucide-react";
-import { CONFIG, buildSisterAppUrl } from "../../lib/apw-utils";
+import { CONFIG, buildSisterAppUrl, withStoredUtmParams } from "../../lib/apw-utils";
 import { useAppStore } from "../../store/useAppStore";
 import { useDataStore } from "../../store/useDataStore";
 import { APWModalShell } from "./APWModalShell";
@@ -111,7 +111,7 @@ export const APWFooter: React.FC = () => {
                   <ArrowUpRight className="w-3 h-3 opacity-60" aria-hidden="true" />
                 </a>
                 <a
-                  href={CONFIG.LINKS.SKOOL}
+                  href={withStoredUtmParams(CONFIG.LINKS.SKOOL)}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="inline-flex items-center gap-1 min-h-[44px] hover:text-zinc-950 dark:hover:text-white transition-colors"

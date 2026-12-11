@@ -1024,8 +1024,8 @@ export const APWCompareDrawer: React.FC<APWCompareDrawerProps> = ({
                         item.track === "speed"
                           ? "bg-[#f4792f]"
                           : item.track === "skill"
-                            ? "bg-purple-500"
-                            : "bg-blue-500";
+                            ? "bg-blue-500"
+                            : "bg-purple-500";
                       const title = "course" in item ? item.course : item.name;
                       const matchedSpot =
                         "spotId" in item && typeof item.spotId === "string"

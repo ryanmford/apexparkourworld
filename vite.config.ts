@@ -129,6 +129,8 @@ export default defineConfig(({ mode }) => {
             '**/setters/**',
             '**/coaches/**',
             '**/hof/**',
+            '**/submit/**',
+            '**/stats/**',
             '**/mapbox-vendor-*.js',
             '**/snapshot.json',
             '**/snapshot-directory.json',

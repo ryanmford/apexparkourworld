@@ -262,7 +262,7 @@ export function getEligiblePromos(ctx: PromoContext): ResolvedPromoItem[] {
           : "Test precision on 100-level skill challenges",
       href: skillHref,
       icon: "zap",
-      accent: "purple",
+      accent: "blue",
       weight: 1,
     },
 

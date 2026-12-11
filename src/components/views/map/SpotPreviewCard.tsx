@@ -95,13 +95,13 @@ export const SpotPreviewCard: React.FC<SpotPreviewCardProps> = ({
                 "inline-flex items-center gap-1.5",
                 spot.track === "speed"
                   ? "text-orange-600 dark:text-orange-400"
-                  : "text-purple-600 dark:text-purple-400",
+                  : "text-blue-600 dark:text-blue-400",
               )}
             >
               <span
                 className={cn(
                   "w-2 h-2 rounded-full shrink-0",
-                  spot.track === "speed" ? "bg-[#f4792f]" : "bg-purple-500",
+                  spot.track === "speed" ? "bg-[#f4792f]" : "bg-blue-500",
                 )}
                 aria-hidden="true"
               />
