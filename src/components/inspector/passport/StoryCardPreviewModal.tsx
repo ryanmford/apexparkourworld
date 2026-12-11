@@ -1,24 +1,29 @@
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Check, Copy, Download, Loader2, Share2, X } from "lucide-react";
-import { useModalBehavior } from "../../../hooks/useModalBehavior";
+import { useModalBehavior, useModalHistoryEntry } from "../../../hooks/useModalBehavior";
 import { useSwipeSheet } from "../../../hooks/useSwipeSheet";
 import {
+  type SpotStoryCardStats,
   canNativeShareStoryCard,
   exportCompareStoryCardBlob,
+  exportSpotStoryCardBlob,
   exportStoryCardBlob,
   renderAthleteStoryCardBlob,
   renderCompareStoryCardBlob,
+  renderSpotStoryCardBlob,
 } from "../../../lib/apw-story-card";
 import { cn, copyTextWithFallback } from "../../../lib/apw-utils";
-import type { Athlete, ProfileSection } from "../../../types";
+import type { Athlete, ProfileSection, SpotRecord } from "../../../types";
 
 interface StoryCardPreviewModalProps {
   isOpen: boolean;
   onClose: () => void;
-  athlete: Athlete;
+  athlete?: Athlete | null;
   opponent?: Athlete | null;
-  initialSection: ProfileSection;
+  initialSection?: ProfileSection;
+  spot?: SpotRecord | null;
+  spotStats?: SpotStoryCardStats;
 }
 
 interface RoleOption {
@@ -29,34 +34,24 @@ interface RoleOption {
 export const StoryCardPreviewModal: React.FC<StoryCardPreviewModalProps> = ({
   isOpen,
   onClose,
-  athlete,
+  athlete = null,
   opponent = null,
-  initialSection,
+  initialSection = "players",
+  spot = null,
+  spotStats,
 }) => {
+  const titleId = useId();
   const modalHistoryId = useId();
   const dialogRef = useRef<HTMLDivElement>(null);
   const backdropRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
-  const pushedHistoryRef = useRef(false);
-  const onCloseRef = useRef(onClose);
-  onCloseRef.current = onClose;
 
   const handleClose = useCallback(() => {
-    const isTopModalEntry =
-      typeof window !== "undefined" &&
-      window.history.state?.apwModalShell === modalHistoryId &&
-      window.history.state?.apwVideoModal !== true;
-    if (pushedHistoryRef.current && isTopModalEntry) {
-      pushedHistoryRef.current = false;
-      onCloseRef.current();
-      window.history.back();
-      return;
-    }
-    pushedHistoryRef.current = false;
-    onCloseRef.current();
-  }, [modalHistoryId]);
+    onClose();
+  }, [onClose]);
 
   const roleOptions = useMemo<RoleOption[]>(() => {
+    if (spot || !athlete) return [];
     const opts: RoleOption[] = [];
     const hasPlayerRecord =
       athlete.totalRuns > 0 ||
@@ -82,7 +77,7 @@ export const StoryCardPreviewModal: React.FC<StoryCardPreviewModalProps> = ({
       opts.push({ id: "coaches", label: "Coach" });
     }
     return opts;
-  }, [athlete, opponent]);
+  }, [athlete, opponent, spot]);
 
   const [activeSection, setActiveSection] = useState<ProfileSection>(initialSection);
   const [renderedBlob, setRenderedBlob] = useState<Blob | null>(null);
@@ -94,48 +89,7 @@ export const StoryCardPreviewModal: React.FC<StoryCardPreviewModalProps> = ({
   const canShareFiles = useMemo(() => (isOpen ? canNativeShareStoryCard() : false), [isOpen]);
 
   useModalBehavior(isOpen, handleClose, dialogRef);
-
-  useEffect(() => {
-    if (!isOpen || typeof window === "undefined") return;
-    const prevState =
-      window.history.state && typeof window.history.state === "object"
-        ? window.history.state
-        : {};
-    const prevStack: string[] = Array.isArray(prevState.apwModalStack)
-      ? (prevState.apwModalStack as unknown[]).filter((id): id is string => typeof id === "string")
-      : [];
-    const nextStack = [...prevStack.filter((id) => id !== modalHistoryId), modalHistoryId];
-    window.history.pushState(
-      { ...prevState, apwModalShell: modalHistoryId, apwModalStack: nextStack },
-      "",
-    );
-    pushedHistoryRef.current = true;
-
-    const handlePopState = () => {
-      if (!pushedHistoryRef.current) return;
-      const activeStack = Array.isArray(window.history.state?.apwModalStack)
-        ? window.history.state.apwModalStack
-        : [];
-      if (activeStack.includes(modalHistoryId)) return;
-      pushedHistoryRef.current = false;
-      onCloseRef.current();
-    };
-
-    window.addEventListener("popstate", handlePopState);
-    return () => {
-      window.removeEventListener("popstate", handlePopState);
-      if (
-        pushedHistoryRef.current &&
-        window.history.state?.apwModalShell === modalHistoryId &&
-        window.history.state?.apwVideoModal !== true
-      ) {
-        pushedHistoryRef.current = false;
-        window.history.back();
-      } else {
-        pushedHistoryRef.current = false;
-      }
-    };
-  }, [isOpen, modalHistoryId]);
+  useModalHistoryEntry(isOpen, modalHistoryId, onClose, { kind: "shell" });
 
   const swipeHandlers = useSwipeSheet({
     panelRef: dialogRef,
@@ -150,23 +104,30 @@ export const StoryCardPreviewModal: React.FC<StoryCardPreviewModalProps> = ({
 
   useEffect(() => {
     if (!isOpen) return;
-    const valid = roleOptions.some((r) => r.id === initialSection)
-      ? initialSection
-      : roleOptions[0]?.id || "players";
-    setActiveSection(valid);
+    if (!spot) {
+      const valid = roleOptions.some((r) => r.id === initialSection)
+        ? initialSection
+        : roleOptions[0]?.id || "players";
+      setActiveSection(valid);
+    }
     setExportStatus("idle");
     setCopiedLink(false);
-  }, [initialSection, isOpen, roleOptions, athlete.slug, opponent?.slug]);
+  }, [initialSection, isOpen, roleOptions, athlete?.slug, opponent?.slug, spot]);
 
   useEffect(() => {
     if (!isOpen) return;
+    if (!spot && !athlete) return;
     let cancelled = false;
     let activeObjectUrl: string | null = null;
 
     setIsRendering(true);
-    const renderPromise = opponent
-      ? renderCompareStoryCardBlob(athlete, opponent, { section: activeSection })
-      : renderAthleteStoryCardBlob(athlete, { section: activeSection });
+    const renderPromise = spot
+      ? renderSpotStoryCardBlob(spot, spotStats)
+      : opponent && athlete
+        ? renderCompareStoryCardBlob(athlete, opponent, { section: activeSection })
+        : athlete
+          ? renderAthleteStoryCardBlob(athlete, { section: activeSection })
+          : Promise.resolve(null);
 
     void renderPromise.then((blob) => {
       if (cancelled) return;
@@ -186,7 +147,7 @@ export const StoryCardPreviewModal: React.FC<StoryCardPreviewModalProps> = ({
         URL.revokeObjectURL(activeObjectUrl);
       }
     };
-  }, [activeSection, athlete, isOpen, opponent]);
+  }, [activeSection, athlete, isOpen, opponent, spot, spotStats]);
 
   useEffect(() => {
     if (exportStatus === "idle") return;
@@ -200,9 +161,18 @@ export const StoryCardPreviewModal: React.FC<StoryCardPreviewModalProps> = ({
     return () => window.clearTimeout(t);
   }, [copiedLink]);
 
-  if (!isOpen || typeof document === "undefined") return null;
+  if (!isOpen || typeof document === "undefined" || (!spot && !athlete)) return null;
 
   const handleExport = async (mode: "download" | "share") => {
+    if (spot) {
+      const blob = renderedBlob || (await renderSpotStoryCardBlob(spot, spotStats));
+      if (!blob) return;
+      const outcome = await exportSpotStoryCardBlob(blob, spot, mode);
+      if (outcome === "downloaded") setExportStatus("downloaded");
+      else if (outcome === "shared") setExportStatus("shared");
+      return;
+    }
+    if (!athlete) return;
     const blob =
       renderedBlob ||
       (opponent
@@ -216,15 +186,19 @@ export const StoryCardPreviewModal: React.FC<StoryCardPreviewModalProps> = ({
     else if (outcome === "shared") setExportStatus("shared");
   };
 
-  const canonicalDisplayUrl = opponent
-    ? `apexparkourworld.com/${activeSection}/${athlete.slug}?compare=${opponent.slug}`
-    : `apexparkourworld.com/${activeSection}/${athlete.slug}`;
+  const canonicalDisplayUrl = spot
+    ? `apexparkourworld.com/map/${spot.slug}`
+    : opponent && athlete
+      ? `apexparkourworld.com/${activeSection}/${athlete.slug}?compare=${opponent.slug}`
+      : `apexparkourworld.com/${activeSection}/${athlete!.slug}`;
 
   const handleCopyCanonicalUrl = async () => {
     const base = (import.meta.env.BASE_URL || "/").replace(/\/$/, "");
-    const url = opponent
-      ? `${window.location.origin}${base}/${activeSection}/${athlete.slug}?compare=${encodeURIComponent(opponent.slug)}`
-      : `${window.location.origin}${base}/${activeSection}/${athlete.slug}`;
+    const url = spot
+      ? `${window.location.origin}${base}/map/${spot.slug}`
+      : opponent && athlete
+        ? `${window.location.origin}${base}/${activeSection}/${athlete.slug}?compare=${encodeURIComponent(opponent.slug)}`
+        : `${window.location.origin}${base}/${activeSection}/${athlete!.slug}`;
     const ok = await copyTextWithFallback(url);
     if (ok) setCopiedLink(true);
   };
@@ -234,11 +208,7 @@ export const StoryCardPreviewModal: React.FC<StoryCardPreviewModalProps> = ({
       className="fixed inset-0 z-[125] flex items-end sm:items-center justify-center sm:p-6 overflow-hidden"
       role="dialog"
       aria-modal="true"
-      aria-label={
-        opponent
-          ? `${athlete.name} vs ${opponent.name} 9:16 story card`
-          : `${athlete.name} 9:16 story progression card`
-      }
+      aria-labelledby={titleId}
     >
       <div
         ref={backdropRef}
@@ -261,11 +231,19 @@ export const StoryCardPreviewModal: React.FC<StoryCardPreviewModalProps> = ({
 
           <div className="flex items-center justify-between gap-3 px-4 sm:px-5 py-2.5 border-b border-zinc-200 dark:border-white/10">
             <div className="min-w-0">
-              <div className="font-display text-sm font-bold tracking-tight text-zinc-950 dark:text-white truncate">
-                {opponent ? "9:16 VS Story Card" : "9:16 Story Card"}
-              </div>
+              <h2
+                id={titleId}
+                className="font-display text-sm font-bold tracking-tight text-zinc-950 dark:text-white truncate"
+              >
+                {spot ? "9:16 Spot Story Card" : opponent ? "9:16 VS Story Card" : "9:16 Story Card"}
+              </h2>
               <div className="text-[11px] font-mono text-zinc-500 dark:text-zinc-400 truncate">
-                1080 × 1920 PNG · {opponent ? `${athlete.name} vs ${opponent.name}` : athlete.name}
+                1080 × 1920 PNG ·{" "}
+                {spot
+                  ? spot.name
+                  : opponent && athlete
+                    ? `${athlete.name} vs ${opponent.name}`
+                    : athlete?.name}
               </div>
             </div>
 
@@ -323,9 +301,11 @@ export const StoryCardPreviewModal: React.FC<StoryCardPreviewModalProps> = ({
                 <img
                   src={previewUrl}
                   alt={
-                    opponent
-                      ? `${athlete.name} vs ${opponent.name} 9:16 ${activeSection} matchup card`
-                      : `${athlete.name} 9:16 ${activeSection} progression card`
+                    spot
+                      ? `${spot.name} 9:16 spot story card`
+                      : opponent && athlete
+                        ? `${athlete.name} vs ${opponent.name} 9:16 ${activeSection} matchup card`
+                        : `${athlete?.name || "Athlete"} 9:16 ${activeSection} progression card`
                   }
                   className={cn(
                     "w-full h-full object-contain transition-opacity duration-150",
@@ -406,7 +386,11 @@ export const StoryCardPreviewModal: React.FC<StoryCardPreviewModalProps> = ({
               <>
                 <Check className="w-3.5 h-3.5 text-emerald-500" aria-hidden="true" />
                 <span className="text-emerald-600 dark:text-emerald-400 font-semibold">
-                  {opponent ? "Copied matchup URL" : "Copied profile URL"}
+                  {spot
+                    ? "Copied spot URL"
+                    : opponent
+                      ? "Copied matchup URL"
+                      : "Copied profile URL"}
                 </span>
               </>
             ) : (

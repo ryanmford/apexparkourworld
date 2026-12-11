@@ -1,4 +1,4 @@
-import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
+import React, { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { Check, CornerUpLeft, CornerUpRight, Share2, X } from "lucide-react";
 import { useModalBehavior } from "../../hooks/useModalBehavior";
 import { useSwipeSheet } from "../../hooks/useSwipeSheet";
@@ -29,6 +29,7 @@ export const APWBaseModal: React.FC<APWBaseModalProps> = ({
   headerActions,
   children,
 }) => {
+  const titleId = useId();
   const scrollRef = useRef<HTMLDivElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
   const backdropRef = useRef<HTMLDivElement>(null);
@@ -78,7 +79,7 @@ export const APWBaseModal: React.FC<APWBaseModalProps> = ({
       className="fixed inset-0 z-[110] flex items-end sm:items-center justify-center sm:p-6 overflow-hidden"
       role="dialog"
       aria-modal="true"
-      aria-label={title}
+      aria-labelledby={titleId}
     >
       <div
         ref={backdropRef}
@@ -127,6 +128,7 @@ export const APWBaseModal: React.FC<APWBaseModalProps> = ({
                 </div>
               )}
               <span
+                id={titleId}
                 className={`font-display text-sm font-bold tracking-tight text-zinc-900 dark:text-zinc-100 truncate transition-opacity duration-150 ${
                   isScrolled ? "opacity-100" : "opacity-0 pointer-events-none"
                 }`}

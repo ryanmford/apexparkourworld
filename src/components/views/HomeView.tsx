@@ -10,6 +10,7 @@ import {
 import { resolveAthleteLookup } from "../../lib/apw-meta";
 import { APWLiveTicker } from "../common/APWLiveTicker";
 import { CompactPromoFooter } from "../common/CompactPromoFooter";
+import { HomePinnedCardSkeleton } from "../common/Skeletons";
 import { HomeHero } from "./home/HomeHero";
 import { HomePinnedCard } from "./home/HomePinnedCard";
 import { HomePinPromptCard } from "./home/HomePinPromptCard";
@@ -55,7 +56,6 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const setOnboardingOpen = useAppStore((s) => s.setIsOnboardingOpen);
   const pinnedAthleteSlug = useAppStore((s) => s.pinnedAthleteSlug);
   const setPinnedAthleteSlug = useAppStore((s) => s.setPinnedAthleteSlug);
-  const theme = useAppStore((s) => s.theme);
 
   const pinnedAthlete = useMemo(
     () => (pinnedAthleteSlug ? resolveAthleteLookup(pinnedAthleteSlug, allAthletes, bySlug) : null),
@@ -112,9 +112,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
   return (
     <div className="w-full">
-      {/* Full-bleed editorial Hero + Broadcast Lower-Third Live Ticker Seam */}
+      {/* Full-bleed editorial Hero (calibrated on mobile so Live Ticker sits right above APWNavDock) */}
       <HomeHero
-        theme={theme}
         kpiStats={kpiStats}
         onExploreLeaderboards={() => navigate("/players")}
         onExploreMap={() => navigate("/map")}
@@ -131,6 +130,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
             onFindSpots={(track) => navigate(`/map?track=${track}&cleared=uncleared`)}
             onUnpin={() => setPinnedAthleteSlug(null)}
           />
+        ) : pinnedAthleteSlug && isLoading && allAthletes.length === 0 ? (
+          <HomePinnedCardSkeleton />
         ) : allAthletes.length > 0 ? (
           <HomePinPromptCard
             allAthletes={allAthletes}

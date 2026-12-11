@@ -8,6 +8,8 @@ import {
   getAthleteDefaultSection,
   isAthleteDetailsHydrated,
   scrollToTopSmooth,
+  type AuditSubmissionCategory,
+  type SubmitModalMode,
 } from "./lib/apw-utils";
 import { getStaticRouteTitle, resolveAthleteLookup, resolveSpotLookup } from "./lib/apw-meta";
 import { APWHeader } from "./components/common/APWHeader";
@@ -159,6 +161,68 @@ export default function App() {
       window.history.scrollRestoration = "manual";
     }
   }, []);
+
+  // Handle shareable /submit deep links (/submit?spot=...&category=...&mode=set-spot)
+  const pendingSubmitSpotQueryRef = useRef<{
+    rawSpot: string;
+    mode: SubmitModalMode;
+    explicitCategory?: AuditSubmissionCategory;
+  } | null>(null);
+
+  useEffect(() => {
+    const cleanPath = location.pathname.replace(/\/+$/, "") || "/";
+    if (cleanPath !== "/submit") return;
+
+    const params = new URLSearchParams(location.search);
+    const mode: SubmitModalMode = params.get("mode") === "set-spot" ? "set-spot" : "verify";
+    const rawCategory = (params.get("category") || params.get("track") || "").trim().toLowerCase();
+    const validCategories = new Set<AuditSubmissionCategory>([
+      "speed",
+      "skill",
+      "free",
+      "foundations",
+      "coaching",
+    ]);
+    const explicitCategory = validCategories.has(rawCategory as AuditSubmissionCategory)
+      ? (rawCategory as AuditSubmissionCategory)
+      : undefined;
+    const rawSpot = (params.get("spot") || "").trim();
+    const matchedSpot = rawSpot && spots.length > 0 ? resolveSpotLookup(rawSpot, spots) : null;
+
+    if (rawSpot && !matchedSpot && spots.length === 0) {
+      pendingSubmitSpotQueryRef.current = { rawSpot, mode, explicitCategory };
+    } else {
+      pendingSubmitSpotQueryRef.current = null;
+    }
+
+    const spotLocation = matchedSpot
+      ? [matchedSpot.city, matchedSpot.country].filter(Boolean).join(", ")
+      : undefined;
+
+    navigate("/", { replace: true });
+    openSubmitModal({
+      mode,
+      category: explicitCategory ?? matchedSpot?.track,
+      targetName: matchedSpot?.name ?? (rawSpot || undefined),
+      location: spotLocation || undefined,
+    });
+  }, [location.pathname, location.search, navigate, openSubmitModal, spots]);
+
+  // Upgrade /submit?spot=<slug> prefill once directory spots finish hydrating on cold boot
+  useEffect(() => {
+    const pending = pendingSubmitSpotQueryRef.current;
+    if (!pending || spots.length === 0) return;
+    pendingSubmitSpotQueryRef.current = null;
+    if (!isSubmitModalOpen) return;
+    const matchedSpot = resolveSpotLookup(pending.rawSpot, spots);
+    if (!matchedSpot) return;
+    openSubmitModal({
+      mode: pending.mode,
+      category: pending.explicitCategory ?? matchedSpot.track,
+      targetName: matchedSpot.name,
+      location: [matchedSpot.city, matchedSpot.country].filter(Boolean).join(", ") || undefined,
+    });
+  }, [isSubmitModalOpen, openSubmitModal, spots]);
 
   // Atomic modal history state (StrictMode-safe — never calls setState inside another updater)
   const [modalNav, setModalNav] = useState<ProfileModalState>({ items: [], index: -1 });
@@ -588,7 +652,7 @@ export default function App() {
   // profile modal open/close (/players -> /players/:slug) and map spot selection (/map -> /map/:slug).
   const pageScrollKey = useMemo(() => {
     const p = resolvedBackground.pathname;
-    if (p === "/" || p === "/home" || p.startsWith("/home/")) return "/home";
+    if (p === "/" || p === "/home" || p.startsWith("/home/") || p === "/submit") return "/home";
     if (p === "/map" || p.startsWith("/map/")) return "/map";
     if (p.startsWith("/players")) return "/players";
     if (p.startsWith("/setters")) return "/setters";
@@ -773,6 +837,17 @@ export default function App() {
                   }
                 />
                 <Route path="/home" element={<Navigate to="/" replace />} />
+                <Route
+                  path="/submit"
+                  element={
+                    <HomeView
+                      onSelectAthlete={handleSelectAthlete}
+                      onCompareAthlete={handleCompareAthlete}
+                      onSelectSlug={handleSelectSlug}
+                      onSelectSpot={handleSelectSpot}
+                    />
+                  }
+                />
                 <Route path="/stats" element={<Navigate to="/players" replace />} />
                 <Route path="/map" element={null} />
                 <Route path="/map/:spotSlug" element={null} />

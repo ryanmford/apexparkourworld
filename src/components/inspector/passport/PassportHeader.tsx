@@ -352,7 +352,7 @@ export const PassportHeader: React.FC<PassportHeaderProps> = ({
                   target="_blank"
                   rel="noopener noreferrer"
                   title={`Open @${instagramHandle} on Instagram`}
-                  className="inline-flex items-center gap-1 min-h-[44px] -my-2.5 sm:min-h-0 sm:my-0 sm:py-1 font-medium text-zinc-700 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white transition-colors"
+                  className="inline-flex items-center gap-1 min-h-[44px] sm:min-h-[28px] py-1 font-medium text-zinc-700 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white transition-colors"
                 >
                   <InstagramGlyph className="w-3.5 h-3.5 shrink-0 text-zinc-500 dark:text-zinc-400" />
                   <span>@{instagramHandle}</span>
@@ -368,7 +368,7 @@ export const PassportHeader: React.FC<PassportHeaderProps> = ({
                   type="button"
                   onClick={() => onSelectTab?.("coaching")}
                   className={cn(
-                    "inline-flex items-center gap-1 min-h-[44px] -my-2.5 sm:min-h-0 sm:my-0 sm:py-0.5 font-medium transition-opacity hover:opacity-80 cursor-pointer",
+                    "inline-flex items-center gap-1 min-h-[44px] sm:min-h-[28px] py-0.5 font-medium transition-opacity hover:opacity-80 cursor-pointer",
                     coachSummary.earnedCount > 0
                       ? "text-sky-600 dark:text-sky-400"
                       : "font-mono tabular-nums text-zinc-600 dark:text-zinc-400",
@@ -385,7 +385,7 @@ export const PassportHeader: React.FC<PassportHeaderProps> = ({
                 <button
                   type="button"
                   onClick={() => onSelectTab?.("foundations")}
-                  className="inline-flex items-center gap-1 min-h-[44px] -my-2.5 sm:min-h-0 sm:my-0 sm:py-0.5 font-medium text-emerald-600 dark:text-emerald-400 transition-opacity hover:opacity-80 cursor-pointer"
+                  className="inline-flex items-center gap-1 min-h-[44px] sm:min-h-[28px] py-0.5 font-medium text-emerald-600 dark:text-emerald-400 transition-opacity hover:opacity-80 cursor-pointer"
                 >
                   <FoundationsMark size="xs" />
                   <span>
@@ -398,7 +398,7 @@ export const PassportHeader: React.FC<PassportHeaderProps> = ({
                 <button
                   type="button"
                   onClick={() => onSelectTab?.("sets")}
-                  className="inline-flex items-center gap-1 min-h-[44px] -my-2.5 sm:min-h-0 sm:my-0 sm:py-0.5 font-medium text-zinc-700 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-1 min-h-[44px] sm:min-h-[28px] py-0.5 font-medium text-zinc-700 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white transition-colors cursor-pointer"
                 >
                   <MapPin className="w-3.5 h-3.5 shrink-0 text-zinc-500 dark:text-zinc-400" aria-hidden="true" />
                   <span>
@@ -602,7 +602,7 @@ export const PassportHeader: React.FC<PassportHeaderProps> = ({
         </div>
 
         {hasSisterLinks && (
-          <div className="flex items-center gap-0.5 sm:gap-1.5">
+          <div className="flex flex-wrap items-center gap-0.5 sm:gap-1.5">
             {speedSisterUrl && (
               <a
                 href={speedSisterUrl.url}
@@ -613,10 +613,10 @@ export const PassportHeader: React.FC<PassportHeaderProps> = ({
                     ? "Open athlete profile on Apex Speed Run"
                     : "Open setter profile on Apex Speed Run"
                 }
-                className="inline-flex items-center gap-1 min-h-[44px] sm:min-h-[38px] px-2.5 rounded-lg text-zinc-600 dark:text-zinc-300 hover:text-orange-600 dark:hover:text-orange-400 hover:bg-zinc-100 dark:hover:bg-white/5 transition-colors"
+                className="inline-flex items-center gap-1 min-h-[44px] sm:min-h-[38px] px-2.5 rounded-lg text-zinc-600 dark:text-zinc-300 hover:text-orange-600 dark:hover:text-orange-400 hover:bg-zinc-100 dark:hover:bg-white/5 transition-colors whitespace-nowrap"
               >
-                <span>Speed Run</span>
-                <ExternalLink className="w-3 h-3" aria-hidden="true" />
+                <span>Apex Speed Run</span>
+                <ExternalLink className="w-3 h-3 shrink-0" aria-hidden="true" />
               </a>
             )}
 
@@ -630,10 +630,10 @@ export const PassportHeader: React.FC<PassportHeaderProps> = ({
                     ? "Open athlete profile on Apex Skill Run"
                     : "Open setter profile on Apex Skill Run"
                 }
-                className="inline-flex items-center gap-1 min-h-[44px] sm:min-h-[38px] px-2.5 rounded-lg text-zinc-600 dark:text-zinc-300 hover:text-purple-600 dark:hover:text-purple-400 hover:bg-zinc-100 dark:hover:bg-white/5 transition-colors"
+                className="inline-flex items-center gap-1 min-h-[44px] sm:min-h-[38px] px-2.5 rounded-lg text-zinc-600 dark:text-zinc-300 hover:text-purple-600 dark:hover:text-purple-400 hover:bg-zinc-100 dark:hover:bg-white/5 transition-colors whitespace-nowrap"
               >
-                <span>Skill Run</span>
-                <ExternalLink className="w-3 h-3" aria-hidden="true" />
+                <span>Apex Skill Run</span>
+                <ExternalLink className="w-3 h-3 shrink-0" aria-hidden="true" />
               </a>
             )}
           </div>

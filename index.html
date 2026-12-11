@@ -8,6 +8,35 @@
       (function () {
         try {
           var params = new URLSearchParams(window.location.search);
+          try {
+            var utmKeys = ["utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content"];
+            var incomingUtm = {};
+            var hasUtm = false;
+            for (var i = 0; i < utmKeys.length; i++) {
+              var k = utmKeys[i];
+              var v = params.get(k);
+              if (v) {
+                var clean = v.trim().slice(0, 120);
+                if (clean) {
+                  incomingUtm[k] = clean;
+                  hasUtm = true;
+                }
+              }
+            }
+            if (hasUtm && window.sessionStorage) {
+              var existingUtm = {};
+              var rawUtm = window.sessionStorage.getItem("apw_utm_v1");
+              if (rawUtm) {
+                var parsedUtm = JSON.parse(rawUtm);
+                if (parsedUtm && typeof parsedUtm === "object") existingUtm = parsedUtm;
+              }
+              for (var j = 0; j < utmKeys.length; j++) {
+                var uk = utmKeys[j];
+                if (incomingUtm[uk]) existingUtm[uk] = incomingUtm[uk];
+              }
+              window.sessionStorage.setItem("apw_utm_v1", JSON.stringify(existingUtm));
+            }
+          } catch (utmErr) {}
           var qTheme = params.get("theme");
           var saved = null;
           try {
@@ -23,7 +52,7 @@
               window.location.pathname +
               (nextSearch ? "?" + nextSearch : "") +
               window.location.hash;
-            window.history.replaceState(null, "", nextUrl);
+            window.history.replaceState(window.history.state, "", nextUrl);
           }
           var effective = qTheme === "dark" || qTheme === "light" ? qTheme : saved;
           var isDark = effective ? effective === "dark" : true;

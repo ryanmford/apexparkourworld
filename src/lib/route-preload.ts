@@ -88,6 +88,7 @@ function stripBasename(pathname: string, basename = "/"): string {
  */
 export function resolveInitialRouteKey(pathname: string, basename = "/"): PreloadableRouteKey {
   const normalized = stripBasename(pathname, basename).toLowerCase();
+  if (normalized === "/submit" || normalized.startsWith("/submit/")) return "submit";
   if (normalized === "/map" || normalized.startsWith("/map/")) return "map";
   if (
     normalized === "/players" ||
@@ -126,7 +127,11 @@ export function resolveInitialProfileSlug(pathname: string, basename = "/"): str
  * returns any detected profile slug for parallel detail priming.
  */
 export function preloadInitialRouteAssets(pathname: string, basename = "/"): string | null {
-  preloadRouteChunk(resolveInitialRouteKey(pathname, basename));
+  const initialKey = resolveInitialRouteKey(pathname, basename);
+  preloadRouteChunk(initialKey);
+  if (initialKey === "submit") {
+    preloadRouteChunk("home");
+  }
   const profileSlug = resolveInitialProfileSlug(pathname, basename);
   if (profileSlug) {
     preloadRouteChunk("passport");

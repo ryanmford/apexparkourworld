@@ -145,7 +145,7 @@ export const HomeLevelKey: React.FC<HomeLevelKeyProps> = ({
             <button
               type="button"
               onClick={onViewFoundationsGraduates}
-              className="min-h-[44px] -my-2 inline-flex items-center font-medium text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer"
+              className="min-h-[44px] sm:min-h-[32px] inline-flex items-center font-medium text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer"
             >
               View graduates →
             </button>

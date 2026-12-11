@@ -1,7 +1,8 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useId, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { ArrowUpRight, Circle, Play, X } from "lucide-react";
 import { fetchAthleteDetail } from "../../hooks/useAPWData";
+import { hasActiveModalHistorySlot } from "../../hooks/useModalBehavior";
 import { resolveAthleteLookup } from "../../lib/apw-meta";
 import {
   FOUNDATIONS_REQUIRED_CLIPS,
@@ -35,6 +36,7 @@ interface MergedFoundationsRow {
 }
 
 export const APWFoundationsModal: React.FC = () => {
+  const titleId = useId();
   const navigate = useNavigate();
   const isOpen = useAppStore((s) => s.isFoundationsModalOpen);
   const setIsOpen = useAppStore((s) => s.setIsFoundationsModalOpen);
@@ -199,8 +201,9 @@ export const APWFoundationsModal: React.FC = () => {
   );
 
   const handleViewEarners = () => {
+    const shouldReplaceModalSlot = hasActiveModalHistorySlot();
     handleClose();
-    navigate("/players?level=foundations");
+    navigate("/players?level=foundations", { replace: shouldReplaceModalSlot });
   };
 
   return (
@@ -208,13 +211,17 @@ export const APWFoundationsModal: React.FC = () => {
       isOpen={isOpen}
       onClose={handleClose}
       ariaLabel="Foundations Curriculum"
+      ariaLabelledBy={titleId}
       maxWidthClass="max-w-2xl"
     >
       <div className="sticky top-0 z-10 flex items-center justify-between gap-3 px-5 py-3.5 border-b border-zinc-200 dark:border-white/10 bg-white dark:bg-zinc-950">
         <div className="flex items-center gap-2.5 min-w-0">
           <FoundationsMark size="md" />
           <div className="min-w-0">
-            <h2 className="font-display text-base sm:text-lg font-bold tracking-tight text-zinc-950 dark:text-white truncate">
+            <h2
+              id={titleId}
+              className="font-display text-base sm:text-lg font-bold tracking-tight text-zinc-950 dark:text-white truncate"
+            >
               Foundations Curriculum
             </h2>
             <p className="text-[11px] font-mono tabular-nums text-zinc-500 dark:text-zinc-400">

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Award, ChevronLeft, ChevronRight, MapPin, Shield, X } from "lucide-react";
 import { useAppStore } from "../../store/useAppStore";
 import {
@@ -51,6 +51,7 @@ export const APWOnboarding: React.FC = () => {
   const isOpen = useAppStore((s) => s.isOnboardingOpen);
   const setIsOpen = useAppStore((s) => s.setIsOnboardingOpen);
   const setSubmitOpen = useAppStore((s) => s.setIsSubmitModalOpen);
+  const titleId = useId();
   const [step, setStep] = useState(0);
   const stepTabRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
@@ -82,6 +83,7 @@ export const APWOnboarding: React.FC = () => {
       isOpen={isOpen}
       onClose={handleClose}
       ariaLabel="How APEX PARKOUR WORLD works"
+      ariaLabelledBy={titleId}
       panelClassName="p-6 space-y-6"
     >
       <div className="flex items-center justify-between gap-2">
@@ -92,7 +94,7 @@ export const APWOnboarding: React.FC = () => {
           <div
             role="tablist"
             aria-label="Guide steps"
-            className="flex items-center -my-2"
+            className="flex items-center"
           >
             {STEPS.map((item, idx) => {
               const active = idx === step;
@@ -142,7 +144,7 @@ export const APWOnboarding: React.FC = () => {
             Icon && <Icon className={`w-5 h-5 ${current.iconColor || ""}`} />
           )}
         </div>
-        <h2 className="font-display text-xl font-bold tracking-tight">
+        <h2 id={titleId} className="font-display text-xl font-bold tracking-tight">
           {current.title}
         </h2>
         <p className="text-sm text-zinc-600 dark:text-zinc-400 leading-relaxed">

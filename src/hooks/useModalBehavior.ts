@@ -13,6 +13,188 @@ const modalStack: ModalEntry[] = [];
 let savedBodyOverflow: string | null = null;
 let savedBodyPaddingRight: string | null = null;
 
+/**
+ * Tracks a modal history slot released during a React commit so a newly opening
+ * modal in the same tick (e.g. Onboarding -> Submit) can claim the slot via
+ * `replaceState` instead of racing an async `window.history.back()`.
+ */
+let pendingReleasedModalHistoryId: string | null = null;
+
+function stripRouterKeyFromState(raw: unknown): Record<string, unknown> {
+  if (!raw || typeof raw !== "object") return {};
+  const copy = { ...(raw as Record<string, unknown>) };
+  delete copy.key;
+  return copy;
+}
+
+export function hasActiveModalHistorySlot(): boolean {
+  if (typeof window === "undefined") return false;
+  return Boolean(
+    window.history.state?.apwModalShell || window.history.state?.apwVideoModal === true,
+  );
+}
+
+/**
+ * Synchronously syncs an overlay modal with browser/hardware Back history,
+ * supporting nested stacks, same-tick modal-to-modal handoffs, and dirty-form
+ * `preventDismiss` guards.
+ */
+export function useModalHistoryEntry(
+  isOpen: boolean,
+  modalHistoryId: string,
+  onPopClose: () => void,
+  options?: {
+    kind?: "shell" | "video";
+    preventDismiss?: boolean;
+    onPreventedDismiss?: () => void;
+  },
+) {
+  const kind = options?.kind ?? "shell";
+  const pushedHistoryRef = useRef(false);
+  const onPopCloseRef = useRef(onPopClose);
+  onPopCloseRef.current = onPopClose;
+  const preventDismissRef = useRef(Boolean(options?.preventDismiss));
+  preventDismissRef.current = Boolean(options?.preventDismiss);
+  const onPreventedDismissRef = useRef(options?.onPreventedDismiss);
+  onPreventedDismissRef.current = options?.onPreventedDismiss;
+
+  useEffect(() => {
+    if (!isOpen || typeof window === "undefined") return;
+
+    const rawPrev =
+      window.history.state && typeof window.history.state === "object"
+        ? (window.history.state as Record<string, unknown>)
+        : {};
+    const safePrev = stripRouterKeyFromState(rawPrev);
+
+    if (kind === "video") {
+      if (
+        pendingReleasedModalHistoryId &&
+        rawPrev.apwModalShell === pendingReleasedModalHistoryId
+      ) {
+        const releasedId = pendingReleasedModalHistoryId;
+        pendingReleasedModalHistoryId = null;
+        const prevStack = Array.isArray(rawPrev.apwModalStack)
+          ? (rawPrev.apwModalStack as unknown[]).filter(
+              (id): id is string => typeof id === "string" && id !== releasedId,
+            )
+          : [];
+        window.history.replaceState(
+          {
+            ...safePrev,
+            apwModalShell: prevStack[prevStack.length - 1] ?? undefined,
+            apwModalStack: prevStack,
+            apwVideoModal: true,
+          },
+          "",
+        );
+      } else {
+        window.history.pushState({ ...safePrev, apwVideoModal: true }, "");
+      }
+    } else {
+      const prevStack: string[] = Array.isArray(rawPrev.apwModalStack)
+        ? (rawPrev.apwModalStack as unknown[]).filter(
+            (id): id is string => typeof id === "string",
+          )
+        : [];
+
+      if (
+        pendingReleasedModalHistoryId &&
+        rawPrev.apwModalShell === pendingReleasedModalHistoryId
+      ) {
+        const releasedId = pendingReleasedModalHistoryId;
+        pendingReleasedModalHistoryId = null;
+        const nextStack = [
+          ...prevStack.filter((id) => id !== releasedId && id !== modalHistoryId),
+          modalHistoryId,
+        ];
+        window.history.replaceState(
+          { ...safePrev, apwModalShell: modalHistoryId, apwModalStack: nextStack },
+          "",
+        );
+      } else {
+        const nextStack = [...prevStack.filter((id) => id !== modalHistoryId), modalHistoryId];
+        window.history.pushState(
+          { ...safePrev, apwModalShell: modalHistoryId, apwModalStack: nextStack },
+          "",
+        );
+      }
+    }
+
+    pushedHistoryRef.current = true;
+
+    const handlePopState = () => {
+      if (!pushedHistoryRef.current) return;
+
+      if (kind === "video") {
+        if (window.history.state?.apwVideoModal === true) return;
+      } else {
+        const activeStack = Array.isArray(window.history.state?.apwModalStack)
+          ? window.history.state.apwModalStack
+          : [];
+        if (activeStack.includes(modalHistoryId)) return;
+      }
+
+      if (preventDismissRef.current) {
+        const currentSafe = stripRouterKeyFromState(window.history.state);
+        if (kind === "video") {
+          window.history.pushState({ ...currentSafe, apwVideoModal: true }, "");
+        } else {
+          const baseStack = Array.isArray(currentSafe.apwModalStack)
+            ? (currentSafe.apwModalStack as unknown[]).filter(
+                (id): id is string => typeof id === "string" && id !== modalHistoryId,
+              )
+            : [];
+          window.history.pushState(
+            {
+              ...currentSafe,
+              apwModalShell: modalHistoryId,
+              apwModalStack: [...baseStack, modalHistoryId],
+            },
+            "",
+          );
+        }
+        onPreventedDismissRef.current?.();
+        return;
+      }
+
+      pushedHistoryRef.current = false;
+      onPopCloseRef.current();
+    };
+
+    window.addEventListener("popstate", handlePopState);
+    return () => {
+      window.removeEventListener("popstate", handlePopState);
+      if (!pushedHistoryRef.current) return;
+      pushedHistoryRef.current = false;
+
+      if (kind === "video") {
+        if (window.history.state?.apwVideoModal === true) {
+          window.history.back();
+        }
+        return;
+      }
+
+      if (
+        window.history.state?.apwModalShell === modalHistoryId &&
+        window.history.state?.apwVideoModal !== true
+      ) {
+        pendingReleasedModalHistoryId = modalHistoryId;
+        queueMicrotask(() => {
+          if (pendingReleasedModalHistoryId !== modalHistoryId) return;
+          pendingReleasedModalHistoryId = null;
+          if (
+            window.history.state?.apwModalShell === modalHistoryId &&
+            window.history.state?.apwVideoModal !== true
+          ) {
+            window.history.back();
+          }
+        });
+      }
+    };
+  }, [isOpen, kind, modalHistoryId]);
+}
+
 function pushModal(id: string, allowGlobalSearch: boolean) {
   const existingIdx = modalStack.findIndex((m) => m.id === id);
   if (existingIdx !== -1) modalStack.splice(existingIdx, 1);
@@ -70,11 +252,19 @@ export function useModalBehavior(
   isOpen: boolean,
   onClose: () => void,
   containerRef?: React.RefObject<HTMLElement | null>,
-  options?: { allowGlobalSearch?: boolean },
+  options?: {
+    allowGlobalSearch?: boolean;
+    preventDismiss?: boolean;
+    onPreventedDismiss?: () => void;
+  },
 ) {
   const id = useId();
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
+  const preventDismissRef = useRef(Boolean(options?.preventDismiss));
+  preventDismissRef.current = Boolean(options?.preventDismiss);
+  const onPreventedDismissRef = useRef(options?.onPreventedDismiss);
+  onPreventedDismissRef.current = options?.onPreventedDismiss;
   const allowGlobalSearch = Boolean(options?.allowGlobalSearch);
 
   useEffect(() => {
@@ -105,6 +295,10 @@ export function useModalBehavior(
       if (e.key === "Escape") {
         if (e.defaultPrevented) return;
         e.preventDefault();
+        if (preventDismissRef.current) {
+          onPreventedDismissRef.current?.();
+          return;
+        }
         onCloseRef.current();
         return;
       }

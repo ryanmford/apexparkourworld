@@ -49,3 +49,19 @@ export const HomeKpiSkeleton: React.FC = () => (
     ))}
   </div>
 );
+
+export const HomePinnedCardSkeleton: React.FC = () => (
+  <section aria-label="Loading your pinned record">
+    <div className="rounded-2xl border border-zinc-200 dark:border-white/[0.09] bg-white dark:bg-[#09090b] flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 sm:p-5 min-h-[116px] animate-pulse">
+      <div className="flex-1 space-y-2 min-w-0">
+        <div className="h-3 w-28 rounded bg-zinc-200 dark:bg-zinc-800" />
+        <div className="h-6 w-48 sm:w-56 rounded bg-zinc-200 dark:bg-zinc-800" />
+        <div className="h-3.5 w-64 max-w-full rounded bg-zinc-200/70 dark:bg-zinc-800/70" />
+      </div>
+      <div className="flex items-center gap-2 shrink-0">
+        <div className="h-11 w-28 rounded-xl bg-zinc-200 dark:bg-zinc-800" />
+        <div className="h-11 w-24 rounded-xl bg-zinc-200 dark:bg-zinc-800" />
+      </div>
+    </div>
+  </section>
+);

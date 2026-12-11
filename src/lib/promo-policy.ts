@@ -319,7 +319,7 @@ export function getEligiblePromos(ctx: PromoContext): ResolvedPromoItem[] {
 
   return catalog.filter((item) => {
     // Hard policy gate: personal athlete/setter/coach profiles are strictly FREE-ONLY
-    // (Speed Run & Skill Run live permanently as identity links in PassportHeader)
+    // (Apex Speed Run & Apex Skill Run live permanently as identity links in PassportHeader)
     if (scope === "player") {
       if (item.tier !== "free") return false;
       if (item.id === "speed-run" || item.id === "skill-run") {
@@ -334,7 +334,7 @@ export function getEligiblePromos(ctx: PromoContext): ResolvedPromoItem[] {
       return false;
     }
 
-    // Spot drawer already has top primary "Open Speed/Skill Run" and "Verify run" CTAs
+    // Spot drawer already has top primary "Open Apex Speed/Skill Run" and "Verify run" CTAs
     if (scope === "spot") {
       if (item.id === "verify-progress") return false;
       if (spot?.track === "speed" && item.id === "speed-run") return false;

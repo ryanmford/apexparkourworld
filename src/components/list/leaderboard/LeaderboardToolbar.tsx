@@ -101,10 +101,16 @@ export const LeaderboardToolbar: React.FC<LeaderboardToolbarProps> = ({
 
   const searchPlaceholder =
     mode === "players"
-      ? "search players..."
+      ? playersCount > 0
+        ? `search ${playersCount.toLocaleString()} players...`
+        : "search players..."
       : mode === "setters"
-        ? "search setters..."
-        : "search coaches...";
+        ? settersCount > 0
+          ? `search ${settersCount.toLocaleString()} setters...`
+          : "search setters..."
+        : coachesCount > 0
+          ? `search ${coachesCount.toLocaleString()} coaches...`
+          : "search coaches...";
 
   const searchAriaLabel =
     mode === "players"
@@ -170,7 +176,7 @@ export const LeaderboardToolbar: React.FC<LeaderboardToolbarProps> = ({
                 <button
                   type="button"
                   onClick={onJumpToPinned}
-                  className="inline-flex items-center gap-1 min-h-[44px] -my-2.5 font-semibold text-zinc-900 dark:text-white hover:underline cursor-pointer"
+                  className="inline-flex items-center gap-1 min-h-[44px] sm:min-h-[32px] font-semibold text-zinc-900 dark:text-white hover:underline cursor-pointer"
                 >
                   <Crosshair className="w-3.5 h-3.5" aria-hidden="true" />
                   <span>
@@ -187,7 +193,7 @@ export const LeaderboardToolbar: React.FC<LeaderboardToolbarProps> = ({
                   onMouseEnter={() => preloadRouteChunk("foundations")}
                   onFocus={() => preloadRouteChunk("foundations")}
                   onClick={onOpenFoundations}
-                  className="inline-flex items-center gap-1.5 min-h-[44px] -my-2.5 font-semibold text-emerald-700 dark:text-emerald-400 hover:underline cursor-pointer"
+                  className="inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-[32px] font-semibold text-emerald-700 dark:text-emerald-400 hover:underline cursor-pointer"
                 >
                   <FoundationsMark size="xs" />
                   <span>Foundations ({FOUNDATIONS_REQUIRED_CLIPS})</span>
@@ -200,7 +206,7 @@ export const LeaderboardToolbar: React.FC<LeaderboardToolbarProps> = ({
                 <button
                   type="button"
                   onClick={onResetFilters}
-                  className="min-h-[44px] -my-2.5 font-medium text-zinc-700 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white underline underline-offset-2 cursor-pointer"
+                  className="min-h-[44px] sm:min-h-[32px] inline-flex items-center font-medium text-zinc-700 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white underline underline-offset-2 cursor-pointer"
                 >
                   Clear filters
                 </button>

@@ -21,6 +21,7 @@ interface MapTopBarProps {
     cleared: number;
     uncleared: number;
   };
+  totalSpotsCount?: number;
   filteredCount: number;
   setterParam: string;
   activeSetter: Athlete | null;
@@ -56,6 +57,7 @@ export const MapTopBar: React.FC<MapTopBarProps> = ({
   onViewModeChange,
   canUseInteractiveMap,
   counts,
+  totalSpotsCount = 0,
   filteredCount,
   setterParam,
   activeSetter,
@@ -105,7 +107,11 @@ export const MapTopBar: React.FC<MapTopBarProps> = ({
           <APWSearchInput
             value={searchQuery}
             onValueChange={onSearchChange}
-            placeholder="search spots, cities, or setters..."
+            placeholder={
+              totalSpotsCount > 0
+                ? `search ${totalSpotsCount.toLocaleString()} spots, cities, or setters...`
+                : "search spots, cities, or setters..."
+            }
             aria-label="Search spots, cities, or setters"
             containerClassName="flex-1 min-w-0"
           />
@@ -492,7 +498,7 @@ export const MapTopBar: React.FC<MapTopBarProps> = ({
               type="button"
               onClick={onDismissGeoError}
               aria-label="Dismiss location message"
-              className="min-w-[44px] min-h-[44px] -my-1 rounded-lg flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+              className="min-w-[44px] min-h-[44px] rounded-lg flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
             >
               <X className="w-3.5 h-3.5" />
             </button>

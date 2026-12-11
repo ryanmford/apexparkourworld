@@ -199,7 +199,7 @@ export const PassportOverviewTab: React.FC<PassportOverviewTabProps> = ({
                                   athleteName: isPinned ? athlete.name : undefined,
                                 })
                               }
-                              className="inline-flex items-center gap-1 min-h-[44px] -my-2.5 px-2 -mr-2 rounded-lg text-xs font-semibold text-blue-600 dark:text-blue-400 hover:bg-blue-500/10 transition-colors cursor-pointer"
+                              className="inline-flex items-center gap-1 min-h-[44px] sm:min-h-[32px] px-2 -mr-2 rounded-lg text-xs font-semibold text-blue-600 dark:text-blue-400 hover:bg-blue-500/10 transition-colors cursor-pointer"
                             >
                               <Plus className="w-3 h-3" aria-hidden="true" />
                               <span>Verify Free clip</span>

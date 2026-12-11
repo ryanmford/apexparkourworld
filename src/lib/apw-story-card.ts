@@ -7,9 +7,15 @@ import {
   getLevelConfig,
   getNextLevelTarget,
 } from "./apw-utils";
-import type { Athlete, ProfileSection } from "../types";
+import type { Athlete, ProfileSection, SpotRecord } from "../types";
 
 export type StoryCardOutcome = "shared" | "downloaded" | "cancelled" | "failed";
+
+export interface SpotStoryCardStats {
+  clearerCount?: number;
+  firstClearName?: string;
+  firstClearDate?: string;
+}
 
 interface CardPalette {
   border: string;
@@ -1082,6 +1088,296 @@ export async function exportCompareStoryCardBlob(
       if (canShareFiles) {
         await navigator.share({
           title: `${athleteA.name} vs ${athleteB.name} — APEX PARKOUR WORLD`,
+          files: [file],
+        });
+        return "shared";
+      }
+    } catch (err) {
+      if (err instanceof DOMException && err.name === "AbortError") {
+        return "cancelled";
+      }
+    }
+  }
+
+  try {
+    const objectUrl = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = objectUrl;
+    link.download = filename;
+    link.rel = "noopener";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(objectUrl), 10_000);
+    return "downloaded";
+  } catch {
+    return "failed";
+  }
+}
+
+/**
+ * Renders a 1080×1920 (9:16) Spot Story Card PNG Blob for any Speed Course or Skill Challenge
+ * on the global APEX PARKOUR WORLD map.
+ */
+export async function renderSpotStoryCardBlob(
+  spot: SpotRecord,
+  options: SpotStoryCardStats = {},
+): Promise<Blob | null> {
+  if (typeof document === "undefined") return null;
+  await waitForFontsReady();
+
+  const W = 1080;
+  const H = 1920;
+  const canvas = document.createElement("canvas");
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return null;
+
+  const isSpeed = spot.track === "speed";
+  const accentHex = isSpeed ? "#f4792f" : "#a855f7";
+  const accentLightHex = isSpeed ? "#fb923c" : "#c084fc";
+  const accentBgHex = isSpeed ? "#2b1206" : "#1a1026";
+  const clearerCount =
+    typeof options.clearerCount === "number"
+      ? options.clearerCount
+      : typeof spot.clearerCount === "number"
+        ? spot.clearerCount
+        : Array.isArray(spot.clearers)
+          ? spot.clearers.length
+          : 0;
+  const firstClearName =
+    options.firstClearName?.trim() || spot.firstClear?.athleteName?.trim() || "";
+  const firstClearDate =
+    options.firstClearDate?.trim() ||
+    (spot.firstClear?.date && spot.firstClear.date !== "?" ? spot.firstClear.date : "");
+
+  // 1. Obsidian canvas + discipline radial glow
+  ctx.fillStyle = "#030303";
+  ctx.fillRect(0, 0, W, H);
+
+  const glow = ctx.createRadialGradient(W * 0.5, 160, 40, W * 0.5, 220, 740);
+  glow.addColorStop(0, isSpeed ? "rgba(244, 121, 47, 0.16)" : "rgba(168, 85, 247, 0.16)");
+  glow.addColorStop(1, "rgba(3, 3, 3, 0)");
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, W, 920);
+
+  const cardX = 56;
+  const cardY = 88;
+  const cardW = W - cardX * 2;
+  const cardH = H - cardY * 2;
+  fillAndStrokeCard(ctx, cardX, cardY, cardW, cardH, 40, "#09090b", "#27272a", 2);
+
+  const padX = cardX + 64;
+  const innerW = cardW - 128;
+
+  // 2. Top Brand Header + Discipline Tag
+  ctx.textBaseline = "alphabetic";
+  ctx.font = '700 28px "Space Grotesk", system-ui, sans-serif';
+  ctx.fillStyle = "#ffffff";
+  ctx.fillText("APEX PARKOUR WORLD", padX, cardY + 86);
+
+  ctx.font = '600 18px "JetBrains Mono", ui-monospace, monospace';
+  ctx.fillStyle = "#71717a";
+  ctx.fillText("GLOBAL SPOT RECORD", padX, cardY + 120);
+
+  const trackBadge = isSpeed ? "SPEED COURSE" : "SKILL CHALLENGE";
+  ctx.font = '700 18px "JetBrains Mono", ui-monospace, monospace';
+  const badgeTextW = ctx.measureText(trackBadge).width;
+  const badgeW = badgeTextW + 44;
+  const badgeX = cardX + cardW - 64 - badgeW;
+  const badgeY = cardY + 58;
+  fillAndStrokeCard(ctx, badgeX, badgeY, badgeW, 50, 14, accentBgHex, accentHex, 2);
+  ctx.fillStyle = accentLightHex;
+  ctx.fillText(trackBadge, badgeX + 22, badgeY + 32);
+
+  // Hairline divider
+  ctx.strokeStyle = "rgba(255,255,255,0.08)";
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(padX, cardY + 158);
+  ctx.lineTo(padX + innerW, cardY + 158);
+  ctx.stroke();
+
+  // 3. Spot Identity Block
+  const flagToken = formatEntityFlags(spot.flag);
+  const displayName = flagToken ? `${flagToken}  ${spot.name}` : spot.name;
+
+  let nameFontSize = 66;
+  ctx.font = `700 ${nameFontSize}px "Space Grotesk", "Apple Color Emoji", "Noto Color Emoji", sans-serif`;
+  while (nameFontSize > 38 && ctx.measureText(displayName).width > innerW) {
+    nameFontSize -= 4;
+    ctx.font = `700 ${nameFontSize}px "Space Grotesk", "Apple Color Emoji", "Noto Color Emoji", sans-serif`;
+  }
+  ctx.fillStyle = "#ffffff";
+  ctx.fillText(truncateCanvasText(ctx, displayName, innerW), padX, cardY + 252);
+
+  const locText =
+    [spot.city, spot.state, spot.country].filter(Boolean).join(", ") || "Global Parkour Map";
+  const subtitleParts = [locText];
+  if (spot.dateSet) subtitleParts.push(`Set ${spot.dateSet}`);
+  const subtitle = subtitleParts.join("  ·  ");
+  ctx.font = '500 24px "Inter", system-ui, sans-serif';
+  ctx.fillStyle = "#a1a1aa";
+  ctx.fillText(truncateCanvasText(ctx, subtitle, innerW), padX, cardY + 304);
+
+  // 4. 4-Card Spot Telemetry Matrix
+  const matrixTop = cardY + 356;
+  const rowH = 224;
+  const rowGap = 24;
+
+  const specPrimary = spot.lengthMeters
+    ? `${Math.round(spot.lengthMeters)}M LINE`
+    : spot.courseType
+      ? spot.courseType.toUpperCase()
+      : "OUTDOOR LINE";
+  const specSub = `GPS ${spot.lat.toFixed(5)}, ${spot.lng.toFixed(5)}`;
+
+  const clearerSub = firstClearName
+    ? `FIRST CLEAR: ${firstClearName.toUpperCase()}${firstClearDate ? ` · ${firstClearDate}` : ""}`
+    : clearerCount > 0
+      ? "VERIFIED COMMUNITY VIDEO PROOF"
+      : "OPEN FOR FIRST VERIFIED CLEAR";
+
+  const leadLabel =
+    spot.leadNames.length > 0 ? spot.leadNames.join(", ") : "Community Set";
+  const setterSub =
+    spot.assistNames.length > 0
+      ? `ASSIST: ${spot.assistNames.join(", ").toUpperCase()}`
+      : "VERIFIED LEAD SETTER";
+
+  const tiles = [
+    {
+      label: isSpeed ? "SPEED COURSE SPECS" : "SKILL CHALLENGE SPECS",
+      value: specPrimary,
+      sub: specSub,
+      bg: accentBgHex,
+      border: accentHex,
+      accent: accentLightHex,
+      isTextValue: true,
+    },
+    {
+      label: "VERIFIED CLEARS",
+      value: String(clearerCount),
+      sub: clearerSub,
+      bg: "#111114",
+      border: clearerCount > 0 ? "#f4f4f5" : "#27272a",
+      accent: clearerCount > 0 ? "#e4e4e7" : "#a1a1aa",
+      isTextValue: false,
+    },
+    {
+      label: "COURSE SETTERS",
+      value: leadLabel,
+      sub: setterSub,
+      bg: "#0c0c0f",
+      border: "#27272a",
+      accent: "#a1a1aa",
+      isTextValue: true,
+    },
+    {
+      label: isSpeed ? "APEX SPEED RUN" : "APEX SKILL RUN",
+      value: isSpeed ? "+1 SPEED LVL" : "+1 SKILL LVL",
+      sub: isSpeed
+        ? "VERIFIED CLEAR LEVELS UP SPEED ON APW"
+        : "VERIFIED CLEAR LEVELS UP SKILL ON APW",
+      bg: "#0c0c0f",
+      border: "#27272a",
+      accent: accentLightHex,
+      isTextValue: true,
+    },
+  ];
+
+  tiles.forEach((tile, idx) => {
+    const y = matrixTop + idx * (rowH + rowGap);
+    fillAndStrokeCard(ctx, padX, y, innerW, rowH, 26, tile.bg, tile.border, 2.5);
+
+    ctx.font = '700 20px "Space Grotesk", system-ui, sans-serif';
+    ctx.fillStyle = "#a1a1aa";
+    ctx.fillText(tile.label, padX + 36, y + 54);
+
+    if (tile.isTextValue) {
+      let valSize = 58;
+      ctx.font = `700 ${valSize}px "Space Grotesk", system-ui, sans-serif`;
+      while (valSize > 34 && ctx.measureText(tile.value).width > innerW - 72) {
+        valSize -= 4;
+        ctx.font = `700 ${valSize}px "Space Grotesk", system-ui, sans-serif`;
+      }
+      ctx.fillStyle = "#ffffff";
+      ctx.fillText(truncateCanvasText(ctx, tile.value, innerW - 72), padX + 36, y + 140);
+    } else {
+      ctx.font = '700 80px "JetBrains Mono", ui-monospace, monospace';
+      ctx.fillStyle = "#ffffff";
+      ctx.fillText(tile.value, padX + 36, y + 150);
+    }
+
+    ctx.font = '600 18px "JetBrains Mono", ui-monospace, monospace';
+    ctx.fillStyle = tile.accent;
+    ctx.fillText(truncateCanvasText(ctx, tile.sub, innerW - 72), padX + 36, y + 190);
+  });
+
+  // 5. Bottom Spot Telemetry Strip
+  const stripY = cardY + cardH - 252;
+  ctx.strokeStyle = "rgba(255,255,255,0.08)";
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(padX, stripY);
+  ctx.lineTo(padX + innerW, stripY);
+  ctx.stroke();
+
+  const setterCount = Math.max(1, spot.leadSlugs.length + spot.assistSlugs.length);
+  const stats = [
+    { label: "FORMAT", value: isSpeed ? "SPEED" : "SKILL" },
+    { label: "CLEARS", value: String(clearerCount) },
+    { label: "SETTERS", value: String(setterCount) },
+    { label: "CITY", value: (spot.city || spot.country || "MAP").toUpperCase() },
+  ];
+  const colW = innerW / stats.length;
+  stats.forEach((st, idx) => {
+    const sx = padX + idx * colW;
+    ctx.font = '600 16px "JetBrains Mono", ui-monospace, monospace';
+    ctx.fillStyle = "#71717a";
+    ctx.fillText(st.label, sx, stripY + 46);
+
+    ctx.font = '700 34px "JetBrains Mono", ui-monospace, monospace';
+    ctx.fillStyle = "#f4f4f5";
+    ctx.fillText(truncateCanvasText(ctx, st.value, colW - 18), sx, stripY + 98);
+  });
+
+  // 6. Canonical Spot Record Footer
+  const footerY = cardY + cardH - 56;
+  const canonicalUrl = `apexparkourworld.com/map/${spot.slug}`;
+  ctx.font = '600 21px "JetBrains Mono", ui-monospace, monospace';
+  ctx.fillStyle = "#e4e4e7";
+  ctx.fillText(truncateCanvasText(ctx, canonicalUrl, innerW), padX, footerY);
+
+  return new Promise<Blob | null>((resolve) => {
+    canvas.toBlob((blob) => resolve(blob), "image/png");
+  });
+}
+
+/**
+ * Exports a rendered 9:16 Spot Story Card PNG Blob via native Web Share or direct download.
+ */
+export async function exportSpotStoryCardBlob(
+  blob: Blob,
+  spot: SpotRecord,
+  mode: "share" | "download",
+): Promise<StoryCardOutcome> {
+  const filename = `apw-spot-${spot.slug}.png`;
+
+  if (
+    mode === "share" &&
+    typeof navigator !== "undefined" &&
+    typeof navigator.share === "function" &&
+    typeof File === "function"
+  ) {
+    try {
+      const file = new File([blob], filename, { type: "image/png" });
+      const canShareFiles =
+        typeof navigator.canShare === "function" && navigator.canShare({ files: [file] });
+      if (canShareFiles) {
+        await navigator.share({
+          title: `${spot.name} — APEX PARKOUR WORLD`,
           files: [file],
         });
         return "shared";

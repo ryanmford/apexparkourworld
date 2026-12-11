@@ -106,6 +106,7 @@ export function isKnownAppRoute(pathname: string): boolean {
   if (
     clean === "/" ||
     clean === "/home" ||
+    clean === "/submit" ||
     clean === "/stats" ||
     clean === "/map" ||
     clean === "/players" ||
@@ -123,6 +124,7 @@ export function isKnownAppRoute(pathname: string): boolean {
 export function getStaticRouteTitle(pathname: string): string {
   const clean = pathname.replace(/\/+$/, "") || "/";
   if (clean === "/" || clean === "/home") return "APEX PARKOUR WORLD";
+  if (clean === "/submit") return "Verify Your Progress | APEX PARKOUR WORLD";
   if (clean === "/map") return "Global Spot Map | APEX PARKOUR WORLD";
   if (clean === "/players" || clean === "/stats") return "Players Leaderboard | APEX PARKOUR WORLD";
   if (clean === "/setters") return "Setters Leaderboard | APEX PARKOUR WORLD";

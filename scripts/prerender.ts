@@ -254,6 +254,40 @@ async function run() {
       const homeDir = path.join(DIST_DIR, view.routeDir);
       await fs.mkdir(homeDir, { recursive: true });
       await fs.writeFile(path.join(homeDir, "index.html"), homeStubHtml);
+
+      // Lightweight canonical redirect stub for legacy /stats links -> /players on static hosts
+      const statsCanonicalTarget = `${siteBaseUrl}/players`;
+      const statsStubHtml = injectStaticCspMeta(`<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="robots" content="noindex, follow" />
+    <link rel="canonical" href="${statsCanonicalTarget}" />
+    <meta http-equiv="refresh" content="0;url=${statsCanonicalTarget}" />
+    <title>Redirecting to Players Leaderboard | APEX PARKOUR WORLD</title>
+    <script>window.location.replace(${JSON.stringify(statsCanonicalTarget)} + window.location.search + window.location.hash);</script>
+  </head>
+  <body>
+    <p>Redirecting to <a href="${statsCanonicalTarget}">Players Leaderboard</a>...</p>
+  </body>
+</html>
+`);
+      const statsDir = path.join(DIST_DIR, "stats");
+      await fs.mkdir(statsDir, { recursive: true });
+      await fs.writeFile(path.join(statsDir, "index.html"), statsStubHtml);
+
+      // Prerendered /submit deep-link entrypoint so shared submission links resolve 200 OK on static hosts
+      const submitHtml = injectMetaTags(baseHtml, {
+        title: getStaticRouteTitle("/submit"),
+        description:
+          "Submit public video proof for Speed, Skill, Free, Foundations, and Coaching verification, or set a verified parkour spot on APEX PARKOUR WORLD.",
+        imageUrl: `${siteBaseUrl}/og/${ogFile}`,
+        imageAlt: "Verify Your Progress — APEX PARKOUR WORLD",
+        canonicalUrl: `${siteBaseUrl}/submit`,
+      });
+      const submitDir = path.join(DIST_DIR, "submit");
+      await fs.mkdir(submitDir, { recursive: true });
+      await fs.writeFile(path.join(submitDir, "index.html"), submitHtml);
     } else {
       const dir = path.join(DIST_DIR, view.routeDir);
       await fs.mkdir(dir, { recursive: true });
@@ -454,6 +488,7 @@ async function run() {
     ...globalViews.map((v) =>
       v.key === "home" ? `${siteBaseUrl}/` : `${siteBaseUrl}/${v.routeDir}`,
     ),
+    `${siteBaseUrl}/submit`,
     ...targets.map(({ athlete, section }) => `${siteBaseUrl}/${section}/${athlete.slug}`),
     ...data.spots.map((spot) => `${siteBaseUrl}/map/${spot.slug}`),
   ];

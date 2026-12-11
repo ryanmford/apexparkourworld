@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import {
   Check,
   ExternalLink,
@@ -10,7 +10,7 @@ import {
   X,
 } from "lucide-react";
 import { useAppStore } from "../../store/useAppStore";
-import { useModalBehavior } from "../../hooks/useModalBehavior";
+import { useModalBehavior, useModalHistoryEntry } from "../../hooks/useModalBehavior";
 import { useSwipeSheet } from "../../hooks/useSwipeSheet";
 import {
   cn,
@@ -85,6 +85,8 @@ export const APWVideoModal: React.FC = () => {
   );
   const [isEmbeddedFrame] = useState<boolean>(() => detectEmbeddedCrossOriginFrame());
 
+  const titleId = useId();
+  const modalHistoryId = useId();
   const dialogRef = useRef<HTMLDivElement>(null);
   const backdropRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -92,7 +94,6 @@ export const APWVideoModal: React.FC = () => {
   const youtubeDurationRef = useRef<number>(Number.POSITIVE_INFINITY);
   const youtubePlayerStateRef = useRef<number>(-1);
   const ytHandshakeTimerRef = useRef<number | null>(null);
-  const pushedHistoryRef = useRef(false);
 
   const safeUrl = isSafeHttpUrl(url) ? url : null;
   const isOpen = Boolean(safeUrl);
@@ -143,21 +144,11 @@ export const APWVideoModal: React.FC = () => {
   }, [postYoutubeCommand, resolveYoutubeTargetOrigin]);
 
   const handleClose = useCallback(() => {
-    if (
-      pushedHistoryRef.current &&
-      typeof window !== "undefined" &&
-      window.history.state?.apwVideoModal === true
-    ) {
-      pushedHistoryRef.current = false;
-      closeVideo();
-      window.history.back();
-      return;
-    }
-    pushedHistoryRef.current = false;
     closeVideo();
   }, [closeVideo]);
 
   useModalBehavior(isOpen, handleClose, dialogRef);
+  useModalHistoryEntry(isOpen, modalHistoryId, closeVideo, { kind: "video" });
 
   const swipeHandlers = useSwipeSheet({
     panelRef: dialogRef,
@@ -168,36 +159,6 @@ export const APWVideoModal: React.FC = () => {
     dismissVelocityPxPerMs: 0.45,
     onDismiss: handleClose,
   });
-
-  // Intercept hardware/browser Back button on mobile so Back dismisses the video instead of leaving the page.
-  // Keyed on `isOpen` (not `safeUrl`) so swapping clips while already open never races history.back() + pushState().
-  useEffect(() => {
-    if (!isOpen || typeof window === "undefined") return;
-    const prevState =
-      window.history.state && typeof window.history.state === "object"
-        ? window.history.state
-        : {};
-    window.history.pushState({ ...prevState, apwVideoModal: true }, "");
-    pushedHistoryRef.current = true;
-
-    const handlePopState = () => {
-      if (!pushedHistoryRef.current) return;
-      if (window.history.state?.apwVideoModal === true) return;
-      pushedHistoryRef.current = false;
-      closeVideo();
-    };
-
-    window.addEventListener("popstate", handlePopState);
-    return () => {
-      window.removeEventListener("popstate", handlePopState);
-      if (pushedHistoryRef.current && window.history.state?.apwVideoModal === true) {
-        pushedHistoryRef.current = false;
-        window.history.back();
-      } else {
-        pushedHistoryRef.current = false;
-      }
-    };
-  }, [closeVideo, isOpen]);
 
   useEffect(() => {
     setReplayNonce(0);
@@ -661,7 +622,7 @@ export const APWVideoModal: React.FC = () => {
       className="fixed inset-0 z-[260] flex items-end sm:items-center justify-center p-0 sm:p-4 overflow-hidden"
       role="dialog"
       aria-modal="true"
-      aria-label={title || "Video Proof"}
+      aria-labelledby={titleId}
     >
       <div
         ref={backdropRef}
@@ -688,9 +649,9 @@ export const APWVideoModal: React.FC = () => {
           </div>
           <div className="flex items-center justify-between gap-2.5 px-4 sm:px-5 py-2.5 border-b border-white/10">
             <div className="min-w-0">
-              <p className="font-display text-sm font-bold truncate">
+              <h2 id={titleId} className="font-display text-sm font-bold truncate">
                 {title || "Video Proof"}
-              </p>
+              </h2>
             </div>
             <div className="flex items-center gap-1.5 shrink-0">
               <a

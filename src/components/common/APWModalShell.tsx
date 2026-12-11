@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect, useId, useRef } from "react";
-import { useModalBehavior } from "../../hooks/useModalBehavior";
+import React, { useCallback, useId, useRef } from "react";
+import { useModalBehavior, useModalHistoryEntry } from "../../hooks/useModalBehavior";
 import { useSwipeSheet } from "../../hooks/useSwipeSheet";
 import { cn } from "../../lib/apw-utils";
 
@@ -7,6 +7,9 @@ interface APWModalShellProps {
   isOpen: boolean;
   onClose: () => void;
   ariaLabel: string;
+  ariaLabelledBy?: string;
+  preventDismiss?: boolean;
+  onPreventedDismiss?: () => void;
   zLayer?: "dialog" | "overlay";
   maxWidthClass?: string;
   panelClassName?: string;
@@ -17,6 +20,9 @@ export const APWModalShell: React.FC<APWModalShellProps> = ({
   isOpen,
   onClose,
   ariaLabel,
+  ariaLabelledBy,
+  preventDismiss = false,
+  onPreventedDismiss,
   zLayer = "dialog",
   maxWidthClass = "max-w-md",
   panelClassName,
@@ -26,79 +32,35 @@ export const APWModalShell: React.FC<APWModalShellProps> = ({
   const dialogRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const backdropRef = useRef<HTMLDivElement>(null);
-  const pushedHistoryRef = useRef(false);
-  const onCloseRef = useRef(onClose);
-  onCloseRef.current = onClose;
 
-  const handleClose = useCallback(() => {
-    const isTopModalEntry =
-      typeof window !== "undefined" &&
-      window.history.state?.apwModalShell === modalHistoryId &&
-      window.history.state?.apwVideoModal !== true;
-    if (pushedHistoryRef.current && isTopModalEntry) {
-      pushedHistoryRef.current = false;
-      onCloseRef.current();
-      window.history.back();
+  const requestDismiss = useCallback(() => {
+    if (preventDismiss) {
+      onPreventedDismiss?.();
       return;
     }
-    pushedHistoryRef.current = false;
-    onCloseRef.current();
-  }, [modalHistoryId]);
+    onClose();
+  }, [onClose, onPreventedDismiss, preventDismiss]);
 
-  useModalBehavior(isOpen, handleClose, dialogRef);
+  useModalBehavior(isOpen, onClose, dialogRef, {
+    preventDismiss,
+    onPreventedDismiss,
+  });
 
-  // Intercept hardware/browser Back button so Back dismisses only the topmost modal in a stack
-  useEffect(() => {
-    if (!isOpen || typeof window === "undefined") return;
-    const prevState =
-      window.history.state && typeof window.history.state === "object"
-        ? window.history.state
-        : {};
-    const prevStack: string[] = Array.isArray(prevState.apwModalStack)
-      ? (prevState.apwModalStack as unknown[]).filter((id): id is string => typeof id === "string")
-      : [];
-    const nextStack = [...prevStack.filter((id) => id !== modalHistoryId), modalHistoryId];
-    window.history.pushState(
-      { ...prevState, apwModalShell: modalHistoryId, apwModalStack: nextStack },
-      "",
-    );
-    pushedHistoryRef.current = true;
-
-    const handlePopState = () => {
-      if (!pushedHistoryRef.current) return;
-      const activeStack = Array.isArray(window.history.state?.apwModalStack)
-        ? window.history.state.apwModalStack
-        : [];
-      if (activeStack.includes(modalHistoryId)) return;
-      pushedHistoryRef.current = false;
-      onCloseRef.current();
-    };
-
-    window.addEventListener("popstate", handlePopState);
-    return () => {
-      window.removeEventListener("popstate", handlePopState);
-      if (
-        pushedHistoryRef.current &&
-        window.history.state?.apwModalShell === modalHistoryId &&
-        window.history.state?.apwVideoModal !== true
-      ) {
-        pushedHistoryRef.current = false;
-        window.history.back();
-      } else {
-        pushedHistoryRef.current = false;
-      }
-    };
-  }, [isOpen, modalHistoryId]);
+  useModalHistoryEntry(isOpen, modalHistoryId, onClose, {
+    kind: "shell",
+    preventDismiss,
+    onPreventedDismiss,
+  });
 
   const swipeHandlers = useSwipeSheet({
     panelRef: dialogRef,
     scrollRef,
     backdropRef,
-    enabled: isOpen,
+    enabled: isOpen && !preventDismiss,
     maxWidthPx: 768,
     dismissDistancePx: 90,
     dismissVelocityPxPerMs: 0.45,
-    onDismiss: handleClose,
+    onDismiss: requestDismiss,
   });
 
   if (!isOpen) return null;
@@ -111,11 +73,12 @@ export const APWModalShell: React.FC<APWModalShellProps> = ({
       )}
       role="dialog"
       aria-modal="true"
-      aria-label={ariaLabel}
+      aria-label={ariaLabelledBy ? undefined : ariaLabel}
+      aria-labelledby={ariaLabelledBy}
     >
       <div
         ref={backdropRef}
-        onClick={handleClose}
+        onClick={requestDismiss}
         className="apw-backdrop-in absolute inset-0 touch-none bg-black/75 sm:bg-black/65 sm:backdrop-blur-sm"
       />
       <div

@@ -86,7 +86,7 @@ export const HomePinPromptCard: React.FC<HomePinPromptCardProps> = ({
               onClick={onDismiss}
               aria-label="Dismiss pin profile prompt"
               title="Dismiss"
-              className="-mr-2 -mt-1.5 min-w-[44px] min-h-[44px] rounded-xl inline-flex items-center justify-center text-zinc-500 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors shrink-0 cursor-pointer"
+              className="-mr-2 min-w-[44px] min-h-[44px] rounded-xl inline-flex items-center justify-center text-zinc-500 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors shrink-0 cursor-pointer"
             >
               <X className="w-4 h-4" aria-hidden="true" />
             </button>

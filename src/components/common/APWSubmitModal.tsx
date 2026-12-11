@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Check, Copy, ExternalLink, MapPin, X } from "lucide-react";
+import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { AlertCircle, Check, Copy, ExternalLink, MapPin, X } from "lucide-react";
 import { useAppStore } from "../../store/useAppStore";
 import { useDataStore } from "../../store/useDataStore";
 import {
@@ -54,14 +54,22 @@ export const APWSubmitModal: React.FC = () => {
   const [newSpotLead, setNewSpotLead] = useState("");
   const [newSpotAssists, setNewSpotAssists] = useState("");
   const [newSpotRulesUrl, setNewSpotRulesUrl] = useState("");
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
 
+  const titleId = useId();
   const copyTimerRef = useRef<number | null>(null);
+  const initialSpotNameRef = useRef("");
+  const initialSpotLocationRef = useRef("");
+  const initialSpotLeadRef = useRef("");
 
   const pinnedAthlete = pinnedAthleteSlug
     ? resolveAthleteLookup(pinnedAthleteSlug, allAthletes, bySlug) ?? undefined
     : undefined;
 
-  const handleClose = useCallback(() => setIsOpen(false), [setIsOpen]);
+  const handleClose = useCallback(() => {
+    setConfirmDiscard(false);
+    setIsOpen(false);
+  }, [setIsOpen]);
 
   useEffect(() => {
     if (isOpen) {
@@ -76,22 +84,31 @@ export const APWSubmitModal: React.FC = () => {
       setPickedSpot(null);
       setSpotSearch("");
       setCopiedTemplate(false);
+      setConfirmDiscard(false);
 
-      setNewSpotName(nextMode === "set-spot" ? submitPrefill?.targetName?.trim() || "" : "");
-      setNewSpotLocation(
+      const initialName = nextMode === "set-spot" ? submitPrefill?.targetName?.trim() || "" : "";
+      const initialLocation =
         submitPrefill?.location?.trim() ||
-          pinnedAthlete?.hometown ||
-          pinnedAthlete?.homeCountry ||
-          "",
-      );
+        pinnedAthlete?.hometown ||
+        pinnedAthlete?.homeCountry ||
+        "";
+      const initialLead = submitPrefill?.athleteName?.trim() || pinnedAthlete?.name || "";
+
+      initialSpotNameRef.current = initialName.trim();
+      initialSpotLocationRef.current = initialLocation.trim();
+      initialSpotLeadRef.current = initialLead.trim();
+
+      setNewSpotName(initialName);
+      setNewSpotLocation(initialLocation);
       setNewSpotCoords("");
-      setNewSpotLead(submitPrefill?.athleteName?.trim() || pinnedAthlete?.name || "");
+      setNewSpotLead(initialLead);
       setNewSpotAssists("");
       setNewSpotRulesUrl("");
     } else {
       setPickedSpot(null);
       setSpotSearch("");
       setCopiedTemplate(false);
+      setConfirmDiscard(false);
     }
   }, [
     isOpen,
@@ -130,6 +147,51 @@ export const APWSubmitModal: React.FC = () => {
     (isSpotCategory ? pickedSpotLocation : undefined) ||
     pinnedAthlete?.hometown ||
     pinnedAthlete?.homeCountry;
+
+  const isSetSpotDirty =
+    mode === "set-spot" &&
+    Boolean(
+      newSpotName.trim() !== initialSpotNameRef.current ||
+        newSpotLocation.trim() !== initialSpotLocationRef.current ||
+        newSpotLead.trim() !== initialSpotLeadRef.current ||
+        newSpotCoords.trim() ||
+        newSpotAssists.trim() ||
+        newSpotRulesUrl.trim(),
+    );
+
+  useEffect(() => {
+    if (!isSetSpotDirty && confirmDiscard) {
+      setConfirmDiscard(false);
+    }
+  }, [confirmDiscard, isSetSpotDirty]);
+
+  const handleRequestClose = useCallback(() => {
+    if (isSetSpotDirty && !confirmDiscard) {
+      setConfirmDiscard(true);
+      return;
+    }
+    handleClose();
+  }, [confirmDiscard, handleClose, isSetSpotDirty]);
+
+  const { speedSpotCount, skillSpotCount } = useMemo(() => {
+    let speed = 0;
+    let skill = 0;
+    for (const s of spots) {
+      if (s.track === "speed") speed += 1;
+      else if (s.track === "skill") skill += 1;
+    }
+    return { speedSpotCount: speed, skillSpotCount: skill };
+  }, [spots]);
+
+  const trackSpotCount = category === "speed" ? speedSpotCount : skillSpotCount;
+  const spotPickerPlaceholder =
+    category === "speed"
+      ? trackSpotCount > 0
+        ? `search ${trackSpotCount.toLocaleString()} speed courses...`
+        : "search speed courses..."
+      : trackSpotCount > 0
+        ? `search ${trackSpotCount.toLocaleString()} skill challenges...`
+        : "search skill challenges...";
 
   const matchingSpots = useMemo(() => {
     if (!showSpotPicker) return [];
@@ -242,21 +304,52 @@ export const APWSubmitModal: React.FC = () => {
       isOpen={isOpen}
       onClose={handleClose}
       ariaLabel={mode === "set-spot" ? "Set a verified spot" : "Verify your progress"}
+      ariaLabelledBy={titleId}
+      preventDismiss={isSetSpotDirty && !confirmDiscard}
+      onPreventedDismiss={() => setConfirmDiscard(true)}
       zLayer="overlay"
     >
       <div className="sticky top-0 z-10 flex items-center justify-between gap-3 px-5 py-3.5 border-b border-zinc-200 dark:border-white/10 bg-white dark:bg-zinc-950">
-        <h2 className="font-display text-lg font-bold tracking-tight">
+        <h2 id={titleId} className="font-display text-lg font-bold tracking-tight">
           {mode === "set-spot" ? "Set a Verified Spot" : "Verify Your Progress"}
         </h2>
         <button
           type="button"
-          onClick={handleClose}
+          onClick={handleRequestClose}
           aria-label="Close submission dialog"
           className="min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center text-zinc-500 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors cursor-pointer"
         >
           <X className="w-5 h-5" />
         </button>
       </div>
+
+      {confirmDiscard && isSetSpotDirty && (
+        <div
+          role="alert"
+          className="mx-5 sm:mx-6 mt-4 rounded-xl border border-amber-500/35 bg-amber-500/[0.08] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2.5 text-xs"
+        >
+          <div className="inline-flex items-center gap-2 font-medium text-amber-900 dark:text-amber-200">
+            <AlertCircle className="w-4 h-4 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden="true" />
+            <span>Discard unsaved spot details?</span>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setConfirmDiscard(false)}
+              className="min-h-[44px] sm:min-h-[36px] px-3 rounded-lg border border-zinc-300 dark:border-white/15 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 font-semibold hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors cursor-pointer"
+            >
+              Keep editing
+            </button>
+            <button
+              type="button"
+              onClick={handleClose}
+              className="min-h-[44px] sm:min-h-[36px] px-3 rounded-lg bg-red-600 text-white font-semibold hover:bg-red-700 transition-colors cursor-pointer"
+            >
+              Discard
+            </button>
+          </div>
+        </div>
+      )}
 
       <div className="p-5 sm:p-6 space-y-5">
         {/* Top Mode Switch: Verify Progress | Set a Spot */}
@@ -445,11 +538,7 @@ export const APWSubmitModal: React.FC = () => {
                       <APWSearchInput
                         value={spotSearch}
                         onValueChange={setSpotSearch}
-                        placeholder={
-                          category === "speed"
-                            ? "search speed courses..."
-                            : "search skill challenges..."
-                        }
+                        placeholder={spotPickerPlaceholder}
                         aria-label={
                           category === "speed"
                             ? "Search speed courses to prefill"

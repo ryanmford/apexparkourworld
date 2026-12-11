@@ -57,7 +57,7 @@
 
 @theme {
   --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
-  --font-display: "Space Grotesk", "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Space Grotesk", "Inter", ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
   /* Calibrated Apex Speed Run flame-gradient orange ramp */
@@ -142,17 +142,14 @@ html:not(.dark) ::selection {
   font-variant-numeric: tabular-nums;
 }
 
-/* 16px on touch/iOS to prevent Safari focus zoom; crisp 14px on pointer-fine desktop */
+.font-display {
+  font-synthesis-weight: none;
+}
+
+/* Unconditional 16px (1rem) across iPhone, Android, desktop, and iPadOS + Magic Keyboard / trackpad to prevent WebKit focus zoom */
 .apw-input-text {
   font-size: 1rem;
   line-height: 1.5;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .apw-input-text {
-    font-size: 0.875rem;
-    line-height: 1.4;
-  }
 }
 
 .emoji-font {
@@ -361,7 +358,13 @@ nav {
   align-items: center;
   gap: 4px;
   z-index: 15;
-  transition: left 180ms ease;
+  transition: left 180ms ease, bottom 180ms ease;
+}
+
+@media (max-width: 767px) {
+  .apw-mapbox-map.apw-map-drawer-open .mapboxgl-ctrl-bottom-left {
+    bottom: calc(16.25rem + var(--safe-bottom));
+  }
 }
 
 @media (min-width: 768px) {

@@ -126,7 +126,7 @@ export const HomeRecentFeed: React.FC<HomeRecentFeedProps> = ({
         <button
           type="button"
           onClick={onExploreLeaderboard}
-          className="min-h-[44px] -my-2.5 inline-flex items-center text-xs font-medium text-zinc-900 dark:text-white hover:opacity-80 transition-opacity cursor-pointer"
+          className="min-h-[44px] sm:min-h-[32px] inline-flex items-center text-xs font-medium text-zinc-900 dark:text-white hover:opacity-80 transition-opacity cursor-pointer"
         >
           Leaderboard →
         </button>

@@ -765,10 +765,16 @@ function getDynamicMeta(
   const defaultMeta: DynamicMeta = {
     title: getStaticRouteTitle(cleanPath),
     description:
-      "Track level-up progressions across Speed, Skill, and Free, Foundations video proofs, and Coaching Certifications on the public record.",
+      cleanPath === "/submit"
+        ? "Submit public video proof for Speed, Skill, Free, Foundations, and Coaching verification, or set a verified parkour spot on APEX PARKOUR WORLD."
+        : "Track level-up progressions across Speed, Skill, and Free, Foundations video proofs, and Coaching Certifications on the public record.",
     imagePath: "/api/og.png",
-    imageAlt: "APEX PARKOUR WORLD public progression record",
-    canonicalPath: cleanPath === "/home" ? "/" : cleanPath,
+    imageAlt:
+      cleanPath === "/submit"
+        ? "Verify Your Progress — APEX PARKOUR WORLD"
+        : "APEX PARKOUR WORLD public progression record",
+    canonicalPath:
+      cleanPath === "/home" ? "/" : cleanPath === "/stats" ? "/players" : cleanPath,
   };
 
   if (!cache) return defaultMeta;
@@ -866,13 +872,23 @@ function getDynamicMeta(
         canonicalPath: "/hof",
       };
     }
-    if (cleanPath === "/players") {
+    if (cleanPath === "/players" || cleanPath === "/stats") {
       return {
         title: getStaticRouteTitle("/players"),
         description: `${cache.data.kpiStats.totalPlayers} players across ${cache.data.kpiStats.totalCountries} countries on the APEX PARKOUR WORLD public record.`,
         imagePath: "/api/og.png?view=players",
         imageAlt: "APEX PARKOUR WORLD Players Leaderboard",
         canonicalPath: "/players",
+      };
+    }
+    if (cleanPath === "/submit") {
+      return {
+        title: getStaticRouteTitle("/submit"),
+        description:
+          "Submit public video proof for Speed, Skill, Free, Foundations, and Coaching verification, or set a verified parkour spot on APEX PARKOUR WORLD.",
+        imagePath: "/api/og.png?view=home",
+        imageAlt: "Verify Your Progress — APEX PARKOUR WORLD",
+        canonicalPath: "/submit",
       };
     }
     if (cleanPath === "/" || cleanPath === "/home") {

@@ -693,16 +693,20 @@ export const MapView: React.FC<MapViewProps> = ({
 
   const showSessionQueueDrawer = isSessionQueueOpen && queuedSpots.length > 0;
 
-  // Hide mobile bottom nav dock while spot inspector, stacked picker, or session queue drawer is open
+  // Hide floating map overlays when any preview card or drawer is open; hide mobile bottom nav dock
+  // only when the full SpotInspectorDrawer, StackedSpotPicker, or SessionQueueDrawer takes over the bottom sheet.
   const isAnyDrawerOpen = Boolean(
     selectedSpot || stackedSpots.length > 0 || showSessionQueueDrawer,
   );
+  const shouldHideMobileNavDock = Boolean(
+    (selectedSpot && isMobileSpotExpanded) || stackedSpots.length > 0 || showSessionQueueDrawer,
+  );
   useEffect(() => {
-    setIsMapInspectorOpen(isActive && isAnyDrawerOpen);
+    setIsMapInspectorOpen(isActive && shouldHideMobileNavDock);
     return () => {
       setIsMapInspectorOpen(false);
     };
-  }, [isActive, isAnyDrawerOpen, setIsMapInspectorOpen]);
+  }, [isActive, setIsMapInspectorOpen, shouldHideMobileNavDock]);
 
   // Reset session-pushed flag & mobile preview expansion whenever no spot is active in the URL
   useEffect(() => {
@@ -1324,6 +1328,7 @@ export const MapView: React.FC<MapViewProps> = ({
         onViewModeChange={setViewMode}
         canUseInteractiveMap={canUseInteractiveMap}
         counts={counts}
+        totalSpotsCount={spots.length}
         filteredCount={filteredSpots.length}
         setterParam={setterParam}
         activeSetter={activeSetter}
@@ -1411,7 +1416,7 @@ export const MapView: React.FC<MapViewProps> = ({
               type="button"
               onClick={dismissCapWarning}
               aria-label="Dismiss session queue limit notice"
-              className="min-w-[44px] min-h-[44px] -my-1 rounded-xl flex items-center justify-center text-zinc-500 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors cursor-pointer"
+              className="min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center text-zinc-500 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors cursor-pointer"
             >
               <X className="w-3.5 h-3.5" />
             </button>

@@ -1220,7 +1220,7 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({
           {groupedSections.length > 0 ? (
             groupedSections.map(({ group, entries }) => (
               <div key={group} className="mb-2 last:mb-0">
-                <div className="px-4 py-1.5 flex items-center justify-between">
+                <div className="px-4 py-0.5 min-h-[32px] flex items-center justify-between">
                   <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-zinc-500 dark:text-zinc-400 inline-flex items-center gap-1.5">
                     {group === "Pinned" && <Pin className="w-3 h-3 text-zinc-900 dark:text-white" />}
                     {group === "Recent" && <Clock className="w-3 h-3" />}
@@ -1230,7 +1230,7 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({
                     <button
                       type="button"
                       onClick={clearRecentSearches}
-                      className="min-h-[44px] -my-2.5 px-2 inline-flex items-center text-xs font-medium text-zinc-500 hover:text-zinc-900 dark:hover:text-white transition-colors cursor-pointer"
+                      className="min-h-[44px] sm:min-h-[32px] px-2 inline-flex items-center text-xs font-medium text-zinc-500 hover:text-zinc-900 dark:hover:text-white transition-colors cursor-pointer"
                     >
                       Clear
                     </button>

@@ -69,7 +69,7 @@ export const SpotPreviewCard: React.FC<SpotPreviewCardProps> = ({
       aria-label={`${spot.name} spot preview`}
       {...swipeHandlers}
       className={cn(
-        "apw-sheet-in md:hidden fixed inset-x-3 bottom-[max(12px,var(--safe-bottom))] z-50",
+        "apw-sheet-in md:hidden fixed inset-x-3 bottom-[calc(5.25rem+var(--safe-bottom))] z-50",
         "rounded-2xl border border-zinc-200 dark:border-white/12",
         "bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 shadow-2xl shadow-black/25 dark:shadow-black/75",
         "px-3.5 pt-2 pb-3.5 space-y-3",
@@ -168,7 +168,7 @@ export const SpotPreviewCard: React.FC<SpotPreviewCardProps> = ({
           type="button"
           onClick={onClose}
           aria-label="Close spot preview"
-          className="min-w-[44px] min-h-[44px] -mr-1.5 -mt-1 rounded-xl flex items-center justify-center text-zinc-500 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors shrink-0 cursor-pointer"
+          className="min-w-[44px] min-h-[44px] -mr-1.5 rounded-xl flex items-center justify-center text-zinc-500 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors shrink-0 cursor-pointer"
         >
           <X className="w-4 h-4" />
         </button>

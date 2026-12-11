@@ -155,11 +155,10 @@ describe("APW source hygiene contracts", () => {
     expect(violations).toEqual([]);
   });
 
-  it("uses standardized 'Apex Movement CO' branding and omits unbuilt apexfreerun.com outbound links", () => {
+  it("uses standardized 'Apex Movement CO', 'Apex Speed Run', and 'Apex Skill Run' sister-app branding and omits unbuilt apexfreerun.com outbound links", () => {
     const targets = [
       path.join(SRC_ROOT, "components/common/APWHeader.tsx"),
       path.join(SRC_ROOT, "components/common/APWFooter.tsx"),
-      path.join(SRC_ROOT, "components/views/home/HomeHero.tsx"),
     ];
     const violations: string[] = [];
     for (const file of targets) {
@@ -168,12 +167,30 @@ describe("APW source hygiene contracts", () => {
         violations.push(`${path.relative(process.cwd(), file)}: missing CO`);
       }
     }
+    const homeHeroContent = fs.readFileSync(
+      path.join(SRC_ROOT, "components/views/home/HomeHero.tsx"),
+      "utf-8",
+    );
+    expect(homeHeroContent).not.toContain("buildSisterAppUrl");
+    expect(homeHeroContent).toContain("100dvh-186px");
+
+    const abbreviatedSisterLabelRegex =
+      /(?:>\s*(?:Open\s+)?(?:Speed|Skill)\s+Run\s*<|["'`](?:Open\s+)?(?:Speed|Skill)\s+Run["'`])/;
+    for (const file of componentFiles) {
+      const content = fs.readFileSync(file, "utf-8");
+      if (abbreviatedSisterLabelRegex.test(content)) {
+        violations.push(
+          `${path.relative(process.cwd(), file)}: abbreviated sister-app label missing 'Apex ' prefix`,
+        );
+      }
+    }
     for (const file of allSrcFiles) {
       const content = fs.readFileSync(file, "utf-8");
       if (/apexfreerun\.com/i.test(content)) {
         violations.push(`${path.relative(process.cwd(), file)}: premature apexfreerun.com link`);
       }
     }
+    expect(fs.existsSync(path.resolve(process.cwd(), "public/assets/aistudio"))).toBe(false);
     expect(violations).toEqual([]);
   });
 
@@ -1503,4 +1520,44 @@ describe("APW-027 upgrades (multi-country entities, featuredClip preservation, S
   });
 });
 
+describe("APW-030 cross-app parity & regression guards", () => {
+  it("enforces unconditional 16px .apw-input-text, font-synthesis-weight: none on .font-display, and zero negative vertical margins in components", () => {
+    const css = fs.readFileSync(path.join(SRC_ROOT, "index.css"), "utf-8");
+    expect(css).toMatch(/\.apw-input-text\s*\{[^}]*font-size:\s*1rem;/);
+    expect(css).not.toMatch(/\.apw-input-text\s*\{[^}]*0\.875rem/);
+    expect(css).toMatch(/\.font-display\s*\{[^}]*font-synthesis-weight:\s*none;/);
+    expect(css).toContain('"Apple Color Emoji"');
 
+    const componentFiles = collectTsFiles(path.join(SRC_ROOT, "components"));
+    const negativeVerticalMarginViolations: string[] = [];
+    for (const file of componentFiles) {
+      const content = fs.readFileSync(file, "utf-8");
+      if (/(?<![a-z0-9-])-(?:my|mt|mb)-\d/.test(content)) {
+        negativeVerticalMarginViolations.push(path.relative(process.cwd(), file));
+      }
+    }
+    expect(negativeVerticalMarginViolations).toEqual([]);
+  });
+
+  it("preserves window.history.state and captures apw_utm_v1 pre-paint in index.html, and recognizes /submit end-to-end", () => {
+    const indexHtml = fs.readFileSync(path.resolve(process.cwd(), "index.html"), "utf-8");
+    expect(indexHtml).toContain("window.history.replaceState(window.history.state,");
+    expect(indexHtml).toContain('"apw_utm_v1"');
+
+    expect(isKnownAppRoute("/submit")).toBe(true);
+    expect(isKnownAppRoute("/submit/")).toBe(true);
+    expect(getStaticRouteTitle("/submit")).toBe("Verify Your Progress | APEX PARKOUR WORLD");
+    expect(resolveInitialRouteKey("/submit")).toBe("submit");
+    expect(resolveInitialRouteKey("/apexparkourworld/submit", "/apexparkourworld/")).toBe(
+      "submit",
+    );
+
+    const prerenderSrc = fs.readFileSync(
+      path.resolve(process.cwd(), "scripts/prerender.ts"),
+      "utf-8",
+    );
+    expect(prerenderSrc).toContain('path.join(DIST_DIR, "stats")');
+    expect(prerenderSrc).toContain('path.join(DIST_DIR, "submit")');
+    expect(prerenderSrc).toContain("`${siteBaseUrl}/submit`");
+  });
+});

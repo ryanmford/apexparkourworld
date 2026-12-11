@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
   Check,
@@ -7,6 +7,7 @@ import {
   ChevronUp,
   Circle,
   Copy,
+  Download,
   ExternalLink,
   ListChecks,
   ListPlus,
@@ -42,6 +43,12 @@ import { LevelMark } from "../../common/LevelMark";
 import { CompactPromoFooter } from "../../common/CompactPromoFooter";
 import type { Athlete, ProfileSection, SpotRecord, ThemeMode } from "../../../types";
 import { buildSpotShareUrl, formatCourseLength, formatDistance } from "./map-utils";
+
+const StoryCardPreviewModal = lazy(() =>
+  import("../../inspector/passport/StoryCardPreviewModal").then((m) => ({
+    default: m.StoryCardPreviewModal,
+  })),
+);
 
 interface SpotInspectorDrawerProps {
   spot: SpotRecord;
@@ -88,6 +95,7 @@ export const SpotInspectorDrawer: React.FC<SpotInspectorDrawerProps> = ({
   const [showAllClearers, setShowAllClearers] = useState(false);
   const [activeShowcaseId, setActiveShowcaseId] = useState<string>("rules");
   const [failedPosterUrls, setFailedPosterUrls] = useState<Record<string, boolean>>({});
+  const [isStoryModalOpen, setIsStoryModalOpen] = useState(false);
 
   const panelRef = useRef<HTMLElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -122,6 +130,7 @@ export const SpotInspectorDrawer: React.FC<SpotInspectorDrawerProps> = ({
     setShowAllClearers(false);
     setActiveShowcaseId("rules");
     setFailedPosterUrls({});
+    setIsStoryModalOpen(false);
     if (scrollRef.current) {
       scrollRef.current.scrollTop = 0;
     }
@@ -372,7 +381,7 @@ export const SpotInspectorDrawer: React.FC<SpotInspectorDrawerProps> = ({
           <button
             type="button"
             onClick={onBackToStack}
-            className="inline-flex items-center gap-1.5 min-h-[44px] -mt-2 -mb-2 text-xs font-medium text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1.5 min-h-[44px] text-xs font-medium text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white transition-colors cursor-pointer"
           >
             <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
             <span>Back to {previousStackedSpots.length} nearby spots</span>
@@ -469,7 +478,7 @@ export const SpotInspectorDrawer: React.FC<SpotInspectorDrawerProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Close spot details"
-            className="min-w-[44px] min-h-[44px] -mr-2 -mt-1.5 rounded-xl flex items-center justify-center text-zinc-500 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors shrink-0 cursor-pointer"
+            className="min-w-[44px] min-h-[44px] -mr-2 rounded-xl flex items-center justify-center text-zinc-500 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors shrink-0 cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -695,7 +704,7 @@ export const SpotInspectorDrawer: React.FC<SpotInspectorDrawerProps> = ({
               type="button"
               onClick={() => setShowClearers((v) => !v)}
               aria-expanded={showClearers}
-              className="w-full min-h-[44px] -my-1 flex items-center justify-between gap-2 text-left cursor-pointer group"
+              className="w-full min-h-[44px] flex items-center justify-between gap-2 text-left cursor-pointer group"
             >
               <span className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-800 dark:text-zinc-200 group-hover:text-zinc-950 dark:group-hover:text-white transition-colors">
                 <Users
@@ -887,10 +896,10 @@ export const SpotInspectorDrawer: React.FC<SpotInspectorDrawerProps> = ({
               href={sisterUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="w-full min-h-[44px] px-3.5 rounded-xl bg-zinc-950 text-white dark:bg-white dark:text-zinc-950 text-xs font-semibold inline-flex items-center justify-center gap-1.5 hover:opacity-90 transition-opacity whitespace-nowrap"
+              className="w-full min-h-[44px] px-2.5 rounded-xl bg-zinc-950 text-white dark:bg-white dark:text-zinc-950 text-xs font-semibold inline-flex items-center justify-center gap-1.5 hover:opacity-90 transition-opacity whitespace-nowrap"
             >
               <span>
-                {spot.track === "speed" ? "Open Speed Run" : "Open Skill Run"}
+                {spot.track === "speed" ? "Open Apex Speed Run" : "Open Apex Skill Run"}
               </span>
               <ExternalLink className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
             </a>
@@ -912,7 +921,7 @@ export const SpotInspectorDrawer: React.FC<SpotInspectorDrawerProps> = ({
             </button>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+          <div className="grid grid-cols-3 gap-2">
             <button
               type="button"
               aria-disabled={queueFull}
@@ -977,6 +986,18 @@ export const SpotInspectorDrawer: React.FC<SpotInspectorDrawerProps> = ({
                 </>
               )}
             </button>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => setIsStoryModalOpen(true)}
+              aria-label={`Preview and save 9:16 story card for ${spot.name}`}
+              className="min-h-[44px] px-2.5 rounded-xl border border-zinc-200 dark:border-white/12 bg-zinc-50 dark:bg-zinc-900 hover:bg-zinc-100 dark:hover:bg-white/10 text-xs font-medium text-zinc-800 dark:text-zinc-200 inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <Download className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span>Story card</span>
+            </button>
 
             <button
               type="button"
@@ -1027,6 +1048,25 @@ export const SpotInspectorDrawer: React.FC<SpotInspectorDrawerProps> = ({
           className="rounded-xl"
         />
       </div>
+
+      {isStoryModalOpen && (
+        <Suspense fallback={null}>
+          <StoryCardPreviewModal
+            isOpen={isStoryModalOpen}
+            onClose={() => setIsStoryModalOpen(false)}
+            spot={spot}
+            spotStats={{
+              clearerCount: clearers.length,
+              firstClearName:
+                firstClearPioneer?.athlete?.name || firstClearPioneer?.meta.athleteName,
+              firstClearDate:
+                firstClearPioneer?.meta.date && firstClearPioneer.meta.date !== "?"
+                  ? firstClearPioneer.meta.date
+                  : undefined,
+            }}
+          />
+        </Suspense>
+      )}
     </aside>
   );
 };

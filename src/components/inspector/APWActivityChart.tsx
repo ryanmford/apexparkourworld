@@ -195,7 +195,7 @@ export const APWActivityChart: React.FC<APWActivityChartProps> = ({
                 <button
                   type="button"
                   onClick={() => onInspectMonth(activeBucket.key)}
-                  className="inline-flex items-center min-h-[44px] -my-3 px-2 -mr-2 rounded-lg text-xs font-semibold text-zinc-950 dark:text-white hover:bg-zinc-200/70 dark:hover:bg-white/10 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  className="inline-flex items-center min-h-[44px] sm:min-h-[32px] px-2 -mr-2 rounded-lg text-xs font-semibold text-zinc-950 dark:text-white hover:bg-zinc-200/70 dark:hover:bg-white/10 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   View clips →
                 </button>
