@@ -220,11 +220,11 @@ export const APWFooter: React.FC = () => {
         ariaLabel={activeModal ? modalContent[activeModal].title : "Information"}
         zLayer="overlay"
         maxWidthClass="max-w-lg"
-        panelClassName="max-h-[85dvh] flex flex-col"
+        panelClassName="max-h-[85dvh]"
       >
         {activeModal && (
           <>
-            <div className="flex items-center justify-between px-5 py-3.5 border-b border-zinc-200 dark:border-white/10">
+            <div className="sticky top-0 z-10 flex items-center justify-between gap-3 px-5 py-3.5 border-b border-zinc-200 dark:border-white/10 bg-white dark:bg-zinc-950">
               <h2 className="font-display text-base font-bold">
                 {modalContent[activeModal].title}
               </h2>
@@ -237,7 +237,7 @@ export const APWFooter: React.FC = () => {
                 <X className="w-5 h-5" />
               </button>
             </div>
-            <div className="p-5 sm:p-6 overflow-y-auto">
+            <div className="p-5 sm:p-6">
               {modalContent[activeModal].body}
             </div>
           </>

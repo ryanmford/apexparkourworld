@@ -171,7 +171,7 @@ export const APWActivityChart: React.FC<APWActivityChartProps> = ({
         <div className="min-h-6 flex items-center justify-between gap-2 text-xs tabular-nums">
           {activeBucket ? (
             <div className="flex items-center justify-between gap-2 w-full min-w-0">
-              <div className="flex items-center gap-2 text-zinc-700 dark:text-zinc-200 whitespace-nowrap overflow-x-auto no-scrollbar">
+              <div className="flex items-center gap-2 text-zinc-700 dark:text-zinc-200 whitespace-nowrap overflow-x-auto overflow-y-hidden overscroll-x-contain no-scrollbar">
                 <span className="font-bold">{activeBucket.label}:</span>
                 <span>
                   {activeBucket.total} {activeBucket.total === 1 ? "clip" : "clips"}

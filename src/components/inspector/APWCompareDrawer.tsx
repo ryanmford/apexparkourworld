@@ -916,7 +916,7 @@ export const APWCompareDrawer: React.FC<APWCompareDrawerProps> = ({
                   <span className="text-[10px] font-semibold uppercase tracking-[0.08em] text-zinc-500 dark:text-zinc-400">
                     {isSetterContext ? "Courses Set Overlap" : "Course Overlap Matrix"}
                   </span>
-                  <div className="inline-flex items-center p-0.5 rounded-xl bg-zinc-200/70 dark:bg-white/[0.06] max-w-full overflow-x-auto no-scrollbar">
+                  <div className="inline-flex items-center p-0.5 rounded-xl bg-zinc-200/70 dark:bg-white/[0.06] max-w-full overflow-x-auto overflow-y-hidden overscroll-x-contain no-scrollbar">
                     {(
                       [
                         { id: "shared", label: `Shared (${counts.shared})` },

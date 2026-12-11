@@ -131,7 +131,7 @@ export const StackedSpotPicker: React.FC<StackedSpotPickerProps> = ({
         </div>
 
         {showToolbar && (
-          <div className="flex items-center justify-between gap-1.5 px-4 sm:px-5 py-2 border-b border-zinc-200/70 dark:border-white/[0.08] overflow-x-auto no-scrollbar">
+          <div className="flex items-center justify-between gap-1.5 px-4 sm:px-5 py-2 border-b border-zinc-200/70 dark:border-white/[0.08] overflow-x-auto overflow-y-hidden overscroll-x-contain no-scrollbar">
             <div className="inline-flex items-center gap-1 shrink-0" role="group" aria-label="Filter co-located spots">
               {(
                 [

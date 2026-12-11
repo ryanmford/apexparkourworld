@@ -309,7 +309,7 @@ export const APWFoundationsModal: React.FC = () => {
           />
 
           <div
-            className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5"
+            className="flex items-center gap-1.5 overflow-x-auto overflow-y-hidden overscroll-x-contain no-scrollbar pb-0.5"
             role="group"
             aria-label="Filter Foundations assignments"
           >

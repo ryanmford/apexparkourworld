@@ -28,7 +28,31 @@ interface SwipeHandlers {
 
 const SLOP_PX = 6;
 const INTERACTIVE_SELECTOR =
-  "a, button, input, select, textarea, summary, [role='button'], [role='link'], [contenteditable='true']";
+  "a, button, input, select, textarea, summary, pre, [data-no-swipe], [role='button'], [role='link'], [contenteditable='true']";
+
+function isInsideNestedActiveScroller(
+  target: HTMLElement | null,
+  scrollEl: HTMLElement | null,
+  panelEl: HTMLElement | null,
+): boolean {
+  if (typeof window === "undefined" || !target) return false;
+  let node: HTMLElement | null = target;
+  while (node && node !== scrollEl && node !== panelEl) {
+    const hasXRoom = node.scrollWidth > node.clientWidth + 1;
+    const hasScrolledY = node.scrollHeight > node.clientHeight + 1 && node.scrollTop > 2;
+    if (hasXRoom || hasScrolledY) {
+      const style = window.getComputedStyle(node);
+      if (hasXRoom && (style.overflowX === "auto" || style.overflowX === "scroll")) {
+        return true;
+      }
+      if (hasScrolledY && (style.overflowY === "auto" || style.overflowY === "scroll")) {
+        return true;
+      }
+    }
+    node = node.parentElement;
+  }
+  return false;
+}
 
 const prefersReducedMotion = (): boolean =>
   typeof window !== "undefined" &&
@@ -115,8 +139,13 @@ export function useSwipeSheet({
       if (!startedOnHandle && target?.closest(INTERACTIVE_SELECTOR)) return;
 
       // If starting inside the scrollable body, only allow pull-to-dismiss from scrollTop === 0
-      const scrollEl = scrollRef?.current;
+      const scrollEl = scrollRef?.current ?? null;
       if (!startedOnHandle && scrollEl && scrollEl.scrollTop > 2) return;
+
+      // Never hijack pointer capture from nested horizontal scroll rails or scrolled inner boxes
+      if (!startedOnHandle && isInsideNestedActiveScroller(target, scrollEl, panelRef.current)) {
+        return;
+      }
 
       if (snapTimerRef.current !== null) {
         window.clearTimeout(snapTimerRef.current);
@@ -137,7 +166,7 @@ export function useSwipeSheet({
         startedOnHandle,
       };
     },
-    [enabled, maxWidthPx, scrollRef],
+    [enabled, maxWidthPx, panelRef, scrollRef],
   );
 
   const onPointerMove = useCallback(

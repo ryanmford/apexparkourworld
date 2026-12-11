@@ -244,7 +244,7 @@ export const APWSubmitModal: React.FC = () => {
       ariaLabel={mode === "set-spot" ? "Set a verified spot" : "Verify your progress"}
       zLayer="overlay"
     >
-      <div className="flex items-center justify-between px-5 py-3.5 border-b border-zinc-200 dark:border-white/10">
+      <div className="sticky top-0 z-10 flex items-center justify-between gap-3 px-5 py-3.5 border-b border-zinc-200 dark:border-white/10 bg-white dark:bg-zinc-950">
         <h2 className="font-display text-lg font-bold tracking-tight">
           {mode === "set-spot" ? "Set a Verified Spot" : "Verify Your Progress"}
         </h2>
@@ -374,7 +374,7 @@ export const APWSubmitModal: React.FC = () => {
                   Skool audit template
                 </span>
                 <div
-                  className="inline-flex items-center p-0.5 rounded-xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200/80 dark:border-white/10 overflow-x-auto max-w-full no-scrollbar"
+                  className="inline-flex items-center p-0.5 rounded-xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200/80 dark:border-white/10 overflow-x-auto overflow-y-hidden overscroll-x-contain max-w-full no-scrollbar"
                   role="group"
                   aria-label="Choose audit submission category"
                 >

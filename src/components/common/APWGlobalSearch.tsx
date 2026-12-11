@@ -129,6 +129,31 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({
 
   useModalBehavior(isOpen, handleClose, dialogRef);
 
+  // Keep results list above the iOS Safari / Android virtual keyboard via visualViewport
+  useEffect(() => {
+    if (!isOpen || typeof window === "undefined") return;
+    const dialogEl = dialogRef.current;
+    const vv = window.visualViewport;
+    const syncViewportHeight = () => {
+      const dialog = dialogRef.current;
+      if (!dialog) return;
+      const rectTop = dialog.getBoundingClientRect().top;
+      const visibleBottom = vv ? vv.offsetTop + vv.height : window.innerHeight;
+      const availablePx = Math.max(180, Math.floor(visibleBottom - rectTop - 12));
+      dialog.style.setProperty("--apw-search-max-h", `${availablePx}px`);
+    };
+    syncViewportHeight();
+    vv?.addEventListener("resize", syncViewportHeight);
+    vv?.addEventListener("scroll", syncViewportHeight);
+    window.addEventListener("resize", syncViewportHeight);
+    return () => {
+      vv?.removeEventListener("resize", syncViewportHeight);
+      vv?.removeEventListener("scroll", syncViewportHeight);
+      window.removeEventListener("resize", syncViewportHeight);
+      dialogEl?.style.removeProperty("--apw-search-max-h");
+    };
+  }, [isOpen]);
+
   // Global Cmd/Ctrl+K and "/" shortcut — ignored whenever another modal is open
   useEffect(() => {
     const handleGlobalShortcut = (e: KeyboardEvent) => {
@@ -1137,20 +1162,20 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-[130] flex items-start justify-center pt-[8vh] sm:pt-[12vh] px-3 sm:px-4"
+      className="fixed inset-0 z-[130] flex items-start justify-center pt-[max(12px,calc(var(--safe-top)+8px))] sm:pt-[12vh] px-3 sm:px-4"
       role="dialog"
       aria-modal="true"
       aria-label="Search APEX PARKOUR WORLD"
     >
       <div
         onClick={handleClose}
-        className="apw-backdrop-in absolute inset-0 bg-black/75 sm:bg-black/65 sm:backdrop-blur-sm"
+        className="apw-backdrop-in absolute inset-0 touch-none bg-black/75 sm:bg-black/65 sm:backdrop-blur-sm"
       />
       <div
         ref={dialogRef}
         tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
-        className="apw-dialog-in relative w-full max-w-[560px] rounded-2xl border border-zinc-200 dark:border-white/12 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 shadow-2xl overflow-hidden flex flex-col max-h-[78dvh] outline-none"
+        className="apw-dialog-in relative w-full max-w-[560px] rounded-2xl border border-zinc-200 dark:border-white/12 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 shadow-2xl overflow-hidden flex flex-col max-h-[min(78dvh,var(--apw-search-max-h,78dvh))] outline-none"
       >
         {/* Search Input Header */}
         <div className="flex items-center gap-2 p-3 border-b border-zinc-200 dark:border-white/10">

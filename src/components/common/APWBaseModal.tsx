@@ -82,7 +82,7 @@ export const APWBaseModal: React.FC<APWBaseModalProps> = ({
     >
       <div
         ref={backdropRef}
-        className="apw-backdrop-in absolute inset-0 bg-black/75 sm:bg-black/65 sm:backdrop-blur-sm"
+        className="apw-backdrop-in absolute inset-0 touch-none bg-black/75 sm:bg-black/65 sm:backdrop-blur-sm"
         onClick={onClose}
       />
       <div

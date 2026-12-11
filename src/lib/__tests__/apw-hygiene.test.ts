@@ -196,6 +196,7 @@ describe("APW source hygiene contracts", () => {
 
   it("keeps mobile-visible overlays and nav dock free of unprefixed backdrop-blur classes", () => {
     const targets = [
+      path.join(SRC_ROOT, "components/common/APWHeader.tsx"),
       path.join(SRC_ROOT, "components/common/APWNavDock.tsx"),
       path.join(SRC_ROOT, "components/common/APWBaseModal.tsx"),
       path.join(SRC_ROOT, "components/common/APWModalShell.tsx"),
@@ -280,6 +281,56 @@ describe("APW source hygiene contracts", () => {
     const favicon32 = path.join(repoRoot, "public/favicon-32x32.png");
     expect(fs.existsSync(favicon32)).toBe(true);
     expect(fs.statSync(favicon32).size).toBeGreaterThan(100);
+  });
+
+  it("locks all horizontal scroll rails (overflow-x-auto / overflow-x-scroll) to 1D horizontal scrolling with overflow-y-hidden", () => {
+    const violations: string[] = [];
+    const classAttrRegex = /className\s*=\s*(?:"([^"]+)"|\{[^}]*"([^"]+)"[^}]*\})/g;
+    for (const file of componentFiles) {
+      const content = fs.readFileSync(file, "utf-8");
+      for (const match of content.matchAll(classAttrRegex)) {
+        const classList = match[1] || match[2] || "";
+        if (/\boverflow-x-(?:auto|scroll)\b/.test(classList)) {
+          if (!/\boverflow-y-(?:hidden|clip)\b/.test(classList)) {
+            violations.push(`${path.relative(process.cwd(), file)}: "${classList}"`);
+          }
+        }
+      }
+    }
+    expect(violations).toEqual([]);
+
+    const passportSrc = fs.readFileSync(
+      path.join(SRC_ROOT, "components/inspector/PlayerPassport.tsx"),
+      "utf-8",
+    );
+    expect(passportSrc).not.toContain("-mb-px");
+  });
+
+  it("locks modal backdrops with touch-none, pins APWModalShell dialog headers sticky top-0, and protects nested scrollers in useSwipeSheet", () => {
+    const backdropTargets = [
+      path.join(SRC_ROOT, "components/common/APWBaseModal.tsx"),
+      path.join(SRC_ROOT, "components/common/APWModalShell.tsx"),
+      path.join(SRC_ROOT, "components/common/APWVideoModal.tsx"),
+      path.join(SRC_ROOT, "components/common/APWGlobalSearch.tsx"),
+      path.join(SRC_ROOT, "components/inspector/passport/StoryCardPreviewModal.tsx"),
+    ];
+    for (const file of backdropTargets) {
+      const content = fs.readFileSync(file, "utf-8");
+      expect(content).toMatch(/apw-backdrop-in[^"\n]*\btouch-none\b/);
+    }
+
+    const stickyHeaderTargets = [
+      path.join(SRC_ROOT, "components/common/APWSubmitModal.tsx"),
+      path.join(SRC_ROOT, "components/common/APWFooter.tsx"),
+      path.join(SRC_ROOT, "components/common/APWFoundationsModal.tsx"),
+    ];
+    for (const file of stickyHeaderTargets) {
+      const content = fs.readFileSync(file, "utf-8");
+      expect(content).toMatch(/\bsticky top-0\b/);
+    }
+
+    const swipeSrc = fs.readFileSync(path.join(SRC_ROOT, "hooks/useSwipeSheet.ts"), "utf-8");
+    expect(swipeSrc).toContain("isInsideNestedActiveScroller");
   });
 });
 

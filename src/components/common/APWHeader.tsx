@@ -183,8 +183,8 @@ export const APWHeader: React.FC<APWHeaderProps> = React.memo(
         : null;
 
     return (
-      <header className="sticky top-0 z-[60] w-full border-b border-zinc-200/80 dark:border-white/[0.07] bg-white/90 dark:bg-zinc-950/85 backdrop-blur-xl pt-[var(--safe-top)]">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-2 sm:gap-6">
+      <header className="sticky top-0 z-[60] w-full border-b border-zinc-200/80 dark:border-white/[0.07] bg-white/95 dark:bg-zinc-950/95 sm:bg-white/90 sm:dark:bg-zinc-950/85 sm:backdrop-blur-xl pt-[var(--safe-top)]">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-[calc(3.5rem-1px)] sm:h-[calc(4rem-1px)] flex items-center justify-between gap-2 sm:gap-6">
           {/* Zone 1: Brand Wordmark + Ecosystem Switcher */}
           <div ref={switcherRef} className="relative flex items-center gap-1 shrink-0 min-w-0">
             <Link

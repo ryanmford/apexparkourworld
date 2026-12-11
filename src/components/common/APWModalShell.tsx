@@ -116,7 +116,7 @@ export const APWModalShell: React.FC<APWModalShellProps> = ({
       <div
         ref={backdropRef}
         onClick={handleClose}
-        className="apw-backdrop-in absolute inset-0 bg-black/75 sm:bg-black/65 sm:backdrop-blur-sm"
+        className="apw-backdrop-in absolute inset-0 touch-none bg-black/75 sm:bg-black/65 sm:backdrop-blur-sm"
       />
       <div
         ref={dialogRef}

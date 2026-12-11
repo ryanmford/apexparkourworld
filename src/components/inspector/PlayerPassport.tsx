@@ -147,7 +147,9 @@ export const PlayerPassport: React.FC<PlayerPassportProps> = ({
   const [locationFilter, setLocationFilter] = useState<LocationFilter | null>(null);
   const [proofOnly, setProofOnly] = useState(false);
   const [visibleRunsCount, setVisibleRunsCount] = useState(RUNS_PAGE_SIZE);
+  const tablistRef = useRef<HTMLDivElement | null>(null);
   const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const lastScrolledAthleteRef = useRef<string>(athlete.slug);
 
   const urlCompareSlug = searchParams.get("compare");
 
@@ -185,6 +187,36 @@ export const PlayerPassport: React.FC<PlayerPassportProps> = ({
   }, [currentTab]);
 
   const activeUiTab: PassportTab = availableTabs.some((t) => t.id === uiTab) ? uiTab : currentTab;
+
+  // Keep the active tab comfortably visible along the X axis without ever scrolling vertically
+  useEffect(() => {
+    const container = tablistRef.current;
+    const btn = tabRefs.current[activeUiTab];
+    const switchedAthlete = lastScrolledAthleteRef.current !== athlete.slug;
+    lastScrolledAthleteRef.current = athlete.slug;
+    if (!container || !btn) return;
+    if (container.scrollWidth <= container.clientWidth) return;
+
+    const cRect = container.getBoundingClientRect();
+    const bRect = btn.getBoundingClientRect();
+    if (cRect.width <= 0) return;
+
+    const btnCenterInScroll = bRect.left - cRect.left + container.scrollLeft + bRect.width / 2;
+    const targetLeft = btnCenterInScroll - cRect.width / 2;
+    const maxScrollLeft = Math.max(0, container.scrollWidth - container.clientWidth);
+    const clampedLeft = Math.max(0, Math.min(targetLeft, maxScrollLeft));
+    if (Math.abs(container.scrollLeft - clampedLeft) < 1) return;
+
+    const reduced =
+      switchedAthlete ||
+      (typeof window !== "undefined" &&
+        typeof window.matchMedia === "function" &&
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+    container.scrollTo({
+      left: clampedLeft,
+      behavior: reduced ? "auto" : "smooth",
+    });
+  }, [activeUiTab, athlete.slug, availableTabs.length]);
 
   const rawTrack = searchParams.get("track");
   const normalizedTrack = rawTrack === "style" ? "free" : rawTrack;
@@ -381,9 +413,10 @@ export const PlayerPassport: React.FC<PlayerPassportProps> = ({
       {/* WAI-ARIA Tabs */}
       {availableTabs.length > 1 && (
         <div
+          ref={tablistRef}
           role="tablist"
           aria-label="Profile sections"
-          className="flex items-center gap-1 overflow-x-auto no-scrollbar border-b border-zinc-200 dark:border-white/10"
+          className="flex items-center gap-1 overflow-x-auto overflow-y-hidden overscroll-x-contain no-scrollbar border-b border-zinc-200 dark:border-white/10"
         >
           {availableTabs.map((tab, idx) => {
             const isSelected = activeUiTab === tab.id;
@@ -402,7 +435,7 @@ export const PlayerPassport: React.FC<PlayerPassportProps> = ({
                 onClick={() => setActiveTab(tab.id)}
                 onKeyDown={(e) => handleTabKeyDown(e, idx)}
                 className={cn(
-                  "min-h-[44px] px-3.5 py-2 border-b-2 -mb-px text-xs font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer",
+                  "min-h-[44px] px-3.5 py-2 border-b-2 text-xs font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer focus-visible:-outline-offset-2",
                   isSelected
                     ? "border-zinc-950 dark:border-white text-zinc-950 dark:text-white"
                     : "border-transparent text-zinc-500 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white",

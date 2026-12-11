@@ -113,7 +113,7 @@ export const MapTopBar: React.FC<MapTopBarProps> = ({
           <div className="flex items-center justify-between sm:justify-end gap-2 min-w-0">
             {/* Discipline segmented filter */}
             <div
-              className="inline-flex items-center p-0.5 rounded-xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200/80 dark:border-white/10 min-w-0 overflow-x-auto no-scrollbar"
+              className="inline-flex items-center p-0.5 rounded-xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200/80 dark:border-white/10 min-w-0 overflow-x-auto overflow-y-hidden overscroll-x-contain no-scrollbar"
               role="group"
               aria-label="Filter spots by discipline"
             >
@@ -207,7 +207,7 @@ export const MapTopBar: React.FC<MapTopBarProps> = ({
         </div>
 
         {/* Secondary Status / Filter Row (single-row horizontal scroll rail on mobile, wrap on desktop) */}
-        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar flex-nowrap sm:flex-wrap -mx-3 px-3 sm:mx-0 sm:px-0">
+        <div className="flex items-center gap-2 overflow-x-auto overflow-y-hidden overscroll-x-contain no-scrollbar flex-nowrap sm:flex-wrap -mx-3 px-3 py-0.5 sm:mx-0 sm:px-0">
           {setterParam && (
             <div className="pointer-events-auto shrink-0 inline-flex items-center gap-1.5 min-h-[44px] pl-3 pr-1 rounded-xl border border-zinc-300 dark:border-white/15 bg-white/95 dark:bg-zinc-950/95 shadow-sm text-xs">
               <MapPin
@@ -240,7 +240,7 @@ export const MapTopBar: React.FC<MapTopBarProps> = ({
                 type="button"
                 onClick={onClearSetter}
                 aria-label="Clear setter filter"
-                className="min-w-[44px] min-h-[44px] -my-1 rounded-lg flex items-center justify-center text-zinc-500 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors cursor-pointer"
+                className="min-w-[44px] min-h-[44px] rounded-lg flex items-center justify-center text-zinc-500 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -311,7 +311,7 @@ export const MapTopBar: React.FC<MapTopBarProps> = ({
                   type="button"
                   onClick={onClearCountry}
                   aria-label={`Clear ${countryFilter} country filter`}
-                  className="min-w-[44px] min-h-[44px] -my-1 rounded-lg flex items-center justify-center text-zinc-500 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors cursor-pointer"
+                  className="min-w-[44px] min-h-[44px] rounded-lg flex items-center justify-center text-zinc-500 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -333,7 +333,7 @@ export const MapTopBar: React.FC<MapTopBarProps> = ({
                 type="button"
                 onClick={onClearCity}
                 aria-label={`Clear ${cityFilter} city filter`}
-                className="min-w-[44px] min-h-[44px] -my-1 rounded-lg flex items-center justify-center text-zinc-500 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors cursor-pointer"
+                className="min-w-[44px] min-h-[44px] rounded-lg flex items-center justify-center text-zinc-500 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -351,7 +351,7 @@ export const MapTopBar: React.FC<MapTopBarProps> = ({
                 type="button"
                 onClick={onClearNearMe}
                 aria-label="Clear near me location"
-                className="min-w-[44px] min-h-[44px] -my-1 rounded-lg flex items-center justify-center text-zinc-500 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors cursor-pointer"
+                className="min-w-[44px] min-h-[44px] rounded-lg flex items-center justify-center text-zinc-500 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>

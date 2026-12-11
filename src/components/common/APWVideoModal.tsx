@@ -666,7 +666,7 @@ export const APWVideoModal: React.FC = () => {
       <div
         ref={backdropRef}
         onClick={handleClose}
-        className="apw-backdrop-in absolute inset-0 bg-black/85 sm:bg-black/80 sm:backdrop-blur-sm"
+        className="apw-backdrop-in absolute inset-0 touch-none bg-black/85 sm:bg-black/80 sm:backdrop-blur-sm"
       />
       <div
         ref={dialogRef}

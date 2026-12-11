@@ -514,7 +514,7 @@ export const SpotInspectorDrawer: React.FC<SpotInspectorDrawerProps> = ({
           <div className="space-y-2">
             {showcaseVideos.length > 1 && (
               <div
-                className="flex items-center p-0.5 rounded-xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200/80 dark:border-white/10 overflow-x-auto no-scrollbar"
+                className="flex items-center p-0.5 rounded-xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200/80 dark:border-white/10 overflow-x-auto overflow-y-hidden overscroll-x-contain no-scrollbar"
                 role="group"
                 aria-label="Select spot video source"
               >

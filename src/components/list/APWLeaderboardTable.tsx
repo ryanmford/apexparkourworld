@@ -777,7 +777,7 @@ export const APWLeaderboardTable: React.FC<APWLeaderboardTableProps> = ({
         #
       </span>
       {isToolbarScrolledOut ? (
-        <div className="flex items-center gap-1.5 min-w-0 overflow-x-auto no-scrollbar">
+        <div className="flex items-center gap-1.5 min-w-0 overflow-x-auto overflow-y-hidden overscroll-x-contain no-scrollbar">
           <div
             className="inline-flex items-center rounded-lg border border-zinc-200 dark:border-white/10 bg-white dark:bg-zinc-950 p-0.5 shrink-0"
             role="group"
@@ -921,7 +921,7 @@ export const APWLeaderboardTable: React.FC<APWLeaderboardTableProps> = ({
       {/* Sticky Mobile Sort & Quick-Jump Control Bar (constant height, zero mobile backdrop-blur) */}
       <div className="sm:hidden sticky top-[calc(3.5rem+var(--safe-top))] z-30 h-[52px] px-3 flex items-center justify-between gap-2 bg-zinc-50/95 dark:bg-zinc-900/95 border-b border-zinc-200 dark:border-white/[0.08]">
         <div
-          className="flex flex-1 items-center p-0.5 rounded-xl bg-zinc-200/70 dark:bg-zinc-950/90 border border-zinc-200 dark:border-white/10 overflow-x-auto no-scrollbar min-w-0"
+          className="flex flex-1 items-center p-0.5 rounded-xl bg-zinc-200/70 dark:bg-zinc-950/90 border border-zinc-200 dark:border-white/10 overflow-x-auto overflow-y-hidden overscroll-x-contain no-scrollbar min-w-0"
           role="group"
           aria-label="Sort leaderboard"
         >

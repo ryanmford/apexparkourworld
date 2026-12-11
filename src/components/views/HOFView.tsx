@@ -573,7 +573,7 @@ export const HOFView: React.FC<HOFViewProps> = ({ onSelectAthlete }) => {
       {!isLoading && allAthletes.length > 0 && boards.length > 1 && (
         <nav
           aria-label="Jump to Hall of Fame board"
-          className="sticky top-[calc(3.5rem+var(--safe-top))] z-20 -mx-4 px-4 py-2 bg-[#fafafa]/95 dark:bg-[#030303]/95 border-b border-zinc-200/70 dark:border-white/[0.06] sm:static sm:mx-0 sm:px-0 sm:py-0 sm:bg-transparent sm:dark:bg-transparent sm:border-0 flex items-center gap-1.5 overflow-x-auto no-scrollbar"
+          className="sticky top-[calc(3.5rem+var(--safe-top))] z-20 -mx-4 px-4 py-2 bg-[#fafafa]/95 dark:bg-[#030303]/95 border-b border-zinc-200/70 dark:border-white/[0.06] sm:static sm:mx-0 sm:px-0 sm:py-0 sm:bg-transparent sm:dark:bg-transparent sm:border-0 flex items-center gap-1.5 overflow-x-auto overflow-y-hidden overscroll-x-contain no-scrollbar"
         >
           {boards.map((board) => (
             <button

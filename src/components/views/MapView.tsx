@@ -1473,7 +1473,7 @@ export const MapView: React.FC<MapViewProps> = ({
         !isLoading &&
         spots.length > 0 && (
           <div className="pointer-events-none fixed md:absolute inset-x-0 bottom-[calc(5.25rem+var(--safe-bottom))] md:bottom-4 z-[24] flex justify-center px-3">
-            <div className="pointer-events-auto inline-flex items-center gap-1 p-1 rounded-2xl border border-zinc-200/90 dark:border-white/15 bg-white/95 dark:bg-[#09090b]/95 shadow-xl max-w-full md:max-w-[calc(100%-13rem)] overflow-x-auto no-scrollbar">
+            <div className="pointer-events-auto inline-flex items-center gap-1 p-1 rounded-2xl border border-zinc-200/90 dark:border-white/15 bg-white/95 dark:bg-[#09090b]/95 shadow-xl max-w-full md:max-w-[calc(100%-13rem)] overflow-x-auto overflow-y-hidden overscroll-x-contain no-scrollbar">
               <button
                 type="button"
                 onClick={() => handleToggleLevelRadarFilter("speed")}

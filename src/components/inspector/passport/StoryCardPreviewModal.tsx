@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Check, Copy, Download, Loader2, Share2, X } from "lucide-react";
 import { useModalBehavior } from "../../../hooks/useModalBehavior";
@@ -33,9 +33,28 @@ export const StoryCardPreviewModal: React.FC<StoryCardPreviewModalProps> = ({
   opponent = null,
   initialSection,
 }) => {
+  const modalHistoryId = useId();
   const dialogRef = useRef<HTMLDivElement>(null);
   const backdropRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const pushedHistoryRef = useRef(false);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
+  const handleClose = useCallback(() => {
+    const isTopModalEntry =
+      typeof window !== "undefined" &&
+      window.history.state?.apwModalShell === modalHistoryId &&
+      window.history.state?.apwVideoModal !== true;
+    if (pushedHistoryRef.current && isTopModalEntry) {
+      pushedHistoryRef.current = false;
+      onCloseRef.current();
+      window.history.back();
+      return;
+    }
+    pushedHistoryRef.current = false;
+    onCloseRef.current();
+  }, [modalHistoryId]);
 
   const roleOptions = useMemo<RoleOption[]>(() => {
     const opts: RoleOption[] = [];
@@ -74,7 +93,49 @@ export const StoryCardPreviewModal: React.FC<StoryCardPreviewModalProps> = ({
 
   const canShareFiles = useMemo(() => (isOpen ? canNativeShareStoryCard() : false), [isOpen]);
 
-  useModalBehavior(isOpen, onClose, dialogRef);
+  useModalBehavior(isOpen, handleClose, dialogRef);
+
+  useEffect(() => {
+    if (!isOpen || typeof window === "undefined") return;
+    const prevState =
+      window.history.state && typeof window.history.state === "object"
+        ? window.history.state
+        : {};
+    const prevStack: string[] = Array.isArray(prevState.apwModalStack)
+      ? (prevState.apwModalStack as unknown[]).filter((id): id is string => typeof id === "string")
+      : [];
+    const nextStack = [...prevStack.filter((id) => id !== modalHistoryId), modalHistoryId];
+    window.history.pushState(
+      { ...prevState, apwModalShell: modalHistoryId, apwModalStack: nextStack },
+      "",
+    );
+    pushedHistoryRef.current = true;
+
+    const handlePopState = () => {
+      if (!pushedHistoryRef.current) return;
+      const activeStack = Array.isArray(window.history.state?.apwModalStack)
+        ? window.history.state.apwModalStack
+        : [];
+      if (activeStack.includes(modalHistoryId)) return;
+      pushedHistoryRef.current = false;
+      onCloseRef.current();
+    };
+
+    window.addEventListener("popstate", handlePopState);
+    return () => {
+      window.removeEventListener("popstate", handlePopState);
+      if (
+        pushedHistoryRef.current &&
+        window.history.state?.apwModalShell === modalHistoryId &&
+        window.history.state?.apwVideoModal !== true
+      ) {
+        pushedHistoryRef.current = false;
+        window.history.back();
+      } else {
+        pushedHistoryRef.current = false;
+      }
+    };
+  }, [isOpen, modalHistoryId]);
 
   const swipeHandlers = useSwipeSheet({
     panelRef: dialogRef,
@@ -84,7 +145,7 @@ export const StoryCardPreviewModal: React.FC<StoryCardPreviewModalProps> = ({
     maxWidthPx: 768,
     dismissDistancePx: 90,
     dismissVelocityPxPerMs: 0.45,
-    onDismiss: onClose,
+    onDismiss: handleClose,
   });
 
   useEffect(() => {
@@ -181,8 +242,8 @@ export const StoryCardPreviewModal: React.FC<StoryCardPreviewModalProps> = ({
     >
       <div
         ref={backdropRef}
-        className="apw-backdrop-in absolute inset-0 bg-black/80 sm:bg-black/75 sm:backdrop-blur-sm"
-        onClick={onClose}
+        className="apw-backdrop-in absolute inset-0 touch-none bg-black/80 sm:bg-black/75 sm:backdrop-blur-sm"
+        onClick={handleClose}
       />
 
       <div
@@ -210,7 +271,7 @@ export const StoryCardPreviewModal: React.FC<StoryCardPreviewModalProps> = ({
 
             <button
               type="button"
-              onClick={onClose}
+              onClick={handleClose}
               aria-label="Close story card preview"
               className="min-w-[44px] min-h-[44px] -mr-2 rounded-xl flex items-center justify-center text-zinc-500 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors cursor-pointer"
             >
@@ -221,7 +282,7 @@ export const StoryCardPreviewModal: React.FC<StoryCardPreviewModalProps> = ({
 
         <div
           ref={scrollRef}
-          className="flex-1 overflow-y-auto overscroll-contain px-4 sm:px-5 py-3.5 space-y-3.5"
+          className="flex-1 overflow-y-auto overscroll-contain px-4 sm:px-5 pt-3.5 pb-[calc(1.25rem+var(--safe-bottom))] sm:pb-4 space-y-3.5"
         >
           {/* Role Focus Switcher (when athlete/matchup qualifies for 2+ roles) */}
           {roleOptions.length > 1 && (

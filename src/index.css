@@ -189,6 +189,7 @@ html:not(.dark) ::selection {
 @media (prefers-reduced-motion: reduce) {
   .apw-marquee-root .ticker-edge-mask {
     overflow-x: auto;
+    overflow-y: hidden;
     mask-image: none;
     -webkit-mask-image: none;
   }
