@@ -4,7 +4,6 @@ import { cancelPrefetchAthleteDetail, prefetchAthleteDetail } from "../../../hoo
 import {
   FOUNDATIONS_REQUIRED_CLIPS,
   cn,
-  extractYouTubeId,
   formatEntityFlags,
   getAthleteDefaultSection,
   getAthleteTotalClips,
@@ -13,6 +12,7 @@ import {
   getEarnedPlayerLevels,
   getLevelConfig,
   isSafeHttpUrl,
+  resolveVideoThumbnailUrl,
 } from "../../../lib/apw-utils";
 import { useAppStore } from "../../../store/useAppStore";
 import { LevelMark, FoundationsMark } from "../../common/LevelMark";
@@ -40,8 +40,8 @@ const SpotlightClipPreviewStage: React.FC<{
 
   if (!clip || !videoUrl) return null;
 
-  const ytId = extractYouTubeId(videoUrl);
-  const posterUrl = ytId && !thumbFailed ? `https://i.ytimg.com/vi/${ytId}/mqdefault.jpg` : null;
+  const rawPosterUrl = resolveVideoThumbnailUrl(videoUrl, "sm");
+  const posterUrl = rawPosterUrl && !thumbFailed ? rawPosterUrl : null;
   const trackLabel =
     clip.track === "speed" ? "Speed" : clip.track === "skill" ? "Skill" : "Free";
   const trackDotClass =

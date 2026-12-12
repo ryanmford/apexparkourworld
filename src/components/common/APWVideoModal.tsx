@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   Check,
+  Copy,
   ExternalLink,
   Link2,
   Loader2,
@@ -18,6 +20,7 @@ import {
   formatMediaTimestamp,
   isSafeHttpUrl,
   resolveVideoEmbed,
+  resolveVideoThumbnailUrl,
 } from "../../lib/apw-utils";
 
 const FRAME_STEP_SECONDS = 1 / 30;
@@ -80,6 +83,8 @@ export const APWVideoModal: React.FC = () => {
   const [loopA, setLoopA] = useState<number | null>(null);
   const [loopB, setLoopB] = useState<number | null>(null);
   const [copiedTimestamp, setCopiedTimestamp] = useState(false);
+  const [copiedLink, setCopiedLink] = useState(false);
+  const [posterFailed, setPosterFailed] = useState(false);
   const [isAuditOpen, setIsAuditOpen] = useState<boolean>(() =>
     typeof window !== "undefined" ? window.innerWidth >= 640 : true,
   );
@@ -167,6 +172,8 @@ export const APWVideoModal: React.FC = () => {
     setLoopA(null);
     setLoopB(null);
     setCopiedTimestamp(false);
+    setCopiedLink(false);
+    setPosterFailed(false);
     setForceInlinePreview(false);
     youtubeDurationRef.current = Number.POSITIVE_INFINITY;
     youtubePlayerStateRef.current = -1;
@@ -244,6 +251,12 @@ export const APWVideoModal: React.FC = () => {
     const timer = window.setTimeout(() => setCopiedTimestamp(false), 1800);
     return () => window.clearTimeout(timer);
   }, [copiedTimestamp]);
+
+  useEffect(() => {
+    if (!copiedLink) return;
+    const timer = window.setTimeout(() => setCopiedLink(false), 1800);
+    return () => window.clearTimeout(timer);
+  }, [copiedLink]);
 
   const stepVideoFrame = useCallback(
     (direction: -1 | 1) => {
@@ -351,6 +364,12 @@ export const APWVideoModal: React.FC = () => {
     [safeUrl],
   );
 
+  const handleCopySourceLink = useCallback(async () => {
+    if (!safeUrl) return;
+    const ok = await copyTextWithFallback(safeUrl);
+    if (ok) setCopiedLink(true);
+  }, [safeUrl]);
+
   const canUseAuditControls =
     Boolean(safeUrl) && ((embedKind === "video" && !videoError) || isYoutubeIframe);
 
@@ -442,6 +461,8 @@ export const APWVideoModal: React.FC = () => {
   const isDriveFolder = embed?.provider === "gdrive-folder";
   const isDriveBlockedInFrame =
     (isDriveFile || isDriveFolder) && isEmbeddedFrame && !forceInlinePreview;
+  const rawPosterUrl = resolveVideoThumbnailUrl(safeUrl, "lg");
+  const posterUrl = rawPosterUrl && !posterFailed ? rawPosterUrl : null;
   const hasActiveLoop = loopA !== null && loopB !== null && loopB > loopA;
   const hasAuditModifier = hasActiveLoop || playbackRate !== 1 || loopA !== null;
 
@@ -617,7 +638,52 @@ export const APWVideoModal: React.FC = () => {
     </div>
   );
 
-  return (
+  const renderExternalPosterStage = (providerLabel: string) => (
+    <a
+      href={safeUrl}
+      target="_blank"
+      rel="noopener noreferrer"
+      aria-label={`Watch ${title || "verified clip"} on ${providerLabel}`}
+      className="group relative block w-full aspect-video rounded-xl overflow-hidden border border-white/12 bg-zinc-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+    >
+      {posterUrl ? (
+        <img
+          src={posterUrl}
+          alt={title || `${providerLabel} video preview`}
+          loading="eager"
+          referrerPolicy="no-referrer"
+          onError={() => setPosterFailed(true)}
+          className="w-full h-full object-cover transition-transform duration-200 group-hover:scale-[1.02]"
+        />
+      ) : (
+        <div
+          className="w-full h-full bg-gradient-to-br from-zinc-900 via-zinc-950 to-black"
+          aria-hidden="true"
+        />
+      )}
+      <div
+        className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/85 via-black/35 to-black/15"
+        aria-hidden="true"
+      />
+      <div
+        className="pointer-events-none absolute inset-0 flex items-center justify-center"
+        aria-hidden="true"
+      >
+        <span className="w-14 h-14 rounded-full bg-black/70 border border-white/25 text-white flex items-center justify-center shadow-xl transition-transform duration-150 group-hover:scale-105">
+          <Play className="w-5 h-5 fill-current translate-x-[1px]" />
+        </span>
+      </div>
+      <div className="pointer-events-none absolute inset-x-3.5 bottom-3 flex items-center justify-between gap-2 text-xs text-zinc-200">
+        <span className="font-medium truncate">{title || "Verified video proof"}</span>
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white/15 text-[11px] font-semibold text-white shrink-0">
+          <span>{providerLabel}</span>
+          <ExternalLink className="w-3 h-3" />
+        </span>
+      </div>
+    </a>
+  );
+
+  const modalNode = (
     <div
       className="fixed inset-0 z-[260] flex items-end sm:items-center justify-center p-0 sm:p-4 overflow-hidden"
       role="dialog"
@@ -639,7 +705,7 @@ export const APWVideoModal: React.FC = () => {
           isPortrait
             ? "max-w-[420px]"
             : isInstagram
-              ? "max-w-[460px]"
+              ? "max-w-lg"
               : "max-w-3xl",
         )}
       >
@@ -737,42 +803,59 @@ export const APWVideoModal: React.FC = () => {
               </>
             )
           ) : isInstagram ? (
-            <div className="p-8 sm:p-10 text-center space-y-4">
-              <div className="w-12 h-12 rounded-2xl bg-white/10 mx-auto flex items-center justify-center text-zinc-100">
-                <Play className="w-5 h-5 fill-current" />
-              </div>
-              <div className="space-y-1.5 max-w-md mx-auto">
-                <p className="font-display text-base font-bold text-white">
+            <div className="p-4 sm:p-5 space-y-4">
+              {renderExternalPosterStage("Instagram")}
+              <div className="space-y-1 text-center max-w-md mx-auto">
+                <p className="font-display text-sm sm:text-base font-bold text-white">
                   Hosted on Instagram
                 </p>
-                <p className="text-xs sm:text-sm text-zinc-300 leading-relaxed">
-                  Instagram blocks inline video playback inside external web apps. Open the verified clip directly in a new tab.
+                <p className="text-xs text-zinc-400 leading-relaxed">
+                  Instagram blocks inline playback inside external web apps. Open the verified clip in a new tab.
                 </p>
               </div>
-              <a
-                href={safeUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center justify-center gap-2 min-h-[44px] px-5 py-2.5 rounded-xl bg-white text-zinc-950 text-xs sm:text-sm font-semibold hover:bg-zinc-200 transition-colors cursor-pointer whitespace-nowrap"
-              >
-                <span>Watch on Instagram</span>
-                <ExternalLink className="w-4 h-4" />
-              </a>
+              <div className="flex flex-col sm:flex-row items-center justify-center gap-2">
+                <a
+                  href={safeUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center justify-center gap-2 min-h-[44px] w-full sm:w-auto px-5 py-2.5 rounded-xl bg-white text-zinc-950 text-xs sm:text-sm font-semibold hover:bg-zinc-200 transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  <span>Watch on Instagram</span>
+                  <ExternalLink className="w-4 h-4" />
+                </a>
+                <button
+                  type="button"
+                  onClick={() => {
+                    void handleCopySourceLink();
+                  }}
+                  className="inline-flex items-center justify-center gap-1.5 min-h-[44px] w-full sm:w-auto px-4 py-2.5 rounded-xl border border-white/15 bg-white/[0.06] hover:bg-white/10 text-xs font-medium text-zinc-200 transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  {copiedLink ? (
+                    <>
+                      <Check className="w-3.5 h-3.5 text-emerald-400" />
+                      <span className="text-emerald-400 font-semibold">Copied</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="w-3.5 h-3.5 text-zinc-400" />
+                      <span>Copy link</span>
+                    </>
+                  )}
+                </button>
+              </div>
             </div>
           ) : isDriveBlockedInFrame ? (
-            <div className="p-8 sm:p-10 text-center space-y-4">
-              <div className="w-12 h-12 rounded-2xl bg-white/10 mx-auto flex items-center justify-center text-zinc-100">
-                <Play className="w-5 h-5 fill-current" />
-              </div>
-              <div className="space-y-1.5 max-w-md mx-auto">
-                <p className="font-display text-base font-bold text-white">
+            <div className="p-4 sm:p-5 space-y-4">
+              {renderExternalPosterStage("Google Drive")}
+              <div className="space-y-1 text-center max-w-md mx-auto">
+                <p className="font-display text-sm sm:text-base font-bold text-white">
                   Hosted on Google Drive
                 </p>
-                <p className="text-xs sm:text-sm text-zinc-300 leading-relaxed">
+                <p className="text-xs text-zinc-400 leading-relaxed">
                   Google Drive blocks inline playback inside embedded preview windows. Open the verified proof in a new tab to watch immediately.
                 </p>
               </div>
-              <div className="flex flex-col sm:flex-row items-center justify-center gap-2.5 pt-1">
+              <div className="flex flex-col sm:flex-row flex-wrap items-center justify-center gap-2">
                 <a
                   href={safeUrl}
                   target="_blank"
@@ -782,6 +865,25 @@ export const APWVideoModal: React.FC = () => {
                   <span>Open Video on Google Drive</span>
                   <ExternalLink className="w-4 h-4" />
                 </a>
+                <button
+                  type="button"
+                  onClick={() => {
+                    void handleCopySourceLink();
+                  }}
+                  className="inline-flex items-center justify-center gap-1.5 min-h-[44px] w-full sm:w-auto px-4 py-2.5 rounded-xl border border-white/15 bg-white/[0.06] hover:bg-white/10 text-xs font-medium text-zinc-200 transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  {copiedLink ? (
+                    <>
+                      <Check className="w-3.5 h-3.5 text-emerald-400" />
+                      <span className="text-emerald-400 font-semibold">Copied</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="w-3.5 h-3.5 text-zinc-400" />
+                      <span>Copy link</span>
+                    </>
+                  )}
+                </button>
                 <button
                   type="button"
                   onClick={() => setForceInlinePreview(true)}
@@ -807,7 +909,7 @@ export const APWVideoModal: React.FC = () => {
                 {!isFrameLoaded && (
                   <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 px-6 text-center bg-zinc-950 text-zinc-400 z-10">
                     <Loader2 className="w-6 h-6 animate-spin" />
-                    {frameTimedOut && (
+                    {frameTimedOut ? (
                       <div className="space-y-2.5 max-w-xs">
                         <p className="text-xs text-zinc-300">
                           Embed is taking too long or blocked by browser privacy settings.
@@ -822,7 +924,17 @@ export const APWVideoModal: React.FC = () => {
                           <ExternalLink className="w-3.5 h-3.5" />
                         </a>
                       </div>
-                    )}
+                    ) : isDriveFile || isDriveFolder ? (
+                      <a
+                        href={safeUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 min-h-[44px] px-3.5 rounded-xl border border-white/15 bg-white/[0.08] hover:bg-white/15 text-xs font-medium text-zinc-100 transition-colors whitespace-nowrap"
+                      >
+                        <span>Open in Drive</span>
+                        <ExternalLink className="w-3.5 h-3.5" />
+                      </a>
+                    ) : null}
                   </div>
                 )}
                 <iframe
@@ -898,18 +1010,43 @@ export const APWVideoModal: React.FC = () => {
             <p className="text-sm text-zinc-300 max-w-md mx-auto">
               This host cannot play inline inside the app. Open the verified proof directly in a new tab.
             </p>
-            <a
-              href={safeUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-2 min-h-[44px] px-5 py-2.5 rounded-xl bg-white text-zinc-950 text-xs font-semibold hover:bg-zinc-200 transition-colors whitespace-nowrap"
-            >
-              <span>Watch Proof</span>
-              <ExternalLink className="w-4 h-4" />
-            </a>
+            <div className="flex flex-col sm:flex-row items-center justify-center gap-2">
+              <a
+                href={safeUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center justify-center gap-2 min-h-[44px] w-full sm:w-auto px-5 py-2.5 rounded-xl bg-white text-zinc-950 text-xs font-semibold hover:bg-zinc-200 transition-colors whitespace-nowrap"
+              >
+                <span>Watch Proof</span>
+                <ExternalLink className="w-4 h-4" />
+              </a>
+              <button
+                type="button"
+                onClick={() => {
+                  void handleCopySourceLink();
+                }}
+                className="inline-flex items-center justify-center gap-1.5 min-h-[44px] w-full sm:w-auto px-4 py-2.5 rounded-xl border border-white/15 bg-white/[0.06] hover:bg-white/10 text-xs font-medium text-zinc-200 transition-colors cursor-pointer whitespace-nowrap"
+              >
+                {copiedLink ? (
+                  <>
+                    <Check className="w-3.5 h-3.5 text-emerald-400" />
+                    <span className="text-emerald-400 font-semibold">Copied</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="w-3.5 h-3.5 text-zinc-400" />
+                    <span>Copy link</span>
+                  </>
+                )}
+              </button>
+            </div>
           </div>
         )}
       </div>
     </div>
   );
+
+  return typeof document !== "undefined" && document.body
+    ? createPortal(modalNode, document.body)
+    : modalNode;
 };

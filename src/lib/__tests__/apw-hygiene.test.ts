@@ -19,6 +19,7 @@ import {
   getLevelConfig,
   getTrackTextColor,
   hydrateSnapshot,
+  isAllowedUtmForwardHost,
   isAthleteDetailsHydrated,
   matchesSingleCharAthletePrefix,
   normalizeForSearch,
@@ -46,6 +47,7 @@ import {
   buildSpotsGeoJson,
   computeSessionCircuitDistanceKm,
   optimizeNearestNeighborCircuit,
+  parseCircuitUrlParams,
 } from "../../components/views/map/map-utils";
 import {
   buildAthleteOgSvg,
@@ -66,6 +68,7 @@ import {
 import {
   MAX_SESSION_QUEUE_SPOTS,
   SESSION_QUEUE_STORAGE_KEY,
+  cleanCircuitTitle,
   useSessionQueueStore,
 } from "../../store/useSessionQueueStore";
 import { useDataStore } from "../../store/useDataStore";
@@ -634,9 +637,18 @@ describe("APW-024 ecosystem upgrades (Mapbox preconnect, UTMs, static CSP, Sessi
     }
   });
 
-  it("captures incoming utm_* params in sessionStorage and forwards them across sister and promo URLs without clobbering explicit params", () => {
+  it("captures incoming utm_* params only when utm_source is anchored, blocks non-allowlisted outbound hosts, and forwards across sister/Skool/promo URLs without clobbering", () => {
     const sessionStorage = createMemoryStorage();
     try {
+      // 1. Source-less partial utm_* params must NOT establish orphan attribution
+      vi.stubGlobal("window", {
+        sessionStorage,
+        location: { search: "?utm_medium=social&utm_campaign=orphan" },
+      });
+      expect(captureIncomingUtmParams()).toEqual({});
+      expect(sessionStorage.getItem(UTM_STORAGE_KEY)).toBeNull();
+
+      // 2. Valid utm_source establishes attribution
       vi.stubGlobal("window", {
         sessionStorage,
         location: { search: "?utm_source=ig_bio&utm_medium=social&utm_term=denver_jam" },
@@ -649,6 +661,18 @@ describe("APW-024 ecosystem upgrades (Mapbox preconnect, UTMs, static CSP, Sessi
         utm_term: "denver_jam",
       });
       expect(JSON.parse(sessionStorage.getItem(UTM_STORAGE_KEY) || "{}")).toEqual(captured);
+
+      // 3. Partial follow-up utm_campaign merges without clobbering existing utm_source
+      vi.stubGlobal("window", {
+        sessionStorage,
+        location: { search: "?utm_campaign=spring_jam" },
+      });
+      expect(captureIncomingUtmParams()).toEqual({
+        utm_source: "ig_bio",
+        utm_medium: "social",
+        utm_term: "denver_jam",
+        utm_campaign: "spring_jam",
+      });
 
       const sisterUrl = buildSisterAppUrl("https://apexspeedrun.com", {
         path: "/courses/civic-center#top",
@@ -667,6 +691,13 @@ describe("APW-024 ecosystem upgrades (Mapbox preconnect, UTMs, static CSP, Sessi
       expect(new URL(preserved).searchParams.get("utm_source")).toBe("explicit_override");
       expect(new URL(preserved).searchParams.get("utm_term")).toBe("denver_jam");
 
+      // Allowlist guard: Skool & Apex ecosystem hosts receive UTMs; external third-party hosts never leak UTMs
+      expect(isAllowedUtmForwardHost("www.skool.com")).toBe(true);
+      expect(isAllowedUtmForwardHost("apexmovement.co")).toBe(true);
+      expect(isAllowedUtmForwardHost("youtu.be")).toBe(false);
+      expect(isAllowedUtmForwardHost("evil-apexmovement.co")).toBe(false);
+      expect(withStoredUtmParams("https://youtu.be/dQw4w9WgXcQ")).toBe("https://youtu.be/dQw4w9WgXcQ");
+
       // forwardUtms: false omits stored session UTMs so promo attribution stays clean
       const cleanSister = buildSisterAppUrl("https://apexmovement.co/coach", {
         theme: "dark",
@@ -684,6 +715,15 @@ describe("APW-024 ecosystem upgrades (Mapbox preconnect, UTMs, static CSP, Sessi
       expect(parsedPromo.searchParams.get("utm_source")).toBe("apexparkourworld");
       expect(parsedPromo.searchParams.get("utm_campaign")).toBe("coach-mentorship");
       expect(parsedPromo.searchParams.get("utm_term")).toBe("denver_jam");
+
+      // 4. A new incoming utm_source replaces stale campaign tags from the prior source
+      vi.stubGlobal("window", {
+        sessionStorage,
+        location: { search: "?utm_source=youtube_desc" },
+      });
+      expect(captureIncomingUtmParams()).toEqual({
+        utm_source: "youtube_desc",
+      });
     } finally {
       vi.unstubAllGlobals();
     }
@@ -1145,12 +1185,28 @@ describe("APW-025 upgrades (precomputed spot clearers, Foundations catalog, cold
     expect(stopOrders).toEqual([1, 2]);
 
     expect(buildSessionShareUrl([s1, s2], "/")).toBe(
-      "https://apexparkourworld.com/map?session=civic-sprint,plaza-rail",
+      "https://apexparkourworld.com/map?circuit=civic-sprint,plaza-rail",
     );
-    expect(buildSessionShareUrl([s1, s2], "/apexparkourworld/")).toBe(
-      "https://apexparkourworld.com/apexparkourworld/map?session=civic-sprint,plaza-rail",
+    expect(buildSessionShareUrl([s1, s2], "/apexparkourworld/", { title: "  Denver   Downtown Loop  " })).toBe(
+      "https://apexparkourworld.com/apexparkourworld/map?circuit=civic-sprint,plaza-rail&title=Denver%20Downtown%20Loop",
     );
-    expect(buildSessionShareUrl([], "/")).toBe("https://apexparkourworld.com/map");
+    expect(buildSessionShareUrl([], "/", { title: "Ignored When Empty" })).toBe(
+      "https://apexparkourworld.com/map",
+    );
+
+    expect(
+      parseCircuitUrlParams("?circuit=civic-sprint,plaza-rail,civic-sprint&title=Denver%20Downtown%20Loop"),
+    ).toEqual({
+      tokens: ["civic-sprint", "plaza-rail"],
+      title: "Denver Downtown Loop",
+      paramKey: "circuit",
+    });
+    // Backwards-compatible ?session= support
+    expect(parseCircuitUrlParams("?session=civic-sprint,plaza-rail")).toEqual({
+      tokens: ["civic-sprint", "plaza-rail"],
+      title: "",
+      paramKey: "session",
+    });
   });
 
   it("keeps Foundations details unhydrated after skipMemberTabs fallback, merges static Foundations shards onto fresher live runs, and preserves hydrated assignments", async () => {
@@ -1706,6 +1762,43 @@ describe("APW-031 / HQ-015 ecosystem sync guards", () => {
     const viteConfigSrc = fs.readFileSync(path.resolve(process.cwd(), "vite.config.ts"), "utf-8");
     expect(viteConfigSrc).toContain("'**/submit/**'");
     expect(viteConfigSrc).toContain("'**/stats/**'");
+  });
+
+  it("portals APWModalShell and APWVideoModal to document.body, replaces deprecated lucide-react brand icons with SocialIcons, and resets named circuit state on empty queue", () => {
+    const modalShellSrc = fs.readFileSync(
+      path.join(SRC_ROOT, "components/common/APWModalShell.tsx"),
+      "utf-8",
+    );
+    const videoModalSrc = fs.readFileSync(
+      path.join(SRC_ROOT, "components/common/APWVideoModal.tsx"),
+      "utf-8",
+    );
+    expect(modalShellSrc).toContain("createPortal(");
+    expect(modalShellSrc).toContain("document.body");
+    expect(videoModalSrc).toContain("createPortal(");
+    expect(videoModalSrc).toContain("document.body");
+
+    const footerSrc = fs.readFileSync(
+      path.join(SRC_ROOT, "components/common/APWFooter.tsx"),
+      "utf-8",
+    );
+    expect(footerSrc).toContain('from "./SocialIcons"');
+    expect(footerSrc).not.toMatch(/\b(Instagram|Youtube)\b\s*[,}]/);
+
+    expect(cleanCircuitTitle("  12345678901234567890123456789012345678901234567890  ")).toHaveLength(48);
+
+    useSessionQueueStore.getState().clearQueue();
+    useSessionQueueStore.getState().setSpotIds(["spot-a", "spot-b"]);
+    useSessionQueueStore.getState().setCircuitTitle("LoDo Evening Loop");
+    useSessionQueueStore.getState().setCircuitOnly(true);
+    expect(useSessionQueueStore.getState().circuitTitle).toBe("LoDo Evening Loop");
+    expect(useSessionQueueStore.getState().circuitOnly).toBe(true);
+
+    useSessionQueueStore.getState().removeSpot("spot-a");
+    useSessionQueueStore.getState().removeSpot("spot-b");
+    expect(useSessionQueueStore.getState().spotIds).toEqual([]);
+    expect(useSessionQueueStore.getState().circuitTitle).toBe("");
+    expect(useSessionQueueStore.getState().circuitOnly).toBe(false);
   });
 });
 

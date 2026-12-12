@@ -12,6 +12,7 @@ import {
   type SubmitModalMode,
 } from "./lib/apw-utils";
 import { getStaticRouteTitle, resolveAthleteLookup, resolveSpotLookup } from "./lib/apw-meta";
+import { hasActiveModalHistorySlot } from "./hooks/useModalBehavior";
 import { APWHeader } from "./components/common/APWHeader";
 import { APWGlobalSearch } from "./components/common/APWGlobalSearch";
 import { APWNavDock, type APWNavKey } from "./components/common/APWNavDock";
@@ -199,7 +200,15 @@ export default function App() {
       ? [matchedSpot.city, matchedSpot.country].filter(Boolean).join(", ")
       : undefined;
 
-    navigate("/", { replace: true });
+    const utmParams = new URLSearchParams();
+    params.forEach((value, key) => {
+      if (key.toLowerCase().startsWith("utm_") && value.trim()) {
+        utmParams.set(key, value.trim());
+      }
+    });
+    const utmSearch = utmParams.toString();
+
+    navigate(utmSearch ? `/?${utmSearch}` : "/", { replace: true });
     openSubmitModal({
       mode,
       category: explicitCategory ?? matchedSpot?.track,
@@ -429,10 +438,10 @@ export default function App() {
         ? `?compare=${encodeURIComponent(options.compareSlug)}`
         : "";
 
-      // Push ONCE when opening modal from a background page; replace in-modal hops
-      // so closing returns cleanly without leaving ghost entries in browser Back history.
+      // Push ONCE when opening modal from a background page; replace in-modal hops or
+      // active temporary modal history slots so closing returns cleanly without ghost entries.
       navigate(`/${section}/${slug}${qs}`, {
-        replace: alreadyInModal,
+        replace: alreadyInModal || hasActiveModalHistorySlot(),
         state: {
           backgroundPath: bg.pathname,
           backgroundSearch: bg.search,
@@ -502,6 +511,7 @@ export default function App() {
       if (params.track) searchParams.set("track", params.track);
       if (params.cleared) searchParams.set("cleared", params.cleared);
       if (params.openQueue) searchParams.set("queue", "open");
+      const replaceModalSlot = hasActiveModalHistorySlot();
       if (params.spotId) {
         const matchedSpot = spots.find((s) => s.id === params.spotId || s.slug === params.spotId);
         if (
@@ -514,28 +524,31 @@ export default function App() {
           !params.cleared &&
           !params.openQueue
         ) {
-          navigate(`/map/${encodeURIComponent(matchedSpot.slug)}`);
+          navigate(`/map/${encodeURIComponent(matchedSpot.slug)}`, { replace: replaceModalSlot });
           return;
         }
         searchParams.set("spot", params.spotId);
       }
       const qs = searchParams.toString();
-      navigate(qs ? `/map?${qs}` : "/map");
+      navigate(qs ? `/map?${qs}` : "/map", { replace: replaceModalSlot });
     },
     [navigate, setIsCompareOpen, spots],
   );
 
   const handleSelectSpot = useCallback(
     (spotId: string, options?: { setterSlug?: string; isMultiSpot?: boolean }) => {
+      const replaceModalSlot = hasActiveModalHistorySlot();
       if (options?.isMultiSpot && options?.setterSlug) {
-        navigate(`/map?setter=${encodeURIComponent(options.setterSlug)}`);
+        navigate(`/map?setter=${encodeURIComponent(options.setterSlug)}`, {
+          replace: replaceModalSlot,
+        });
         return;
       }
       const matched = spots.find((s) => s.id === spotId || s.slug === spotId);
       if (matched) {
-        navigate(`/map/${encodeURIComponent(matched.slug)}`);
+        navigate(`/map/${encodeURIComponent(matched.slug)}`, { replace: replaceModalSlot });
       } else {
-        navigate(`/map?spot=${encodeURIComponent(spotId)}`);
+        navigate(`/map?spot=${encodeURIComponent(spotId)}`, { replace: replaceModalSlot });
       }
     },
     [navigate, spots],

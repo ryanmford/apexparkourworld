@@ -20,7 +20,11 @@ import {
 import { useDataStore } from "../../store/useDataStore";
 import { useAppStore } from "../../store/useAppStore";
 import { useSessionQueueStore } from "../../store/useSessionQueueStore";
-import { hasBlockingModalForSearch, useModalBehavior } from "../../hooks/useModalBehavior";
+import {
+  hasActiveModalHistorySlot,
+  hasBlockingModalForSearch,
+  useModalBehavior,
+} from "../../hooks/useModalBehavior";
 import { cancelPrefetchAthleteDetail, prefetchAthleteDetail } from "../../hooks/useAPWData";
 import {
   cn,
@@ -126,6 +130,17 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({
     setIsOpen(false);
     setQuery("");
   }, [setIsOpen]);
+
+  const navigateFromSearch = useCallback(
+    (to: string) => {
+      const replace = hasActiveModalHistorySlot();
+      handleClose();
+      startTransition(() => {
+        navigate(to, { replace });
+      });
+    },
+    [handleClose, navigate],
+  );
 
   useModalBehavior(isOpen, handleClose, dialogRef);
 
@@ -407,8 +422,7 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({
           actionMeta: `Filter map to spots ${pinned.name} hasn't logged yet`,
           actionIcon: MapPin,
           actionRun: () => {
-            handleClose();
-            startTransition(() => navigate("/map?cleared=uncleared"));
+            navigateFromSearch("/map?cleared=uncleared");
           },
         });
         if (onCompareAthlete) {
@@ -450,8 +464,7 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({
             actionIcon: MapPin,
             actionRun: () => {
               addRecentSearch({ kind: "spot", slug: spot.slug });
-              handleClose();
-              navigate(`/map/${encodeURIComponent(spot.slug)}`);
+              navigateFromSearch(`/map/${encodeURIComponent(spot.slug)}`);
             },
           });
         }
@@ -467,8 +480,7 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({
                 actionMeta: "Open your planned walking session & level-up projection",
                 actionIcon: ListPlus,
                 actionRun: () => {
-                  handleClose();
-                  startTransition(() => navigate("/map?queue=open"));
+                  navigateFromSearch("/map?queue=open");
                 },
               },
             ]
@@ -480,8 +492,7 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({
           actionMeta: "Explore verified Speed & Skill spots",
           actionIcon: MapIcon,
           actionRun: () => {
-            handleClose();
-            startTransition(() => navigate("/map"));
+            navigateFromSearch("/map");
           },
         },
         {
@@ -491,8 +502,7 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({
           actionMeta: "Speed, Skill & Free level-ups",
           actionIcon: Users,
           actionRun: () => {
-            handleClose();
-            startTransition(() => navigate("/players"));
+            navigateFromSearch("/players");
           },
         },
         {
@@ -513,8 +523,7 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({
           actionMeta: "Course designers & spot leads",
           actionIcon: MapPin,
           actionRun: () => {
-            handleClose();
-            startTransition(() => navigate("/setters"));
+            navigateFromSearch("/setters");
           },
         },
         {
@@ -524,8 +533,7 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({
           actionMeta: "LVL 1, Strength, Speed & LVL 2",
           actionIcon: Medal,
           actionRun: () => {
-            handleClose();
-            startTransition(() => navigate("/coaches"));
+            navigateFromSearch("/coaches");
           },
         },
         {
@@ -535,8 +543,7 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({
           actionMeta: "All-time global records",
           actionIcon: Trophy,
           actionRun: () => {
-            handleClose();
-            startTransition(() => navigate("/hof"));
+            navigateFromSearch("/hof");
           },
         },
         {
@@ -595,8 +602,7 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({
           actionMeta: "Filter Players leaderboard to verified 24/24 earners",
           actionIcon: Users,
           actionRun: () => {
-            handleClose();
-            startTransition(() => navigate("/players?level=foundations"));
+            navigateFromSearch("/players?level=foundations");
           },
         });
       }
@@ -661,8 +667,7 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({
           actionMeta: "Plan multi-spot walking routes & preview level-up gains",
           actionIcon: ListPlus,
           actionRun: () => {
-            handleClose();
-            startTransition(() => navigate("/map?queue=open"));
+            navigateFromSearch("/map?queue=open");
           },
         });
       }
@@ -675,8 +680,7 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({
           actionMeta: "Filter Global Spot Map to courses you haven't cleared yet",
           actionIcon: MapPin,
           actionRun: () => {
-            handleClose();
-            startTransition(() => navigate("/map?cleared=uncleared"));
+            navigateFromSearch("/map?cleared=uncleared");
           },
         });
       }
@@ -707,8 +711,7 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({
               actionMeta: `Filter Players leaderboard to ${tier.label} level-up tier`,
               actionIcon: Sparkles,
               actionRun: () => {
-                handleClose();
-                startTransition(() => navigate(`/players?${params.toString()}`));
+                navigateFromSearch(`/players?${params.toString()}`);
               },
             });
             break;
@@ -905,8 +908,7 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({
               actionIcon: MapPin,
               actionRun: () => {
                 addRecentSearch({ kind: "spot", slug: spot.slug });
-                handleClose();
-                navigate(`/map/${encodeURIComponent(spot.slug)}`);
+                navigateFromSearch(`/map/${encodeURIComponent(spot.slug)}`);
               },
             },
           });
@@ -939,8 +941,7 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({
                   if (primarySetter) {
                     selectAthlete(primarySetter, "setters");
                   } else {
-                    handleClose();
-                    navigate(`/setters?q=${encodeURIComponent(course.name)}`);
+                    navigateFromSearch(`/setters?q=${encodeURIComponent(course.name)}`);
                   }
                 },
               },
@@ -964,8 +965,7 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({
         actionMeta: `Open Global Spot Map filtered for "${trimmedQuery}"`,
         actionIcon: MapIcon,
         actionRun: () => {
-          handleClose();
-          navigate(`/map?q=${encodeURIComponent(trimmedQuery)}`);
+          navigateFromSearch(`/map?q=${encodeURIComponent(trimmedQuery)}`);
         },
       });
     }
@@ -1028,17 +1028,16 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({
             actionFlag: loc.flag || undefined,
             actionIcon: Globe,
             actionRun: () => {
-              handleClose();
               if (loc.spotCount > 0) {
                 const params = new URLSearchParams();
                 if (loc.country) params.set("country", loc.country);
                 if (loc.city) params.set("city", loc.city);
-                startTransition(() => navigate(`/map?${params.toString()}`));
+                navigateFromSearch(`/map?${params.toString()}`);
               } else {
                 const params = new URLSearchParams();
                 if (loc.city) params.set("q", loc.city);
                 else if (loc.country) params.set("country", loc.country);
-                startTransition(() => navigate(`/players?${params.toString()}`));
+                navigateFromSearch(`/players?${params.toString()}`);
               }
             },
           },
@@ -1077,7 +1076,7 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({
     indexedSpots,
     indexedUnmappedCourses,
     isOpen,
-    navigate,
+    navigateFromSearch,
     onCompareAthlete,
     openSubmitModal,
     pinnedAthleteSlug,

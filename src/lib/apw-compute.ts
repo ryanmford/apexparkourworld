@@ -969,6 +969,7 @@ export function computeAPWState(
           track,
           date: formattedDate,
           timestamp: ts,
+          feedOrder: i,
           course,
           location: resolvedLocation,
           city: resolvedCity,
@@ -1070,6 +1071,7 @@ export function computeAPWState(
           track: "free",
           date: formattedDate,
           timestamp: ts,
+          feedOrder: i,
           course,
           location,
           city,
@@ -1487,7 +1489,10 @@ export function computeAPWState(
     Map<string, { date?: string; videoUrl?: string; ts: number }>
   >();
   const spotClipCounts = new Map<string, number>();
-  const spotFirstClears = new Map<string, { ts: number; entry: SpotFirstClear }>();
+  const spotFirstClears = new Map<
+    string,
+    { ts: number; feedOrder: number; entry: SpotFirstClear }
+  >();
 
   let totalSpeedRuns = 0;
   let totalSkillRuns = 0;
@@ -1555,17 +1560,26 @@ export function computeAPWState(
 
     // Chronological order: dated runs first (oldest -> newest), undated runs (ts === 0) after
     // so newly logged undated runs never hijack Run #1 in Milestone Audits.
+    // Because Google Sheets LIVE FEED tabs insert newest rows at the top, larger `feedOrder`
+    // indicates an earlier same-day send (`b.feedOrder - a.feedOrder`).
     const sortedRuns = athlete.runs
       .map((run, originalIdx) => ({
         run,
         originalIdx,
+        feedOrder: run.feedOrder,
         ts: run.timestamp ?? parseSafeDate(run.date).ts,
       }))
       .sort((a, b) => {
-        if (a.ts > 0 && b.ts > 0) return a.ts - b.ts || a.originalIdx - b.originalIdx;
+        const tieBreak =
+          typeof a.feedOrder === "number" &&
+          typeof b.feedOrder === "number" &&
+          a.feedOrder !== b.feedOrder
+            ? b.feedOrder - a.feedOrder
+            : a.originalIdx - b.originalIdx;
+        if (a.ts > 0 && b.ts > 0) return a.ts - b.ts || tieBreak;
         if (a.ts > 0) return -1;
         if (b.ts > 0) return 1;
-        return a.originalIdx - b.originalIdx;
+        return tieBreak;
       });
 
     const speedHistory: { name: string; date: string; track: Track; flag?: string; videoUrl?: string }[] = [];
@@ -1676,15 +1690,26 @@ export function computeAPWState(
                 spotClipCounts.set(spot.id, (spotClipCounts.get(spot.id) || 0) + 1);
 
                 const existingFirst = spotFirstClears.get(spot.id);
+                const runFeedOrder =
+                  typeof run.feedOrder === "number" ? run.feedOrder : -1;
+                const isSameDayEarlierRow =
+                  existingFirst !== undefined &&
+                  ts === existingFirst.ts &&
+                  (runFeedOrder >= 0 &&
+                  existingFirst.feedOrder >= 0 &&
+                  runFeedOrder !== existingFirst.feedOrder
+                    ? runFeedOrder > existingFirst.feedOrder
+                    : athlete.slug < existingFirst.entry.athleteSlug);
                 const isEarlierDated =
                   ts > 0 &&
                   (!existingFirst ||
                     existingFirst.ts <= 0 ||
                     ts < existingFirst.ts ||
-                    (ts === existingFirst.ts && athlete.slug < existingFirst.entry.athleteSlug));
+                    isSameDayEarlierRow);
                 if (!existingFirst || isEarlierDated) {
                   spotFirstClears.set(spot.id, {
                     ts,
+                    feedOrder: runFeedOrder,
                     entry: {
                       athleteSlug: athlete.slug,
                       athleteName: athlete.name,

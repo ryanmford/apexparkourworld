@@ -20,7 +20,7 @@ const STATIC_SNAPSHOT_FRESH_MS = 5 * 60 * 1000;
 const ETAG_HINT_STORAGE_KEY = "apw_etag_hint_v1";
 const PREFETCH_HOVER_DEBOUNCE_MS = 130;
 const MAX_CONCURRENT_PREFETCH = 2;
-const ATHLETE_LRU_KEY = "apw_athlete_detail_lru_v2";
+const ATHLETE_LRU_KEY = "apw_athlete_detail_lru_v3";
 const MAX_CACHED_ATHLETES = 40;
 const MAX_IN_MEMORY_DETAILS = 80;
 const WORKER_IDLE_TTL_MS = 30_000;
@@ -149,7 +149,7 @@ export function primeInitialAthleteDetailFetch(rawSlug?: string | null): void {
 }
 
 function getAthleteCacheKey(slug: string): string {
-  return `apw_athlete_detail_v2_${slug}`;
+  return `apw_athlete_detail_v3_${slug}`;
 }
 
 async function saveCachedAthleteDetail(slug: string, athlete: Athlete): Promise<void> {

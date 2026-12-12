@@ -18,8 +18,8 @@ import type {
 } from "../types.ts";
 
 export const CONFIG = {
-  SNAPSHOT_KEY: "apw_snapshot_vault_v5",
-  ETAG_KEY: "apw_snapshot_etag_v5",
+  SNAPSHOT_KEY: "apw_snapshot_vault_v6",
+  ETAG_KEY: "apw_snapshot_etag_v6",
   LEGACY_CACHE_KEYS: [
     "apw_snapshot_vault_v2",
     "apw_snapshot_etag_v2",
@@ -27,7 +27,10 @@ export const CONFIG = {
     "apw_snapshot_etag_v3",
     "apw_snapshot_vault_v4",
     "apw_snapshot_etag_v4",
+    "apw_snapshot_vault_v5",
+    "apw_snapshot_etag_v5",
     "apw_athlete_detail_lru_v1",
+    "apw_athlete_detail_lru_v2",
   ],
   THEME_KEY: "apw_theme_v1",
   REFRESH_INTERVAL_MS: 2 * 60 * 1000,
@@ -644,9 +647,34 @@ export function readStoredUtmParams(): Record<string, string> {
   }
 }
 
+export const UTM_FORWARD_HOSTS: ReadonlySet<string> = new Set([
+  "apexmovement.co",
+  "www.apexmovement.co",
+  "apexspeedrun.com",
+  "www.apexspeedrun.com",
+  "apexskillrun.com",
+  "www.apexskillrun.com",
+  "apexparkourworld.com",
+  "www.apexparkourworld.com",
+  "apexdenver.com",
+  "www.apexdenver.com",
+  "shop.apexmovement.com",
+  "ryanmford.github.io",
+  "skool.com",
+  "www.skool.com",
+  "calendly.com",
+  "www.calendly.com",
+]);
+
+export function isAllowedUtmForwardHost(hostname: string): boolean {
+  return UTM_FORWARD_HOSTS.has((hostname || "").toLowerCase());
+}
+
 /**
  * Captures incoming `utm_*` query parameters on landing into `sessionStorage` so
  * attribution persists across internal SPA navigation and forwards cleanly to sister Apex apps.
+ * Requires `utm_source` to establish attribution, replaces stale campaign params when a new
+ * `utm_source` arrives, and never clobbers an existing `utm_source` on partial `utm_*` queries.
  */
 export function captureIncomingUtmParams(search?: string): Record<string, string> {
   const rawSearch =
@@ -670,7 +698,19 @@ export function captureIncomingUtmParams(search?: string): Record<string, string
       }
     }
     if (!hasIncoming) return existing;
-    const merged = { ...existing, ...incoming };
+
+    let merged: Record<string, string>;
+    if (incoming.utm_source) {
+      merged =
+        existing.utm_source === incoming.utm_source
+          ? { ...existing, ...incoming }
+          : { ...incoming };
+    } else if (existing.utm_source) {
+      merged = { ...existing, ...incoming };
+    } else {
+      return existing;
+    }
+
     if (typeof window !== "undefined") {
       try {
         window.sessionStorage.setItem(UTM_STORAGE_KEY, JSON.stringify(merged));
@@ -685,16 +725,18 @@ export function captureIncomingUtmParams(search?: string): Record<string, string
 }
 
 /**
- * Appends stored session `utm_*` attribution parameters onto an outbound http(s) URL
+ * Appends stored session `utm_*` attribution parameters onto an allowlisted outbound Apex/partner URL
  * without overwriting any explicit query parameters already set on the target URL.
  */
 export function withStoredUtmParams(rawUrl: string): string {
   if (!rawUrl || !/^https?:\/\//i.test(rawUrl)) return rawUrl;
   const stored = readStoredUtmParams();
+  if (!stored.utm_source) return rawUrl;
   const keys = Object.keys(stored);
   if (keys.length === 0) return rawUrl;
   try {
     const parsed = new URL(rawUrl);
+    if (!isAllowedUtmForwardHost(parsed.hostname)) return rawUrl;
     for (const key of keys) {
       if (!parsed.searchParams.has(key)) {
         parsed.searchParams.set(key, stored[key]);
@@ -1752,6 +1794,82 @@ export const extractYouTubeId = (url: string | null | undefined): string | null 
   return null;
 };
 
+const GDRIVE_HOSTS = new Set(["drive.google.com", "www.drive.google.com", "docs.google.com"]);
+const GDRIVE_ID_RE = /^[A-Za-z0-9_-]{10,}$/;
+const IG_SHORTCODE_RE = /^[A-Za-z0-9_-]{5,64}$/;
+
+export const extractGoogleDriveFileId = (url: string | null | undefined): string | null => {
+  const parsed = parseSafeHttpUrl(url);
+  if (!parsed) return null;
+  const host = parsed.hostname.toLowerCase();
+  if (!GDRIVE_HOSTS.has(host)) return null;
+
+  const pathname = parsed.pathname;
+  if (
+    /\/(?:drive\/(?:u\/\d+\/)?)?folders\//i.test(pathname) ||
+    /^\/embeddedfolderview(?:\/|$)/i.test(pathname)
+  ) {
+    return null;
+  }
+
+  const fileMatch =
+    pathname.match(/^\/file\/(?:u\/\d+\/)?d\/([A-Za-z0-9_-]+)(?:\/|$)/i) ||
+    pathname.match(/^\/d\/([A-Za-z0-9_-]+)(?:\/|$)/i);
+  if (fileMatch && fileMatch[1] && GDRIVE_ID_RE.test(fileMatch[1])) {
+    return fileMatch[1];
+  }
+
+  if (/^\/(?:open|uc|thumbnail)\/?$/i.test(pathname)) {
+    const idParam = parsed.searchParams.get("id")?.trim() || "";
+    if (GDRIVE_ID_RE.test(idParam)) {
+      return idParam;
+    }
+  }
+
+  return null;
+};
+
+export const isInstagramUrl = (url: string | null | undefined): boolean => {
+  const parsed = parseSafeHttpUrl(url);
+  return Boolean(parsed && INSTAGRAM_HOSTS.has(parsed.hostname.toLowerCase()));
+};
+
+export const extractInstagramShortcode = (url: string | null | undefined): string | null => {
+  const parsed = parseSafeHttpUrl(url);
+  if (!parsed) return null;
+  const host = parsed.hostname.toLowerCase();
+  if (!INSTAGRAM_HOSTS.has(host)) return null;
+  const match = parsed.pathname.match(
+    /^\/(?:[A-Za-z0-9._]+\/)?(?:p|reel|reels|tv)\/([A-Za-z0-9_-]+)(?:\/|$)/i,
+  );
+  if (match && match[1] && IG_SHORTCODE_RE.test(match[1])) {
+    return match[1];
+  }
+  return null;
+};
+
+export const resolveVideoThumbnailUrl = (
+  url: string | null | undefined,
+  size: "sm" | "lg" = "lg",
+): string | null => {
+  const ytId = extractYouTubeId(url);
+  if (ytId) {
+    return `https://i.ytimg.com/vi/${ytId}/${size === "sm" ? "mqdefault" : "hqdefault"}.jpg`;
+  }
+
+  const gdId = extractGoogleDriveFileId(url);
+  if (gdId) {
+    return `https://lh3.googleusercontent.com/d/${gdId}=${size === "sm" ? "w400" : "w800"}`;
+  }
+
+  const igCode = extractInstagramShortcode(url);
+  if (igCode) {
+    return `https://www.instagram.com/p/${igCode}/media/?size=${size === "sm" ? "m" : "l"}`;
+  }
+
+  return null;
+};
+
 const MAX_MEDIA_TIMESTAMP_SECONDS = 7 * 24 * 60 * 60;
 
 export const parseMediaTimestampSeconds = (
@@ -1903,17 +2021,17 @@ export const resolveVideoEmbed = (url: string | null | undefined): VideoEmbedSpe
     }
   }
 
-  // 3. Google Drive file preview & folder grid
-  if (host === "drive.google.com") {
-    const gdFileMatch = pathname.match(/^\/file\/d\/([A-Za-z0-9_-]+)(?:\/|$)/i);
-    if (gdFileMatch && gdFileMatch[1]) {
-      return {
-        kind: "iframe",
-        src: `https://drive.google.com/file/d/${gdFileMatch[1]}/preview`,
-        provider: "gdrive-file",
-        layout: "landscape",
-      };
-    }
+  // 3. Google Drive file preview (supports /file/u/0/d/, /open?id=, /uc?id=, docs.google.com) & folder grid
+  const gdFileId = extractGoogleDriveFileId(parsed.href);
+  if (gdFileId) {
+    return {
+      kind: "iframe",
+      src: `https://drive.google.com/file/d/${gdFileId}/preview`,
+      provider: "gdrive-file",
+      layout: "landscape",
+    };
+  }
+  if (host === "drive.google.com" || host === "www.drive.google.com") {
     const gdFolderMatch = pathname.match(/^\/drive\/(?:u\/\d+\/)?folders\/([A-Za-z0-9_-]+)(?:\/|$)/i);
     if (gdFolderMatch && gdFolderMatch[1]) {
       return {

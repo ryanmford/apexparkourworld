@@ -43,8 +43,11 @@ interface MapTopBarProps {
   geoError: string | null;
   onDismissGeoError: () => void;
   sessionQueueCount?: number;
+  sessionCircuitTitle?: string;
   isSessionQueueOpen?: boolean;
   onToggleSessionQueue?: () => void;
+  circuitOnly?: boolean;
+  onClearCircuitOnly?: () => void;
 }
 
 export const MapTopBar: React.FC<MapTopBarProps> = ({
@@ -79,8 +82,11 @@ export const MapTopBar: React.FC<MapTopBarProps> = ({
   geoError,
   onDismissGeoError,
   sessionQueueCount = 0,
+  sessionCircuitTitle = "",
   isSessionQueueOpen = false,
   onToggleSessionQueue,
+  circuitOnly = false,
+  onClearCircuitOnly,
 }) => {
   const countryFlag = countryFilter !== "all" ? resolveCountryFlag(countryFilter) : "";
   const [confirmingUnpin, setConfirmingUnpin] = useState(false);
@@ -466,9 +472,28 @@ export const MapTopBar: React.FC<MapTopBarProps> = ({
               )}
             >
               <ListChecks className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-              <span>Session</span>
+              <span className="truncate max-w-[140px] sm:max-w-[180px]">
+                {sessionCircuitTitle || "Session"}
+              </span>
               <span className="font-mono text-[11px] tabular-nums">({sessionQueueCount})</span>
             </button>
+          )}
+
+          {circuitOnly && sessionQueueCount > 0 && onClearCircuitOnly && (
+            <div className="pointer-events-auto shrink-0 inline-flex items-center gap-1.5 min-h-[44px] pl-3 pr-1 rounded-xl border border-zinc-300 dark:border-white/15 bg-white/95 dark:bg-zinc-950/95 shadow-sm text-xs">
+              <span className="font-semibold text-zinc-950 dark:text-white">Circuit only</span>
+              <span className="font-mono text-[11px] tabular-nums text-zinc-500 dark:text-zinc-400">
+                ({filteredCount})
+              </span>
+              <button
+                type="button"
+                onClick={onClearCircuitOnly}
+                aria-label="Exit circuit-only filter"
+                className="min-w-[44px] min-h-[44px] rounded-lg flex items-center justify-center text-zinc-500 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
           )}
 
           <div className="pointer-events-auto ml-auto hidden sm:inline-flex items-center gap-2 px-3 min-h-[44px] rounded-xl border border-zinc-200/80 dark:border-white/10 bg-white/95 dark:bg-zinc-950/95 text-xs tabular-nums text-zinc-600 dark:text-zinc-400 shadow-sm">

@@ -8,6 +8,7 @@ export interface RunLog {
   track: Track;
   date: string;
   timestamp?: number;
+  feedOrder?: number;
   course: string;
   location: string;
   city?: string;

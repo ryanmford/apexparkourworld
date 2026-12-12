@@ -3,7 +3,11 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { Crosshair, ListChecks, X } from "lucide-react";
 import { useDataStore } from "../../store/useDataStore";
 import { useAppStore } from "../../store/useAppStore";
-import { MAX_SESSION_QUEUE_SPOTS, useSessionQueueStore } from "../../store/useSessionQueueStore";
+import {
+  MAX_SESSION_QUEUE_SPOTS,
+  cleanCircuitTitle,
+  useSessionQueueStore,
+} from "../../store/useSessionQueueStore";
 import { useOnlineStatus } from "../../hooks/useOnlineStatus";
 import { useUserLocation } from "../../hooks/useUserLocation";
 import { ensureMapboxPreconnect } from "../../lib/route-preload";
@@ -37,6 +41,7 @@ import {
   buildUserAccuracyGeoJson,
   countSpotsInViewport,
   haversineKm,
+  parseCircuitUrlParams,
   readStoredBasemap,
   type BasemapStyle,
   type ClearedFilter,
@@ -79,6 +84,10 @@ export const MapView: React.FC<MapViewProps> = ({
   const mapResetTrigger = useAppStore((s) => s.mapResetTrigger);
   const sessionQueueIds = useSessionQueueStore((s) => s.spotIds);
   const setSessionQueueSpotIds = useSessionQueueStore((s) => s.setSpotIds);
+  const circuitTitle = useSessionQueueStore((s) => s.circuitTitle);
+  const setCircuitTitle = useSessionQueueStore((s) => s.setCircuitTitle);
+  const circuitOnly = useSessionQueueStore((s) => s.circuitOnly);
+  const setCircuitOnly = useSessionQueueStore((s) => s.setCircuitOnly);
   const isSessionQueueOpen = useSessionQueueStore((s) => s.isOpen);
   const setIsSessionQueueOpen = useSessionQueueStore((s) => s.setIsOpen);
   const lastCapRejectedAt = useSessionQueueStore((s) => s.lastCapRejectedAt);
@@ -143,7 +152,10 @@ export const MapView: React.FC<MapViewProps> = ({
   const clearedParam = searchParams.get("cleared");
   const sortParam = searchParams.get("sort");
   const viewParam = searchParams.get("view");
-  const sessionParam = searchParams.get("session")?.trim() || "";
+  const parsedCircuitParam = useMemo(
+    () => parseCircuitUrlParams(searchParams),
+    [searchParams],
+  );
   const queueParam = searchParams.get("queue")?.trim() || "";
 
   const trackFilter: TrackFilter =
@@ -405,28 +417,20 @@ export const MapView: React.FC<MapViewProps> = ({
     return list;
   }, [sessionQueueIds, spotById]);
 
+  const queuedSpotIdSet = useMemo(() => new Set(sessionQueueIds), [sessionQueueIds]);
+
   const pendingSessionFitRef = useRef<SpotRecord[] | null>(null);
 
-  // Hydrate shared session queues from /map?session=slug1,slug2,... and /map?queue=open
+  // Hydrate shared named circuits from /map?circuit=slug1,slug2&title=... (and legacy ?session=) + /map?queue=open
   useEffect(() => {
     if (!isActive) return;
 
-    if (sessionParam) {
+    if (parsedCircuitParam.paramKey) {
       if (spots.length === 0) return;
-      const tokens = sessionParam
-        .split(",")
-        .map((raw) => {
-          try {
-            return decodeURIComponent(raw).trim();
-          } catch {
-            return raw.trim();
-          }
-        })
-        .filter(Boolean);
 
       const resolvedSpots: SpotRecord[] = [];
       const seenIds = new Set<string>();
-      for (const token of tokens) {
+      for (const token of parsedCircuitParam.tokens) {
         const matched = resolveSpotLookup(token, spots, spotById);
         if (matched && !seenIds.has(matched.id)) {
           seenIds.add(matched.id);
@@ -436,6 +440,8 @@ export const MapView: React.FC<MapViewProps> = ({
 
       if (resolvedSpots.length > 0) {
         setSessionQueueSpotIds(resolvedSpots.map((s) => s.id));
+        setCircuitTitle(parsedCircuitParam.title);
+        setCircuitOnly(true);
         setStackedSpots([]);
         setPreviousStackedSpots([]);
         setIsSessionQueueOpen(true);
@@ -445,7 +451,17 @@ export const MapView: React.FC<MapViewProps> = ({
           pendingSessionFitRef.current = resolvedSpots;
         }
       }
-      updateUrlParam("session", null);
+
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          next.delete("circuit");
+          next.delete("session");
+          next.delete("title");
+          return next;
+        },
+        { replace: true },
+      );
       return;
     }
 
@@ -465,10 +481,13 @@ export const MapView: React.FC<MapViewProps> = ({
   }, [
     isActive,
     mapReady,
+    parsedCircuitParam,
     queueParam,
     queuedSpots,
-    sessionParam,
+    setCircuitOnly,
+    setCircuitTitle,
     setIsSessionQueueOpen,
+    setSearchParams,
     setSessionQueueSpotIds,
     spotById,
     spots,
@@ -554,15 +573,19 @@ export const MapView: React.FC<MapViewProps> = ({
     return { availableCountries: list, countryBaseTotal: total };
   }, [effectiveSetterSlug, spotCountryNamesById, spots, trackFilter]);
 
-  // Base spots filtered by setter + country + city + search (used for track & cleared counts)
+  // Base spots filtered by circuitOnly + setter + country + city + search (used for track & cleared counts)
   const baseMatchingSpots = useMemo(() => {
     const norm = normalizeForSearch(deferredQuery);
     const terms = norm ? norm.split(/\s+/).filter(Boolean) : [];
     const normCountryFilter =
       countryFilter !== "all" ? normalizeForSearch(countryFilter) : "";
     const normCityFilter = cityFilter !== "all" ? normalizeForSearch(cityFilter) : "";
+    const enforceCircuitOnly = circuitOnly && queuedSpotIdSet.size > 0;
 
     return spots.filter((spot) => {
+      if (enforceCircuitOnly && !queuedSpotIdSet.has(spot.id)) {
+        return false;
+      }
       if (
         effectiveSetterSlug &&
         !spot.leadSlugs.includes(effectiveSetterSlug) &&
@@ -587,10 +610,12 @@ export const MapView: React.FC<MapViewProps> = ({
       return true;
     });
   }, [
+    circuitOnly,
     cityFilter,
     countryFilter,
     deferredQuery,
     effectiveSetterSlug,
+    queuedSpotIdSet,
     spotCountryNamesById,
     spotSearchIndex,
     spots,
@@ -859,6 +884,7 @@ export const MapView: React.FC<MapViewProps> = ({
 
   const handleResetAllFilters = useCallback(() => {
     setSearchQuery("");
+    setCircuitOnly(false);
     mapCanvasRef.current?.clearFitTracking();
     setSearchParams(
       (prev) => {
@@ -873,7 +899,7 @@ export const MapView: React.FC<MapViewProps> = ({
       },
       { replace: true },
     );
-  }, [setSearchParams]);
+  }, [setCircuitOnly, setSearchParams]);
 
   // Intentional Map reset when clicking active Map nav item (desktop header or mobile dock)
   const prevMapResetTriggerRef = useRef(mapResetTrigger);
@@ -884,6 +910,7 @@ export const MapView: React.FC<MapViewProps> = ({
       document.activeElement.blur();
     }
     setSearchQuery("");
+    setCircuitOnly(false);
     setStackedSpots([]);
     setPreviousStackedSpots([]);
     setIsSessionQueueOpen(false);
@@ -894,7 +921,15 @@ export const MapView: React.FC<MapViewProps> = ({
     if (decodedSpotSlug || searchParams.toString() !== "") {
       navigate("/map", { replace: true });
     }
-  }, [decodedSpotSlug, mapResetTrigger, navigate, searchParams, setIsSessionQueueOpen, stopTracking]);
+  }, [
+    decodedSpotSlug,
+    mapResetTrigger,
+    navigate,
+    searchParams,
+    setCircuitOnly,
+    setIsSessionQueueOpen,
+    stopTracking,
+  ]);
 
   // Close spot inspector, stacked picker, or session queue drawer on Escape if no higher-level modal is open
   useEffect(() => {
@@ -1133,7 +1168,8 @@ export const MapView: React.FC<MapViewProps> = ({
       clearedFilter !== "all" ||
       countryFilter !== "all" ||
       cityFilter !== "all" ||
-      setterParam,
+      setterParam ||
+      (circuitOnly && queuedSpots.length > 0),
   );
 
   const activeFitKey =
@@ -1141,7 +1177,11 @@ export const MapView: React.FC<MapViewProps> = ({
       ? `${setterParam}|${countryFilter}|${cityFilter}`
       : "";
   const hasFilterBounds = Boolean(
-    setterParam || countryFilter !== "all" || cityFilter !== "all" || deferredQuery.trim(),
+    setterParam ||
+      countryFilter !== "all" ||
+      cityFilter !== "all" ||
+      deferredQuery.trim() ||
+      (circuitOnly && queuedSpots.length > 0),
   );
 
   const inViewCount = useMemo(
@@ -1285,6 +1325,10 @@ export const MapView: React.FC<MapViewProps> = ({
         activeFitKey={activeFitKey}
         hasFilterBounds={hasFilterBounds}
         isAnyDrawerOpen={isAnyDrawerOpen}
+        hasMobilePreviewCard={Boolean(selectedSpot && isMobileViewport && !isMobileSpotExpanded)}
+        hasMobileRadarBar={Boolean(
+          viewMode === "map" && levelRadar && !isAnyDrawerOpen && !isLoading && spots.length > 0,
+        )}
         userLocation={userLocation}
         followMode={followMode}
         onFollowModeChange={setFollowMode}
@@ -1350,8 +1394,11 @@ export const MapView: React.FC<MapViewProps> = ({
         geoError={geoError}
         onDismissGeoError={dismissGeoError}
         sessionQueueCount={queuedSpots.length}
+        sessionCircuitTitle={cleanCircuitTitle(circuitTitle)}
         isSessionQueueOpen={showSessionQueueDrawer}
         onToggleSessionQueue={handleToggleSessionQueue}
+        circuitOnly={circuitOnly && queuedSpots.length > 0}
+        onClearCircuitOnly={() => setCircuitOnly(false)}
       />
 
       {viewMode === "list" && (

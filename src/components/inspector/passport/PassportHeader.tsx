@@ -25,27 +25,11 @@ import {
 import type { CoachCertSummary } from "../../../lib/apw-utils";
 import { useAppStore } from "../../../store/useAppStore";
 import { LevelMark, FoundationsMark } from "../../common/LevelMark";
+import { InstagramIcon } from "../../common/SocialIcons";
 import type { Athlete, ProfileSection, SetterStats, Track } from "../../../types";
 
 const StoryCardPreviewModal = lazy(() =>
   import("./StoryCardPreviewModal").then((m) => ({ default: m.StoryCardPreviewModal })),
-);
-
-const InstagramGlyph: React.FC<{ className?: string }> = ({ className }) => (
-  <svg
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth={1.9}
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    className={className}
-    aria-hidden="true"
-  >
-    <rect width="20" height="20" x="2" y="2" rx="5" ry="5" />
-    <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z" />
-    <line x1="17.5" x2="17.51" y1="6.5" y2="6.5" />
-  </svg>
 );
 
 const SetterReadout: React.FC<{ stats: SetterStats }> = ({ stats }) => (
@@ -354,7 +338,7 @@ export const PassportHeader: React.FC<PassportHeaderProps> = ({
                   title={`Open @${instagramHandle} on Instagram`}
                   className="inline-flex items-center gap-1 min-h-[44px] sm:min-h-[28px] py-1 font-medium text-zinc-700 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white transition-colors"
                 >
-                  <InstagramGlyph className="w-3.5 h-3.5 shrink-0 text-zinc-500 dark:text-zinc-400" />
+                  <InstagramIcon className="w-3.5 h-3.5 shrink-0 text-zinc-500 dark:text-zinc-400" />
                   <span>@{instagramHandle}</span>
                 </a>
               )}

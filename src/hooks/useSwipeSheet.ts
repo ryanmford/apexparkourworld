@@ -122,6 +122,7 @@ export function useSwipeSheet({
     }
     return () => {
       clearTimers();
+      clearInlineStyles();
     };
   }, [clearInlineStyles, clearTimers, enabled]);
 
@@ -129,8 +130,8 @@ export function useSwipeSheet({
     (e: ReactPointerEvent<HTMLElement>) => {
       if (!enabled) return;
       if (typeof window === "undefined" || window.innerWidth >= maxWidthPx) return;
-      // Only track primary touch/pen pointers on mobile sheets (never hijack desktop mouse selection)
-      if (e.pointerType === "mouse" || !e.isPrimary) return;
+      // Only track primary touch/pen pointers on mobile sheets (never hijack desktop mouse selection or secondary buttons)
+      if (e.pointerType === "mouse" || !e.isPrimary || e.button > 0) return;
 
       const target = e.target as HTMLElement | null;
       const startedOnHandle = Boolean(target?.closest("[data-swipe-handle]"));

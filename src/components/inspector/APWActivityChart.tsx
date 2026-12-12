@@ -168,7 +168,7 @@ export const APWActivityChart: React.FC<APWActivityChartProps> = ({
           </div>
         </div>
 
-        <div className="min-h-6 flex items-center justify-between gap-2 text-xs tabular-nums">
+        <div className="h-7 flex items-center justify-between gap-2 text-xs tabular-nums">
           {activeBucket ? (
             <div className="flex items-center justify-between gap-2 w-full min-w-0">
               <div className="flex items-center gap-2 text-zinc-700 dark:text-zinc-200 whitespace-nowrap overflow-x-auto overflow-y-hidden overscroll-x-contain no-scrollbar">
@@ -195,34 +195,34 @@ export const APWActivityChart: React.FC<APWActivityChartProps> = ({
                 <button
                   type="button"
                   onClick={() => onInspectMonth(activeBucket.key)}
-                  className="inline-flex items-center min-h-[44px] sm:min-h-[32px] px-2 -mr-2 rounded-lg text-xs font-semibold text-zinc-950 dark:text-white hover:bg-zinc-200/70 dark:hover:bg-white/10 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  className="relative inline-flex items-center h-7 px-2 rounded-lg text-xs font-semibold text-zinc-950 dark:text-white hover:bg-zinc-200/70 dark:hover:bg-white/10 transition-colors whitespace-nowrap shrink-0 cursor-pointer after:content-[''] after:absolute after:-inset-y-2.5 after:-inset-x-1"
                 >
                   View clips →
                 </button>
               )}
             </div>
           ) : (
-            <div className="flex items-center gap-3 text-zinc-500 dark:text-zinc-400">
+            <div className="flex items-center gap-3 text-zinc-500 dark:text-zinc-400 whitespace-nowrap overflow-x-auto overflow-y-hidden overscroll-x-contain no-scrollbar">
               {hasSpeed && (
-                <span className="inline-flex items-center gap-1">
+                <span className="inline-flex items-center gap-1 shrink-0">
                   <span className="w-2 h-2 rounded-[2px] bg-[#f4792f]" aria-hidden="true" />
                   <span>Speed</span>
                 </span>
               )}
               {hasSkill && (
-                <span className="inline-flex items-center gap-1">
+                <span className="inline-flex items-center gap-1 shrink-0">
                   <span className="w-2 h-2 rounded-[2px] bg-blue-500" aria-hidden="true" />
                   <span>Skill</span>
                 </span>
               )}
               {hasFree && (
-                <span className="inline-flex items-center gap-1">
+                <span className="inline-flex items-center gap-1 shrink-0">
                   <span className="w-2 h-2 rounded-[2px] bg-purple-500" aria-hidden="true" />
                   <span>Free</span>
                 </span>
               )}
               {hasFoundations && (
-                <span className="inline-flex items-center gap-1">
+                <span className="inline-flex items-center gap-1 shrink-0">
                   <span className="w-2 h-2 rounded-[2px] bg-emerald-500" aria-hidden="true" />
                   <span>Foundations</span>
                 </span>

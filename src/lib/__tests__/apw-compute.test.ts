@@ -20,6 +20,8 @@ import {
   compareCoachesByCredentials,
   createSlug,
   doesRunMatchSpot,
+  extractGoogleDriveFileId,
+  extractInstagramShortcode,
   extractYouTubeId,
   formatCoachCredentials,
   formatMediaTimestamp,
@@ -43,6 +45,7 @@ import {
   resolveCountryFlag,
   resolveCountryFromFlag,
   resolveVideoEmbed,
+  resolveVideoThumbnailUrl,
   serializeDirectorySnapshot,
   serializeSnapshot,
 } from "../apw-utils";
@@ -1957,5 +1960,111 @@ describe("apw-compute CSV aggregation & scoring rules", () => {
     expect(claraRestored.gender).toBe("women");
     expect(claraRestored.flag).toBe("🇫🇷");
     expect(claraRestored.foundations?.earned).toBe(true);
+  });
+
+  it("breaks same-day LIVE FEED chronological ties using newest-first feedOrder for repeat PRs, milestone audits, and cross-athlete spot.firstClear pioneers", () => {
+    const speedCoursesCsv = [
+      "Course,City,State,Country,Lead Setter,Coords,Date Set",
+      'Civic Rail,Denver,CO,USA,Setter One,"39.7392, -104.9903",2026-05-01',
+      'Civic Wall,Denver,CO,USA,Setter One,"39.7401, -104.9910",2026-05-01',
+    ].join("\n");
+
+    // LIVE FEED is ordered newest-first (top row = latest submission on 2026-06-15, bottom row = earliest on 2026-06-15)
+    const speedLiveFeedCsv = [
+      "Course,Player,Time,Division,Date,Flag,Video proof",
+      // Latest on 2026-06-15: Zara logs a faster PR #2 on Civic Rail, and Aaron clears Civic Rail AFTER Zara
+      "Civic Rail,Aaron Follower,12.10,M,2026-06-15,🇺🇸,https://youtu.be/aaronclear01",
+      "Civic Rail,Zara Pioneer,11.40,F,2026-06-15,🇺🇸,https://youtu.be/zarapr20001",
+      "Civic Wall,Zara Pioneer,14.20,F,2026-06-15,🇺🇸,https://youtu.be/zarawall001",
+      // Earliest on 2026-06-15 (bottom of sheet): Zara's very first run & the true pioneer clear of Civic Rail
+      "Civic Rail,Zara Pioneer,12.80,F,2026-06-15,🇺🇸,https://youtu.be/zarafirst01",
+    ].join("\n");
+
+    const state = computeAPWState(emptyPayloads({ speedCoursesCsv, speedLiveFeedCsv }));
+    const zara = state.players.find((p) => p.slug === "zara-pioneer")!;
+    expect(zara).toBeDefined();
+
+    // zara.runs retains newest-first sheet order, while sortedRuns processes oldest-first (zarafirst01 -> zarawall001 -> zarapr20001)
+    expect(zara.runs.map((r) => r.videoUrl)).toEqual([
+      "https://youtu.be/zarapr20001",
+      "https://youtu.be/zarawall001",
+      "https://youtu.be/zarafirst01",
+    ]);
+    // Earliest run of the day (zarafirst01, bottom row) is PR #1 (repeatIndex undefined); top row (zarapr20001) is PR #2
+    expect(zara.runs.find((r) => r.videoUrl === "https://youtu.be/zarafirst01")?.repeatIndex).toBeUndefined();
+    expect(zara.runs.find((r) => r.videoUrl === "https://youtu.be/zarapr20001")?.repeatIndex).toBe(2);
+
+    // Run #1 Milestone Audit must credit the earliest run of the day (zarafirst01), not the later PR
+    const runOneAudit = zara.audits.find((a) => a.track === "SPE" && a.level === 1)!;
+    expect(runOneAudit.courses[0].videoUrl).toBe("https://youtu.be/zarafirst01");
+
+    // Cross-athlete same-day pioneer: Zara cleared Civic Rail earlier in the day than Aaron (despite 'aaron-follower' < 'zara-pioneer' alphabetically)
+    const civicRailSpot = state.spots.find((s) => s.name === "Civic Rail")!;
+    expect(civicRailSpot.firstClear?.athleteSlug).toBe("zara-pioneer");
+    expect(civicRailSpot.firstClear?.videoUrl).toBe("https://youtu.be/zarafirst01");
+  });
+
+  it("extracts Google Drive file IDs across /file/u/n/d/ & docs.google.com, parses Instagram shortcodes, and resolves multi-provider video thumbnails", () => {
+    expect(
+      extractGoogleDriveFileId(
+        "https://drive.google.com/file/u/1/d/1AjnPr_mCILdR4GyCy-crHxIGKfyE7AK5/view?usp=sharing",
+      ),
+    ).toBe("1AjnPr_mCILdR4GyCy-crHxIGKfyE7AK5");
+    expect(
+      extractGoogleDriveFileId(
+        "https://docs.google.com/file/d/1AjnPr_mCILdR4GyCy-crHxIGKfyE7AK5/edit",
+      ),
+    ).toBe("1AjnPr_mCILdR4GyCy-crHxIGKfyE7AK5");
+    expect(
+      extractGoogleDriveFileId(
+        "https://drive.google.com/open?id=1AjnPr_mCILdR4GyCy-crHxIGKfyE7AK5",
+      ),
+    ).toBe("1AjnPr_mCILdR4GyCy-crHxIGKfyE7AK5");
+    expect(
+      extractGoogleDriveFileId(
+        "https://drive.google.com/drive/folders/1OtmDMyqMMDf5BQqzGpIuy8HZCoaIWVZT",
+      ),
+    ).toBeNull();
+
+    expect(
+      resolveVideoEmbed(
+        "https://drive.google.com/file/u/2/d/1AjnPr_mCILdR4GyCy-crHxIGKfyE7AK5/view",
+      )?.src,
+    ).toBe("https://drive.google.com/file/d/1AjnPr_mCILdR4GyCy-crHxIGKfyE7AK5/preview");
+
+    expect(extractInstagramShortcode("https://www.instagram.com/apexmovement/reel/C-p9JPNRRkP/")).toBe(
+      "C-p9JPNRRkP",
+    );
+    expect(extractInstagramShortcode("https://www.instagram.com/p/CZztureJ672/")).toBe(
+      "CZztureJ672",
+    );
+    expect(extractInstagramShortcode("https://www.instagram.com/tv/AbCdEf12345/")).toBe(
+      "AbCdEf12345",
+    );
+
+    expect(resolveVideoThumbnailUrl("https://youtu.be/dQw4w9WgXcQ", "sm")).toBe(
+      "https://i.ytimg.com/vi/dQw4w9WgXcQ/mqdefault.jpg",
+    );
+    expect(resolveVideoThumbnailUrl("https://youtu.be/dQw4w9WgXcQ", "lg")).toBe(
+      "https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg",
+    );
+    expect(
+      resolveVideoThumbnailUrl(
+        "https://drive.google.com/file/u/0/d/1AjnPr_mCILdR4GyCy-crHxIGKfyE7AK5/view",
+        "sm",
+      ),
+    ).toBe("https://lh3.googleusercontent.com/d/1AjnPr_mCILdR4GyCy-crHxIGKfyE7AK5=w400");
+    expect(
+      resolveVideoThumbnailUrl(
+        "https://drive.google.com/file/d/1AjnPr_mCILdR4GyCy-crHxIGKfyE7AK5/view",
+        "lg",
+      ),
+    ).toBe("https://lh3.googleusercontent.com/d/1AjnPr_mCILdR4GyCy-crHxIGKfyE7AK5=w800");
+    expect(
+      resolveVideoThumbnailUrl("https://www.instagram.com/reels/C-p9JPNRRkP/", "sm"),
+    ).toBe("https://www.instagram.com/p/C-p9JPNRRkP/media/?size=m");
+    expect(
+      resolveVideoThumbnailUrl("https://www.instagram.com/p/CZztureJ672/", "lg"),
+    ).toBe("https://www.instagram.com/p/CZztureJ672/media/?size=l");
   });
 });

@@ -17,6 +17,8 @@ import type { Athlete, ProfileSection } from "../../../types";
 
 interface HomePinPromptCardProps {
   allAthletes: Athlete[];
+  isLoading?: boolean;
+  totalPlayers?: number;
   onPinAthlete: (slug: string) => void;
   onSelectAthlete: (athlete: Athlete, section?: ProfileSection) => void;
   onDismiss?: () => void;
@@ -24,6 +26,8 @@ interface HomePinPromptCardProps {
 
 export const HomePinPromptCard: React.FC<HomePinPromptCardProps> = ({
   allAthletes,
+  isLoading = false,
+  totalPlayers,
   onPinAthlete,
   onSelectAthlete,
   onDismiss,
@@ -102,12 +106,16 @@ export const HomePinPromptCard: React.FC<HomePinPromptCardProps> = ({
               onPinAthlete(matches[0].slug);
             }
           }}
-          placeholder="search your name to pin..."
+          placeholder={
+            totalPlayers && totalPlayers > 0
+              ? `search ${totalPlayers.toLocaleString()} players to pin...`
+              : "search your name to pin..."
+          }
           aria-label="Search your name to pin"
           containerClassName="max-w-md"
         />
 
-        {hasQuery && (
+        {hasQuery && (!isLoading || matches.length > 0) && (
           <div className="pt-0.5">
             {matches.length === 0 ? (
               <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-zinc-200 dark:border-white/10 bg-zinc-50/70 dark:bg-zinc-900/40 px-3.5 py-2.5">

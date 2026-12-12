@@ -132,9 +132,11 @@ export const HomeView: React.FC<HomeViewProps> = ({
           />
         ) : pinnedAthleteSlug && isLoading && allAthletes.length === 0 ? (
           <HomePinnedCardSkeleton />
-        ) : allAthletes.length > 0 ? (
+        ) : allAthletes.length > 0 || (isLoading && !hasError) ? (
           <HomePinPromptCard
             allAthletes={allAthletes}
+            isLoading={isLoading}
+            totalPlayers={kpiStats?.totalPlayers}
             onPinAthlete={(slug) => setPinnedAthleteSlug(slug)}
             onSelectAthlete={onSelectAthlete}
           />

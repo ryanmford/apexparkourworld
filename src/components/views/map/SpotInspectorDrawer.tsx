@@ -24,11 +24,11 @@ import {
   cn,
   copyTextWithFallback,
   doesRunMatchSpot,
-  extractYouTubeId,
   formatEntityFlags,
   getNextLevelTarget,
   hasAthleteClearedSpot,
   isSafeHttpUrl,
+  resolveVideoThumbnailUrl,
   shareOrCopyUrl,
 } from "../../../lib/apw-utils";
 import { resolveAthleteLookup } from "../../../lib/apw-meta";
@@ -306,12 +306,12 @@ export const SpotInspectorDrawer: React.FC<SpotInspectorDrawerProps> = ({
 
   const activeShowcaseVideo =
     showcaseVideos.find((v) => v.id === activeShowcaseId) || showcaseVideos[0] || null;
-  const activeYoutubeId = activeShowcaseVideo
-    ? extractYouTubeId(activeShowcaseVideo.url)
+  const rawActivePosterUrl = activeShowcaseVideo
+    ? resolveVideoThumbnailUrl(activeShowcaseVideo.url, "lg")
     : null;
   const activePosterUrl =
-    activeShowcaseVideo && activeYoutubeId && !failedPosterUrls[activeShowcaseVideo.url]
-      ? `https://i.ytimg.com/vi/${activeYoutubeId}/hqdefault.jpg`
+    activeShowcaseVideo && rawActivePosterUrl && !failedPosterUrls[activeShowcaseVideo.url]
+      ? rawActivePosterUrl
       : null;
 
   const handleCopyCoords = async () => {

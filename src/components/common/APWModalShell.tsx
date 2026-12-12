@@ -1,4 +1,5 @@
 import React, { useCallback, useId, useRef } from "react";
+import { createPortal } from "react-dom";
 import { useModalBehavior, useModalHistoryEntry } from "../../hooks/useModalBehavior";
 import { useSwipeSheet } from "../../hooks/useSwipeSheet";
 import { cn } from "../../lib/apw-utils";
@@ -65,7 +66,7 @@ export const APWModalShell: React.FC<APWModalShellProps> = ({
 
   if (!isOpen) return null;
 
-  return (
+  const modalNode = (
     <div
       className={cn(
         "fixed inset-0 flex items-end sm:items-center justify-center p-0 sm:p-4 overflow-hidden",
@@ -108,4 +109,8 @@ export const APWModalShell: React.FC<APWModalShellProps> = ({
       </div>
     </div>
   );
+
+  return typeof document !== "undefined" && document.body
+    ? createPortal(modalNode, document.body)
+    : modalNode;
 };

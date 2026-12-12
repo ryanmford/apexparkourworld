@@ -30,11 +30,29 @@
                 var parsedUtm = JSON.parse(rawUtm);
                 if (parsedUtm && typeof parsedUtm === "object") existingUtm = parsedUtm;
               }
-              for (var j = 0; j < utmKeys.length; j++) {
-                var uk = utmKeys[j];
-                if (incomingUtm[uk]) existingUtm[uk] = incomingUtm[uk];
+              var nextUtm = null;
+              if (incomingUtm.utm_source) {
+                if (existingUtm.utm_source === incomingUtm.utm_source) {
+                  nextUtm = {};
+                  for (var eIdx = 0; eIdx < utmKeys.length; eIdx++) {
+                    var ek = utmKeys[eIdx];
+                    if (existingUtm[ek]) nextUtm[ek] = existingUtm[ek];
+                    if (incomingUtm[ek]) nextUtm[ek] = incomingUtm[ek];
+                  }
+                } else {
+                  nextUtm = incomingUtm;
+                }
+              } else if (existingUtm.utm_source) {
+                nextUtm = {};
+                for (var j = 0; j < utmKeys.length; j++) {
+                  var uk = utmKeys[j];
+                  if (existingUtm[uk]) nextUtm[uk] = existingUtm[uk];
+                  if (incomingUtm[uk]) nextUtm[uk] = incomingUtm[uk];
+                }
               }
-              window.sessionStorage.setItem("apw_utm_v1", JSON.stringify(existingUtm));
+              if (nextUtm && nextUtm.utm_source) {
+                window.sessionStorage.setItem("apw_utm_v1", JSON.stringify(nextUtm));
+              }
             }
           } catch (utmErr) {}
           var qTheme = params.get("theme");

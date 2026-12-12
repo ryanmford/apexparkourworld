@@ -1,4 +1,8 @@
 import type { FogSpecification } from "mapbox-gl";
+import {
+  MAX_SESSION_QUEUE_SPOTS,
+  cleanCircuitTitle,
+} from "../../../store/useSessionQueueStore";
 import type { SpotRecord, ThemeMode } from "../../../types";
 
 export type TrackFilter = "all" | "speed" | "skill";
@@ -487,9 +491,54 @@ export const computeSessionCircuitDistanceKm = (
   return totalKm;
 };
 
+export interface ParsedCircuitUrlParams {
+  tokens: string[];
+  title: string;
+  paramKey: "circuit" | "session" | null;
+}
+
+export const parseCircuitUrlParams = (
+  search: string | URLSearchParams,
+): ParsedCircuitUrlParams => {
+  const params =
+    typeof search === "string"
+      ? new URLSearchParams(search.startsWith("?") ? search.slice(1) : search)
+      : search;
+  const rawCircuit = params.get("circuit")?.trim() || "";
+  const rawSession = params.get("session")?.trim() || "";
+  const rawList = rawCircuit || rawSession;
+  if (!rawList) {
+    return { tokens: [], title: "", paramKey: null };
+  }
+
+  const seen = new Set<string>();
+  const tokens: string[] = [];
+  for (const part of rawList.split(",")) {
+    let decoded: string;
+    try {
+      decoded = decodeURIComponent(part).trim();
+    } catch {
+      decoded = part.trim();
+    }
+    if (!decoded) continue;
+    const dedupKey = decoded.toLowerCase();
+    if (seen.has(dedupKey)) continue;
+    seen.add(dedupKey);
+    tokens.push(decoded);
+    if (tokens.length >= MAX_SESSION_QUEUE_SPOTS) break;
+  }
+
+  return {
+    tokens,
+    title: cleanCircuitTitle(params.get("title")),
+    paramKey: rawCircuit ? "circuit" : "session",
+  };
+};
+
 export const buildSessionShareUrl = (
   queuedSpots: ReadonlyArray<SpotRecord>,
   basePathOverride?: string,
+  options?: { title?: string | null },
 ): string => {
   const rawBase =
     basePathOverride ??
@@ -498,7 +547,11 @@ export const buildSessionShareUrl = (
       : "/");
   const normalizedBase = rawBase === "/" ? "" : `/${rawBase.replace(/^\/+|\/+$/g, "")}`;
   const slugs = queuedSpots.map((s) => encodeURIComponent(s.slug)).join(",");
-  const path = slugs ? `${normalizedBase}/map?session=${slugs}` : `${normalizedBase}/map`;
+  const cleanedTitle = cleanCircuitTitle(options?.title);
+  const query = slugs
+    ? `circuit=${slugs}${cleanedTitle ? `&title=${encodeURIComponent(cleanedTitle)}` : ""}`
+    : "";
+  const path = query ? `${normalizedBase}/map?${query}` : `${normalizedBase}/map`;
   if (typeof window !== "undefined" && window.location?.origin) {
     return `${window.location.origin}${path}`;
   }

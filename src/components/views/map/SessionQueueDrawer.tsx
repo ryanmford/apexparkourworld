@@ -5,6 +5,7 @@ import {
   Check,
   CheckCircle2,
   Compass,
+  Filter,
   Navigation,
   Route as RouteIcon,
   Share2,
@@ -20,7 +21,11 @@ import {
   shareOrCopyUrl,
 } from "../../../lib/apw-utils";
 import { useSwipeSheet } from "../../../hooks/useSwipeSheet";
-import { useSessionQueueStore } from "../../../store/useSessionQueueStore";
+import {
+  MAX_CIRCUIT_TITLE_LENGTH,
+  cleanCircuitTitle,
+  useSessionQueueStore,
+} from "../../../store/useSessionQueueStore";
 import { LevelMark } from "../../common/LevelMark";
 import type { Athlete, SpotRecord } from "../../../types";
 import {
@@ -59,6 +64,10 @@ export const SessionQueueDrawer: React.FC<SessionQueueDrawerProps> = ({
   const moveSpot = useSessionQueueStore((s) => s.moveSpot);
   const setSpotIds = useSessionQueueStore((s) => s.setSpotIds);
   const clearQueue = useSessionQueueStore((s) => s.clearQueue);
+  const circuitTitle = useSessionQueueStore((s) => s.circuitTitle);
+  const setCircuitTitle = useSessionQueueStore((s) => s.setCircuitTitle);
+  const circuitOnly = useSessionQueueStore((s) => s.circuitOnly);
+  const setCircuitOnly = useSessionQueueStore((s) => s.setCircuitOnly);
 
   const panelRef = useRef<HTMLElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -72,10 +81,15 @@ export const SessionQueueDrawer: React.FC<SessionQueueDrawerProps> = ({
     };
   }, []);
 
+  const cleanedTitle = useMemo(() => cleanCircuitTitle(circuitTitle), [circuitTitle]);
+
   const handleShareSession = async () => {
-    const url = buildSessionShareUrl(queuedSpots);
+    const url = buildSessionShareUrl(queuedSpots, undefined, { title: cleanedTitle });
+    const countLabel = `${queuedSpots.length} ${queuedSpots.length === 1 ? "spot" : "spots"}`;
     const outcome = await shareOrCopyUrl({
-      title: `Session Queue (${queuedSpots.length} ${queuedSpots.length === 1 ? "spot" : "spots"}) — APEX PARKOUR WORLD`,
+      title: cleanedTitle
+        ? `${cleanedTitle} (${countLabel}) — APEX PARKOUR WORLD`
+        : `Spot Circuit (${countLabel}) — APEX PARKOUR WORLD`,
       text: queuedSpots.map((s, idx) => `${idx + 1}. ${s.name}`).join(" · "),
       url,
     });
@@ -122,6 +136,11 @@ export const SessionQueueDrawer: React.FC<SessionQueueDrawerProps> = ({
     [queuedSpots, userCoords],
   );
 
+  const clearedInQueueCount = useMemo(
+    () => queuedSpots.reduce((acc, s) => acc + (clearedSpotIdSet.has(s.id) ? 1 : 0), 0),
+    [clearedSpotIdSet, queuedSpots],
+  );
+
   const canOptimizeOrder = userCoords ? queuedSpots.length >= 2 : queuedSpots.length >= 3;
 
   const handleOptimizeNearestOrder = () => {
@@ -154,17 +173,25 @@ export const SessionQueueDrawer: React.FC<SessionQueueDrawerProps> = ({
         <div className="flex items-center justify-between gap-3 px-4 sm:px-5 pt-2 md:pt-4 pb-2.5 border-b border-zinc-200/80 dark:border-white/10">
           <div className="min-w-0">
             <div className="text-[11px] font-semibold uppercase tracking-[0.08em] text-zinc-500 dark:text-zinc-400">
-              Session Queue
+              Spot Circuit
             </div>
             <h2 className="font-display text-base sm:text-lg font-bold text-zinc-950 dark:text-white truncate">
-              {queuedSpots.length} {queuedSpots.length === 1 ? "spot" : "spots"} planned
+              {cleanedTitle || `${queuedSpots.length} ${queuedSpots.length === 1 ? "spot" : "spots"} planned`}
             </h2>
-            {queuedSpots.length >= 2 && circuitDistanceKm > 0 && (
-              <div className="font-mono text-[11px] tabular-nums text-zinc-500 dark:text-zinc-400">
-                {formatDistance(circuitDistanceKm)} circuit
-                {userCoords ? " from you" : " from stop 1"}
-              </div>
-            )}
+            <div className="font-mono text-[11px] tabular-nums text-zinc-500 dark:text-zinc-400 truncate">
+              {cleanedTitle && (
+                <span>
+                  {queuedSpots.length} {queuedSpots.length === 1 ? "spot" : "spots"}
+                  {queuedSpots.length >= 2 && circuitDistanceKm > 0 ? " · " : ""}
+                </span>
+              )}
+              {queuedSpots.length >= 2 && circuitDistanceKm > 0 && (
+                <span>
+                  {formatDistance(circuitDistanceKm)} circuit
+                  {userCoords ? " from you" : " from stop 1"}
+                </span>
+              )}
+            </div>
           </div>
 
           <div className="flex items-center gap-1 shrink-0">
@@ -199,6 +226,48 @@ export const SessionQueueDrawer: React.FC<SessionQueueDrawerProps> = ({
         ref={scrollRef}
         className="overflow-y-auto overscroll-contain px-4 sm:px-5 py-3.5 space-y-3.5 flex-1"
       >
+        {/* Circuit Title & Map Focus Toggle */}
+        <div className="flex items-center gap-2">
+          <div className="relative flex-1 min-w-0">
+            <input
+              type="text"
+              value={circuitTitle}
+              maxLength={MAX_CIRCUIT_TITLE_LENGTH}
+              onChange={(e) => setCircuitTitle(e.target.value)}
+              onBlur={() => setCircuitTitle(cleanCircuitTitle(circuitTitle))}
+              placeholder="Name this spot circuit..."
+              aria-label="Spot circuit name"
+              className="w-full min-h-[44px] pl-3 pr-8 rounded-xl border border-zinc-200 dark:border-white/12 bg-zinc-50/90 dark:bg-zinc-900/70 apw-input-text text-zinc-950 dark:text-white placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-zinc-900/20 dark:focus:ring-white/25 transition-shadow"
+            />
+            {circuitTitle.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setCircuitTitle("")}
+                aria-label="Clear circuit name"
+                className="absolute right-0.5 top-1/2 -translate-y-1/2 min-w-[36px] min-h-[36px] rounded-lg inline-flex items-center justify-center text-zinc-400 hover:text-zinc-900 dark:hover:text-white cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" aria-hidden="true" />
+              </button>
+            )}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setCircuitOnly(!circuitOnly)}
+            aria-pressed={circuitOnly}
+            title="Show only these circuit stops on the map and list"
+            className={cn(
+              "inline-flex items-center gap-1.5 min-h-[44px] px-3 rounded-xl border text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0",
+              circuitOnly
+                ? "border-zinc-950 dark:border-white bg-zinc-950 text-white dark:bg-white dark:text-zinc-950"
+                : "border-zinc-200 dark:border-white/12 bg-zinc-50 dark:bg-zinc-900 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/10",
+            )}
+          >
+            <Filter className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+            <span>Circuit only</span>
+          </button>
+        </div>
+
         {/* Level-Up System Session Projection */}
         <div className="rounded-xl border border-zinc-200/90 dark:border-white/12 bg-zinc-50/80 dark:bg-zinc-900/60 p-3 space-y-2.5">
           <div className="flex items-center justify-between gap-2 text-[11px] font-semibold uppercase tracking-[0.08em] text-zinc-500 dark:text-zinc-400">
@@ -214,6 +283,30 @@ export const SessionQueueDrawer: React.FC<SessionQueueDrawerProps> = ({
 
           {pinnedAthlete ? (
             <>
+              <div className="space-y-1">
+                <div className="flex items-center justify-between gap-2 text-[11px] text-zinc-600 dark:text-zinc-400">
+                  <span>Circuit progress</span>
+                  <span className="font-mono font-semibold tabular-nums text-zinc-900 dark:text-zinc-200">
+                    {clearedInQueueCount} / {queuedSpots.length} cleared
+                  </span>
+                </div>
+                <div
+                  role="progressbar"
+                  aria-label="Cleared stops in circuit"
+                  aria-valuemin={0}
+                  aria-valuemax={queuedSpots.length}
+                  aria-valuenow={clearedInQueueCount}
+                  className="h-1.5 w-full rounded-full bg-zinc-200/90 dark:bg-white/10 overflow-hidden"
+                >
+                  <div
+                    className="h-full rounded-full bg-emerald-500 transition-[width] duration-200"
+                    style={{
+                      width: `${Math.round((clearedInQueueCount / queuedSpots.length) * 100)}%`,
+                    }}
+                  />
+                </div>
+              </div>
+
               <div className="grid grid-cols-2 gap-2">
                 <div className="rounded-lg border border-orange-500/20 bg-orange-500/[0.06] px-2.5 py-2 flex items-center justify-between gap-2">
                   <div className="min-w-0">

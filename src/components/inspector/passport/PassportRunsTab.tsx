@@ -23,6 +23,7 @@ interface ClipEntry {
   track: ClipTrack;
   date: string;
   timestamp: number;
+  feedOrder?: number;
   course: string;
   location: string;
   city: string;
@@ -90,6 +91,7 @@ export const PassportRunsTab: React.FC<PassportRunsTabProps> = ({
       track: r.track,
       date: r.date,
       timestamp: r.timestamp ?? parseUtcDateTimestamp(r.date),
+      feedOrder: r.feedOrder,
       course: r.course,
       location: r.location,
       city: r.city || "",
@@ -144,7 +146,13 @@ export const PassportRunsTab: React.FC<PassportRunsTabProps> = ({
       }
       return true;
     });
-    return [...list].sort((a, b) => b.timestamp - a.timestamp);
+    return [...list].sort((a, b) => {
+      if (b.timestamp !== a.timestamp) return b.timestamp - a.timestamp;
+      if (typeof a.feedOrder === "number" && typeof b.feedOrder === "number") {
+        return a.feedOrder - b.feedOrder;
+      }
+      return 0;
+    });
   }, [allClips, runTrackFilter, proofOnly, runQuery, locationFilter]);
 
   const visibleClips = useMemo(

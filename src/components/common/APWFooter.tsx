@@ -1,9 +1,10 @@
 import React, { useCallback, useState } from "react";
-import { ArrowUpRight, Instagram, RefreshCw, X, Youtube } from "lucide-react";
+import { ArrowUpRight, RefreshCw, X } from "lucide-react";
 import { CONFIG, buildSisterAppUrl, withStoredUtmParams } from "../../lib/apw-utils";
 import { useAppStore } from "../../store/useAppStore";
 import { useDataStore } from "../../store/useDataStore";
 import { APWModalShell } from "./APWModalShell";
+import { InstagramIcon, YoutubeIcon } from "./SocialIcons";
 
 type LegalModalType = "about" | "privacy" | "terms" | null;
 
@@ -160,7 +161,7 @@ export const APWFooter: React.FC = () => {
                   aria-label="Apex Movement CO on Instagram"
                   className="min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center text-zinc-500 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-200/60 dark:hover:bg-white/[0.06] transition-colors"
                 >
-                  <Instagram className="w-4 h-4" aria-hidden="true" />
+                  <InstagramIcon className="w-4 h-4" />
                 </a>
                 <a
                   href={CONFIG.LINKS.YOUTUBE}
@@ -169,7 +170,7 @@ export const APWFooter: React.FC = () => {
                   aria-label="Apex Movement CO on YouTube"
                   className="min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center text-zinc-500 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-200/60 dark:hover:bg-white/[0.06] transition-colors"
                 >
-                  <Youtube className="w-4 h-4" aria-hidden="true" />
+                  <YoutubeIcon className="w-4 h-4" />
                 </a>
               </div>
               <span aria-hidden="true" className="text-zinc-300 dark:text-zinc-700">

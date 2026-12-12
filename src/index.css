@@ -362,7 +362,11 @@ nav {
 }
 
 @media (max-width: 767px) {
-  .apw-mapbox-map.apw-map-drawer-open .mapboxgl-ctrl-bottom-left {
+  .apw-mapbox-map.apw-map-radar-open .mapboxgl-ctrl-bottom-left {
+    bottom: calc(9rem + var(--safe-bottom));
+  }
+
+  .apw-mapbox-map.apw-map-preview-open .mapboxgl-ctrl-bottom-left {
     bottom: calc(16.25rem + var(--safe-bottom));
   }
 }

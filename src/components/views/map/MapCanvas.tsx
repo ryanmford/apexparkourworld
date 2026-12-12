@@ -114,6 +114,8 @@ interface MapCanvasProps {
   activeFitKey: string;
   hasFilterBounds: boolean;
   isAnyDrawerOpen: boolean;
+  hasMobilePreviewCard?: boolean;
+  hasMobileRadarBar?: boolean;
   userLocation: UserLocationState | null;
   followMode: LocationFollowMode;
   onFollowModeChange: (mode: LocationFollowMode) => void;
@@ -347,6 +349,8 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
       activeFitKey,
       hasFilterBounds,
       isAnyDrawerOpen,
+      hasMobilePreviewCard = false,
+      hasMobileRadarBar = false,
       userLocation,
       followMode,
       onFollowModeChange,
@@ -1876,6 +1880,8 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
           className={cn(
             "apw-mapbox-map absolute inset-0 w-full h-full z-0",
             isAnyDrawerOpen && "apw-map-drawer-open",
+            hasMobilePreviewCard && "apw-map-preview-open",
+            hasMobileRadarBar && "apw-map-radar-open",
             basemap === "satellite" && "apw-map-satellite",
             viewMode === "list" && "invisible pointer-events-none",
           )}
@@ -1886,7 +1892,9 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
           <div
             className={cn(
               "absolute right-3 sm:right-4 z-20 flex flex-col gap-1.5 transition-opacity",
-              "bottom-[calc(5.25rem+var(--safe-bottom))] md:bottom-5",
+              hasMobileRadarBar
+                ? "bottom-[calc(9rem+var(--safe-bottom))] md:bottom-5"
+                : "bottom-[calc(5.25rem+var(--safe-bottom))] md:bottom-5",
               isAnyDrawerOpen && "hidden md:flex",
             )}
           >
