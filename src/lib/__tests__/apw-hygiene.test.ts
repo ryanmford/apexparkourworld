@@ -23,17 +23,31 @@ import {
   isAthleteDetailsHydrated,
   matchesSingleCharAthletePrefix,
   normalizeForSearch,
+  parseUtcDateTimestamp,
   rankSearchMatch,
   resolveCountryEntities,
   resolveVideoEmbed,
   serializeDirectorySnapshot,
   withStoredUtmParams,
 } from "../apw-utils";
-import { computeAPWState, type RawAPWPayloads } from "../apw-compute";
-import { appendPromoUtm, getEligiblePromos } from "../promo-policy";
-import { extractInlineScriptHashes, injectStaticCspMeta } from "../apw-static-csp";
 import {
+  computeAPWState,
+  validateSnapshotContinuity,
+  type RawAPWPayloads,
+  type SnapshotContinuityBaseline,
+} from "../apw-compute";
+import { appendPromoUtm, getEligiblePromos } from "../promo-policy";
+import {
+  extractInlineScriptHashes,
+  injectStaticCspMeta,
+  rewriteWorkboxIndexRevision,
+  shouldIncludeFrameAncestorsForHost,
+} from "../apw-static-csp";
+import {
+  OG_IMAGE_CACHE_BUST,
+  getStaticRouteOgTitle,
   getStaticRouteTitle,
+  injectMetaTags,
   isKnownAppRoute,
   resolveAthleteLookup,
   resolveSpotLookup,
@@ -50,7 +64,11 @@ import {
   parseCircuitUrlParams,
 } from "../../components/views/map/map-utils";
 import {
+  HAS_INTER,
+  OG_SAFE_BOTTOM_Y,
   buildAthleteOgSvg,
+  buildEntityBackdropLookup,
+  buildGlobalOgSvg,
   buildSpotOgSvg,
   fetchTwemojiFlagWithMeta,
   getCoachCertHexStyle,
@@ -59,6 +77,18 @@ import {
   renderSvgToPngCached,
   resetTwemojiFlagCacheForTests,
 } from "../apw-og";
+import { validateSheetCsvPayload } from "../apw-sheets";
+import { resolveInitialThemeMode } from "../../store/useAppStore";
+import {
+  buildAthletePersonSuggestions,
+  extractCoordsFromMapsUrl,
+  filterPersonSuggestions,
+  findClosestSpotWithinMeters,
+  formatSpotCityCountry,
+  parseAndFormatCoordinates,
+  parseMapboxReverseFeatures,
+} from "../submit-geo";
+import { STAT_DEFINITIONS, getCompareRowHintKey } from "../stat-definitions";
 import {
   ensureMapboxPreconnect,
   isSlowOrSaveDataConnection,
@@ -1801,4 +1831,768 @@ describe("APW-031 / HQ-015 ecosystem sync guards", () => {
     expect(useSessionQueueStore.getState().circuitOnly).toBe(false);
   });
 });
+
+describe("APW-033 ecosystem parity & infrastructure guards", () => {
+  it("rejects impossible calendar dates in parseUtcDateTimestamp instead of rolling over", () => {
+    expect(parseUtcDateTimestamp("2026-02-31")).toBe(0);
+    expect(parseUtcDateTimestamp("02/31/2026")).toBe(0);
+    expect(parseUtcDateTimestamp("2026-04-31")).toBe(0);
+    expect(parseUtcDateTimestamp("04/31/2026")).toBe(0);
+    expect(parseUtcDateTimestamp("2025-02-29")).toBe(0);
+    expect(parseUtcDateTimestamp("2024-02-29")).toBe(Date.UTC(2024, 1, 29));
+    expect(parseUtcDateTimestamp("02/29/2024")).toBe(Date.UTC(2024, 1, 29));
+  });
+
+  it("allows apexmovement.substack.com and path-scoped ryanmford.github.io Apex routes for UTM forwarding", () => {
+    expect(isAllowedUtmForwardHost("apexmovement.substack.com")).toBe(true);
+    expect(isAllowedUtmForwardHost("ryanmford.github.io", "/apexparkourworld/players")).toBe(true);
+    expect(isAllowedUtmForwardHost("ryanmford.github.io", "/apexspeedrun/spots")).toBe(true);
+    expect(isAllowedUtmForwardHost("ryanmford.github.io", "/apexskillrun/")).toBe(true);
+    expect(isAllowedUtmForwardHost("ryanmford.github.io", "/unrelated-project/")).toBe(false);
+    expect(isAllowedUtmForwardHost("ryanmford.github.io")).toBe(false);
+
+    const mockStorage = new Map<string, string>();
+    const sessionStorageMock = {
+      getItem: (key: string) => mockStorage.get(key) ?? null,
+      setItem: (key: string, val: string) => mockStorage.set(key, val),
+      removeItem: (key: string) => mockStorage.delete(key),
+    };
+    vi.stubGlobal("sessionStorage", sessionStorageMock);
+    vi.stubGlobal("window", {
+      sessionStorage: sessionStorageMock,
+      location: { search: "?utm_source=ig&utm_campaign=launch" },
+    });
+    try {
+      captureIncomingUtmParams();
+      expect(withStoredUtmParams("https://apexmovement.substack.com/p/update")).toContain(
+        "utm_source=ig",
+      );
+      expect(
+        withStoredUtmParams("https://ryanmford.github.io/apexparkourworld/submit"),
+      ).toContain("utm_campaign=launch");
+      expect(withStoredUtmParams("https://ryanmford.github.io/unrelated-repo")).toBe(
+        "https://ryanmford.github.io/unrelated-repo",
+      );
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("rejects >50% continuity regressions in validateSnapshotContinuity while passing healthy updates", () => {
+    const makeList = (n: number) => Array.from({ length: n }, () => ({}));
+    const healthyPrev: SnapshotContinuityBaseline = {
+      allAthletes: makeList(320),
+      coaches: makeList(48),
+      setters: makeList(64),
+      spots: makeList(210),
+      kpiStats: {
+        totalPlayers: 320,
+        totalRuns: 2400,
+        totalSpeedRuns: 900,
+        totalSkillRuns: 1100,
+        totalFreeRuns: 400,
+        totalCoaches: 48,
+        totalSpots: 210,
+        totalSetters: 64,
+      },
+    };
+    const makeNext = (overrides?: { spots?: number; setters?: number }) =>
+      ({
+        allAthletes: makeList(326) as Athlete[],
+        players: makeList(326) as Athlete[],
+        coaches: makeList(48) as Athlete[],
+        setters: makeList(overrides?.setters ?? 64) as Athlete[],
+        spots: makeList(overrides?.spots ?? 210) as SpotRecord[],
+        foundationsCatalog: [],
+        bySlug: {},
+        recentEvents: [],
+        kpiStats: {
+          totalPlayers: 326,
+          totalRuns: 2450,
+          totalSpeedRuns: 910,
+          totalSkillRuns: 1130,
+          totalFreeRuns: 410,
+          totalCoaches: 48,
+          totalSpots: overrides?.spots ?? 210,
+          mappedSpots: overrides?.spots ?? 210,
+          totalSetters: overrides?.setters ?? 64,
+          totalCountries: 25,
+          totalCities: 80,
+          totalClips: 2450,
+          foundationsEarned: 30,
+          certifiedCoaches: 12,
+        },
+      }) as unknown as Parameters<typeof validateSnapshotContinuity>[1];
+
+    expect(validateSnapshotContinuity(healthyPrev, makeNext()).ok).toBe(true);
+
+    const verdict = validateSnapshotContinuity(healthyPrev, makeNext({ spots: 40, setters: 12 }));
+    expect(verdict.ok).toBe(false);
+    expect(verdict.reason).toContain("spots");
+    expect(verdict.reason).toContain("setters");
+  });
+
+  it("rewrites Workbox index.html precache revision to match post-prerender HTML MD5", () => {
+    const sampleSw =
+      'self.__WB_MANIFEST=[{url:"assets/app.js",revision:null},{url:"index.html",revision:"00000000000000000000000000000000"}];';
+    const postPrerenderHtml =
+      '<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="default-src \'self\'"></head><body>APW</body></html>';
+    const result = rewriteWorkboxIndexRevision(sampleSw, postPrerenderHtml);
+    expect(result.replaced).toBe(true);
+    expect(result.updated).not.toContain("00000000000000000000000000000000");
+    expect(result.updated).toMatch(/\{url:"index\.html",revision:"[a-f0-9]{32}"\}/);
+  });
+
+  it("preserves cold-boot prehydrated setter details when directory snapshot hydrates afterward", () => {
+    const prevSnapshot = useDataStore.getState();
+    try {
+      useDataStore.setState({
+        players: [],
+        setters: [],
+        coaches: [],
+        allAthletes: [],
+        spots: [],
+        unmappedCourses: undefined,
+        bySlug: {},
+        hasDirectoryHydrated: false,
+      });
+
+      const richSetter: Athlete = {
+        id: "setter-1",
+        slug: "jane-setter",
+        name: "Jane Setter",
+        gender: "women",
+        flag: "🇺🇸",
+        totalRuns: 0,
+        speedRuns: 0,
+        skillRuns: 0,
+        freeRuns: 0,
+        level: 0,
+        speedLevel: 0,
+        skillLevel: 0,
+        freeLevel: 0,
+        uniqueCities: 1,
+        uniqueCountries: 1,
+        cities: ["Denver"],
+        countries: ["USA"],
+        latestActivityDate: "2026-04-01",
+        searchKey: "jane setter",
+        runs: [],
+        audits: [],
+        detailsLoaded: true,
+        setterCourses: [
+          {
+            spotId: "SPE-DEN-1",
+            track: "speed",
+            name: "Commons Sprint",
+            role: "lead",
+            dateSet: "2026-04-01",
+            city: "Denver",
+            country: "USA",
+            flag: "🇺🇸",
+          },
+        ],
+        setterStats: {
+          totalSets: 2,
+          leadSets: 2,
+          assistSets: 0,
+          speedSets: 1,
+          skillSets: 1,
+          speedLeadSets: 1,
+          skillLeadSets: 1,
+          uniqueCities: 1,
+          uniqueCountries: 1,
+          latestSetDate: "2026-04-01",
+        },
+      };
+
+      // Simulate cold-boot /setters/jane-setter detail fetch arriving before directory snapshot
+      useDataStore.getState().hydrateAthleteDetail(richSetter);
+      expect(useDataStore.getState().hasDirectoryHydrated).toBe(false);
+      expect(useDataStore.getState().bySlug["jane-setter"]?.setterCourses).toHaveLength(1);
+
+      // Now hydrate thin directory snapshot (where setterCourses is empty/omitted)
+      const thinSetter: Athlete = {
+        ...richSetter,
+        detailsLoaded: false,
+        setterCourses: [],
+      };
+      useDataStore.getState().hydrateState({
+        players: [thinSetter],
+        setters: [thinSetter],
+        coaches: [],
+        allAthletes: [thinSetter],
+        spots: [
+          {
+            id: "SPE-DEN-1",
+            slug: "commons-sprint-denver",
+            track: "speed",
+            name: "Commons Sprint",
+            city: "Denver",
+            country: "USA",
+            flag: "🇺🇸",
+            lat: 39.755,
+            lng: -105.007,
+            leadNames: ["Jane Setter"],
+            assistNames: [],
+            leadSlugs: ["jane-setter"],
+            assistSlugs: [],
+          },
+        ],
+        foundationsCatalog: [],
+        recentEvents: [],
+        generatedAt: Date.now(),
+        kpiStats: {
+          totalPlayers: 1,
+          totalSetters: 1,
+          totalCoaches: 0,
+          totalRuns: 0,
+          totalSpeedRuns: 0,
+          totalSkillRuns: 0,
+          totalFreeRuns: 0,
+          totalCountries: 1,
+          totalCities: 1,
+          totalSpots: 1,
+          mappedSpots: 1,
+          totalClips: 0,
+          totalFoundationsEarned: 0,
+          totalEtherAthletes: 0,
+          totalVideoProofs: 0,
+          runsTrend: [],
+          playersTrend: [],
+          countriesTrend: [],
+          coachesTrend: [],
+        },
+      });
+
+      expect(useDataStore.getState().hasDirectoryHydrated).toBe(true);
+      expect(useDataStore.getState().bySlug["jane-setter"]?.setterCourses).toHaveLength(1);
+    } finally {
+      useDataStore.setState(prevSnapshot);
+    }
+  });
+
+  it("keeps OpenGraph v2 text & stat blocks inside y <= 474, pairs entity spot backdrops, uses pure-entity ogTitle, and omits canonicalUrl on 404", () => {
+    expect(OG_IMAGE_CACHE_BUST).toBe("v2");
+    expect(OG_SAFE_BOTTOM_Y).toBe(474);
+
+    const sampleSpot: SpotRecord = {
+      id: "SPE-DEN-1",
+      courseId: 101,
+      slug: "commons-sprint-denver",
+      track: "speed",
+      name: "Commons Sprint",
+      city: "Denver",
+      state: "CO",
+      country: "USA",
+      flag: "🇺🇸",
+      lat: 39.7555,
+      lng: -105.0072,
+      leadNames: ["Alex Runner"],
+      assistNames: [],
+      leadSlugs: ["alex-runner"],
+      assistSlugs: [],
+      clearerCount: 12,
+    };
+
+    const sampleAthlete: Athlete = {
+      id: "ath-og-1",
+      slug: "alex-runner",
+      name: "Alex Runner",
+      gender: "men",
+      flag: "🇺🇸",
+      totalRuns: 45,
+      speedRuns: 20,
+      skillRuns: 15,
+      freeRuns: 10,
+      level: 45,
+      speedLevel: 20,
+      skillLevel: 15,
+      freeLevel: 10,
+      coaching: { l1: 100, strength: 100, speed: 50, l2: 0, total: 250 },
+      uniqueCities: 3,
+      uniqueCountries: 2,
+      cities: ["Denver"],
+      countries: ["USA"],
+      latestActivityDate: "2026-03-01",
+      searchKey: "alex runner",
+      runs: [
+        {
+          id: "r1",
+          track: "speed",
+          course: "Commons Sprint",
+          location: "Denver, CO, USA",
+          city: "Denver",
+          country: "USA",
+          date: "2026-03-01",
+          videoUrl: "https://youtu.be/abc12345678",
+        },
+      ],
+      audits: [],
+      setterStats: {
+        totalSets: 3,
+        leadSets: 2,
+        assistSets: 1,
+        speedSets: 2,
+        skillSets: 1,
+        speedLeadSets: 2,
+        skillLeadSets: 0,
+        uniqueCities: 1,
+        uniqueCountries: 1,
+      },
+    };
+
+    const svgs = [
+      buildAthleteOgSvg(sampleAthlete, "player", "apexparkourworld.com"),
+      buildAthleteOgSvg(sampleAthlete, "setter", "apexparkourworld.com"),
+      buildAthleteOgSvg(sampleAthlete, "coach", "apexparkourworld.com"),
+      buildSpotOgSvg(sampleSpot, "apexparkourworld.com"),
+      buildGlobalOgSvg(null, "home", "apexparkourworld.com"),
+      buildGlobalOgSvg(null, "submit", "apexparkourworld.com"),
+    ];
+
+    for (const svg of svgs) {
+      const textYs = Array.from(svg.matchAll(/<text\b[^>]*\by="(\d+(?:\.\d+)?)"/g)).map((m) =>
+        Number(m[1]),
+      );
+      expect(textYs.length).toBeGreaterThan(0);
+      for (const y of textYs) {
+        expect(y).toBeLessThanOrEqual(OG_SAFE_BOTTOM_Y);
+      }
+    }
+    expect(svgs[5]).toContain("VERIFY YOUR PROGRESS");
+
+    const lookup = buildEntityBackdropLookup({
+      allAthletes: [sampleAthlete],
+      spots: [sampleSpot],
+    });
+    expect(lookup.bySetterSlug.get("alex-runner")?.id).toBe("SPE-DEN-1");
+    expect(lookup.byPlayerSlug.get("alex-runner")?.id).toBe("SPE-DEN-1");
+
+    expect(getStaticRouteOgTitle("/players")).toBe("Players Leaderboard");
+    expect(getStaticRouteOgTitle("/submit")).toBe("Verify Your Progress");
+    expect(getStaticRouteTitle("/submit")).toContain("| APEX PARKOUR WORLD");
+
+    const notFoundHtml = injectMetaTags(
+      '<!doctype html><html><head><title>Default</title><link rel="canonical" href="https://apexparkourworld.com/" /><meta property="og:title" content="Old" /><meta property="og:url" content="https://apexparkourworld.com/" /><meta name="twitter:url" content="https://apexparkourworld.com/" /></head><body></body></html>',
+      {
+        title: "Page Not Found | APEX PARKOUR WORLD",
+        ogTitle: "Page Not Found",
+        description: "Missing route.",
+        imageUrl: "https://apexparkourworld.com/og-banner.png?v=v2",
+        imageAlt: "APEX PARKOUR WORLD",
+      },
+    );
+    expect(notFoundHtml).not.toContain('rel="canonical"');
+    expect(notFoundHtml).not.toContain('property="og:url"');
+    expect(notFoundHtml).not.toContain('name="twitter:url"');
+    expect(notFoundHtml).toContain('property="og:title" content="Page Not Found"');
+  });
+
+  it("evaluates multi-start endpoints in optimizeNearestNeighborCircuit when no GPS anchor is set", () => {
+    const denverMiddle: SpotRecord = {
+      id: "mid",
+      slug: "mid",
+      track: "speed",
+      name: "Downtown Denver",
+      city: "Denver",
+      country: "USA",
+      flag: "🇺🇸",
+      lat: 39.7392,
+      lng: -104.9903,
+      leadNames: [],
+      assistNames: [],
+      leadSlugs: [],
+      assistSlugs: [],
+    };
+    const goldenWest: SpotRecord = {
+      id: "west",
+      slug: "west",
+      track: "speed",
+      name: "Golden West",
+      city: "Golden",
+      country: "USA",
+      flag: "🇺🇸",
+      lat: 39.7555,
+      lng: -105.2211,
+      leadNames: [],
+      assistNames: [],
+      leadSlugs: [],
+      assistSlugs: [],
+    };
+    const auroraEast: SpotRecord = {
+      id: "east",
+      slug: "east",
+      track: "skill",
+      name: "Aurora East",
+      city: "Aurora",
+      country: "USA",
+      flag: "🇺🇸",
+      lat: 39.7294,
+      lng: -104.8319,
+      leadNames: [],
+      assistNames: [],
+      leadSlugs: [],
+      assistSlugs: [],
+    };
+
+    const unordered = [denverMiddle, goldenWest, auroraEast];
+    const optimized = optimizeNearestNeighborCircuit(unordered, null);
+    expect(optimized[1].id).toBe("mid");
+    expect(computeSessionCircuitDistanceKm(optimized, null)).toBeLessThan(
+      computeSessionCircuitDistanceKm(unordered, null),
+    );
+  });
+
+  it("enforces body portals, color-scheme sync, lazy global search, GPS spot capture, and trusted origin resolution", () => {
+    const baseModalSrc = fs.readFileSync(
+      path.join(SRC_ROOT, "components/common/APWBaseModal.tsx"),
+      "utf-8",
+    );
+    const searchSrc = fs.readFileSync(
+      path.join(SRC_ROOT, "components/common/APWGlobalSearch.tsx"),
+      "utf-8",
+    );
+    const stackedPickerSrc = fs.readFileSync(
+      path.join(SRC_ROOT, "components/views/map/StackedSpotPicker.tsx"),
+      "utf-8",
+    );
+    expect(baseModalSrc).toContain("createPortal(");
+    expect(searchSrc).toContain("createPortal(");
+    expect(stackedPickerSrc).toContain("createPortal(");
+
+    const appSrc = fs.readFileSync(path.join(SRC_ROOT, "App.tsx"), "utf-8");
+    expect(appSrc).toContain('import("./components/common/APWGlobalSearch")');
+
+    const indexHtml = fs.readFileSync(path.resolve(process.cwd(), "index.html"), "utf-8");
+    const indexCss = fs.readFileSync(path.join(SRC_ROOT, "index.css"), "utf-8");
+    const appStoreSrc = fs.readFileSync(path.join(SRC_ROOT, "store/useAppStore.ts"), "utf-8");
+    expect(indexHtml).toContain("document.documentElement.style.colorScheme");
+    expect(indexCss).toContain("color-scheme: dark;");
+    expect(indexCss).toContain("color-scheme: light;");
+    expect(appStoreSrc).toContain("document.documentElement.style.colorScheme = theme");
+
+    const submitSrc = fs.readFileSync(
+      path.join(SRC_ROOT, "components/common/APWSubmitModal.tsx"),
+      "utf-8",
+    );
+    expect(submitSrc).toContain("navigator.geolocation.getCurrentPosition");
+    expect(submitSrc).toContain("Use GPS");
+
+    const serverSrc = fs.readFileSync(path.resolve(process.cwd(), "server.ts"), "utf-8");
+    expect(serverSrc).toContain("resolveTrustedRequestOrigin");
+  });
+});
+
+describe("APW-034 4-app ecosystem parity & security hardening", () => {
+  it("applies frame-ancestors 'none' only on custom production domains and skips loopback & preview iframe hosts", () => {
+    expect(shouldIncludeFrameAncestorsForHost("apexparkourworld.com")).toBe(true);
+    expect(shouldIncludeFrameAncestorsForHost("www.apexparkourworld.com:443")).toBe(true);
+    expect(shouldIncludeFrameAncestorsForHost("")).toBe(false);
+    expect(shouldIncludeFrameAncestorsForHost("localhost:3000")).toBe(false);
+    expect(shouldIncludeFrameAncestorsForHost("127.0.0.1:3000")).toBe(false);
+    expect(shouldIncludeFrameAncestorsForHost("[::1]:3000")).toBe(false);
+    expect(shouldIncludeFrameAncestorsForHost("ais-pre-xyz.run.app")).toBe(false);
+    expect(shouldIncludeFrameAncestorsForHost("preview.aistudio.google.com")).toBe(false);
+    expect(shouldIncludeFrameAncestorsForHost("sandbox.googleusercontent.com")).toBe(false);
+  });
+
+  it("rejects empty, single-line, and 512-byte HTML interstitial CSV payloads in validateSheetCsvPayload", () => {
+    expect(validateSheetCsvPayload("Name,Country\nAlex,USA", "text/html; charset=utf-8")).toEqual({
+      ok: false,
+      reason: "html_content_type",
+    });
+    expect(validateSheetCsvPayload("   \n  ", "text/csv")).toEqual({
+      ok: false,
+      reason: "empty_csv",
+    });
+    expect(
+      validateSheetCsvPayload(
+        `${" ".repeat(110)}\n<!DOCTYPE html><html><body>Sign in</body></html>`,
+        "text/plain",
+      ),
+    ).toEqual({
+      ok: false,
+      reason: "html_interstitial",
+    });
+    expect(validateSheetCsvPayload("Name,Country,Runs", "text/csv")).toEqual({
+      ok: false,
+      reason: "single_line_csv",
+    });
+    expect(validateSheetCsvPayload("Name,Country\nAlex,USA\n", "text/csv")).toEqual({
+      ok: true,
+    });
+  });
+
+  it("strips application/ld+json blocks on 404 responses and loads bundled static Inter TTF fonts for Resvg OG cards", () => {
+    const htmlWithJsonLd = [
+      "<!doctype html><html><head>",
+      "<title>APEX PARKOUR WORLD</title>",
+      '<link rel="canonical" href="https://apexparkourworld.com/" />',
+      '<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite"}</script>',
+      "<script>window.__BOOT__=1;</script>",
+      "</head><body></body></html>",
+    ].join("");
+
+    const notFoundOut = injectMetaTags(htmlWithJsonLd, {
+      title: "Page Not Found | APEX PARKOUR WORLD",
+      ogTitle: "APEX PARKOUR WORLD",
+      description: "Not found.",
+      imageUrl: `https://apexparkourworld.com/og-banner.png?v=${OG_IMAGE_CACHE_BUST}`,
+      imageAlt: "APEX PARKOUR WORLD",
+      stripJsonLd: true,
+    });
+    expect(notFoundOut).not.toContain("application/ld+json");
+    expect(notFoundOut).toContain("window.__BOOT__=1;");
+
+    expect(HAS_INTER).toBe(true);
+    expect(
+      fs.existsSync(path.resolve(process.cwd(), "assets/fonts/Inter-Medium.ttf")),
+    ).toBe(true);
+    expect(
+      fs.existsSync(path.resolve(process.cwd(), "assets/fonts/Inter-Bold.ttf")),
+    ).toBe(true);
+
+    const serverSrc = fs.readFileSync(path.resolve(process.cwd(), "server.ts"), "utf-8");
+    expect(serverSrc).toContain("ALLOWED_OG_QUERY_KEYS");
+    expect(serverSrc).toContain("stripJsonLd: Boolean(meta.notFound)");
+  });
+
+  it("resolves initial theme with ?theme= > localStorage > OS prefers-color-scheme > DOM fallback", () => {
+    expect(
+      resolveInitialThemeMode({
+        urlSearch: "?theme=light",
+        storedTheme: "dark",
+        prefersLight: false,
+        domHasDarkClass: true,
+      }),
+    ).toBe("light");
+    expect(
+      resolveInitialThemeMode({
+        urlSearch: "",
+        storedTheme: "dark",
+        prefersLight: true,
+      }),
+    ).toBe("dark");
+    expect(
+      resolveInitialThemeMode({
+        urlSearch: "",
+        storedTheme: null,
+        prefersLight: true,
+        domHasDarkClass: true,
+      }),
+    ).toBe("light");
+    expect(
+      resolveInitialThemeMode({
+        urlSearch: "",
+        storedTheme: null,
+        prefersLight: false,
+        domHasDarkClass: false,
+      }),
+    ).toBe("dark");
+    expect(
+      resolveInitialThemeMode({
+        urlSearch: "",
+        storedTheme: null,
+        prefersLight: null,
+        domHasDarkClass: false,
+      }),
+    ).toBe("light");
+
+    const indexHtml = fs.readFileSync(path.resolve(process.cwd(), "index.html"), "utf-8");
+    expect(indexHtml).toContain("(prefers-color-scheme: light)");
+  });
+
+  it("parses GPS coordinates, extracts Google Maps pin URLs, detects <=25m cross-discipline spot collisions, and ranks setter suggestions", () => {
+    expect(parseAndFormatCoordinates("39.7392, -104.9903")).toEqual({
+      lat: 39.7392,
+      lng: -104.9903,
+      formatted: "39.739200, -104.990300",
+    });
+    expect(parseAndFormatCoordinates("91.0, -104.99")).toBeNull();
+    expect(parseAndFormatCoordinates("39.73, -181.5")).toBeNull();
+
+    // Exact !3d!4d pin wins over @ viewport center
+    const mapsPinUrl =
+      "https://www.google.com/maps/place/Civic+Center/@39.738000,-104.992000,17z/data=!4m6!3m5!1s0x0:0x0!8m2!3d39.739236!4d-104.988899";
+    expect(extractCoordsFromMapsUrl(mapsPinUrl)).toEqual({
+      lat: 39.739236,
+      lng: -104.988899,
+      formatted: "39.739236, -104.988899",
+    });
+    expect(
+      extractCoordsFromMapsUrl("https://maps.google.com/?q=39.7392,-104.9903+(Civic+Center)"),
+    )?.toMatchObject({
+      lat: 39.7392,
+      lng: -104.9903,
+    });
+    expect(
+      extractCoordsFromMapsUrl("https://www.google.com/maps/@35.681236,139.767125,18z"),
+    )?.toMatchObject({
+      lat: 35.681236,
+      lng: 139.767125,
+    });
+
+    expect(
+      formatSpotCityCountry({ city: "Denver", state: "Colorado", country: "United States" }),
+    ).toBe("Denver, Colorado, United States");
+    expect(formatSpotCityCountry({ city: "Lyon", state: "Auvergne", country: "France" })).toBe(
+      "Lyon, France",
+    );
+    expect(
+      parseMapboxReverseFeatures([
+        {
+          text: "Denver",
+          place_type: ["place"],
+          context: [
+            { id: "region.1", text: "Colorado" },
+            { id: "country.1", text: "United States" },
+          ],
+        },
+      ]),
+    )?.toMatchObject({
+      city: "Denver",
+      state: "Colorado",
+      country: "United States",
+      formatted: "Denver, Colorado, United States",
+    });
+
+    const existingSpots: SpotRecord[] = [
+      {
+        id: "SKI-DEN-1",
+        slug: "civic-rail-precision",
+        track: "skill",
+        name: "Civic Rail Precision",
+        city: "Denver",
+        country: "United States",
+        flag: "🇺🇸",
+        lat: 39.7392,
+        lng: -104.9903,
+        leadNames: ["Ryan Ford"],
+        assistNames: [],
+        leadSlugs: ["ryan-ford"],
+        assistSlugs: [],
+      },
+    ];
+    const closeMatch = findClosestSpotWithinMeters(39.73928, -104.99035, existingSpots, 25);
+    expect(closeMatch?.spot.id).toBe("SKI-DEN-1");
+    expect(closeMatch?.meters).toBeLessThanOrEqual(25);
+    expect(findClosestSpotWithinMeters(39.7415, -104.9903, existingSpots, 25)).toBeNull();
+
+    const people = buildAthletePersonSuggestions([
+      {
+        id: "1",
+        name: "Ryan Ford",
+        slug: "ryan-ford",
+        gender: "men",
+        flag: "🇺🇸",
+        speedRuns: 10,
+        skillRuns: 10,
+        freeRuns: 0,
+        totalRuns: 20,
+        level: 20,
+        speedLevel: 10,
+        skillLevel: 10,
+        freeLevel: 0,
+        uniqueCountries: 2,
+        uniqueCities: 3,
+        countries: [],
+        cities: [],
+        runs: [],
+        audits: [],
+        searchKey: "ryan ford",
+        setterStats: {
+          totalSets: 6,
+          leadSets: 5,
+          assistSets: 1,
+          speedSets: 4,
+          skillSets: 2,
+          speedLeadSets: 4,
+          skillLeadSets: 1,
+          uniqueCountries: 1,
+          uniqueCities: 1,
+          countries: [],
+          cities: [],
+          latestSetDate: "2026-01-10",
+        },
+      },
+      {
+        id: "2",
+        name: "Rylan Demo",
+        slug: "rylan-demo",
+        gender: "men",
+        flag: "🇨🇦",
+        speedRuns: 5,
+        skillRuns: 0,
+        freeRuns: 0,
+        totalRuns: 5,
+        level: 5,
+        speedLevel: 5,
+        skillLevel: 0,
+        freeLevel: 0,
+        uniqueCountries: 1,
+        uniqueCities: 1,
+        countries: [],
+        cities: [],
+        runs: [],
+        audits: [],
+        searchKey: "rylan demo",
+      },
+    ]);
+    const filtered = filterPersonSuggestions(people, "ry");
+    expect(filtered.map((p) => p.name)).toEqual(["Ryan Ford", "Rylan Demo"]);
+    expect(filtered[0].subtitle).toBe("6 sets");
+    expect(filterPersonSuggestions(people, "ry", ["Ryan Ford"]).map((p) => p.name)).toEqual([
+      "Rylan Demo",
+    ]);
+  });
+
+  it("wires StatHintPopout definitions, kept-alive MapListView scroll preservation, ErrorBoundary Return Home, and 4 dirty-gated CI cache buckets", () => {
+    for (const def of Object.values(STAT_DEFINITIONS)) {
+      expect(def.title.length).toBeGreaterThan(2);
+      expect(def.body.length).toBeGreaterThan(15);
+      expect(/\b(belts?|wristbands?)\b/i.test(`${def.title} ${def.body}`)).toBe(false);
+    }
+    expect(getCompareRowHintKey("Speed Level")).toBe("speedLevel");
+    expect(getCompareRowHintKey("Total Clips")).toBe("clips");
+    expect(getCompareRowHintKey("Certs Earned")).toBe("coachingCerts");
+    expect(getCompareRowHintKey("Unknown Row")).toBeNull();
+
+    const hintSrc = fs.readFileSync(
+      path.join(SRC_ROOT, "components/common/StatHintPopout.tsx"),
+      "utf-8",
+    );
+    expect(hintSrc).toContain("createPortal(");
+
+    const errorBoundarySrc = fs.readFileSync(
+      path.join(SRC_ROOT, "components/common/ErrorBoundary.tsx"),
+      "utf-8",
+    );
+    expect(errorBoundarySrc).toContain("Return Home");
+
+    const mapViewSrc = fs.readFileSync(
+      path.join(SRC_ROOT, "components/views/MapView.tsx"),
+      "utf-8",
+    );
+    const mapListSrc = fs.readFileSync(
+      path.join(SRC_ROOT, "components/views/map/MapListView.tsx"),
+      "utf-8",
+    );
+    expect(mapViewSrc).toContain("hasVisitedList");
+    expect(mapListSrc).toContain("savedScrollTopRef");
+
+    const deployYml = fs.readFileSync(
+      path.resolve(process.cwd(), ".github/workflows/deploy.yml"),
+      "utf-8",
+    );
+    expect(deployYml).toContain("cancel-in-progress: false");
+    expect(deployYml).toContain("apw-og-backdrops-v1");
+    expect(deployYml).toContain("apw-og-flags-v1");
+    expect(deployYml).toContain("apw-og-rendered-v1");
+    expect(deployYml).toContain("apw-healthy-snapshot-v1");
+    expect(deployYml).toContain(".cache/healthy-snapshot.dirty");
+  });
+});
+
+
 

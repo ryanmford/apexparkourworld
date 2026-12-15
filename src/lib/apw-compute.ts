@@ -119,6 +119,96 @@ export function validateMinimumFeedIntegrity(
   return { ok: true };
 }
 
+export interface SnapshotContinuityBaseline {
+  allAthletes?: Array<{ coaching?: unknown; setterStats?: { totalSets?: number } }>;
+  coaches?: unknown[];
+  setters?: unknown[];
+  spots?: unknown[];
+  kpiStats?: Partial<KpiStats>;
+}
+
+/**
+ * Compares a freshly computed APW state against a previously healthy baseline snapshot and fails
+ * when any critical dimension drops by more than 50% (protecting hourly CI prerender deploys and
+ * server caches against partial upstream Google Sheets outages or accidental sheet wipes).
+ */
+export function validateSnapshotContinuity(
+  prev: SnapshotContinuityBaseline | null | undefined,
+  next: ComputedAPWState,
+): FeedIntegrityResult {
+  if (!prev || !prev.kpiStats) return { ok: true };
+
+  const prevAthletes = Array.isArray(prev.allAthletes)
+    ? prev.allAthletes.length
+    : prev.kpiStats.totalPlayers ?? 0;
+  const nextAthletes = next.allAthletes.length;
+
+  const prevRuns = prev.kpiStats.totalRuns ?? 0;
+  const nextRuns = next.kpiStats.totalRuns;
+
+  const prevSpeed = prev.kpiStats.totalSpeedRuns ?? 0;
+  const nextSpeed = next.kpiStats.totalSpeedRuns;
+
+  const prevSkill = prev.kpiStats.totalSkillRuns ?? 0;
+  const nextSkill = next.kpiStats.totalSkillRuns;
+
+  const prevFree = prev.kpiStats.totalFreeRuns ?? 0;
+  const nextFree = next.kpiStats.totalFreeRuns;
+
+  const prevCoaches = Array.isArray(prev.coaches)
+    ? prev.coaches.length
+    : Array.isArray(prev.allAthletes)
+      ? prev.allAthletes.filter((a) => Boolean(a.coaching)).length
+      : prev.kpiStats.totalCoaches ?? 0;
+  const nextCoaches = next.coaches.length;
+
+  const prevSpots = Array.isArray(prev.spots)
+    ? prev.spots.length
+    : prev.kpiStats.mappedSpots ?? prev.kpiStats.totalSpots ?? 0;
+  const nextSpots = next.spots.length;
+
+  const prevSetters = Array.isArray(prev.setters)
+    ? prev.setters.length
+    : Array.isArray(prev.allAthletes)
+      ? prev.allAthletes.filter((a) => (a.setterStats?.totalSets ?? 0) > 0).length
+      : prev.kpiStats.totalSetters ?? 0;
+  const nextSetters = next.setters.length;
+
+  const reasons: string[] = [];
+  if (nextAthletes === 0 || (prevAthletes >= 10 && nextAthletes < Math.floor(prevAthletes * 0.5))) {
+    reasons.push(`athletes dropped from ${prevAthletes} to ${nextAthletes}`);
+  }
+  if (prevRuns >= 20 && nextRuns < Math.floor(prevRuns * 0.5)) {
+    reasons.push(`runs dropped from ${prevRuns} to ${nextRuns}`);
+  }
+  if (prevSpeed >= 20 && nextSpeed < Math.floor(prevSpeed * 0.5)) {
+    reasons.push(`speed runs dropped from ${prevSpeed} to ${nextSpeed}`);
+  }
+  if (prevSkill >= 10 && nextSkill < Math.floor(prevSkill * 0.5)) {
+    reasons.push(`skill runs dropped from ${prevSkill} to ${nextSkill}`);
+  }
+  if (prevFree >= 10 && nextFree < Math.floor(prevFree * 0.5)) {
+    reasons.push(`free runs dropped from ${prevFree} to ${nextFree}`);
+  }
+  if (prevCoaches >= 5 && nextCoaches < Math.floor(prevCoaches * 0.5)) {
+    reasons.push(`coaches dropped from ${prevCoaches} to ${nextCoaches}`);
+  }
+  if (prevSpots >= 20 && nextSpots < Math.floor(prevSpots * 0.5)) {
+    reasons.push(`mapped spots dropped from ${prevSpots} to ${nextSpots}`);
+  }
+  if (prevSetters >= 10 && nextSetters < Math.floor(prevSetters * 0.5)) {
+    reasons.push(`setters dropped from ${prevSetters} to ${nextSetters}`);
+  }
+
+  if (reasons.length > 0) {
+    return {
+      ok: false,
+      reason: `>50% upstream drop detected (${reasons.join("; ")})`,
+    };
+  }
+  return { ok: true };
+}
+
 export interface RawAPWPayloads {
   speedCoursesCsv: string;
   speedRankingsMCsv: string;

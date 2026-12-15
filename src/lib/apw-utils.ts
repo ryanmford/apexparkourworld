@@ -122,16 +122,39 @@ export const parseUtcDateTimestamp = (raw?: string | null): number => {
 
   const iso = trimmed.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
   if (iso) {
-    const ts = Date.UTC(Number(iso[1]), Number(iso[2]) - 1, Number(iso[3]));
-    return Number.isFinite(ts) ? ts : 0;
+    const y = Number(iso[1]);
+    const m = Number(iso[2]);
+    const d = Number(iso[3]);
+    const ts = Date.UTC(y, m - 1, d);
+    if (!Number.isFinite(ts)) return 0;
+    const check = new Date(ts);
+    if (
+      check.getUTCFullYear() !== y ||
+      check.getUTCMonth() !== m - 1 ||
+      check.getUTCDate() !== d
+    ) {
+      return 0;
+    }
+    return ts;
   }
 
   const us = trimmed.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/);
   if (us) {
+    const m = Number(us[1]);
+    const d = Number(us[2]);
     let year = Number(us[3]);
     if (year < 100) year += 2000;
-    const ts = Date.UTC(year, Number(us[1]) - 1, Number(us[2]));
-    return Number.isFinite(ts) ? ts : 0;
+    const ts = Date.UTC(year, m - 1, d);
+    if (!Number.isFinite(ts)) return 0;
+    const check = new Date(ts);
+    if (
+      check.getUTCFullYear() !== year ||
+      check.getUTCMonth() !== m - 1 ||
+      check.getUTCDate() !== d
+    ) {
+      return 0;
+    }
+    return ts;
   }
 
   const hasTz = /([zZ]|[+-]\d{2}:?\d{2}|GMT|UTC)$/.test(trimmed);
@@ -659,6 +682,7 @@ export const UTM_FORWARD_HOSTS: ReadonlySet<string> = new Set([
   "apexdenver.com",
   "www.apexdenver.com",
   "shop.apexmovement.com",
+  "apexmovement.substack.com",
   "ryanmford.github.io",
   "skool.com",
   "www.skool.com",
@@ -666,8 +690,26 @@ export const UTM_FORWARD_HOSTS: ReadonlySet<string> = new Set([
   "www.calendly.com",
 ]);
 
-export function isAllowedUtmForwardHost(hostname: string): boolean {
-  return UTM_FORWARD_HOSTS.has((hostname || "").toLowerCase());
+export const GITHUB_PAGES_UTM_PREFIXES = [
+  "/apexparkourworld",
+  "/apexspeedrun",
+  "/apexskillrun",
+] as const;
+
+export function isAllowedUtmForwardHost(hostname: string, pathname?: string): boolean {
+  const cleanHost = (hostname || "").trim().toLowerCase();
+  if (!cleanHost) return false;
+  const bareHost = cleanHost.replace(/^www\./, "");
+  if (bareHost === "ryanmford.github.io") {
+    if (pathname === undefined) return false;
+    const normPath = pathname.startsWith("/")
+      ? pathname.toLowerCase()
+      : `/${pathname.toLowerCase()}`;
+    return GITHUB_PAGES_UTM_PREFIXES.some(
+      (prefix) => normPath === prefix || normPath.startsWith(`${prefix}/`),
+    );
+  }
+  return UTM_FORWARD_HOSTS.has(cleanHost) || UTM_FORWARD_HOSTS.has(bareHost);
 }
 
 /**
@@ -736,7 +778,7 @@ export function withStoredUtmParams(rawUrl: string): string {
   if (keys.length === 0) return rawUrl;
   try {
     const parsed = new URL(rawUrl);
-    if (!isAllowedUtmForwardHost(parsed.hostname)) return rawUrl;
+    if (!isAllowedUtmForwardHost(parsed.hostname, parsed.pathname)) return rawUrl;
     for (const key of keys) {
       if (!parsed.searchParams.has(key)) {
         parsed.searchParams.set(key, stored[key]);

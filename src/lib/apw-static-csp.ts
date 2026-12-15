@@ -44,6 +44,37 @@ export function normalizeCspConnectOrigin(rawOrigin?: string): string | null {
   }
 }
 
+/**
+ * Determines whether `frame-ancestors 'self'` should be enforced in HTTP `Content-Security-Policy`
+ * response headers for a given request `Host` / `X-Forwarded-Host`.
+ * Custom production domains (`apexparkourworld.com`) enforce clickjacking protection, while
+ * loopback (`localhost`, `127.0.0.1`), Cloud Run (`.run.app`), and AI Studio preview hosts omit it
+ * so preview iframes remain embeddable.
+ */
+export function shouldIncludeFrameAncestorsForHost(
+  rawHost?: string | string[] | null,
+): boolean {
+  const firstVal = Array.isArray(rawHost) ? rawHost[0] : rawHost;
+  const candidate = String(firstVal || "")
+    .split(",")[0]
+    ?.trim()
+    .toLowerCase();
+  if (!candidate) return false;
+  const hostname = candidate.replace(/:\d+$/, "");
+  if (!hostname) return false;
+  if (
+    hostname === "localhost" ||
+    hostname === "127.0.0.1" ||
+    hostname === "[::1]" ||
+    hostname.endsWith(".run.app") ||
+    hostname.endsWith(".aistudio.google.com") ||
+    hostname.endsWith(".googleusercontent.com")
+  ) {
+    return false;
+  }
+  return true;
+}
+
 export function buildCspPolicy(options: {
   isProd: boolean;
   inlineScriptHashes?: string[];
@@ -117,4 +148,23 @@ export function injectStaticCspMeta(html: string): string {
     );
   }
   return cleaned.replace(/<head>/i, `<head>\n    ${metaTag}`);
+}
+
+/**
+ * Recomputes the MD5 revision hash of post-prerender `dist/index.html` and updates Workbox's
+ * precache manifest entry in `dist/sw.js` (`{url:"index.html",revision:"<md5>"}`) so service
+ * workers never serve a stale precache revision mismatch after `scripts/prerender.ts` mutates `index.html`.
+ */
+export function rewriteWorkboxIndexRevision(
+  swSource: string,
+  indexHtmlContent: string | Buffer,
+): { updated: string; revision: string; replaced: boolean } {
+  const revision = crypto.createHash("md5").update(indexHtmlContent).digest("hex");
+  const entryRegex =
+    /(\{\s*(?:url|["']url["'])\s*:\s*["']\/?index\.html["']\s*,\s*(?:revision|["']revision["'])\s*:\s*["'])[a-f0-9]{16,64}(["']\s*\})/i;
+  if (!entryRegex.test(swSource)) {
+    return { updated: swSource, revision, replaced: false };
+  }
+  const updated = swSource.replace(entryRegex, `$1${revision}$2`);
+  return { updated, revision, replaced: true };
 }

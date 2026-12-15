@@ -7,13 +7,17 @@ import {
   resolveCountryFromFlag,
 } from "./apw-utils.ts";
 
+export const OG_IMAGE_CACHE_BUST = "v2";
+
 export interface PageMeta {
   title: string;
+  ogTitle?: string;
   description: string;
   imageUrl: string;
   imageAlt: string;
   canonicalUrl?: string;
   jsonLd?: Record<string, unknown>;
+  stripJsonLd?: boolean;
 }
 
 /**
@@ -131,6 +135,18 @@ export function getStaticRouteTitle(pathname: string): string {
   if (clean === "/coaches") return "Coaches Leaderboard | APEX PARKOUR WORLD";
   if (clean === "/hof") return "Hall of Fame | APEX PARKOUR WORLD";
   return "Page Not Found | APEX PARKOUR WORLD";
+}
+
+export function getStaticRouteOgTitle(pathname: string): string {
+  const clean = pathname.replace(/\/+$/, "") || "/";
+  if (clean === "/" || clean === "/home") return "APEX PARKOUR WORLD";
+  if (clean === "/submit") return "Verify Your Progress";
+  if (clean === "/map") return "Global Spot Map";
+  if (clean === "/players" || clean === "/stats") return "Players Leaderboard";
+  if (clean === "/setters") return "Setters Leaderboard";
+  if (clean === "/coaches") return "Coaches Leaderboard";
+  if (clean === "/hof") return "Hall of Fame";
+  return "Page Not Found";
 }
 
 export function escapeHtml(str: string): string {
@@ -259,6 +275,7 @@ export function buildAthleteJsonLd(
 
 export function injectMetaTags(template: string, meta: PageMeta): string {
   const safeTitle = escapeHtml(meta.title);
+  const safeOgTitle = escapeHtml(meta.ogTitle || meta.title);
   const safeDesc = escapeHtml(meta.description);
   const safeImage = escapeHtml(meta.imageUrl);
   const safeAlt = escapeHtml(meta.imageAlt);
@@ -274,7 +291,10 @@ export function injectMetaTags(template: string, meta: PageMeta): string {
     .replace(/<meta property="og:url"[^>]*>/i, () =>
       safeUrl ? `<meta property="og:url" content="${safeUrl}" />` : "",
     )
-    .replace(/<meta property="og:title"[^>]*>/i, () => `<meta property="og:title" content="${safeTitle}" />`)
+    .replace(/<meta name="twitter:url"[^>]*>/i, () =>
+      safeUrl ? `<meta name="twitter:url" content="${safeUrl}" />` : "",
+    )
+    .replace(/<meta property="og:title"[^>]*>/i, () => `<meta property="og:title" content="${safeOgTitle}" />`)
     .replace(
       /<meta property="og:description"[^>]*>/i,
       () => `<meta property="og:description" content="${safeDesc}" />`,
@@ -283,7 +303,7 @@ export function injectMetaTags(template: string, meta: PageMeta): string {
     .replace(/<meta property="og:image:alt"[^>]*>/i, () => `<meta property="og:image:alt" content="${safeAlt}" />`)
     .replace(
       /<meta name="twitter:title"[^>]*>/i,
-      () => `<meta name="twitter:title" content="${safeTitle}" />`,
+      () => `<meta name="twitter:title" content="${safeOgTitle}" />`,
     )
     .replace(
       /<meta name="twitter:description"[^>]*>/i,
@@ -292,7 +312,9 @@ export function injectMetaTags(template: string, meta: PageMeta): string {
     .replace(/<meta name="twitter:image"[^>]*>/i, () => `<meta name="twitter:image" content="${safeImage}" />`)
     .replace(/<meta name="twitter:image:alt"[^>]*>/i, () => `<meta name="twitter:image:alt" content="${safeAlt}" />`);
 
-  if (meta.jsonLd) {
+  if (meta.stripJsonLd) {
+    html = html.replace(/\s*<script type="application\/ld\+json">[\s\S]*?<\/script>/gi, "");
+  } else if (meta.jsonLd) {
     const safeJson = JSON.stringify(meta.jsonLd).replace(/</g, "\\u003c");
     const scriptTag = `<script type="application/ld+json">${safeJson}</script>`;
     if (/<script type="application\/ld\+json">[\s\S]*?<\/script>/i.test(html)) {

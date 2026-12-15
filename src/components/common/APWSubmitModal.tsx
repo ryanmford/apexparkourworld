@@ -16,9 +16,16 @@ import {
   type SubmitModalMode,
 } from "../../lib/apw-utils";
 import { resolveAthleteLookup } from "../../lib/apw-meta";
+import {
+  buildAthletePersonSuggestions,
+  reverseGeocodeMapbox,
+  type PlaceSearchResult,
+} from "../../lib/submit-geo";
 import type { SpotRecord } from "../../types";
 import { APWModalShell } from "./APWModalShell";
 import { APWSearchInput } from "./APWSearchInput";
+import { PersonAutocompleteInput } from "./submit/PersonAutocompleteInput";
+import { SpotPinPicker } from "./submit/SpotPinPicker";
 
 const SUBMISSION_CATEGORIES: Array<{
   id: AuditSubmissionCategory;
@@ -37,6 +44,7 @@ export const APWSubmitModal: React.FC = () => {
   const submitPrefill = useAppStore((s) => s.submitPrefill);
   const pinnedAthleteSlug = useAppStore((s) => s.pinnedAthleteSlug);
   const theme = useAppStore((s) => s.theme);
+  const userLocation = useAppStore((s) => s.userLocation);
   const allAthletes = useDataStore((s) => s.allAthletes);
   const bySlug = useDataStore((s) => s.bySlug);
   const spots = useDataStore((s) => s.spots);
@@ -56,12 +64,30 @@ export const APWSubmitModal: React.FC = () => {
   const [newSpotAssists, setNewSpotAssists] = useState("");
   const [newSpotRulesUrl, setNewSpotRulesUrl] = useState("");
   const [confirmDiscard, setConfirmDiscard] = useState(false);
+  const [isLocatingCoords, setIsLocatingCoords] = useState(false);
+  const [isReverseGeocoding, setIsReverseGeocoding] = useState(false);
+  const [coordsGeoError, setCoordsGeoError] = useState<string | null>(null);
 
   const titleId = useId();
   const copyTimerRef = useRef<number | null>(null);
+  const isMountedRef = useRef(true);
   const initialSpotNameRef = useRef("");
   const initialSpotLocationRef = useRef("");
   const initialSpotLeadRef = useRef("");
+  const lastAutoFilledLocationRef = useRef("");
+  const latestLocationRef = useRef("");
+  latestLocationRef.current = newSpotLocation;
+  const reverseGeocodeSeqRef = useRef(0);
+
+  const userCoords = useMemo(
+    () => (userLocation ? { lat: userLocation.lat, lng: userLocation.lng } : null),
+    [userLocation],
+  );
+
+  const personSuggestions = useMemo(
+    () => (isOpen && mode === "set-spot" ? buildAthletePersonSuggestions(allAthletes) : []),
+    [allAthletes, isOpen, mode],
+  );
 
   const pinnedAthlete = pinnedAthleteSlug
     ? resolveAthleteLookup(pinnedAthleteSlug, allAthletes, bySlug) ?? undefined
@@ -98,6 +124,8 @@ export const APWSubmitModal: React.FC = () => {
       initialSpotNameRef.current = initialName.trim();
       initialSpotLocationRef.current = initialLocation.trim();
       initialSpotLeadRef.current = initialLead.trim();
+      lastAutoFilledLocationRef.current = initialLocation.trim();
+      reverseGeocodeSeqRef.current += 1;
 
       setNewSpotName(initialName);
       setNewSpotLocation(initialLocation);
@@ -105,11 +133,17 @@ export const APWSubmitModal: React.FC = () => {
       setNewSpotLead(initialLead);
       setNewSpotAssists("");
       setNewSpotRulesUrl("");
+      setIsLocatingCoords(false);
+      setIsReverseGeocoding(false);
+      setCoordsGeoError(null);
     } else {
       setPickedSpot(null);
       setSpotSearch("");
       setCopiedTemplate(false);
       setConfirmDiscard(false);
+      setIsLocatingCoords(false);
+      setIsReverseGeocoding(false);
+      setCoordsGeoError(null);
     }
   }, [
     isOpen,
@@ -120,12 +154,80 @@ export const APWSubmitModal: React.FC = () => {
   ]);
 
   useEffect(() => {
+    isMountedRef.current = true;
     return () => {
+      isMountedRef.current = false;
       if (copyTimerRef.current !== null) {
         window.clearTimeout(copyTimerRef.current);
       }
     };
   }, []);
+
+  const handleApplyCoordsAndGeocode = useCallback(async (lat: number, lng: number) => {
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+    const formatted = `${lat.toFixed(6)}, ${lng.toFixed(6)}`;
+    setNewSpotCoords(formatted);
+    setCoordsGeoError(null);
+    setCopiedTemplate(false);
+
+    const curLoc = latestLocationRef.current.trim();
+    const canAutoFillLocation = !curLoc || curLoc === lastAutoFilledLocationRef.current;
+    if (!canAutoFillLocation) return;
+
+    const reqSeq = ++reverseGeocodeSeqRef.current;
+    setIsReverseGeocoding(true);
+    const geo = await reverseGeocodeMapbox(lat, lng);
+    if (!isMountedRef.current || reqSeq !== reverseGeocodeSeqRef.current) return;
+    setIsReverseGeocoding(false);
+    if (geo?.formatted) {
+      const latestLoc = latestLocationRef.current.trim();
+      if (!latestLoc || latestLoc === lastAutoFilledLocationRef.current) {
+        lastAutoFilledLocationRef.current = geo.formatted;
+        setNewSpotLocation(geo.formatted);
+      }
+    }
+  }, []);
+
+  const handleSelectGeocodedPlace = useCallback((place: PlaceSearchResult) => {
+    reverseGeocodeSeqRef.current += 1;
+    setIsReverseGeocoding(false);
+    setNewSpotCoords(`${place.lat.toFixed(6)}, ${place.lng.toFixed(6)}`);
+    setCoordsGeoError(null);
+    setCopiedTemplate(false);
+    if (place.formattedLocation) {
+      lastAutoFilledLocationRef.current = place.formattedLocation;
+      setNewSpotLocation(place.formattedLocation);
+    }
+    setNewSpotName((prev) => (prev.trim() ? prev : place.name.trim()));
+  }, []);
+
+  const handleUseCurrentGps = useCallback(() => {
+    if (typeof navigator === "undefined" || !navigator.geolocation) {
+      setCoordsGeoError("GPS is unavailable in this browser.");
+      return;
+    }
+    setIsLocatingCoords(true);
+    setCoordsGeoError(null);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        if (!isMountedRef.current) return;
+        setIsLocatingCoords(false);
+        void handleApplyCoordsAndGeocode(pos.coords.latitude, pos.coords.longitude);
+      },
+      (err) => {
+        if (!isMountedRef.current) return;
+        setIsLocatingCoords(false);
+        if (err.code === err.PERMISSION_DENIED) {
+          setCoordsGeoError("Location permission denied. Enter coordinates manually.");
+        } else if (err.code === err.TIMEOUT) {
+          setCoordsGeoError("GPS fix timed out. Step outdoors or enter manually.");
+        } else {
+          setCoordsGeoError("Unable to read GPS location. Enter coordinates manually.");
+        }
+      },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 },
+    );
+  }, [handleApplyCoordsAndGeocode]);
 
   const prefillAppliesToCategory = Boolean(
     mode === "verify" &&
@@ -260,6 +362,7 @@ export const APWSubmitModal: React.FC = () => {
           setTrack === "speed" ? CONFIG.LINKS.SPEED_RUN : CONFIG.LINKS.SKILL_RUN,
           { theme },
         ),
+        labHref: null,
         spotName: null,
         track: setTrack,
       };
@@ -281,9 +384,14 @@ export const APWSubmitModal: React.FC = () => {
           category === "speed" ? CONFIG.LINKS.SPEED_RUN : CONFIG.LINKS.SKILL_RUN,
           { theme },
         );
+    const labHref =
+      category === "speed"
+        ? buildSisterAppUrl(CONFIG.LINKS.SPEED_RUN, { path: "/lab", theme })
+        : null;
     return {
       appName: category === "speed" ? "Apex Speed Run" : "Apex Skill Run",
       href,
+      labHref,
       spotName: matchedSpot?.name ?? null,
       track: category,
     };
@@ -668,6 +776,7 @@ export const APWSubmitModal: React.FC = () => {
                   type="text"
                   value={newSpotLocation}
                   onChange={(e) => {
+                    lastAutoFilledLocationRef.current = "";
                     setNewSpotLocation(e.target.value);
                     setCopiedTemplate(false);
                   }}
@@ -676,55 +785,69 @@ export const APWSubmitModal: React.FC = () => {
                 />
               </label>
 
-              <label className="space-y-1 block">
-                <span className="text-xs font-medium text-zinc-700 dark:text-zinc-300">
-                  GPS coordinates
-                </span>
-                <input
-                  type="text"
-                  value={newSpotCoords}
-                  onChange={(e) => {
-                    setNewSpotCoords(e.target.value);
-                    setCopiedTemplate(false);
-                  }}
-                  placeholder="e.g. 39.7392, -104.9903"
-                  className="w-full min-h-[44px] px-3 rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-zinc-900 apw-input-text font-mono text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-zinc-900 dark:focus:border-white"
-                />
-              </label>
+              <SpotPinPicker
+                idPrefix={titleId}
+                track={setTrack}
+                theme={theme}
+                spots={spots}
+                coordsInput={newSpotCoords}
+                onCoordsChange={(val) => {
+                  setNewSpotCoords(val);
+                  setCopiedTemplate(false);
+                }}
+                onApplyCoordsAndGeocode={handleApplyCoordsAndGeocode}
+                onSelectGeocodedPlace={handleSelectGeocodedPlace}
+                userCoords={userCoords}
+                onUseCurrentGps={handleUseCurrentGps}
+                isLocatingCoords={isLocatingCoords}
+                isReverseGeocoding={isReverseGeocoding}
+                coordsGeoError={coordsGeoError}
+                onCoordsGeoError={setCoordsGeoError}
+                gpsButtonLabel="Use GPS"
+              />
 
-              <label className="space-y-1 block">
-                <span className="text-xs font-medium text-zinc-700 dark:text-zinc-300">
+              <div className="space-y-1">
+                <label
+                  htmlFor={`${titleId}-lead-setter`}
+                  className="text-xs font-medium text-zinc-700 dark:text-zinc-300 block"
+                >
                   Lead setter
-                </span>
-                <input
-                  type="text"
+                </label>
+                <PersonAutocompleteInput
+                  id={`${titleId}-lead-setter`}
                   value={newSpotLead}
-                  onChange={(e) => {
-                    setNewSpotLead(e.target.value);
+                  onChange={(val) => {
+                    setNewSpotLead(val);
                     setCopiedTemplate(false);
                   }}
+                  people={personSuggestions}
                   placeholder="Your name"
-                  className="w-full min-h-[44px] px-3 rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-zinc-900 apw-input-text text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-zinc-900 dark:focus:border-white"
+                  ariaLabel="Lead setter"
                 />
-              </label>
+              </div>
 
-              <label className="space-y-1 block">
-                <span className="text-xs font-medium text-zinc-700 dark:text-zinc-300">
+              <div className="space-y-1">
+                <label
+                  htmlFor={`${titleId}-assist-setters`}
+                  className="text-xs font-medium text-zinc-700 dark:text-zinc-300 block"
+                >
                   Assist setters (optional)
-                </span>
-                <input
-                  type="text"
+                </label>
+                <PersonAutocompleteInput
+                  id={`${titleId}-assist-setters`}
                   value={newSpotAssists}
-                  onChange={(e) => {
-                    setNewSpotAssists(e.target.value);
+                  onChange={(val) => {
+                    setNewSpotAssists(val);
                     setCopiedTemplate(false);
                   }}
+                  people={personSuggestions}
                   placeholder="Co-setter names"
-                  className="w-full min-h-[44px] px-3 rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-zinc-900 apw-input-text text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-zinc-900 dark:focus:border-white"
+                  ariaLabel="Assist setters"
+                  multi
                 />
-              </label>
+              </div>
 
-              <label className="space-y-1 block">
+              <label className="space-y-1 block sm:col-span-2">
                 <span className="text-xs font-medium text-zinc-700 dark:text-zinc-300">
                   Walkthrough / rules video URL
                 </span>
@@ -748,40 +871,55 @@ export const APWSubmitModal: React.FC = () => {
           {sisterAppBridge && (
             <div
               className={cn(
-                "rounded-xl border p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5",
+                "rounded-xl border p-3 flex flex-col gap-2.5",
                 sisterAppBridge.track === "speed"
                   ? "border-orange-500/25 bg-orange-500/[0.06]"
                   : "border-blue-500/25 bg-blue-500/[0.06]",
               )}
             >
-              <div className="min-w-0 space-y-0.5">
-                <div
-                  className={cn(
-                    "text-xs font-semibold",
-                    sisterAppBridge.track === "speed"
-                      ? "text-orange-700 dark:text-orange-300"
-                      : "text-blue-700 dark:text-blue-300",
-                  )}
-                >
-                  {mode === "set-spot"
-                    ? `Direct ${sisterAppBridge.track === "speed" ? "Speed Course" : "Skill Challenge"} setter submission`
-                    : `Direct ${sisterAppBridge.track === "speed" ? "Speed" : "Skill"} submission available`}
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                <div className="min-w-0 space-y-0.5">
+                  <div
+                    className={cn(
+                      "text-xs font-semibold",
+                      sisterAppBridge.track === "speed"
+                        ? "text-orange-700 dark:text-orange-300"
+                        : "text-blue-700 dark:text-blue-300",
+                    )}
+                  >
+                    {mode === "set-spot"
+                      ? `Direct ${sisterAppBridge.track === "speed" ? "Speed Course" : "Skill Challenge"} setter submission`
+                      : `Direct ${sisterAppBridge.track === "speed" ? "Speed" : "Skill"} submission available`}
+                  </div>
+                  <p className="text-xs text-zinc-600 dark:text-zinc-300 leading-snug">
+                    {mode === "set-spot"
+                      ? `Submit your new ${sisterAppBridge.track === "speed" ? "course" : "challenge"} on ${sisterAppBridge.appName} or post the template below on Skool — verified spots sync automatically to the APW map.`
+                      : `Submit${sisterAppBridge.spotName ? ` ${sisterAppBridge.spotName}` : ""} directly on ${sisterAppBridge.appName} — verified clears sync automatically to your APW record.`}
+                  </p>
                 </div>
-                <p className="text-xs text-zinc-600 dark:text-zinc-300 leading-snug">
-                  {mode === "set-spot"
-                    ? `Submit your new ${sisterAppBridge.track === "speed" ? "course" : "challenge"} on ${sisterAppBridge.appName} or post the template below on Skool — verified spots sync automatically to the APW map.`
-                    : `Submit${sisterAppBridge.spotName ? ` ${sisterAppBridge.spotName}` : ""} directly on ${sisterAppBridge.appName} — verified clears sync automatically to your APW record.`}
-                </p>
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  {sisterAppBridge.labHref && (
+                    <a
+                      href={sisterAppBridge.labHref}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3 rounded-xl border border-orange-500/35 bg-white/80 dark:bg-zinc-950/70 text-zinc-900 dark:text-zinc-100 text-xs font-semibold hover:bg-white dark:hover:bg-zinc-900 transition-colors whitespace-nowrap shrink-0"
+                    >
+                      <span>Apex Speed Run Video Lab</span>
+                      <ExternalLink className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    </a>
+                  )}
+                  <a
+                    href={sisterAppBridge.href}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3.5 rounded-xl bg-zinc-950 text-white dark:bg-white dark:text-zinc-950 text-xs font-semibold hover:opacity-90 transition-opacity whitespace-nowrap shrink-0"
+                  >
+                    <span>Open {sisterAppBridge.appName}</span>
+                    <ExternalLink className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  </a>
+                </div>
               </div>
-              <a
-                href={sisterAppBridge.href}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3.5 rounded-xl bg-zinc-950 text-white dark:bg-white dark:text-zinc-950 text-xs font-semibold hover:opacity-90 transition-opacity whitespace-nowrap shrink-0"
-              >
-                <span>Open {sisterAppBridge.appName}</span>
-                <ExternalLink className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-              </a>
             </div>
           )}
 

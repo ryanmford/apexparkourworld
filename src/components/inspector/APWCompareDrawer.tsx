@@ -42,6 +42,8 @@ import {
 import { resolveAthleteLookup } from "../../lib/apw-meta";
 import { APWSearchInput } from "../common/APWSearchInput";
 import { LevelMark } from "../common/LevelMark";
+import { StatHintPopout } from "../common/StatHintPopout";
+import { getCompareRowHintKey } from "../../lib/stat-definitions";
 import type { Athlete, ProfileSection, SpotRecord } from "../../types";
 
 const StoryCardPreviewModal = lazy(() =>
@@ -795,10 +797,14 @@ export const APWCompareDrawer: React.FC<APWCompareDrawerProps> = ({
                       </span>
                     </span>
 
-                    <div className="flex items-center gap-1.5 justify-center">
+                    <div className="flex items-center gap-1 justify-center">
                       <span className="text-xs font-medium text-zinc-600 dark:text-zinc-400 text-center">
                         {r.label}
                       </span>
+                      {(() => {
+                        const hintKey = getCompareRowHintKey(r.label);
+                        return hintKey ? <StatHintPopout statKey={hintKey} /> : null;
+                      })()}
                       <span
                         className={cn(
                           "font-mono text-[10px] font-bold tabular-nums px-1.5 py-0.5 rounded",

@@ -108,6 +108,7 @@ body {
 
 html.dark,
 html.dark body {
+  color-scheme: dark;
   --apw-canvas: #030303;
   --apw-surface: #09090b;
   --apw-elevated: #111114;
@@ -124,6 +125,7 @@ html.dark ::selection {
 
 html:not(.dark),
 html:not(.dark) body {
+  color-scheme: light;
   --apw-canvas: #fafafa;
   --apw-surface: #ffffff;
   --apw-elevated: #f4f4f5;
@@ -368,6 +370,14 @@ nav {
 
   .apw-mapbox-map.apw-map-preview-open .mapboxgl-ctrl-bottom-left {
     bottom: calc(16.25rem + var(--safe-bottom));
+  }
+
+  .apw-mapbox-map.apw-map-stack-open .mapboxgl-ctrl-bottom-left {
+    bottom: min(calc(70dvh + 0.375rem), calc(100% - 9.5rem));
+  }
+
+  .apw-mapbox-map.apw-map-queue-open .mapboxgl-ctrl-bottom-left {
+    bottom: min(calc(72dvh + 0.375rem), calc(100% - 9.5rem));
   }
 }
 

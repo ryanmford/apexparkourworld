@@ -48,6 +48,33 @@ function createTimeoutSignal(timeoutMs: number): {
   return { signal: undefined, clear: () => {} };
 }
 
+/**
+ * Validates that an upstream Google Sheets CSV export response contains at least 2 lines
+ * (header + >=1 row) and is not a 200-status HTML sign-in, quota, or error interstitial within
+ * the first 512 characters.
+ */
+export function validateSheetCsvPayload(
+  rawText: string,
+  contentType = "",
+): { ok: boolean; reason?: string } {
+  const lowerCt = (contentType || "").toLowerCase();
+  if (lowerCt.includes("text/html")) {
+    return { ok: false, reason: "html_content_type" };
+  }
+  const trimmed = String(rawText || "").trim();
+  if (!trimmed) {
+    return { ok: false, reason: "empty_csv" };
+  }
+  const probe = trimmed.slice(0, 512);
+  if (/<(?:!doctype\s+html|html|head|body)\b/i.test(probe)) {
+    return { ok: false, reason: "html_interstitial" };
+  }
+  if (!trimmed.includes("\n")) {
+    return { ok: false, reason: "single_line_csv" };
+  }
+  return { ok: true };
+}
+
 async function fetchCsvWithTimeout(
   url: string,
   timeoutMs: number,
@@ -63,14 +90,10 @@ async function fetchCsvWithTimeout(
       if (timeout.signal) init.signal = timeout.signal;
       const res = await fetch(url, init);
       if (res.ok) {
-        const contentType = (res.headers.get("content-type") || "").toLowerCase();
+        const contentType = res.headers.get("content-type") || "";
         const text = await res.text();
-        const head = text.trimStart().slice(0, 32).toLowerCase();
-        const isHtmlError =
-          contentType.includes("text/html") ||
-          head.startsWith("<!doctype") ||
-          head.startsWith("<html");
-        if (text.trim().length > 0 && !isHtmlError) {
+        const validation = validateSheetCsvPayload(text, contentType);
+        if (validation.ok) {
           return { ok: true, text };
         }
         if (attempt < attempts - 1) {

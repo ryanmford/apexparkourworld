@@ -4,20 +4,28 @@ import zlib from "zlib";
 import { promisify } from "util";
 import { fileURLToPath } from "url";
 import { serializeDirectorySnapshot, serializeSnapshot } from "../src/lib/apw-utils.ts";
-import { computeAPWState, validateMinimumFeedIntegrity } from "../src/lib/apw-compute.ts";
+import {
+  computeAPWState,
+  validateMinimumFeedIntegrity,
+  validateSnapshotContinuity,
+  type SnapshotContinuityBaseline,
+} from "../src/lib/apw-compute.ts";
 import { fetchAPWPayloads } from "../src/lib/apw-sheets.ts";
 import {
+  OG_IMAGE_CACHE_BUST,
   buildAthleteJsonLd,
   buildRobotsTxt,
   buildSitemapXml,
   buildSpotJsonLd,
   describeAthlete,
   describeSpot,
+  getStaticRouteOgTitle,
   getStaticRouteTitle,
   injectMetaTags,
 } from "../src/lib/apw-meta.ts";
 import {
   buildAthleteOgSvg,
+  buildEntityBackdropLookup,
   buildGlobalOgSvg,
   buildSpotOgSvg,
   fetchMapboxSpotBackdropWithMeta,
@@ -28,7 +36,7 @@ import {
   pruneUnusedRenderedOgCacheFiles,
   renderSvgToPngCached,
 } from "../src/lib/apw-og.ts";
-import { injectStaticCspMeta } from "../src/lib/apw-static-csp.ts";
+import { injectStaticCspMeta, rewriteWorkboxIndexRevision } from "../src/lib/apw-static-csp.ts";
 import type { Athlete, ComputedAPWState } from "../src/types.ts";
 
 const gzipAsync = promisify(zlib.gzip);
@@ -38,6 +46,12 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const ROOT = path.join(__dirname, "..");
 const DIST_DIR = path.join(ROOT, "dist");
+const CACHE_ROOT_DIR = path.join(ROOT, ".cache");
+const HEALTHY_BASELINE_CACHE_PATH = path.join(CACHE_ROOT_DIR, "last-healthy-snapshot.json");
+
+function stripSnapshotGeneratedAt(rawJson: string): string {
+  return rawJson.replace(/"generatedAt":\d+,?/g, "");
+}
 
 async function writeWithCompressedSidecars(filePath: string, content: string): Promise<void> {
   const raw = Buffer.from(content, "utf-8");
@@ -54,20 +68,93 @@ async function writeWithCompressedSidecars(filePath: string, content: string): P
   ]);
 }
 
-async function fetchLiveState(): Promise<ComputedAPWState> {
+function parseContinuityBaseline(rawText: string): SnapshotContinuityBaseline | null {
+  try {
+    const parsed = JSON.parse(rawText) as SnapshotContinuityBaseline;
+    if (parsed && typeof parsed === "object" && parsed.kpiStats) {
+      return parsed;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+async function loadPreviousHealthyBaseline(
+  siteBaseUrl: string,
+): Promise<{ baseline: SnapshotContinuityBaseline | null; source: string }> {
+  // Tier 1: Existing local dist/snapshot.json (e.g. incremental local build)
+  try {
+    const localRaw = await fs.readFile(path.join(DIST_DIR, "snapshot.json"), "utf-8");
+    const parsed = parseContinuityBaseline(localRaw);
+    if (parsed) return { baseline: parsed, source: "dist/snapshot.json" };
+  } catch {
+    // Not present on clean CI runner
+  }
+
+  // Tier 2: Currently deployed live ${siteBaseUrl}/snapshot-directory.json or /snapshot.json
+  if (/^https:\/\//i.test(siteBaseUrl)) {
+    for (const candidateFile of ["snapshot-directory.json", "snapshot.json"]) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 5000);
+      try {
+        const res = await fetch(`${siteBaseUrl}/${candidateFile}`, {
+          signal: controller.signal,
+          headers: { Accept: "application/json" },
+        });
+        if (res.ok) {
+          const text = await res.text();
+          const parsed = parseContinuityBaseline(text);
+          if (parsed) {
+            return { baseline: parsed, source: `live:${siteBaseUrl}/${candidateFile}` };
+          }
+        }
+      } catch {
+        // Fall through to cached baseline
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+  }
+
+  // Tier 3: Restored CI cache .cache/last-healthy-snapshot.json
+  try {
+    const cachedRaw = await fs.readFile(HEALTHY_BASELINE_CACHE_PATH, "utf-8");
+    const parsed = parseContinuityBaseline(cachedRaw);
+    if (parsed) return { baseline: parsed, source: ".cache/last-healthy-snapshot.json" };
+  } catch {
+    // First-ever cold run with no prior baseline
+  }
+
+  return { baseline: null, source: "none" };
+}
+
+async function fetchLiveState(siteBaseUrl: string): Promise<ComputedAPWState> {
   console.log("Fetching live Google Sheets data for static prerender...");
-  const payload = await fetchAPWPayloads({
-    timeoutMs: 15000,
-    memberTimeoutMs: 10000,
-    retries: 2,
-    batchSize: 8,
-  });
+  const [{ baseline, source }, payload] = await Promise.all([
+    loadPreviousHealthyBaseline(siteBaseUrl),
+    fetchAPWPayloads({
+      timeoutMs: 15000,
+      memberTimeoutMs: 10000,
+      retries: 2,
+      batchSize: 8,
+    }),
+  ]);
   const state = computeAPWState(payload);
   const integrity = validateMinimumFeedIntegrity(payload, state);
   if (!integrity.ok) {
     throw new Error(
       `Aborting static prerender due to degraded upstream feeds: ${integrity.reason}`,
     );
+  }
+  const continuity = validateSnapshotContinuity(baseline, state);
+  if (!continuity.ok) {
+    throw new Error(
+      `Aborting static prerender due to upstream continuity failure against ${source}: ${continuity.reason}`,
+    );
+  }
+  if (baseline) {
+    console.log(`Verified snapshot continuity (<50% drop guard) against ${source}.`);
   }
   return state;
 }
@@ -87,6 +174,23 @@ async function runWithConcurrency<T>(
   await Promise.all(runners);
 }
 
+async function syncWorkboxPrecacheRevision(indexPath: string): Promise<void> {
+  const swPath = path.join(DIST_DIR, "sw.js");
+  try {
+    const [swSource, indexContent] = await Promise.all([
+      fs.readFile(swPath, "utf-8"),
+      fs.readFile(indexPath),
+    ]);
+    const { updated, revision, replaced } = rewriteWorkboxIndexRevision(swSource, indexContent);
+    if (replaced && updated !== swSource) {
+      await fs.writeFile(swPath, updated, "utf-8");
+      console.log(`Synchronized Workbox dist/sw.js index.html precache revision -> ${revision}`);
+    }
+  } catch {
+    // Non-PWA build or sw.js absent
+  }
+}
+
 async function run() {
   const startTime = Date.now();
 
@@ -101,12 +205,25 @@ async function run() {
   const rawBaseHtml = await fs.readFile(indexPath, "utf-8");
   const baseHtml = injectStaticCspMeta(rawBaseHtml);
 
-  const data = await fetchLiveState();
+  const data = await fetchLiveState(siteBaseUrl);
+  const directorySerializedJson = JSON.stringify(serializeDirectorySnapshot(data));
 
   const athletesDir = path.join(DIST_DIR, "athletes");
-  await fs.mkdir(athletesDir, { recursive: true });
+  await Promise.all([
+    fs.mkdir(athletesDir, { recursive: true }),
+    fs.mkdir(path.dirname(HEALTHY_BASELINE_CACHE_PATH), { recursive: true }),
+  ]);
 
-  // Save deduplicated full & lean directory snapshots (+ .br/.gz sidecars) plus per-athlete static JSON for lazy hydration
+  let baselineChanged: boolean;
+  try {
+    const priorCached = await fs.readFile(HEALTHY_BASELINE_CACHE_PATH, "utf-8");
+    baselineChanged =
+      stripSnapshotGeneratedAt(priorCached) !== stripSnapshotGeneratedAt(directorySerializedJson);
+  } catch {
+    baselineChanged = true;
+  }
+
+  // Save deduplicated full & lean directory snapshots (+ .br/.gz sidecars) plus healthy CI baseline
   await Promise.all([
     writeWithCompressedSidecars(
       path.join(DIST_DIR, "snapshot.json"),
@@ -114,8 +231,11 @@ async function run() {
     ),
     writeWithCompressedSidecars(
       path.join(DIST_DIR, "snapshot-directory.json"),
-      JSON.stringify(serializeDirectorySnapshot(data)),
+      directorySerializedJson,
     ),
+    ...(baselineChanged
+      ? [fs.writeFile(HEALTHY_BASELINE_CACHE_PATH, directorySerializedJson, "utf-8")]
+      : []),
     fs.writeFile(path.join(DIST_DIR, ".nojekyll"), ""),
   ]);
 
@@ -134,6 +254,7 @@ async function run() {
     key: "home" | "players" | "setters" | "coaches" | "map" | "hof";
     routeDir: string;
     title: string;
+    ogTitle: string;
     description: string;
     alt: string;
   }> = [
@@ -141,6 +262,7 @@ async function run() {
       key: "home",
       routeDir: "home",
       title: getStaticRouteTitle("/home"),
+      ogTitle: getStaticRouteOgTitle("/home"),
       description:
         "Track level-up progressions across Speed, Skill, and Free, Foundations video proofs, and Coaching Certifications on the public record.",
       alt: "APEX PARKOUR WORLD public progression record",
@@ -149,6 +271,7 @@ async function run() {
       key: "map",
       routeDir: "map",
       title: getStaticRouteTitle("/map"),
+      ogTitle: getStaticRouteOgTitle("/map"),
       description: `Explore ${data.kpiStats.mappedSpots ?? data.spots.length} mapped Speed courses and Skill challenges across ${data.kpiStats.totalCountries} countries.`,
       alt: "APEX PARKOUR WORLD Global Spot Map",
     },
@@ -156,6 +279,7 @@ async function run() {
       key: "players",
       routeDir: "players",
       title: getStaticRouteTitle("/players"),
+      ogTitle: getStaticRouteOgTitle("/players"),
       description: `${data.kpiStats.totalPlayers} players across ${data.kpiStats.totalCountries} countries on the APEX PARKOUR WORLD public record.`,
       alt: "APEX PARKOUR WORLD Players Leaderboard",
     },
@@ -163,6 +287,7 @@ async function run() {
       key: "setters",
       routeDir: "setters",
       title: getStaticRouteTitle("/setters"),
+      ogTitle: getStaticRouteOgTitle("/setters"),
       description: `${data.setters.length} course setters who built ${data.kpiStats.totalSpots} verified Speed and Skill spots on APEX PARKOUR WORLD.`,
       alt: "APEX PARKOUR WORLD Setters Leaderboard",
     },
@@ -170,6 +295,7 @@ async function run() {
       key: "coaches",
       routeDir: "coaches",
       title: getStaticRouteTitle("/coaches"),
+      ogTitle: getStaticRouteOgTitle("/coaches"),
       description: `${data.coaches.length} coaches tracking L1, Strength, Speed, and L2 certification progress on APEX PARKOUR WORLD.`,
       alt: "APEX PARKOUR WORLD Coaches Leaderboard",
     },
@@ -177,6 +303,7 @@ async function run() {
       key: "hof",
       routeDir: "hof",
       title: getStaticRouteTitle("/hof"),
+      ogTitle: getStaticRouteOgTitle("/hof"),
       description: `All-time cross-discipline progression records across ${data.kpiStats.totalPlayers} players and ${data.kpiStats.totalCountries} countries.`,
       alt: "APEX PARKOUR WORLD Hall of Fame",
     },
@@ -206,25 +333,29 @@ async function run() {
 
     const canonicalUrl =
       view.key === "home" ? `${siteBaseUrl}/` : `${siteBaseUrl}/${view.routeDir}`;
+    const imageUrl = `${siteBaseUrl}/og/${ogFile}?v=${OG_IMAGE_CACHE_BUST}`;
     const html = injectMetaTags(baseHtml, {
       title: view.title,
+      ogTitle: view.ogTitle,
       description: view.description,
-      imageUrl: `${siteBaseUrl}/og/${ogFile}`,
+      imageUrl,
       imageAlt: view.alt,
       canonicalUrl,
     });
 
     if (view.key === "home") {
       await fs.writeFile(indexPath, html);
-      // Clean SPA fallback for static hosts: keep noindex, nofollow for crawlers,
-      // but use neutral brand OG tags so newly added athletes/spots shared before the
-      // next hourly rebuild never cache "Page Not Found" preview cards.
+      // Clean SPA fallback for static hosts: keep noindex, nofollow and omit canonical/og:url
+      // so 404 routes never claim canonical="/" while newly added athletes/spots shared before
+      // the next hourly rebuild still render neutral brand OG tags instead of "Page Not Found".
       let fallbackHtml = injectMetaTags(baseHtml, {
         title: view.title,
+        ogTitle: view.ogTitle,
         description: view.description,
-        imageUrl: `${siteBaseUrl}/og/${ogFile}`,
+        imageUrl,
         imageAlt: view.alt,
-        canonicalUrl: `${siteBaseUrl}/`,
+        canonicalUrl: undefined,
+        stripJsonLd: true,
       });
       if (!fallbackHtml.includes('name="robots"')) {
         fallbackHtml = fallbackHtml.replace(
@@ -276,12 +407,16 @@ async function run() {
       await fs.mkdir(statsDir, { recursive: true });
       await fs.writeFile(path.join(statsDir, "index.html"), statsStubHtml);
 
-      // Prerendered /submit deep-link entrypoint so shared submission links resolve 200 OK on static hosts
+      // Dedicated /submit OG share card + prerendered deep-link entrypoint
+      const submitOgFile = "submit.png";
+      const submitPng = await renderCachedOg(buildGlobalOgSvg(data, "submit", siteHost));
+      await fs.writeFile(path.join(ogDir, submitOgFile), submitPng);
       const submitHtml = injectMetaTags(baseHtml, {
         title: getStaticRouteTitle("/submit"),
+        ogTitle: getStaticRouteOgTitle("/submit"),
         description:
           "Submit public video proof for Speed, Skill, Free, Foundations, and Coaching verification, or set a verified parkour spot on APEX PARKOUR WORLD.",
-        imageUrl: `${siteBaseUrl}/og/${ogFile}`,
+        imageUrl: `${siteBaseUrl}/og/${submitOgFile}?v=${OG_IMAGE_CACHE_BUST}`,
         imageAlt: "Verify Your Progress — APEX PARKOUR WORLD",
         canonicalUrl: `${siteBaseUrl}/submit`,
       });
@@ -295,23 +430,19 @@ async function run() {
     }
   }
 
-  // Pre-render all player, setter & coach profile pages + OG share cards
-  const targets: Array<{ athlete: Athlete; section: "players" | "setters" | "coaches" }> = [];
-  for (const athlete of data.allAthletes) {
-    if (athlete.totalRuns > 0 || (!athlete.coaching && !athlete.setterStats)) {
-      targets.push({ athlete, section: "players" });
-    }
-    if (athlete.setterStats && athlete.setterStats.totalSets > 0) {
-      targets.push({ athlete, section: "setters" });
-    }
-    if (athlete.coaching) {
-      targets.push({ athlete, section: "coaches" });
-    }
-  }
-
-  const flagCacheDir = path.join(ROOT, ".cache", "og-flags");
-  const assetsDirtyMarker = path.join(ROOT, ".cache", "og-assets.dirty");
-  await fs.rm(assetsDirtyMarker, { force: true }).catch(() => {});
+  const flagCacheDir = path.join(CACHE_ROOT_DIR, "og-flags");
+  const backdropDirtyMarker = path.join(CACHE_ROOT_DIR, "og-backdrops.dirty");
+  const flagDirtyMarker = path.join(CACHE_ROOT_DIR, "og-flags.dirty");
+  const renderedOgDirtyMarker = path.join(CACHE_ROOT_DIR, "og-rendered.dirty");
+  const healthySnapshotDirtyMarker = path.join(CACHE_ROOT_DIR, "healthy-snapshot.dirty");
+  const legacyAssetsDirtyMarker = path.join(CACHE_ROOT_DIR, "og-assets.dirty");
+  await Promise.all([
+    fs.rm(backdropDirtyMarker, { force: true }).catch(() => {}),
+    fs.rm(flagDirtyMarker, { force: true }).catch(() => {}),
+    fs.rm(renderedOgDirtyMarker, { force: true }).catch(() => {}),
+    fs.rm(healthySnapshotDirtyMarker, { force: true }).catch(() => {}),
+    fs.rm(legacyAssetsDirtyMarker, { force: true }).catch(() => {}),
+  ]);
 
   const flagStats = {
     cacheHits: 0,
@@ -346,41 +477,12 @@ async function run() {
     }
   }
 
-  console.log(`Pre-rendering ${targets.length} athlete/setter/coach pages and OG cards...`);
-  await runWithConcurrency(targets, 12, async ({ athlete, section }) => {
-    const ogType: "player" | "setter" | "coach" =
-      section === "coaches" ? "coach" : section === "setters" ? "setter" : "player";
-    const ogFile = `${ogType}-${athlete.slug}.png`;
-    const flagRes = await fetchTwemojiFlagWithMeta(athlete.flag, { cacheDir: flagCacheDir });
-    recordFlagResult(flagRes);
-    const png = await renderCachedOg(
-      buildAthleteOgSvg(athlete, ogType, siteHost, { flagDataUri: flagRes.dataUri }),
-    );
-    await fs.writeFile(path.join(ogDir, ogFile), png);
-
-    const imageUrl = `${siteBaseUrl}/og/${ogFile}`;
-    const canonicalUrl = `${siteBaseUrl}/${section}/${athlete.slug}`;
-    const html = injectMetaTags(baseHtml, {
-      title: `${athlete.name} | APEX PARKOUR WORLD`,
-      description: describeAthlete(athlete),
-      imageUrl,
-      imageAlt: `${athlete.name} — APEX PARKOUR WORLD Public Record`,
-      canonicalUrl,
-      jsonLd: buildAthleteJsonLd(athlete, canonicalUrl, imageUrl, ogType),
-    });
-
-    const routeDir = path.join(DIST_DIR, section, athlete.slug);
-    await fs.mkdir(routeDir, { recursive: true });
-    await fs.writeFile(path.join(routeDir, "index.html"), html);
-  });
-
-  // Pre-render static spot share pages (/map/:spotSlug) + Spot OG cards
+  // Pre-render static spot share pages (/map/:spotSlug) + Spot OG cards first so Player/Setter
+  // OG cards can reuse the in-memory Mapbox satellite backdrops with zero extra API calls.
   const hasMapboxToken = Boolean(getMapboxOgToken());
   const backdropCacheDir = process.env.OG_BACKDROP_CACHE_DIR
     ? path.resolve(process.env.OG_BACKDROP_CACHE_DIR)
-    : path.join(ROOT, ".cache", "og-backdrops");
-  const backdropDirtyMarker = path.join(path.dirname(backdropCacheDir), "og-backdrops.dirty");
-  await fs.rm(backdropDirtyMarker, { force: true }).catch(() => {});
+    : path.join(CACHE_ROOT_DIR, "og-backdrops");
 
   const backdropStats = {
     cacheHits: 0,
@@ -389,6 +491,7 @@ async function run() {
     authBlocked: 0,
   };
   const activeBackdropFilenames = new Set<string>();
+  const backdropDataUriBySpotId = new Map<string, string>();
 
   console.log(
     `Pre-rendering ${data.spots.length} spot pages and OG cards${hasMapboxToken ? " (with cached Mapbox satellite backdrops)" : ""}...`,
@@ -405,6 +508,9 @@ async function run() {
     recordFlagResult(flagRes);
     if (backdropRes) {
       backdropDataUri = backdropRes.dataUri;
+      if (backdropDataUri) {
+        backdropDataUriBySpotId.set(spot.id, backdropDataUri);
+      }
       if (backdropRes.cacheFilename) {
         activeBackdropFilenames.add(backdropRes.cacheFilename);
       }
@@ -429,10 +535,12 @@ async function run() {
     await fs.writeFile(path.join(ogDir, ogFile), png);
 
     const trackLabel = spot.track === "speed" ? "Speed Course" : "Skill Challenge";
-    const imageUrl = `${siteBaseUrl}/og/${ogFile}`;
+    const imageUrl = `${siteBaseUrl}/og/${ogFile}?v=${OG_IMAGE_CACHE_BUST}`;
     const canonicalUrl = `${siteBaseUrl}/map/${spot.slug}`;
+    const pureSpotTitle = `${spot.name} (${trackLabel})`;
     const html = injectMetaTags(baseHtml, {
-      title: `${spot.name} (${trackLabel}) | APEX PARKOUR WORLD`,
+      title: `${pureSpotTitle} | APEX PARKOUR WORLD`,
+      ogTitle: pureSpotTitle,
       description: describeSpot(spot),
       imageUrl,
       imageAlt: `${spot.name} — APEX PARKOUR WORLD Spot Map`,
@@ -441,6 +549,64 @@ async function run() {
     });
 
     const routeDir = path.join(DIST_DIR, "map", spot.slug);
+    await fs.mkdir(routeDir, { recursive: true });
+    await fs.writeFile(path.join(routeDir, "index.html"), html);
+  });
+
+  // Pre-render all player, setter & coach profile pages + OG share cards (reusing cached spot backdrops)
+  const targets: Array<{ athlete: Athlete; section: "players" | "setters" | "coaches" }> = [];
+  for (const athlete of data.allAthletes) {
+    if (athlete.totalRuns > 0 || (!athlete.coaching && !athlete.setterStats)) {
+      targets.push({ athlete, section: "players" });
+    }
+    if (athlete.setterStats && athlete.setterStats.totalSets > 0) {
+      targets.push({ athlete, section: "setters" });
+    }
+    if (athlete.coaching) {
+      targets.push({ athlete, section: "coaches" });
+    }
+  }
+
+  const entityBackdrops = buildEntityBackdropLookup(data);
+
+  console.log(`Pre-rendering ${targets.length} athlete/setter/coach pages and OG cards...`);
+  await runWithConcurrency(targets, 12, async ({ athlete, section }) => {
+    const ogType: "player" | "setter" | "coach" =
+      section === "coaches" ? "coach" : section === "setters" ? "setter" : "player";
+    const ogFile = `${ogType}-${athlete.slug}.png`;
+    const flagRes = await fetchTwemojiFlagWithMeta(athlete.flag, { cacheDir: flagCacheDir });
+    recordFlagResult(flagRes);
+
+    const refSpot =
+      ogType === "setter"
+        ? entityBackdrops.bySetterSlug.get(athlete.slug) ??
+          entityBackdrops.byPlayerSlug.get(athlete.slug)
+        : ogType === "player"
+          ? entityBackdrops.byPlayerSlug.get(athlete.slug)
+          : undefined;
+    const backdropDataUri = refSpot ? backdropDataUriBySpotId.get(refSpot.id) ?? null : null;
+
+    const png = await renderCachedOg(
+      buildAthleteOgSvg(athlete, ogType, siteHost, {
+        flagDataUri: flagRes.dataUri,
+        backdropDataUri,
+      }),
+    );
+    await fs.writeFile(path.join(ogDir, ogFile), png);
+
+    const imageUrl = `${siteBaseUrl}/og/${ogFile}?v=${OG_IMAGE_CACHE_BUST}`;
+    const canonicalUrl = `${siteBaseUrl}/${section}/${athlete.slug}`;
+    const html = injectMetaTags(baseHtml, {
+      title: `${athlete.name} | APEX PARKOUR WORLD`,
+      ogTitle: athlete.name,
+      description: describeAthlete(athlete),
+      imageUrl,
+      imageAlt: `${athlete.name} — APEX PARKOUR WORLD Public Record`,
+      canonicalUrl,
+      jsonLd: buildAthleteJsonLd(athlete, canonicalUrl, imageUrl, ogType),
+    });
+
+    const routeDir = path.join(DIST_DIR, section, athlete.slug);
     await fs.mkdir(routeDir, { recursive: true });
     await fs.writeFile(path.join(routeDir, "index.html"), html);
   });
@@ -463,26 +629,51 @@ async function run() {
     `Rendered OG PNGs: ${renderedOgStats.cacheHits} cache hits, ${renderedOgStats.rendered} rendered, ${prunedRenderedOg} pruned`,
   );
 
-  if (
-    backdropStats.fetched > 0 ||
-    prunedBackdrops > 0 ||
-    flagStats.fetched > 0 ||
-    prunedFlags > 0 ||
-    renderedOgStats.rendered > 0 ||
-    prunedRenderedOg > 0
-  ) {
-    await fs.mkdir(path.dirname(assetsDirtyMarker), { recursive: true });
-    await fs.writeFile(
-      assetsDirtyMarker,
-      JSON.stringify({
-        backdrops: { fetched: backdropStats.fetched, pruned: prunedBackdrops },
-        flags: { fetched: flagStats.fetched, pruned: prunedFlags },
-        renderedOg: { rendered: renderedOgStats.rendered, pruned: prunedRenderedOg },
-        at: new Date().toISOString(),
-      }),
-      "utf-8",
+  const dirtyWrites: Array<Promise<void>> = [];
+  const nowIso = new Date().toISOString();
+  await fs.mkdir(CACHE_ROOT_DIR, { recursive: true });
+  if (backdropStats.fetched > 0 || prunedBackdrops > 0) {
+    dirtyWrites.push(
+      fs.writeFile(
+        backdropDirtyMarker,
+        JSON.stringify({ fetched: backdropStats.fetched, pruned: prunedBackdrops, at: nowIso }),
+        "utf-8",
+      ),
     );
   }
+  if (flagStats.fetched > 0 || prunedFlags > 0) {
+    dirtyWrites.push(
+      fs.writeFile(
+        flagDirtyMarker,
+        JSON.stringify({ fetched: flagStats.fetched, pruned: prunedFlags, at: nowIso }),
+        "utf-8",
+      ),
+    );
+  }
+  if (renderedOgStats.rendered > 0 || prunedRenderedOg > 0) {
+    dirtyWrites.push(
+      fs.writeFile(
+        renderedOgDirtyMarker,
+        JSON.stringify({ rendered: renderedOgStats.rendered, pruned: prunedRenderedOg, at: nowIso }),
+        "utf-8",
+      ),
+    );
+  }
+  if (baselineChanged) {
+    dirtyWrites.push(
+      fs.writeFile(
+        healthySnapshotDirtyMarker,
+        JSON.stringify({ baselineChanged: true, at: nowIso }),
+        "utf-8",
+      ),
+    );
+  }
+  if (dirtyWrites.length > 0) {
+    await Promise.all(dirtyWrites);
+  }
+
+  // Sync Workbox precache MD5 revision for dist/index.html after meta + static CSP injection
+  await syncWorkboxPrecacheRevision(indexPath);
 
   const sitemapUrls = [
     ...globalViews.map((v) =>

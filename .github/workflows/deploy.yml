@@ -14,7 +14,7 @@ permissions:
 
 concurrency:
   group: "pages"
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   build:
@@ -31,20 +31,43 @@ jobs:
       - name: Install dependencies
         run: npm ci --no-audit --no-fund || npm install --no-audit --no-fund
       - name: Quality gate (typecheck, lint, test)
-        run: npm run lint && npm test
-      - name: Restore OG asset cache (Mapbox backdrops + Twemoji flags + rendered OG PNGs)
+        run: npm run typecheck && npm run lint && npm test
+      - name: Restore Mapbox OG backdrop cache
         continue-on-error: true
         uses: actions/cache/restore@v4
         with:
-          path: |
-            .cache/og-backdrops
-            .cache/og-flags
-            .cache/og-rendered
-          key: og-assets-v3-${{ github.run_id }}-${{ github.run_attempt }}
+          path: .cache/og-backdrops
+          key: apw-og-backdrops-v1-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
-            og-assets-v3-
-            og-assets-v2-
-            og-backdrops-v1-
+            apw-og-backdrops-v1-
+            og-assets-v4-
+      - name: Restore Twemoji OG flag cache
+        continue-on-error: true
+        uses: actions/cache/restore@v4
+        with:
+          path: .cache/og-flags
+          key: apw-og-flags-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            apw-og-flags-v1-
+            og-assets-v4-
+      - name: Restore rendered OG PNG cache
+        continue-on-error: true
+        uses: actions/cache/restore@v4
+        with:
+          path: .cache/og-rendered
+          key: apw-og-rendered-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            apw-og-rendered-v1-
+            og-assets-v4-
+      - name: Restore healthy snapshot continuity baseline
+        continue-on-error: true
+        uses: actions/cache/restore@v4
+        with:
+          path: .cache/last-healthy-snapshot.json
+          key: apw-healthy-snapshot-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            apw-healthy-snapshot-v1-
+            og-assets-v4-
       - name: Build and prerender static site
         run: npm run build:pages
         env:
@@ -56,16 +79,34 @@ jobs:
           # and SITE_ORIGIN to "https://yourdomain.com" (and add public/CNAME).
           VITE_BASE_PATH: "/apexparkourworld/"
           SITE_ORIGIN: "https://ryanmford.github.io"
-      - name: Save OG asset cache (only when updated)
-        if: hashFiles('.cache/og-assets.dirty') != ''
+      - name: Save Mapbox OG backdrop cache (only when updated)
+        if: hashFiles('.cache/og-backdrops.dirty') != ''
         continue-on-error: true
         uses: actions/cache/save@v4
         with:
-          path: |
-            .cache/og-backdrops
-            .cache/og-flags
-            .cache/og-rendered
-          key: og-assets-v3-${{ github.run_id }}-${{ github.run_attempt }}
+          path: .cache/og-backdrops
+          key: apw-og-backdrops-v1-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Save Twemoji OG flag cache (only when updated)
+        if: hashFiles('.cache/og-flags.dirty') != ''
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: .cache/og-flags
+          key: apw-og-flags-v1-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Save rendered OG PNG cache (only when updated)
+        if: hashFiles('.cache/og-rendered.dirty') != ''
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: .cache/og-rendered
+          key: apw-og-rendered-v1-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Save healthy snapshot continuity baseline (only when updated)
+        if: hashFiles('.cache/healthy-snapshot.dirty') != ''
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: .cache/last-healthy-snapshot.json
+          key: apw-healthy-snapshot-v1-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Prune non-production assets from dist
         run: rm -rf dist/assets/aistudio
       - name: Setup Pages

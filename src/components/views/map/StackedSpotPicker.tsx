@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { ArrowUpDown, CheckCircle2, ListChecks, ListPlus, Navigation, X } from "lucide-react";
 import { cn } from "../../../lib/apw-utils";
 import { useSwipeSheet } from "../../../hooks/useSwipeSheet";
@@ -27,6 +28,7 @@ export const StackedSpotPicker: React.FC<StackedSpotPickerProps> = ({
   const openerRef = useRef<HTMLElement | null>(null);
   const [filter, setFilter] = useState<StackFilter>("all");
   const [sortPopular, setSortPopular] = useState(false);
+  const [capRejectedSpotId, setCapRejectedSpotId] = useState<string | null>(null);
   const queuedSpotIds = useSessionQueueStore((s) => s.spotIds);
   const toggleQueueSpot = useSessionQueueStore((s) => s.toggleSpot);
 
@@ -54,7 +56,20 @@ export const StackedSpotPicker: React.FC<StackedSpotPickerProps> = ({
   useEffect(() => {
     setFilter("all");
     setSortPopular(false);
+    setCapRejectedSpotId(null);
   }, [stackedSpots]);
+
+  useEffect(() => {
+    if (!capRejectedSpotId) return;
+    if (queuedSpotIds.length < MAX_SESSION_QUEUE_SPOTS) {
+      setCapRejectedSpotId(null);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setCapRejectedSpotId(null);
+    }, 2400);
+    return () => window.clearTimeout(timer);
+  }, [capRejectedSpotId, queuedSpotIds.length]);
 
   const { speedCount, skillCount, unclearedCount, hasClearedContext } = useMemo(() => {
     let spd = 0;
@@ -88,19 +103,19 @@ export const StackedSpotPicker: React.FC<StackedSpotPickerProps> = ({
     });
   }, [clearedSpotIdSet, clearerCountBySpotId, filter, sortPopular, stackedSpots]);
 
-  if (stackedSpots.length <= 1) return null;
+  if (stackedSpots.length <= 1 || typeof document === "undefined") return null;
 
   const showToolbar = stackedSpots.length >= 4;
 
-  return (
+  return createPortal(
     <aside
       ref={panelRef}
       tabIndex={-1}
       aria-label="Multiple spots at this location"
       {...swipeHandlers}
       className={cn(
-        "apw-sheet-in fixed md:absolute inset-x-0 bottom-0 md:inset-x-auto md:left-4 md:bottom-4 z-50",
-        "md:w-[384px] max-h-[70dvh] md:max-h-[calc(100%-8.5rem)]",
+        "apw-sheet-in fixed inset-x-0 bottom-0 md:inset-x-auto md:left-4 md:bottom-4 z-50",
+        "md:w-[384px] max-h-[70dvh] md:max-h-[calc(100dvh-12.5rem-var(--safe-top))]",
         "rounded-t-2xl md:rounded-2xl border-t md:border border-zinc-200 dark:border-white/12",
         "bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 shadow-2xl shadow-black/25 dark:shadow-black/70",
         "flex flex-col overflow-hidden focus:outline-none",
@@ -112,9 +127,18 @@ export const StackedSpotPicker: React.FC<StackedSpotPickerProps> = ({
         </div>
 
         <div className="flex items-center justify-between gap-3 px-4 sm:px-5 pt-2 md:pt-4 pb-2 border-b border-zinc-200/80 dark:border-white/10">
-          <div>
-            <div className="text-[11px] font-semibold uppercase tracking-[0.08em] text-zinc-500 dark:text-zinc-400">
-              Co-located spots
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.08em] text-zinc-500 dark:text-zinc-400">
+              <span>Co-located spots</span>
+              {capRejectedSpotId && (
+                <span
+                  role="status"
+                  aria-live="polite"
+                  className="font-mono normal-case tracking-normal text-amber-600 dark:text-amber-400"
+                >
+                  · Queue full ({MAX_SESSION_QUEUE_SPOTS}/{MAX_SESSION_QUEUE_SPOTS})
+                </span>
+              )}
             </div>
             <h2 className="font-display text-base font-bold text-zinc-950 dark:text-white">
               {stackedSpots.length} spots right here
@@ -206,6 +230,7 @@ export const StackedSpotPicker: React.FC<StackedSpotPickerProps> = ({
             : null;
           const isQueued = queuedSpotIds.includes(spot.id);
           const queueFull = !isQueued && queuedSpotIds.length >= MAX_SESSION_QUEUE_SPOTS;
+          const isCapRejectedRow = queueFull && capRejectedSpotId === spot.id;
           return (
             <div
               key={spot.id}
@@ -253,12 +278,19 @@ export const StackedSpotPicker: React.FC<StackedSpotPickerProps> = ({
               <button
                 type="button"
                 aria-disabled={queueFull}
-                onClick={() => toggleQueueSpot(spot.id)}
+                onClick={() => {
+                  if (queueFull) {
+                    setCapRejectedSpotId(spot.id);
+                  }
+                  toggleQueueSpot(spot.id);
+                }}
                 aria-pressed={isQueued}
                 aria-label={
                   isQueued
                     ? `Remove ${spot.name} from session queue`
-                    : `Add ${spot.name} to session queue`
+                    : queueFull
+                      ? `Session queue full at ${MAX_SESSION_QUEUE_SPOTS} spots`
+                      : `Add ${spot.name} to session queue`
                 }
                 title={
                   isQueued
@@ -269,15 +301,25 @@ export const StackedSpotPicker: React.FC<StackedSpotPickerProps> = ({
                 }
                 className={cn(
                   "min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center shrink-0 transition-colors cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-zinc-900 dark:focus-visible:ring-white",
+                  isCapRejectedRow && "px-2 bg-amber-500/12 text-amber-600 dark:text-amber-400",
                   !directionsUrl && "mr-2 sm:mr-3",
-                  queueFull
-                    ? "text-zinc-300 dark:text-zinc-700"
-                    : isQueued
-                      ? "text-emerald-600 dark:text-emerald-400 bg-emerald-500/10"
-                      : "text-zinc-500 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-200/70 dark:hover:bg-white/10",
+                  !isCapRejectedRow &&
+                    (queueFull
+                      ? "text-zinc-300 dark:text-zinc-700"
+                      : isQueued
+                        ? "text-emerald-600 dark:text-emerald-400 bg-emerald-500/10"
+                        : "text-zinc-500 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-200/70 dark:hover:bg-white/10"),
                 )}
               >
-                {isQueued ? <ListChecks className="w-4 h-4" /> : <ListPlus className="w-4 h-4" />}
+                {isCapRejectedRow ? (
+                  <span className="font-mono text-[11px] font-bold tabular-nums whitespace-nowrap">
+                    {MAX_SESSION_QUEUE_SPOTS}/{MAX_SESSION_QUEUE_SPOTS}
+                  </span>
+                ) : isQueued ? (
+                  <ListChecks className="w-4 h-4" />
+                ) : (
+                  <ListPlus className="w-4 h-4" />
+                )}
               </button>
               {directionsUrl && (
                 <a
@@ -295,7 +337,8 @@ export const StackedSpotPicker: React.FC<StackedSpotPickerProps> = ({
           );
         })}
       </div>
-    </aside>
+    </aside>,
+    document.body,
   );
 };
 

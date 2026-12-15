@@ -3,6 +3,7 @@ import { Check } from "lucide-react";
 import { cn, getCoachCertPalette } from "../../../lib/apw-utils";
 import type { CoachCertSummary } from "../../../lib/apw-utils";
 import { useAppStore } from "../../../store/useAppStore";
+import { StatHintPopout } from "../../common/StatHintPopout";
 
 interface PassportCoachingTabProps {
   coachSummary: CoachCertSummary;
@@ -22,9 +23,12 @@ export const PassportCoachingTab: React.FC<PassportCoachingTabProps> = ({
 
   return (
     <div className="space-y-5">
-      <p className="text-xs text-zinc-600 dark:text-zinc-400">
-        Each coaching certification is a standalone credential earned independently at 100%.
-      </p>
+      <div className="flex items-center gap-1.5 text-xs text-zinc-600 dark:text-zinc-400">
+        <span>
+          Each coaching certification is a standalone credential earned independently at 100%.
+        </span>
+        <StatHintPopout statKey="coachingCerts" />
+      </div>
 
       {coachSummary.earned.length > 0 && (
         <div className="space-y-2.5">

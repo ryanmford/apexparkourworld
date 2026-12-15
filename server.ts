@@ -13,12 +13,14 @@ import {
 import { computeAPWState, validateMinimumFeedIntegrity } from "./src/lib/apw-compute.ts";
 import { fetchAPWPayloads, type MemberTabCacheEntry } from "./src/lib/apw-sheets.ts";
 import {
+  OG_IMAGE_CACHE_BUST,
   buildAthleteJsonLd,
   buildRobotsTxt,
   buildSitemapXml,
   buildSpotJsonLd,
   describeAthlete,
   describeSpot,
+  getStaticRouteOgTitle,
   getStaticRouteTitle,
   injectMetaTags,
   isKnownAppRoute,
@@ -26,6 +28,7 @@ import {
   resolveSpotLookup,
   safeDecodeRouteSegment,
 } from "./src/lib/apw-meta.ts";
+import type { EntityBackdropLookup, GlobalOgView } from "./src/lib/apw-og.ts";
 let ogModulePromise: Promise<typeof import("./src/lib/apw-og.ts")> | null = null;
 function loadOgModule() {
   if (!ogModulePromise) {
@@ -33,7 +36,11 @@ function loadOgModule() {
   }
   return ogModulePromise;
 }
-import { buildCspPolicy, extractInlineScriptHashes } from "./src/lib/apw-static-csp.ts";
+import {
+  buildCspPolicy,
+  extractInlineScriptHashes,
+  shouldIncludeFrameAncestorsForHost,
+} from "./src/lib/apw-static-csp.ts";
 import type { Athlete, ComputedAPWState, SpotRecord } from "./src/types.ts";
 
 const gzipAsync = promisify(zlib.gzip);
@@ -78,6 +85,7 @@ interface SnapshotCacheEntry {
   bySlug: Map<string, Athlete>;
   bySpotId: Map<string, SpotRecord>;
   spotClearerCounts: Map<string, number>;
+  entityBackdrops?: EntityBackdropLookup;
   directory: CompressedPayload;
   full?: CompressedPayload;
   rawPayloadHash: string;
@@ -711,28 +719,41 @@ function isTrustedHost(host: string): boolean {
   return (
     lower === CANONICAL_SITE_HOST.toLowerCase() ||
     hostname === CANONICAL_SITE_HOST.toLowerCase().split(":")[0] ||
+    hostname === "apexparkourworld.com" ||
+    hostname === "www.apexparkourworld.com" ||
+    hostname === "ryanmford.github.io" ||
     hostname === "localhost" ||
     hostname === "127.0.0.1" ||
     hostname.endsWith(".run.app") ||
+    hostname.endsWith(".onrender.com") ||
     hostname.endsWith(".apexparkourworld.com")
   );
 }
 
-function getRequestOrigin(req: express.Request): string {
+function resolveTrustedRequestOrigin(req: express.Request): string {
   const configured = process.env.APP_URL?.trim().replace(/\/+$/, "");
   if (configured && /^https?:\/\//i.test(configured)) {
     return configured;
   }
-  const host = (req.get("host") || "").trim();
-  if (!host || !/^[a-z0-9.-]+(:\d+)?$/i.test(host) || !isTrustedHost(host)) {
+  const forwardedRaw = (req.get("x-forwarded-host") || "").split(",")[0]?.trim() || "";
+  const directHost = (req.get("host") || "").trim();
+  const candidateHost = forwardedRaw || directHost;
+  if (
+    !candidateHost ||
+    !/^[a-z0-9.-]+(:\d+)?$/i.test(candidateHost) ||
+    !isTrustedHost(candidateHost)
+  ) {
     return `https://${CANONICAL_SITE_HOST}`;
   }
-  const proto = req.protocol === "https" ? "https" : "http";
-  return `${proto}://${host}`;
+  const hostname = candidateHost.toLowerCase().split(":")[0];
+  const isLoopback = hostname === "localhost" || hostname === "127.0.0.1";
+  const proto = isLoopback ? (req.protocol === "https" ? "https" : "http") : "https";
+  return `${proto}://${candidateHost}`;
 }
 
 interface DynamicMeta {
   title: string;
+  ogTitle?: string;
   description: string;
   imagePath: string;
   imageAlt: string;
@@ -751,8 +772,9 @@ function getDynamicMeta(
   const cleanPath = pathname.replace(/\/+$/, "") || "/";
   const notFoundMeta: DynamicMeta = {
     title: "Page Not Found | APEX PARKOUR WORLD",
+    ogTitle: "Page Not Found",
     description: "This page could not be found on the APEX PARKOUR WORLD public record.",
-    imagePath: "/api/og.png",
+    imagePath: `/api/og.png?v=${OG_IMAGE_CACHE_BUST}`,
     imageAlt: "APEX PARKOUR WORLD public progression record",
     canonicalPath: "/",
     notFound: true,
@@ -764,11 +786,15 @@ function getDynamicMeta(
 
   const defaultMeta: DynamicMeta = {
     title: getStaticRouteTitle(cleanPath),
+    ogTitle: getStaticRouteOgTitle(cleanPath),
     description:
       cleanPath === "/submit"
         ? "Submit public video proof for Speed, Skill, Free, Foundations, and Coaching verification, or set a verified parkour spot on APEX PARKOUR WORLD."
         : "Track level-up progressions across Speed, Skill, and Free, Foundations video proofs, and Coaching Certifications on the public record.",
-    imagePath: "/api/og.png",
+    imagePath:
+      cleanPath === "/submit"
+        ? `/api/og.png?view=submit&v=${OG_IMAGE_CACHE_BUST}`
+        : `/api/og.png?v=${OG_IMAGE_CACHE_BUST}`,
     imageAlt:
       cleanPath === "/submit"
         ? "Verify Your Progress — APEX PARKOUR WORLD"
@@ -787,8 +813,9 @@ function getDynamicMeta(
       if (mapSlugMatch && decodedPathSpot === null) {
         return {
           title: "Spot Not Found | APEX PARKOUR WORLD",
+          ogTitle: "Spot Not Found",
           description: "This parkour spot could not be found on the APEX PARKOUR WORLD Global Spot Map.",
-          imagePath: "/api/og.png?view=map",
+          imagePath: `/api/og.png?view=map&v=${OG_IMAGE_CACHE_BUST}`,
           imageAlt: "APEX PARKOUR WORLD Global Spot Map",
           canonicalPath: "/map",
           notFound: true,
@@ -803,10 +830,12 @@ function getDynamicMeta(
         const spot = resolveSpotLookup(rawSpot, cache.data.spots, cache.bySpotId);
         if (spot) {
           const trackLabel = spot.track === "speed" ? "Speed Course" : "Skill Challenge";
+          const pureSpotTitle = `${spot.name} (${trackLabel})`;
           return {
-            title: `${spot.name} (${trackLabel}) | APEX PARKOUR WORLD`,
+            title: `${pureSpotTitle} | APEX PARKOUR WORLD`,
+            ogTitle: pureSpotTitle,
             description: describeSpot(spot),
-            imagePath: `/api/og.png?spot=${encodeURIComponent(spot.id)}`,
+            imagePath: `/api/og.png?spot=${encodeURIComponent(spot.id)}&v=${OG_IMAGE_CACHE_BUST}`,
             imageAlt: `${spot.name} — APEX PARKOUR WORLD Spot Map`,
             canonicalPath: `/map/${encodeURIComponent(spot.slug)}`,
             spot,
@@ -815,8 +844,9 @@ function getDynamicMeta(
         if (mapSlugMatch) {
           return {
             title: "Spot Not Found | APEX PARKOUR WORLD",
+            ogTitle: "Spot Not Found",
             description: "This parkour spot could not be found on the APEX PARKOUR WORLD Global Spot Map.",
-            imagePath: "/api/og.png?view=map",
+            imagePath: `/api/og.png?view=map&v=${OG_IMAGE_CACHE_BUST}`,
             imageAlt: "APEX PARKOUR WORLD Global Spot Map",
             canonicalPath: "/map",
             notFound: true,
@@ -829,8 +859,9 @@ function getDynamicMeta(
         if (setter?.setterStats && setter.setterStats.totalSets > 0) {
           return {
             title: `Spots set by ${setter.name} | APEX PARKOUR WORLD`,
+            ogTitle: `Spots set by ${setter.name}`,
             description: `Explore ${setter.setterStats.totalSets} verified Speed and Skill spots set by ${setter.name} across ${setter.setterStats.uniqueCities} cities on APEX PARKOUR WORLD.`,
-            imagePath: `/api/og.png?slug=${encodeURIComponent(setter.slug)}&type=setter`,
+            imagePath: `/api/og.png?slug=${encodeURIComponent(setter.slug)}&type=setter&v=${OG_IMAGE_CACHE_BUST}`,
             imageAlt: `Spots set by ${setter.name} — APEX PARKOUR WORLD`,
             canonicalPath: `/map?setter=${encodeURIComponent(setter.slug)}`,
           };
@@ -839,8 +870,9 @@ function getDynamicMeta(
       const mappedCount = cache.data.kpiStats.mappedSpots ?? cache.data.spots.length;
       return {
         title: getStaticRouteTitle("/map"),
+        ogTitle: getStaticRouteOgTitle("/map"),
         description: `Explore ${mappedCount} mapped Speed courses and Skill challenges across ${cache.data.kpiStats.totalCountries} countries.`,
-        imagePath: "/api/og.png?view=map",
+        imagePath: `/api/og.png?view=map&v=${OG_IMAGE_CACHE_BUST}`,
         imageAlt: "APEX PARKOUR WORLD Global Spot Map",
         canonicalPath: "/map",
       };
@@ -848,8 +880,9 @@ function getDynamicMeta(
     if (cleanPath === "/setters") {
       return {
         title: getStaticRouteTitle("/setters"),
+        ogTitle: getStaticRouteOgTitle("/setters"),
         description: `${cache.data.setters.length} course setters who built ${cache.data.kpiStats.totalSpots} verified Speed and Skill spots on APEX PARKOUR WORLD.`,
-        imagePath: "/api/og.png?view=setters",
+        imagePath: `/api/og.png?view=setters&v=${OG_IMAGE_CACHE_BUST}`,
         imageAlt: "APEX PARKOUR WORLD Setters Leaderboard",
         canonicalPath: "/setters",
       };
@@ -857,8 +890,9 @@ function getDynamicMeta(
     if (cleanPath === "/coaches") {
       return {
         title: getStaticRouteTitle("/coaches"),
+        ogTitle: getStaticRouteOgTitle("/coaches"),
         description: `${cache.data.coaches.length} coaches tracking L1, Strength, Speed, and L2 certification progress on APEX PARKOUR WORLD.`,
-        imagePath: "/api/og.png?view=coaches",
+        imagePath: `/api/og.png?view=coaches&v=${OG_IMAGE_CACHE_BUST}`,
         imageAlt: "APEX PARKOUR WORLD Coaches Leaderboard",
         canonicalPath: "/coaches",
       };
@@ -866,8 +900,9 @@ function getDynamicMeta(
     if (cleanPath === "/hof") {
       return {
         title: getStaticRouteTitle("/hof"),
+        ogTitle: getStaticRouteOgTitle("/hof"),
         description: `All-time cross-discipline progression records across ${cache.data.kpiStats.totalPlayers} players and ${cache.data.kpiStats.totalCountries} countries.`,
-        imagePath: "/api/og.png?view=hof",
+        imagePath: `/api/og.png?view=hof&v=${OG_IMAGE_CACHE_BUST}`,
         imageAlt: "APEX PARKOUR WORLD Hall of Fame",
         canonicalPath: "/hof",
       };
@@ -875,8 +910,9 @@ function getDynamicMeta(
     if (cleanPath === "/players" || cleanPath === "/stats") {
       return {
         title: getStaticRouteTitle("/players"),
+        ogTitle: getStaticRouteOgTitle("/players"),
         description: `${cache.data.kpiStats.totalPlayers} players across ${cache.data.kpiStats.totalCountries} countries on the APEX PARKOUR WORLD public record.`,
-        imagePath: "/api/og.png?view=players",
+        imagePath: `/api/og.png?view=players&v=${OG_IMAGE_CACHE_BUST}`,
         imageAlt: "APEX PARKOUR WORLD Players Leaderboard",
         canonicalPath: "/players",
       };
@@ -884,9 +920,10 @@ function getDynamicMeta(
     if (cleanPath === "/submit") {
       return {
         title: getStaticRouteTitle("/submit"),
+        ogTitle: getStaticRouteOgTitle("/submit"),
         description:
           "Submit public video proof for Speed, Skill, Free, Foundations, and Coaching verification, or set a verified parkour spot on APEX PARKOUR WORLD.",
-        imagePath: "/api/og.png?view=home",
+        imagePath: `/api/og.png?view=submit&v=${OG_IMAGE_CACHE_BUST}`,
         imageAlt: "Verify Your Progress — APEX PARKOUR WORLD",
         canonicalPath: "/submit",
       };
@@ -909,8 +946,9 @@ function getDynamicMeta(
   if (!athlete) {
     return {
       title: "Record Not Found | APEX PARKOUR WORLD",
+      ogTitle: "Record Not Found",
       description: "No public record matches that profile URL on APEX PARKOUR WORLD.",
-      imagePath: "/api/og.png",
+      imagePath: `/api/og.png?v=${OG_IMAGE_CACHE_BUST}`,
       imageAlt: "APEX PARKOUR WORLD public progression record",
       canonicalPath: `/${canonicalSection}`,
       notFound: true,
@@ -919,8 +957,9 @@ function getDynamicMeta(
 
   return {
     title: `${athlete.name} | APEX PARKOUR WORLD`,
+    ogTitle: athlete.name,
     description: describeAthlete(athlete),
-    imagePath: `/api/og.png?slug=${encodeURIComponent(athlete.slug)}&type=${section}`,
+    imagePath: `/api/og.png?slug=${encodeURIComponent(athlete.slug)}&type=${section}&v=${OG_IMAGE_CACHE_BUST}`,
     imageAlt: `${athlete.name} — APEX PARKOUR WORLD Public Record`,
     canonicalPath: `/${canonicalSection}/${athlete.slug}`,
     athlete,
@@ -930,21 +969,26 @@ function getDynamicMeta(
 
 function renderHtmlWithMeta(template: string, meta: DynamicMeta, origin: string): string {
   const imageUrl = origin ? `${origin}${meta.imagePath}` : meta.imagePath;
-  const canonicalUrl = origin ? `${origin}${meta.canonicalPath}` : meta.canonicalPath;
+  const resolvedCanonical = origin ? `${origin}${meta.canonicalPath}` : meta.canonicalPath;
+  const canonicalUrl = meta.notFound ? undefined : resolvedCanonical;
   const jsonLd =
-    meta.athlete && meta.section
-      ? buildAthleteJsonLd(meta.athlete, canonicalUrl, imageUrl, meta.section)
-      : meta.spot
-        ? buildSpotJsonLd(meta.spot, canonicalUrl, imageUrl)
-        : undefined;
+    meta.notFound
+      ? undefined
+      : meta.athlete && meta.section
+        ? buildAthleteJsonLd(meta.athlete, resolvedCanonical, imageUrl, meta.section)
+        : meta.spot
+          ? buildSpotJsonLd(meta.spot, resolvedCanonical, imageUrl)
+          : undefined;
 
   let html = injectMetaTags(template, {
     title: meta.title,
+    ogTitle: meta.ogTitle,
     description: meta.description,
     imageUrl,
     imageAlt: meta.imageAlt,
     canonicalUrl,
     jsonLd,
+    stripJsonLd: Boolean(meta.notFound),
   });
   if (meta.notFound && !html.includes('name="robots"')) {
     html = html.replace(
@@ -986,16 +1030,70 @@ async function startServer() {
 
   let prodIndexTemplate = "";
   let prodScriptHashes: string[] = [];
-  const distPath = path.resolve(process.cwd(), "dist");
-  if (isProd) {
-    prodIndexTemplate = await fs.readFile(path.join(distPath, "index.html"), "utf-8");
-    prodScriptHashes = extractInlineScriptHashes(prodIndexTemplate);
-  }
-  const cspHeader = buildCspPolicy({
+  let cspHeader = buildCspPolicy({
+    isProd,
+    inlineScriptHashes: prodScriptHashes,
+    includeFrameAncestors: false,
+  });
+  let frameLockedCspHeader = buildCspPolicy({
     isProd,
     inlineScriptHashes: prodScriptHashes,
     includeFrameAncestors: true,
   });
+  const distPath = path.resolve(process.cwd(), "dist");
+  const prodIndexPath = path.join(distPath, "index.html");
+  let inflightProdIndexRead: Promise<string | null> | null = null;
+
+  async function ensureProductionIndexHtml(): Promise<string | null> {
+    if (prodIndexTemplate) return prodIndexTemplate;
+    if (inflightProdIndexRead) return inflightProdIndexRead;
+    inflightProdIndexRead = fs
+      .readFile(prodIndexPath, "utf-8")
+      .then((html) => {
+        prodIndexTemplate = html;
+        prodScriptHashes = extractInlineScriptHashes(html);
+        cspHeader = buildCspPolicy({
+          isProd,
+          inlineScriptHashes: prodScriptHashes,
+          includeFrameAncestors: false,
+        });
+        frameLockedCspHeader = buildCspPolicy({
+          isProd,
+          inlineScriptHashes: prodScriptHashes,
+          includeFrameAncestors: true,
+        });
+        return html;
+      })
+      .catch((err) => {
+        console.warn("Production dist/index.html not ready yet:", (err as Error)?.message || err);
+        return null;
+      })
+      .finally(() => {
+        inflightProdIndexRead = null;
+      });
+    return inflightProdIndexRead;
+  }
+
+  if (isProd) {
+    // Non-blocking warm read: never crash server boot before httpServer.listen if dist/ is still building
+    void ensureProductionIndexHtml();
+  }
+
+  const SERVICE_UNAVAILABLE_HTML = `<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>Starting Up | APEX PARKOUR WORLD</title>
+  </head>
+  <body style="margin:0;background:#030303;color:#f4f4f5;font-family:system-ui,-apple-system,sans-serif;display:flex;min-height:100vh;align-items:center;justify-content:center;padding:24px;text-align:center;">
+    <div>
+      <h1 style="font-size:18px;letter-spacing:0.12em;margin:0 0 8px;">APEX PARKOUR WORLD</h1>
+      <p style="font-size:14px;color:#a1a1aa;margin:0;">Build artifacts are warming up. Refresh in a few seconds.</p>
+    </div>
+  </body>
+</html>`;
 
   app.set("trust proxy", 1);
   app.disable("x-powered-by");
@@ -1006,7 +1104,9 @@ async function startServer() {
       "Permissions-Policy",
       "camera=(), microphone=(), payment=(), usb=(), geolocation=(self)",
     );
-    res.setHeader("Content-Security-Policy", cspHeader);
+    const requestHost = req.headers["x-forwarded-host"] || req.headers.host;
+    const enforceFrameLock = isProd && shouldIncludeFrameAncestorsForHost(requestHost);
+    res.setHeader("Content-Security-Policy", enforceFrameLock ? frameLockedCspHeader : cspHeader);
     if (isProd && req.secure) {
       res.setHeader("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
     }
@@ -1093,10 +1193,38 @@ async function startServer() {
     }
   });
 
-  // Dynamic 1200x630 OpenGraph PNG social share cards (trusted canonical host + rate limit)
+  // Dynamic 1200x630 OpenGraph PNG social share cards (strict canonical params + rate limit)
+  const ALLOWED_OG_QUERY_KEYS = new Set(["slug", "spot", "type", "view", "v"]);
+  const VALID_OG_VIEWS = new Set<GlobalOgView>([
+    "home",
+    "players",
+    "setters",
+    "coaches",
+    "map",
+    "hof",
+    "submit",
+  ]);
+  const sendOgNotFound = (res: express.Response, message = "OpenGraph card not found") => {
+    res.setHeader("Cache-Control", "no-store, max-age=0");
+    res.setHeader("X-Robots-Tag", "noindex");
+    return res.status(404).json({ error: message });
+  };
+
   app.get("/api/og.png", ogRateLimit, async (req, res) => {
     try {
-      const rawSlug = typeof req.query.slug === "string" ? req.query.slug.trim() : "";
+      for (const [key, val] of Object.entries(req.query)) {
+        if (!ALLOWED_OG_QUERY_KEYS.has(key) || typeof val !== "string") {
+          return sendOgNotFound(res, "Invalid OpenGraph query parameter");
+        }
+      }
+
+      const hasSlugParam = req.query.slug !== undefined;
+      const hasSpotParam = req.query.spot !== undefined;
+      if (hasSlugParam && hasSpotParam) {
+        return sendOgNotFound(res, "Ambiguous OpenGraph entity parameters");
+      }
+
+      const rawSlug = hasSlugParam ? String(req.query.slug).trim() : "";
       const safeSlug =
         rawSlug.length > 0 &&
         rawSlug.length <= 160 &&
@@ -1104,7 +1232,11 @@ async function startServer() {
         Boolean(createFoldedSlug(rawSlug))
           ? rawSlug
           : "";
-      const rawSpot = typeof req.query.spot === "string" ? req.query.spot.trim() : "";
+      if (hasSlugParam && !safeSlug) {
+        return sendOgNotFound(res, "Invalid athlete OpenGraph slug");
+      }
+
+      const rawSpot = hasSpotParam ? String(req.query.spot).trim() : "";
       const safeSpot =
         rawSpot.length > 0 &&
         rawSpot.length <= 200 &&
@@ -1112,23 +1244,33 @@ async function startServer() {
         Boolean(createFoldedSlug(rawSpot))
           ? rawSpot
           : "";
-      const rawType = typeof req.query.type === "string" ? req.query.type.trim().toLowerCase() : "";
+      if (hasSpotParam && !safeSpot) {
+        return sendOgNotFound(res, "Invalid spot OpenGraph slug");
+      }
+
+      const hasTypeParam = req.query.type !== undefined;
+      const rawType = hasTypeParam ? String(req.query.type).trim().toLowerCase() : "player";
+      if (hasTypeParam && rawType !== "player" && rawType !== "setter" && rawType !== "coach") {
+        return sendOgNotFound(res, "Invalid OpenGraph profile type");
+      }
       const preferredType: "player" | "setter" | "coach" =
         rawType === "coach" ? "coach" : rawType === "setter" ? "setter" : "player";
-      const rawView = typeof req.query.view === "string" ? req.query.view.trim().toLowerCase() : "home";
-      const safeView: "home" | "players" | "setters" | "coaches" | "map" | "hof" =
-        rawView === "players" ||
-        rawView === "setters" ||
-        rawView === "coaches" ||
-        rawView === "map" ||
-        rawView === "hof"
-          ? rawView
-          : "home";
+
+      const hasViewParam = req.query.view !== undefined;
+      const rawView = hasViewParam ? String(req.query.view).trim().toLowerCase() : "home";
+      if (hasViewParam && !VALID_OG_VIEWS.has(rawView as GlobalOgView)) {
+        return sendOgNotFound(res, "Invalid OpenGraph view");
+      }
+      if (hasViewParam && (hasSlugParam || hasSpotParam)) {
+        return sendOgNotFound(res, "Ambiguous OpenGraph view and entity parameters");
+      }
+      const safeView = rawView as GlobalOgView;
 
       const [
         cache,
         {
           buildAthleteOgSvg,
+          buildEntityBackdropLookup,
           buildGlobalOgSvg,
           buildSpotOgSvg,
           fetchMapboxSpotBackdropDataUri,
@@ -1139,6 +1281,11 @@ async function startServer() {
       const siteHost = CANONICAL_SITE_HOST;
 
       if (!cache) {
+        if (hasSlugParam || hasSpotParam) {
+          res.setHeader("Cache-Control", "no-store, max-age=0");
+          res.setHeader("Retry-After", "3");
+          return res.status(503).json({ error: "Public record warming up" });
+        }
         const png = renderSvgToPng(buildGlobalOgSvg(null, safeView, siteHost));
         res.setHeader("Cache-Control", "no-store, max-age=0");
         res.setHeader("Content-Type", "image/png");
@@ -1148,10 +1295,16 @@ async function startServer() {
 
       const currentEtag = cache.directory.etag;
       const spot = safeSpot ? resolveSpotLookup(safeSpot, cache.data.spots, cache.bySpotId) : null;
+      if (hasSpotParam && !spot) {
+        return sendOgNotFound(res, "Spot not found");
+      }
       const athlete =
         !spot && safeSlug
           ? resolveAthleteLookup(safeSlug, cache.data.allAthletes, cache.bySlug)
           : null;
+      if (hasSlugParam && !athlete) {
+        return sendOgNotFound(res, "Athlete not found");
+      }
 
       const cacheKey = spot
         ? `spot:${spot.id}`
@@ -1171,15 +1324,30 @@ async function startServer() {
           );
         }
         if (athlete) {
-          const flagDataUri = await fetchTwemojiFlagDataUri(athlete.flag, {
-            cacheDir: OG_FLAG_CACHE_DIR,
-          });
-          return renderSvgToPng(buildAthleteOgSvg(athlete, preferredType, siteHost, { flagDataUri }));
+          if (!cache.entityBackdrops) {
+            cache.entityBackdrops = buildEntityBackdropLookup(cache.data);
+          }
+          const refSpot =
+            preferredType === "setter"
+              ? cache.entityBackdrops.bySetterSlug.get(athlete.slug) ??
+                cache.entityBackdrops.byPlayerSlug.get(athlete.slug)
+              : preferredType === "player"
+                ? cache.entityBackdrops.byPlayerSlug.get(athlete.slug)
+                : undefined;
+          const [flagDataUri, backdropDataUri] = await Promise.all([
+            fetchTwemojiFlagDataUri(athlete.flag, { cacheDir: OG_FLAG_CACHE_DIR }),
+            refSpot
+              ? fetchMapboxSpotBackdropDataUri(refSpot, { cacheDir: OG_BACKDROP_CACHE_DIR })
+              : Promise.resolve(null),
+          ]);
+          return renderSvgToPng(
+            buildAthleteOgSvg(athlete, preferredType, siteHost, { flagDataUri, backdropDataUri }),
+          );
         }
         return renderSvgToPng(buildGlobalOgSvg(cache.data, safeView, siteHost));
       });
 
-      const ogEtag = `"og-${currentEtag.replace(/"/g, "")}-${cacheKey}"`;
+      const ogEtag = `"og-${OG_IMAGE_CACHE_BUST}-${currentEtag.replace(/"/g, "")}-${cacheKey}"`;
       res.setHeader("ETag", ogEtag);
       res.setHeader("Cache-Control", "public, max-age=300, stale-while-revalidate=3600");
       if (req.headers["if-none-match"] === ogEtag) {
@@ -1243,14 +1411,14 @@ async function startServer() {
   });
 
   app.get("/robots.txt", (req, res) => {
-    const origin = getRequestOrigin(req);
+    const origin = resolveTrustedRequestOrigin(req);
     res.setHeader("Content-Type", "text/plain; charset=utf-8");
     res.setHeader("Cache-Control", "public, max-age=3600");
     return res.status(200).send(buildRobotsTxt(origin));
   });
 
   app.get("/sitemap.xml", async (req, res) => {
-    const origin = getRequestOrigin(req);
+    const origin = resolveTrustedRequestOrigin(req);
     const cache = await getSnapshotWithShortWait(2000);
     const urls: string[] = [
       `${origin}/`,
@@ -1259,6 +1427,7 @@ async function startServer() {
       `${origin}/setters`,
       `${origin}/coaches`,
       `${origin}/hof`,
+      `${origin}/submit`,
     ];
     if (cache) {
       for (const athlete of cache.data.allAthletes) {
@@ -1320,7 +1489,7 @@ async function startServer() {
         const cache =
           isDeepProfile || isDeepMap ? await getSnapshotWithShortWait(coldWaitMs) : snapshotCache;
         const meta = getDynamicMeta(req.path, cache, { spot: spotQuery, setter: setterQuery });
-        const html = renderHtmlWithMeta(template, meta, getRequestOrigin(req));
+        const html = renderHtmlWithMeta(template, meta, resolveTrustedRequestOrigin(req));
         res
           .status(meta.notFound ? 404 : 200)
           .set({ "Content-Type": "text/html; charset=utf-8" })
@@ -1358,6 +1527,14 @@ async function startServer() {
 
     app.get("*", async (req, res, next) => {
       try {
+        const activeTemplate = await ensureProductionIndexHtml();
+        if (!activeTemplate) {
+          res.setHeader("Cache-Control", "no-store");
+          res.setHeader("Retry-After", "5");
+          res.setHeader("Content-Type", "text/html; charset=utf-8");
+          return res.status(503).send(SERVICE_UNAVAILABLE_HTML);
+        }
+
         const isDeepProfile = /^\/(players|setters|coaches)\/[^/]+\/?$/i.test(req.path);
         const spotQuery = typeof req.query.spot === "string" ? req.query.spot : undefined;
         const setterQuery = typeof req.query.setter === "string" ? req.query.setter : undefined;
@@ -1373,7 +1550,7 @@ async function startServer() {
           htmlCacheEtag = activeEtag;
         }
 
-        const origin = getRequestOrigin(req);
+        const origin = resolveTrustedRequestOrigin(req);
         const htmlKey = `${origin}|${req.path}|${spotQuery || ""}|${setterQuery || ""}`;
         let cachedHtml = htmlCache.get(htmlKey);
         if (cachedHtml) {
@@ -1382,7 +1559,7 @@ async function startServer() {
           htmlCache.set(htmlKey, cachedHtml);
         } else {
           const meta = getDynamicMeta(req.path, cache, { spot: spotQuery, setter: setterQuery });
-          const html = renderHtmlWithMeta(prodIndexTemplate, meta, origin);
+          const html = renderHtmlWithMeta(activeTemplate, meta, origin);
           const status = meta.notFound ? 404 : 200;
           const payload = await compressPayload(html, "html-");
           cachedHtml = { status, payload };

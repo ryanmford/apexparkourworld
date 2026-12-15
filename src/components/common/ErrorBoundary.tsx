@@ -1,5 +1,5 @@
 import React from "react";
-import { AlertTriangle, RotateCcw } from "lucide-react";
+import { AlertTriangle, Home, RotateCcw } from "lucide-react";
 
 interface ErrorBoundaryProps {
   children: React.ReactNode;
@@ -33,6 +33,7 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
   render() {
     if (this.state.hasError) {
       const isChunkError = this.isChunkLoadError();
+      const homeHref = import.meta.env.BASE_URL || "/";
       return (
         <div className="flex flex-col items-center justify-center text-center py-16 px-6">
           <div className="w-12 h-12 rounded-2xl bg-red-500/10 border border-red-500/20 text-red-500 flex items-center justify-center mb-4">
@@ -44,19 +45,32 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
           <p className="mt-1.5 text-sm text-zinc-500 dark:text-zinc-400 max-w-md">
             {this.state.message}
           </p>
-          <button
-            type="button"
-            onClick={() => {
-              if (isChunkError && typeof window !== "undefined") {
-                window.location.reload();
-              } else {
+          <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => {
+                if (isChunkError && typeof window !== "undefined") {
+                  window.location.reload();
+                } else {
+                  this.setState({ hasError: false, message: "" });
+                }
+              }}
+              className="inline-flex items-center gap-2 min-h-[44px] px-5 py-2.5 rounded-xl text-xs font-semibold bg-zinc-950 text-white dark:bg-white dark:text-zinc-950 hover:opacity-90 transition-opacity cursor-pointer whitespace-nowrap"
+            >
+              <RotateCcw className="w-4 h-4 shrink-0" />
+              <span>{isChunkError ? "Reload" : "Retry"}</span>
+            </button>
+            <a
+              href={homeHref}
+              onClick={() => {
                 this.setState({ hasError: false, message: "" });
-              }
-            }}
-            className="mt-5 inline-flex items-center gap-2 min-h-[44px] px-5 py-2.5 rounded-xl text-xs font-semibold bg-zinc-950 text-white dark:bg-white dark:text-zinc-950 hover:opacity-90 transition-opacity cursor-pointer"
-          >
-            <RotateCcw className="w-4 h-4" /> {isChunkError ? "Reload" : "Retry"}
-          </button>
+              }}
+              className="inline-flex items-center gap-2 min-h-[44px] px-4 py-2.5 rounded-xl text-xs font-semibold border border-zinc-200 dark:border-white/15 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors whitespace-nowrap"
+            >
+              <Home className="w-4 h-4 shrink-0" />
+              <span>Return Home</span>
+            </a>
+          </div>
         </div>
       );
     }

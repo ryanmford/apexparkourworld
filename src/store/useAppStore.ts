@@ -21,11 +21,41 @@ export interface MapViewportState {
 
 export function syncThemeDom(theme: ThemeMode) {
   if (typeof document === "undefined") return;
-  document.documentElement.classList.toggle("dark", theme === "dark");
+  const isDark = theme === "dark";
+  document.documentElement.classList.toggle("dark", isDark);
+  document.documentElement.style.colorScheme = theme;
+  document.documentElement.style.backgroundColor = isDark ? "#030303" : "#fafafa";
+  document.documentElement.style.color = isDark ? "#f4f4f5" : "#18181b";
   const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
   if (meta) {
-    meta.content = theme === "dark" ? "#030303" : "#fafafa";
+    meta.content = isDark ? "#030303" : "#fafafa";
   }
+}
+
+export function resolveInitialThemeMode(options: {
+  urlSearch?: string;
+  storedTheme?: string | null;
+  prefersLight?: boolean | null;
+  domHasDarkClass?: boolean | null;
+}): ThemeMode {
+  if (options.urlSearch) {
+    try {
+      const param = new URLSearchParams(options.urlSearch).get("theme");
+      if (param === "light" || param === "dark") return param;
+    } catch {
+      // ignore URL parse errors
+    }
+  }
+  if (options.storedTheme === "light" || options.storedTheme === "dark") {
+    return options.storedTheme;
+  }
+  if (typeof options.prefersLight === "boolean") {
+    return options.prefersLight ? "light" : "dark";
+  }
+  if (typeof options.domHasDarkClass === "boolean") {
+    return options.domHasDarkClass ? "dark" : "light";
+  }
+  return "dark";
 }
 
 interface AppStoreState {
@@ -77,9 +107,14 @@ interface AppStoreState {
 }
 
 const getInitialTheme = (): ThemeMode => {
+  let urlSearch: string | undefined;
+  let storedTheme: string | null = null;
+  let prefersLight: boolean | null = null;
+
   if (typeof window !== "undefined") {
+    urlSearch = window.location.search;
     try {
-      const param = new URLSearchParams(window.location.search).get("theme");
+      const param = new URLSearchParams(urlSearch).get("theme");
       if (param === "light" || param === "dark") {
         try {
           localStorage.setItem(CONFIG.THEME_KEY, param);
@@ -92,16 +127,30 @@ const getInitialTheme = (): ThemeMode => {
       // ignore URL parse errors
     }
     try {
-      const saved = localStorage.getItem(CONFIG.THEME_KEY);
-      if (saved === "light" || saved === "dark") return saved;
+      storedTheme = localStorage.getItem(CONFIG.THEME_KEY);
     } catch {
       // ignore storage errors
     }
+    try {
+      if (typeof window.matchMedia === "function") {
+        prefersLight = window.matchMedia("(prefers-color-scheme: light)").matches;
+      }
+    } catch {
+      // ignore matchMedia errors
+    }
   }
-  if (typeof document !== "undefined") {
-    return document.documentElement.classList.contains("dark") ? "dark" : "light";
-  }
-  return "dark";
+
+  const domHasDarkClass =
+    typeof document !== "undefined"
+      ? document.documentElement.classList.contains("dark")
+      : null;
+
+  return resolveInitialThemeMode({
+    urlSearch,
+    storedTheme,
+    prefersLight,
+    domHasDarkClass,
+  });
 };
 
 const getInitialPinnedSlug = (): string | null => {
@@ -350,7 +399,7 @@ export const useAppStore = create<AppStoreState>((set) => ({
     })),
 }));
 
-// Keep dark/light mode synchronized across multiple open APW tabs
+// Keep dark/light mode synchronized across open APW tabs and live OS color-scheme changes
 if (typeof window !== "undefined") {
   window.addEventListener("storage", (event) => {
     if (event.key !== CONFIG.THEME_KEY) return;
@@ -359,4 +408,26 @@ if (typeof window !== "undefined") {
       useAppStore.setState({ theme: event.newValue });
     }
   });
+
+  try {
+    if (typeof window.matchMedia === "function") {
+      const lightQuery = window.matchMedia("(prefers-color-scheme: light)");
+      const handleSystemThemeChange = (e: MediaQueryListEvent) => {
+        try {
+          const explicit = localStorage.getItem(CONFIG.THEME_KEY);
+          if (explicit === "dark" || explicit === "light") return;
+        } catch {
+          // ignore storage errors
+        }
+        const nextTheme: ThemeMode = e.matches ? "light" : "dark";
+        syncThemeDom(nextTheme);
+        useAppStore.setState({ theme: nextTheme });
+      };
+      if (typeof lightQuery.addEventListener === "function") {
+        lightQuery.addEventListener("change", handleSystemThemeChange);
+      }
+    }
+  } catch {
+    // ignore matchMedia subscription errors
+  }
 }

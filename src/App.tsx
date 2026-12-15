@@ -12,9 +12,11 @@ import {
   type SubmitModalMode,
 } from "./lib/apw-utils";
 import { getStaticRouteTitle, resolveAthleteLookup, resolveSpotLookup } from "./lib/apw-meta";
-import { hasActiveModalHistorySlot } from "./hooks/useModalBehavior";
+import {
+  hasActiveModalHistorySlot,
+  hasBlockingModalForSearch,
+} from "./hooks/useModalBehavior";
 import { APWHeader } from "./components/common/APWHeader";
-import { APWGlobalSearch } from "./components/common/APWGlobalSearch";
 import { APWNavDock, type APWNavKey } from "./components/common/APWNavDock";
 import { APWBaseModal } from "./components/common/APWBaseModal";
 import { APWFooter } from "./components/common/APWFooter";
@@ -80,6 +82,13 @@ const APWFoundationsModal = lazy(() =>
   retryImport(() =>
     import("./components/common/APWFoundationsModal").then((m) => ({
       default: m.APWFoundationsModal,
+    })),
+  ),
+);
+const APWGlobalSearch = lazy(() =>
+  retryImport(() =>
+    import("./components/common/APWGlobalSearch").then((m) => ({
+      default: m.APWGlobalSearch,
     })),
   ),
 );
@@ -151,7 +160,44 @@ export default function App() {
   const clearDetailError = useDataStore((s) => s.clearDetailError);
   const isLoading = useDataStore((s) => s.isLoading);
 
-  // Keep <html class="dark"> and <meta name="theme-color"> synced with store
+  const [hasOpenedSearch, setHasOpenedSearch] = useState(() => isSearchOpen);
+  useEffect(() => {
+    if (isSearchOpen && !hasOpenedSearch) {
+      setHasOpenedSearch(true);
+    }
+  }, [hasOpenedSearch, isSearchOpen]);
+
+  // Global Cmd/Ctrl+K and "/" shortcut — registered in shell so lazy APWGlobalSearch opens on cold boot
+  useEffect(() => {
+    const handleGlobalShortcut = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const isTypingTarget =
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable);
+
+      const isModK = (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k";
+      const isSlash = !isTypingTarget && !e.metaKey && !e.ctrlKey && !e.altKey && e.key === "/";
+
+      if (isModK) {
+        if (!isSearchOpen && hasBlockingModalForSearch()) return;
+        e.preventDefault();
+        setIsSearchOpen(!isSearchOpen);
+        return;
+      }
+
+      if (isSlash && !isSearchOpen && !hasBlockingModalForSearch()) {
+        e.preventDefault();
+        setIsSearchOpen(true);
+      }
+    };
+    window.addEventListener("keydown", handleGlobalShortcut);
+    return () => window.removeEventListener("keydown", handleGlobalShortcut);
+  }, [isSearchOpen, setIsSearchOpen]);
+
+  // Keep <html class="dark">, color-scheme, and <meta name="theme-color"> synced with store
   useEffect(() => {
     syncThemeDom(theme);
   }, [theme]);
@@ -909,10 +955,14 @@ export default function App() {
       </div>
 
       {/* Global Command Palette Search Modal (Cmd+K / /) */}
-      <APWGlobalSearch
-        onSelectAthlete={handleSelectAthlete}
-        onCompareAthlete={handleCompareAthlete}
-      />
+      <Suspense fallback={null}>
+        {(isSearchOpen || hasOpenedSearch) && (
+          <APWGlobalSearch
+            onSelectAthlete={handleSelectAthlete}
+            onCompareAthlete={handleCompareAthlete}
+          />
+        )}
+      </Suspense>
 
       {/* Deep-linkable Profile Passport Modal */}
       <APWBaseModal

@@ -6,6 +6,7 @@ import { useAppStore } from "../../../store/useAppStore";
 import { APWActivityChart } from "../APWActivityChart";
 import { APWLocationsCard } from "../APWLocationsCard";
 import { LevelMark, FoundationsMark } from "../../common/LevelMark";
+import { StatHintPopout } from "../../common/StatHintPopout";
 import { PassportGoalPlanner } from "./PassportGoalPlanner";
 import type { Athlete, Track } from "../../../types";
 
@@ -72,11 +73,14 @@ export const PassportOverviewTab: React.FC<PassportOverviewTabProps> = ({
       {/* Credentials & Milestones */}
       {(hasRuns || foundations || coaching || hasSets) && (
         <div className="rounded-2xl border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-zinc-900/40 p-4 sm:p-5 space-y-4">
-          <h3 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-zinc-500 dark:text-zinc-400">
-            {(coachSummary && coachSummary.earnedCount > 0) || hasSets
-              ? "Credentials & Milestones"
-              : "Next Milestones"}
-          </h3>
+          <div className="flex items-center gap-1.5">
+            <h3 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-zinc-500 dark:text-zinc-400">
+              {(coachSummary && coachSummary.earnedCount > 0) || hasSets
+                ? "Credentials & Milestones"
+                : "Next Milestones"}
+            </h3>
+            <StatHintPopout statKey="levelUpSystem" />
+          </div>
 
           <div className="space-y-3.5">
             {foundations && (

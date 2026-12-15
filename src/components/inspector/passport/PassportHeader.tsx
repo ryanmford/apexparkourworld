@@ -26,6 +26,8 @@ import type { CoachCertSummary } from "../../../lib/apw-utils";
 import { useAppStore } from "../../../store/useAppStore";
 import { LevelMark, FoundationsMark } from "../../common/LevelMark";
 import { InstagramIcon } from "../../common/SocialIcons";
+import { StatHintPopout } from "../../common/StatHintPopout";
+import type { StatDefinitionKey } from "../../../lib/stat-definitions";
 import type { Athlete, ProfileSection, SetterStats, Track } from "../../../types";
 
 const StoryCardPreviewModal = lazy(() =>
@@ -122,6 +124,7 @@ interface HeaderStatItem {
   label: string;
   primary: string;
   secondary?: string;
+  hintKey?: StatDefinitionKey;
 }
 
 interface PassportHeaderProps {
@@ -223,12 +226,14 @@ export const PassportHeader: React.FC<PassportHeaderProps> = ({
         label: "Clips",
         primary: String(totalClips),
         secondary: `${athlete.totalRuns} runs`,
+        hintKey: "clips",
       });
     } else {
       statItems.push({
         key: "runs",
         label: athlete.totalRuns === 1 ? "Run" : "Runs",
         primary: String(athlete.totalRuns),
+        hintKey: "runs",
       });
     }
   } else if (totalClips > 0) {
@@ -236,6 +241,7 @@ export const PassportHeader: React.FC<PassportHeaderProps> = ({
       key: "clips",
       label: totalClips === 1 ? "Clip" : "Clips",
       primary: String(totalClips),
+      hintKey: "clips",
     });
   }
 
@@ -245,6 +251,7 @@ export const PassportHeader: React.FC<PassportHeaderProps> = ({
       label: "Sets",
       primary: String(setterStats.totalSets),
       secondary: `${setterStats.leadSets} lead${setterStats.assistSets > 0 ? ` · ${setterStats.assistSets} assist` : ""}`,
+      hintKey: "sets",
     });
   }
 
@@ -254,6 +261,7 @@ export const PassportHeader: React.FC<PassportHeaderProps> = ({
       label: "Explored",
       primary: `${geoCities} ${geoCities === 1 ? "city" : "cities"}`,
       secondary: `${geoCountries} ${geoCountries === 1 ? "country" : "countries"}`,
+      hintKey: "explored",
     });
   }
 
@@ -474,8 +482,9 @@ export const PassportHeader: React.FC<PassportHeaderProps> = ({
         >
           {statItems.map((stat) => (
             <div key={stat.key} className="min-w-0">
-              <div className="text-[10px] font-semibold uppercase tracking-[0.08em] text-zinc-500 dark:text-zinc-400">
-                {stat.label}
+              <div className="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-[0.08em] text-zinc-500 dark:text-zinc-400">
+                <span>{stat.label}</span>
+                {stat.hintKey && <StatHintPopout statKey={stat.hintKey} />}
               </div>
               <div className="mt-0.5 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 min-w-0 font-mono tabular-nums">
                 <span className="text-xs sm:text-sm font-semibold text-zinc-900 dark:text-zinc-100">

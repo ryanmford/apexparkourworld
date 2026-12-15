@@ -202,7 +202,7 @@ export const SessionQueueDrawer: React.FC<SessionQueueDrawerProps> = ({
                 title={
                   userCoords
                     ? "Sort stops by walking proximity from your location"
-                    : "Sort stops by walking proximity starting from stop #1"
+                    : "Find the shortest walking circuit across all stops"
                 }
                 className="inline-flex items-center gap-1.5 min-h-[44px] px-2.5 rounded-xl border border-zinc-200 dark:border-white/12 bg-zinc-50 dark:bg-zinc-900 hover:bg-zinc-100 dark:hover:bg-white/10 text-xs font-medium text-zinc-800 dark:text-zinc-200 transition-colors cursor-pointer whitespace-nowrap"
               >

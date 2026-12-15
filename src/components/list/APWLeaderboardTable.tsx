@@ -656,6 +656,7 @@ export const APWLeaderboardTable: React.FC<APWLeaderboardTableProps> = ({
     getItemKey,
     estimateSize: () =>
       isMobile ? (isCompactMobileRow ? 52 : mode === "coaches" ? 90 : 78) : 56,
+    initialRect: { width: 400, height: 640 },
     overscan: 12,
     scrollMargin,
   });

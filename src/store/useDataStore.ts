@@ -164,6 +164,7 @@ export const useDataStore = create<APWDataStoreState>((set) => ({
           (existing.setterStats?.totalSets || 0) > 0 ||
             (incoming.setterStats?.totalSets || 0) > 0,
         );
+        const canPreservePrehydratedSetters = !prev.hasDirectoryHydrated || spotsUnchanged;
         if (
           isAthleteDetailsHydrated(existing) &&
           existing.totalRuns === incoming.totalRuns &&
@@ -181,7 +182,7 @@ export const useDataStore = create<APWDataStoreState>((set) => ({
           (existing.setterStats?.uniqueCities || 0) === (incoming.setterStats?.uniqueCities || 0) &&
           (existing.setterStats?.uniqueCountries || 0) === (incoming.setterStats?.uniqueCountries || 0) &&
           existing.setterStats?.latestSetDate === incoming.setterStats?.latestSetDate &&
-          (!hasSets || spotsUnchanged)
+          (!hasSets || canPreservePrehydratedSetters)
         ) {
           return {
             ...incoming,

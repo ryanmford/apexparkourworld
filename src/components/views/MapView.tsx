@@ -157,6 +157,7 @@ export const MapView: React.FC<MapViewProps> = ({
     [searchParams],
   );
   const queueParam = searchParams.get("queue")?.trim() || "";
+  const circuitViewParam = searchParams.get("circuitView") === "1";
 
   const trackFilter: TrackFilter =
     trackParam === "speed" || trackParam === "skill" ? trackParam : "all";
@@ -185,6 +186,12 @@ export const MapView: React.FC<MapViewProps> = ({
     }
     return "map";
   });
+  const [hasVisitedList, setHasVisitedList] = useState<boolean>(() => viewMode === "list");
+  useEffect(() => {
+    if (viewMode === "list") {
+      setHasVisitedList(true);
+    }
+  }, [viewMode]);
 
   // Co-located spot picker & mobile compact preview sheet state
   const [stackedSpots, setStackedSpots] = useState<SpotRecord[]>([]);
@@ -235,6 +242,8 @@ export const MapView: React.FC<MapViewProps> = ({
   const [topBarHeight, setTopBarHeight] = useState<number>(136);
   const mapCanvasRef = useRef<MapCanvasHandle>(null);
   const pushedSpotInSessionRef = useRef(false);
+  const pushedCircuitViewRef = useRef(false);
+  const prevCircuitViewParamRef = useRef(circuitViewParam);
 
   const pinnedAthlete = useMemo(
     () =>
@@ -458,6 +467,10 @@ export const MapView: React.FC<MapViewProps> = ({
           next.delete("circuit");
           next.delete("session");
           next.delete("title");
+          if (resolvedSpots.length > 0) {
+            next.delete("spot");
+            next.set("circuitView", "1");
+          }
           return next;
         },
         { replace: true },
@@ -468,7 +481,8 @@ export const MapView: React.FC<MapViewProps> = ({
     if (queueParam === "open") {
       setStackedSpots([]);
       setPreviousStackedSpots([]);
-      if (queuedSpots.length > 0) {
+      const hasQueued = queuedSpots.length > 0;
+      if (hasQueued) {
         setIsSessionQueueOpen(true);
         if (mapReady) {
           mapCanvasRef.current?.fitToSpots(queuedSpots);
@@ -476,7 +490,18 @@ export const MapView: React.FC<MapViewProps> = ({
           pendingSessionFitRef.current = queuedSpots;
         }
       }
-      updateUrlParam("queue", null);
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          next.delete("queue");
+          if (hasQueued) {
+            next.delete("spot");
+            next.set("circuitView", "1");
+          }
+          return next;
+        },
+        { replace: true },
+      );
     }
   }, [
     isActive,
@@ -491,6 +516,51 @@ export const MapView: React.FC<MapViewProps> = ({
     setSessionQueueSpotIds,
     spotById,
     spots,
+  ]);
+
+  // Synchronize SessionQueueDrawer open/close state with ?circuitView=1 browser Back/Forward history
+  useEffect(() => {
+    const wasCircuitView = prevCircuitViewParamRef.current;
+    prevCircuitViewParamRef.current = circuitViewParam;
+
+    if (!isActive) return;
+
+    if (wasCircuitView && !circuitViewParam) {
+      pushedCircuitViewRef.current = false;
+      if (isSessionQueueOpen) {
+        setIsSessionQueueOpen(false);
+      }
+      return;
+    }
+
+    if (circuitViewParam) {
+      if (queuedSpots.length > 0) {
+        if (!isSessionQueueOpen && !decodedSpotSlug && !spotParam) {
+          setStackedSpots([]);
+          setPreviousStackedSpots([]);
+          setIsSessionQueueOpen(true);
+        }
+      } else if (spots.length > 0 && !isSyncing && !parsedCircuitParam.paramKey) {
+        if (pushedCircuitViewRef.current) {
+          pushedCircuitViewRef.current = false;
+          navigate(-1);
+        } else {
+          updateUrlParam("circuitView", null);
+        }
+      }
+    }
+  }, [
+    circuitViewParam,
+    decodedSpotSlug,
+    isActive,
+    isSessionQueueOpen,
+    isSyncing,
+    navigate,
+    parsedCircuitParam.paramKey,
+    queuedSpots.length,
+    setIsSessionQueueOpen,
+    spotParam,
+    spots.length,
     updateUrlParam,
   ]);
 
@@ -757,6 +827,37 @@ export const MapView: React.FC<MapViewProps> = ({
     }
   }, [decodedSpotSlug, navigate, searchParams, spotParam, updateUrlParam]);
 
+  const closeSessionQueueDrawer = useCallback(() => {
+    setIsSessionQueueOpen(false);
+    if (pushedCircuitViewRef.current && circuitViewParam) {
+      pushedCircuitViewRef.current = false;
+      navigate(-1);
+      return;
+    }
+    pushedCircuitViewRef.current = false;
+    if (circuitViewParam) {
+      updateUrlParam("circuitView", null);
+    }
+  }, [circuitViewParam, navigate, setIsSessionQueueOpen, updateUrlParam]);
+
+  const openSessionQueueDrawer = useCallback(() => {
+    setStackedSpots([]);
+    setPreviousStackedSpots([]);
+    setIsMobileSpotExpanded(false);
+    setIsSessionQueueOpen(true);
+
+    const replaceHistory = Boolean(pushedSpotInSessionRef.current || circuitViewParam);
+    pushedSpotInSessionRef.current = false;
+    if (!circuitViewParam) {
+      pushedCircuitViewRef.current = true;
+    }
+
+    const next = new URLSearchParams(searchParams);
+    next.delete("spot");
+    next.set("circuitView", "1");
+    navigate(`/map?${next.toString()}`, { replace: replaceHistory });
+  }, [circuitViewParam, navigate, searchParams, setIsSessionQueueOpen]);
+
   const handleSelectSpot = useCallback(
     (
       spot: SpotRecord | null,
@@ -786,14 +887,20 @@ export const MapView: React.FC<MapViewProps> = ({
         setViewModeState("map");
       }
 
+      const hadPushedCircuit = pushedCircuitViewRef.current;
+      pushedCircuitViewRef.current = false;
+
       // Push history once when opening a spot from bare /map so browser Back closes the drawer cleanly
-      const replaceHistory = Boolean(selectedSpot || decodedSpotSlug || spotParam);
-      if (!replaceHistory) {
+      const replaceHistory = Boolean(
+        selectedSpot || decodedSpotSlug || spotParam || circuitViewParam,
+      );
+      if (!replaceHistory || hadPushedCircuit) {
         pushedSpotInSessionRef.current = true;
       }
 
       const next = new URLSearchParams(searchParams);
       next.delete("spot");
+      next.delete("circuitView");
       if (switchingToMap) {
         next.delete("view");
       }
@@ -807,6 +914,7 @@ export const MapView: React.FC<MapViewProps> = ({
         setSearchParams(
           (prev) => {
             const updated = new URLSearchParams(prev);
+            updated.delete("circuitView");
             updated.set("spot", spot.id);
             return updated;
           },
@@ -816,6 +924,7 @@ export const MapView: React.FC<MapViewProps> = ({
     },
     [
       canUseInteractiveMap,
+      circuitViewParam,
       clearSelectedSpotInUrl,
       decodedSpotSlug,
       navigate,
@@ -830,23 +939,24 @@ export const MapView: React.FC<MapViewProps> = ({
   const handleOpenStackedPicker = useCallback(
     (matches: SpotRecord[]) => {
       setIsSessionQueueOpen(false);
+      pushedCircuitViewRef.current = false;
+      if (circuitViewParam) {
+        updateUrlParam("circuitView", null);
+      }
       setPreviousStackedSpots([]);
       setStackedSpots(matches);
       clearSelectedSpotInUrl();
     },
-    [clearSelectedSpotInUrl, setIsSessionQueueOpen],
+    [circuitViewParam, clearSelectedSpotInUrl, setIsSessionQueueOpen, updateUrlParam],
   );
 
   const handleToggleSessionQueue = useCallback(() => {
     if (isSessionQueueOpen) {
-      setIsSessionQueueOpen(false);
+      closeSessionQueueDrawer();
       return;
     }
-    setStackedSpots([]);
-    setPreviousStackedSpots([]);
-    clearSelectedSpotInUrl();
-    setIsSessionQueueOpen(true);
-  }, [clearSelectedSpotInUrl, isSessionQueueOpen, setIsSessionQueueOpen]);
+    openSessionQueueDrawer();
+  }, [closeSessionQueueDrawer, isSessionQueueOpen, openSessionQueueDrawer]);
 
   const handleTrackChange = useCallback(
     (next: TrackFilter) => {
@@ -917,6 +1027,7 @@ export const MapView: React.FC<MapViewProps> = ({
     stopTracking();
     setFollowMode("off");
     pushedSpotInSessionRef.current = false;
+    pushedCircuitViewRef.current = false;
     mapCanvasRef.current?.resetView();
     if (decodedSpotSlug || searchParams.toString() !== "") {
       navigate("/map", { replace: true });
@@ -940,14 +1051,14 @@ export const MapView: React.FC<MapViewProps> = ({
       if (openDialog) return;
       e.preventDefault();
       if (showSessionQueueDrawer) {
-        setIsSessionQueueOpen(false);
+        closeSessionQueueDrawer();
       } else {
         handleSelectSpot(null);
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [handleSelectSpot, isActive, selectedSpot, setIsSessionQueueOpen, showSessionQueueDrawer, stackedSpots.length]);
+  }, [closeSessionQueueDrawer, handleSelectSpot, isActive, selectedSpot, showSessionQueueDrawer, stackedSpots.length]);
 
   // Count how many athletes have cleared each mapped spot (uses O(|spots|) precomputed counts when present,
   // with fallback for legacy cached snapshots)
@@ -1329,6 +1440,10 @@ export const MapView: React.FC<MapViewProps> = ({
         hasMobileRadarBar={Boolean(
           viewMode === "map" && levelRadar && !isAnyDrawerOpen && !isLoading && spots.length > 0,
         )}
+        hasMobileStackSheet={Boolean(!selectedSpot && stackedSpots.length > 1)}
+        hasMobileQueueSheet={Boolean(
+          !selectedSpot && stackedSpots.length === 0 && showSessionQueueDrawer,
+        )}
         userLocation={userLocation}
         followMode={followMode}
         onFollowModeChange={setFollowMode}
@@ -1401,8 +1516,9 @@ export const MapView: React.FC<MapViewProps> = ({
         onClearCircuitOnly={() => setCircuitOnly(false)}
       />
 
-      {viewMode === "list" && (
+      {(viewMode === "list" || hasVisitedList) && (
         <MapListView
+          isHidden={viewMode !== "list"}
           topBarHeight={topBarHeight}
           sortedListSpots={sortedListSpots}
           selectedSpotId={selectedSpot?.id || null}
@@ -1449,10 +1565,7 @@ export const MapView: React.FC<MapViewProps> = ({
                 type="button"
                 onClick={() => {
                   dismissCapWarning();
-                  setStackedSpots([]);
-                  setPreviousStackedSpots([]);
-                  clearSelectedSpotInUrl();
-                  setIsSessionQueueOpen(true);
+                  openSessionQueueDrawer();
                 }}
                 className="min-h-[44px] px-2.5 rounded-xl font-semibold text-zinc-950 dark:text-white underline cursor-pointer whitespace-nowrap"
               >
@@ -1607,7 +1720,7 @@ export const MapView: React.FC<MapViewProps> = ({
         )}
 
       {/* Co-Located Spots Picker Drawer */}
-      {!selectedSpot && stackedSpots.length > 1 && (
+      {isActive && !selectedSpot && stackedSpots.length > 1 && (
         <StackedSpotPicker
           stackedSpots={stackedSpots}
           clearedSpotIdSet={clearedSpotIdSet}
@@ -1673,7 +1786,7 @@ export const MapView: React.FC<MapViewProps> = ({
             }
             mapCanvasRef.current?.fitToSpots(targets);
           }}
-          onClose={() => setIsSessionQueueOpen(false)}
+          onClose={closeSessionQueueDrawer}
         />
       )}
     </div>

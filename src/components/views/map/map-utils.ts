@@ -399,7 +399,8 @@ export const buildSessionRouteGeoJson = (
 /**
  * Orders session stops greedily by nearest walking proximity.
  * When `anchor` (live GPS) is provided, starts from `anchor` and orders all stops (>= 2).
- * When `anchor` is omitted/null, keeps `spots[0]` as the starting anchor and orders remaining stops (>= 3).
+ * When `anchor` is omitted/null, evaluates nearest-neighbor circuits from every candidate
+ * starting stop (>= 3) and returns the shortest overall walking route.
  */
 export const optimizeNearestNeighborCircuit = <T extends Pick<SpotRecord, "id" | "lat" | "lng">>(
   spots: ReadonlyArray<T>,
@@ -438,33 +439,49 @@ export const optimizeNearestNeighborCircuit = <T extends Pick<SpotRecord, "id" |
   }
 
   if (spots.length < 3) return [...spots];
-  const [first, ...rest] = spots;
-  const remaining = [...rest];
-  const ordered: T[] = [first];
-  let cursor: GeoCoords = { lat: first.lat, lng: first.lng };
-
-  while (remaining.length > 0) {
-    let bestIdx = 0;
-    let bestDist = haversineKm(cursor, {
-      lat: remaining[0].lat,
-      lng: remaining[0].lng,
-    });
-    for (let i = 1; i < remaining.length; i += 1) {
-      const d = haversineKm(cursor, {
-        lat: remaining[i].lat,
-        lng: remaining[i].lng,
-      });
-      if (d < bestDist) {
-        bestDist = d;
-        bestIdx = i;
-      }
-    }
-    const [picked] = remaining.splice(bestIdx, 1);
-    ordered.push(picked);
-    cursor = { lat: picked.lat, lng: picked.lng };
+  if (spots.some((s) => !Number.isFinite(s.lat) || !Number.isFinite(s.lng))) {
+    return [...spots];
   }
 
-  return ordered;
+  let bestRoute: T[] = [...spots];
+  let bestTotalDist = computeSessionCircuitDistanceKm(spots, null);
+
+  for (let startIdx = 0; startIdx < spots.length; startIdx += 1) {
+    const start = spots[startIdx];
+    const remaining = spots.filter((_, idx) => idx !== startIdx);
+    const trial: T[] = [start];
+    let cursor: GeoCoords = { lat: start.lat, lng: start.lng };
+    let trialDist = 0;
+
+    while (remaining.length > 0) {
+      let nearestIdx = 0;
+      let nearestDist = haversineKm(cursor, {
+        lat: remaining[0].lat,
+        lng: remaining[0].lng,
+      });
+      for (let i = 1; i < remaining.length; i += 1) {
+        const d = haversineKm(cursor, {
+          lat: remaining[i].lat,
+          lng: remaining[i].lng,
+        });
+        if (d < nearestDist) {
+          nearestDist = d;
+          nearestIdx = i;
+        }
+      }
+      const [picked] = remaining.splice(nearestIdx, 1);
+      trial.push(picked);
+      trialDist += nearestDist;
+      cursor = { lat: picked.lat, lng: picked.lng };
+    }
+
+    if (trialDist < bestTotalDist - 1e-6) {
+      bestTotalDist = trialDist;
+      bestRoute = trial;
+    }
+  }
+
+  return bestRoute;
 };
 
 /**

@@ -116,6 +116,8 @@ interface MapCanvasProps {
   isAnyDrawerOpen: boolean;
   hasMobilePreviewCard?: boolean;
   hasMobileRadarBar?: boolean;
+  hasMobileStackSheet?: boolean;
+  hasMobileQueueSheet?: boolean;
   userLocation: UserLocationState | null;
   followMode: LocationFollowMode;
   onFollowModeChange: (mode: LocationFollowMode) => void;
@@ -351,6 +353,8 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
       isAnyDrawerOpen,
       hasMobilePreviewCard = false,
       hasMobileRadarBar = false,
+      hasMobileStackSheet = false,
+      hasMobileQueueSheet = false,
       userLocation,
       followMode,
       onFollowModeChange,
@@ -1882,6 +1886,8 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
             isAnyDrawerOpen && "apw-map-drawer-open",
             hasMobilePreviewCard && "apw-map-preview-open",
             hasMobileRadarBar && "apw-map-radar-open",
+            hasMobileStackSheet && "apw-map-stack-open",
+            hasMobileQueueSheet && "apw-map-queue-open",
             basemap === "satellite" && "apw-map-satellite",
             viewMode === "list" && "invisible pointer-events-none",
           )}

@@ -4,6 +4,7 @@ import { CONFIG, cn, getGlobalTotalClips } from "../../../lib/apw-utils";
 import { CountUp } from "../../common/CountUp";
 import { HomeKpiSkeleton } from "../../common/Skeletons";
 import { APWEmptyState } from "../../common/APWEmptyState";
+import { StatHintPopout } from "../../common/StatHintPopout";
 import type { KpiStats, TrendPoint } from "../../../types";
 
 const MiniSparkline: React.FC<{ data: TrendPoint[]; colorClass: string }> = React.memo(
@@ -115,9 +116,12 @@ export const HomeKpiGrid: React.FC<HomeKpiGridProps> = ({
   return (
     <section aria-label="Network metrics" className="space-y-3.5">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1.5">
-        <h2 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-zinc-500 dark:text-zinc-400">
-          Global Network
-        </h2>
+        <div className="inline-flex items-center gap-1.5">
+          <h2 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-zinc-500 dark:text-zinc-400">
+            Global Network
+          </h2>
+          <StatHintPopout statKey="globalMission" />
+        </div>
         <span className="text-xs text-zinc-500 dark:text-zinc-400 tabular-nums">
           Mission · 100 countries · 1K players · 1K spots · 10K clips
         </span>

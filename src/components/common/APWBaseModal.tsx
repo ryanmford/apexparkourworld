@@ -1,4 +1,5 @@
 import React, { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Check, CornerUpLeft, CornerUpRight, Share2, X } from "lucide-react";
 import { useModalBehavior } from "../../hooks/useModalBehavior";
 import { useSwipeSheet } from "../../hooks/useSwipeSheet";
@@ -62,7 +63,7 @@ export const APWBaseModal: React.FC<APWBaseModalProps> = ({
     }
   }, [isOpen, historyKey]);
 
-  if (!isOpen) return null;
+  if (!isOpen || typeof document === "undefined") return null;
 
   const handleShare = async () => {
     const result = await shareOrCopyUrl({
@@ -74,7 +75,7 @@ export const APWBaseModal: React.FC<APWBaseModalProps> = ({
     else if (result === "failed") setShareState("failed");
   };
 
-  return (
+  return createPortal(
     <div
       className="fixed inset-0 z-[110] flex items-end sm:items-center justify-center sm:p-6 overflow-hidden"
       role="dialog"
@@ -184,6 +185,7 @@ export const APWBaseModal: React.FC<APWBaseModalProps> = ({
           {children}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 };

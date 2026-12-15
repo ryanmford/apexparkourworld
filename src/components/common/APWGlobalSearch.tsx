@@ -1,4 +1,5 @@
 import React, { startTransition, useCallback, useDeferredValue, useEffect, useId, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
 import {
   ArrowLeftRight,
@@ -22,7 +23,6 @@ import { useAppStore } from "../../store/useAppStore";
 import { useSessionQueueStore } from "../../store/useSessionQueueStore";
 import {
   hasActiveModalHistorySlot,
-  hasBlockingModalForSearch,
   useModalBehavior,
 } from "../../hooks/useModalBehavior";
 import { cancelPrefetchAthleteDetail, prefetchAthleteDetail } from "../../hooks/useAPWData";
@@ -169,37 +169,6 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({
     };
   }, [isOpen]);
 
-  // Global Cmd/Ctrl+K and "/" shortcut — ignored whenever another modal is open
-  useEffect(() => {
-    const handleGlobalShortcut = (e: KeyboardEvent) => {
-      const target = e.target as HTMLElement | null;
-      const isTypingTarget =
-        target &&
-        (target.tagName === "INPUT" ||
-          target.tagName === "TEXTAREA" ||
-          target.tagName === "SELECT" ||
-          target.isContentEditable);
-
-      const isModK = (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k";
-      const isSlash = !isTypingTarget && !e.metaKey && !e.ctrlKey && !e.altKey && e.key === "/";
-
-      if (isModK) {
-        if (!isOpen && hasBlockingModalForSearch()) return;
-        e.preventDefault();
-        if (isOpen) handleClose();
-        else setIsOpen(true);
-        return;
-      }
-
-      if (isSlash && !isOpen && !hasBlockingModalForSearch()) {
-        e.preventDefault();
-        setIsOpen(true);
-      }
-    };
-    window.addEventListener("keydown", handleGlobalShortcut);
-    return () => window.removeEventListener("keydown", handleGlobalShortcut);
-  }, [handleClose, isOpen, setIsOpen]);
-
   useEffect(() => {
     if (isOpen) {
       const timer = window.setTimeout(() => {
@@ -207,6 +176,7 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({
       }, 20);
       return () => window.clearTimeout(timer);
     }
+    setQuery("");
   }, [isOpen]);
 
   const selectAthlete = useCallback(
@@ -1142,7 +1112,7 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({
     }
   };
 
-  if (!isOpen) return null;
+  if (!isOpen || typeof document === "undefined") return null;
 
   // Group items preserving flat indices for keyboard navigation
   const groupedSections: Array<{
@@ -1159,7 +1129,7 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({
     }
   });
 
-  return (
+  return createPortal(
     <div
       className="fixed inset-0 z-[130] flex items-start justify-center pt-[max(12px,calc(var(--safe-top)+8px))] sm:pt-[12vh] px-3 sm:px-4"
       role="dialog"
@@ -1498,6 +1468,7 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({
           <span className="font-mono text-[11px]">{shortcutLabel} or /</span>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 };

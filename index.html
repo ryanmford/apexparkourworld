@@ -73,8 +73,18 @@
             window.history.replaceState(window.history.state, "", nextUrl);
           }
           var effective = qTheme === "dark" || qTheme === "light" ? qTheme : saved;
-          var isDark = effective ? effective === "dark" : true;
+          var prefersLight = false;
+          try {
+            prefersLight = Boolean(
+              window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches,
+            );
+          } catch (mmErr) {}
+          var isDark =
+            effective === "dark" || effective === "light" ? effective === "dark" : !prefersLight;
           document.documentElement.classList.toggle("dark", isDark);
+          document.documentElement.style.colorScheme = isDark ? "dark" : "light";
+          document.documentElement.style.backgroundColor = isDark ? "#030303" : "#fafafa";
+          document.documentElement.style.color = isDark ? "#f4f4f5" : "#18181b";
           var meta = document.querySelector('meta[name="theme-color"]');
           if (meta) meta.setAttribute("content", isDark ? "#030303" : "#fafafa");
         } catch (e) {}

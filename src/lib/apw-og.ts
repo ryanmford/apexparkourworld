@@ -9,9 +9,14 @@ import {
   getGlobalTotalClips,
   getLevelConfig,
 } from "./apw-utils.ts";
+import { OG_IMAGE_CACHE_BUST } from "./apw-meta.ts";
+
+export { OG_IMAGE_CACHE_BUST };
 
 const CANDIDATE_FONT_FILES = [
   path.resolve(process.cwd(), "assets/fonts/SpaceGrotesk-Bold.ttf"),
+  path.resolve(process.cwd(), "assets/fonts/Inter-Bold.ttf"),
+  path.resolve(process.cwd(), "assets/fonts/Inter-Medium.ttf"),
   path.resolve(process.cwd(), "assets/fonts/JetBrainsMono-Bold.ttf"),
   path.resolve(process.cwd(), "assets/fonts/JetBrainsMono-SemiBold.ttf"),
   "/usr/share/fonts/truetype/jetbrains-mono/JetBrainsMono-SemiBold.ttf",
@@ -31,9 +36,19 @@ const RESOLVED_FONT_FILES = CANDIDATE_FONT_FILES.filter((filePath) => {
 });
 
 export const HAS_SPACE_GROTESK = RESOLVED_FONT_FILES.some((f) => /SpaceGrotesk/i.test(f));
+export const HAS_INTER = RESOLVED_FONT_FILES.some((f) => /Inter-/i.test(f));
+export const OG_SAFE_TOP_Y = 44;
+export const OG_SAFE_BOTTOM_Y = 474;
+
 const DISPLAY_FONT_FAMILY = HAS_SPACE_GROTESK
-  ? "Space Grotesk, DejaVu Sans, sans-serif"
-  : "DejaVu Sans, Liberation Sans, sans-serif";
+  ? "Space Grotesk, Inter, DejaVu Sans, sans-serif"
+  : HAS_INTER
+    ? "Inter, DejaVu Sans, Liberation Sans, sans-serif"
+    : "DejaVu Sans, Liberation Sans, sans-serif";
+
+const BODY_FONT_FAMILY = HAS_INTER
+  ? "Inter, Space Grotesk, DejaVu Sans, sans-serif"
+  : DISPLAY_FONT_FAMILY;
 
 interface LevelHexStyle {
   border: string;
@@ -156,6 +171,13 @@ export function emojiToTwemojiCodepoint(emoji?: string | null): string | null {
 
 function isSafeFlagSvgDataUri(uri?: string | null): uri is string {
   return typeof uri === "string" && /^data:image\/svg\+xml;base64,[A-Za-z0-9+/=]+$/.test(uri);
+}
+
+function isSafeRasterBackdropDataUri(uri?: string | null): uri is string {
+  return (
+    typeof uri === "string" &&
+    /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(uri)
+  );
 }
 
 function isValidTwemojiSvgPayload(text: string): boolean {
@@ -291,18 +313,139 @@ export async function pruneUnusedFlagCacheFiles(
   }
 }
 
+export type GlobalOgView = "home" | "players" | "setters" | "coaches" | "map" | "hof" | "submit";
+
+export interface EntityBackdropLookup {
+  byPlayerSlug: Map<string, SpotRecord>;
+  bySetterSlug: Map<string, SpotRecord>;
+}
+
+/**
+ * Builds an O(spots + athletes) lookup pairing Setters and Players with a representative mapped
+ * SpotRecord so athlete/setter OG cards can reuse already-cached Spot Mapbox satellite backdrops
+ * with zero additional Mapbox Static API calls.
+ */
+export function buildEntityBackdropLookup(
+  state: Pick<ComputedAPWState, "allAthletes" | "spots">,
+): EntityBackdropLookup {
+  const byPlayerSlug = new Map<string, SpotRecord>();
+  const bySetterSlug = new Map<string, SpotRecord>();
+
+  const validSpots = (state.spots || []).filter(
+    (s) =>
+      Number.isFinite(s.lat) &&
+      Number.isFinite(s.lng) &&
+      s.lat >= -90 &&
+      s.lat <= 90 &&
+      s.lng >= -180 &&
+      s.lng <= 180,
+  );
+  if (validSpots.length === 0) {
+    return { byPlayerSlug, bySetterSlug };
+  }
+
+  const spotByCourseId = new Map<number, SpotRecord>();
+  const spotByTrackAndName = new Map<string, SpotRecord>();
+  const leadBest = new Map<string, SpotRecord>();
+  const assistBest = new Map<string, SpotRecord>();
+
+  const isBetterSpot = (candidate: SpotRecord, incumbent: SpotRecord | undefined): boolean => {
+    if (!incumbent) return true;
+    const candClears = candidate.clearerCount ?? 0;
+    const incClears = incumbent.clearerCount ?? 0;
+    if (candClears !== incClears) return candClears > incClears;
+    const candDate = candidate.dateSet || "";
+    const incDate = incumbent.dateSet || "";
+    if (candDate !== incDate) return candDate > incDate;
+    return candidate.id < incumbent.id;
+  };
+
+  for (const spot of validSpots) {
+    if (typeof spot.courseId === "number") {
+      spotByCourseId.set(spot.courseId, spot);
+    }
+    spotByTrackAndName.set(`${spot.track}:${spot.name.trim().toLowerCase()}`, spot);
+    for (const slug of spot.leadSlugs || []) {
+      if (slug && isBetterSpot(spot, leadBest.get(slug))) {
+        leadBest.set(slug, spot);
+      }
+    }
+    for (const slug of spot.assistSlugs || []) {
+      if (slug && isBetterSpot(spot, assistBest.get(slug))) {
+        assistBest.set(slug, spot);
+      }
+    }
+  }
+
+  for (const [slug, spot] of leadBest) {
+    bySetterSlug.set(slug, spot);
+  }
+  for (const [slug, spot] of assistBest) {
+    if (!bySetterSlug.has(slug)) {
+      bySetterSlug.set(slug, spot);
+    }
+  }
+
+  for (const athlete of state.allAthletes || []) {
+    let chosen: SpotRecord | undefined;
+    if (
+      athlete.featuredClip &&
+      typeof athlete.featuredClip.course === "string" &&
+      (athlete.featuredClip.track === "speed" || athlete.featuredClip.track === "skill")
+    ) {
+      chosen = spotByTrackAndName.get(
+        `${athlete.featuredClip.track}:${athlete.featuredClip.course.trim().toLowerCase()}`,
+      );
+    }
+    if (!chosen && Array.isArray(athlete.runs) && athlete.runs.length > 0) {
+      for (const run of athlete.runs) {
+        if (
+          typeof run.course === "string" &&
+          (run.track === "speed" || run.track === "skill")
+        ) {
+          const hit = spotByTrackAndName.get(`${run.track}:${run.course.trim().toLowerCase()}`);
+          if (hit) {
+            chosen = hit;
+            break;
+          }
+        }
+      }
+    }
+    if (!chosen && Array.isArray(athlete.courseIds) && athlete.courseIds.length > 0) {
+      for (const cid of athlete.courseIds) {
+        const hit = spotByCourseId.get(cid);
+        if (hit && isBetterSpot(hit, chosen)) {
+          chosen = hit;
+        }
+      }
+    }
+    if (!chosen) {
+      chosen = bySetterSlug.get(athlete.slug);
+    }
+    if (chosen) {
+      byPlayerSlug.set(athlete.slug, chosen);
+    }
+  }
+
+  return { byPlayerSlug, bySetterSlug };
+}
+
 export function buildAthleteOgSvg(
   athlete: Athlete,
   preferredType: "player" | "setter" | "coach" = "player",
   siteHost = "apexparkourworld.com",
-  options?: { flagDataUri?: string | null },
+  options?: { flagDataUri?: string | null; backdropDataUri?: string | null },
 ): string {
   const safeFlagUri = isSafeFlagSvgDataUri(options?.flagDataUri) ? options.flagDataUri : null;
+  const safeBackdropUri = isSafeRasterBackdropDataUri(options?.backdropDataUri)
+    ? options.backdropDataUri
+    : null;
+  const hasBackdrop = Boolean(safeBackdropUri);
   const cleanName = truncateText(
     stripEmojiForSvg(athlete.name) || athlete.name,
     safeFlagUri ? 26 : 30,
   );
-  const nameFontSize = cleanName.length > 22 ? 52 : cleanName.length > 16 ? 60 : 68;
+  const nameFontSize = cleanName.length > 22 ? 48 : cleanName.length > 16 ? 56 : 64;
   const hasCoaching = Boolean(athlete.coaching);
   const hasSetterSets = Boolean(athlete.setterStats && athlete.setterStats.totalSets > 0);
   const isCoachFocus =
@@ -361,7 +504,8 @@ export function buildAthleteOgSvg(
         ? foundationsLabel
         : "PLAYER PASSPORT";
   const badgeColor = showFoundationsPill ? "#4ade80" : "#a1a1aa";
-  const badgeBorder = showFoundationsPill ? "#166534" : "#27272a";
+  const badgeBorder = showFoundationsPill ? "#166534" : hasBackdrop ? "#3f3f46" : "#27272a";
+  const cardFillOpacity = hasBackdrop ? "0.88" : "1";
 
   let boxesSvg: string;
 
@@ -375,7 +519,7 @@ export function buildAthleteOgSvg(
     const boxW = 248;
     const gap = 22;
     const startX = 72;
-    const y = 314;
+    const y = 256;
 
     boxesSvg = tracks
       .map((t, idx) => {
@@ -388,10 +532,10 @@ export function buildAthleteOgSvg(
         const subFill = isCertified ? "#34d399" : isNotStarted ? "#71717a" : "#38bdf8";
         return `
           <g transform="translate(${x}, ${y})">
-            <rect width="${boxW}" height="184" rx="18" fill="${style.bg}" stroke="${style.border}" stroke-width="2.5" />
-            <text x="26" y="44" fill="#a1a1aa" font-family="${DISPLAY_FONT_FAMILY}" font-size="16" font-weight="700" letter-spacing="2.2">${escapeXml(t.label)}</text>
-            <text x="26" y="128" fill="${style.text}" font-family="JetBrains Mono, DejaVu Sans Mono, monospace" font-size="68" font-weight="700">${escapeXml(mainText)}</text>
-            <text x="26" y="160" fill="${subFill}" font-family="JetBrains Mono, DejaVu Sans Mono, monospace" font-size="14" font-weight="700" letter-spacing="1.8">${escapeXml(subText)}</text>
+            <rect width="${boxW}" height="168" rx="18" fill="${style.bg}" fill-opacity="${cardFillOpacity}" stroke="${style.border}" stroke-width="2.5" />
+            <text x="26" y="40" fill="#a1a1aa" font-family="${DISPLAY_FONT_FAMILY}" font-size="15" font-weight="700" letter-spacing="2.2">${escapeXml(t.label)}</text>
+            <text x="26" y="116" fill="${style.text}" font-family="JetBrains Mono, DejaVu Sans Mono, monospace" font-size="62" font-weight="700">${escapeXml(mainText)}</text>
+            <text x="26" y="148" fill="${subFill}" font-family="JetBrains Mono, DejaVu Sans Mono, monospace" font-size="14" font-weight="700" letter-spacing="1.8">${escapeXml(subText)}</text>
           </g>
         `;
       })
@@ -424,17 +568,17 @@ export function buildAthleteOgSvg(
     const boxW = 336;
     const gap = 24;
     const startX = 72;
-    const y = 314;
+    const y = 256;
 
     boxesSvg = cards
       .map((c, idx) => {
         const x = startX + idx * (boxW + gap);
         return `
           <g transform="translate(${x}, ${y})">
-            <rect width="${boxW}" height="184" rx="18" fill="${c.bg}" stroke="${c.border}" stroke-width="2.5" />
-            <text x="28" y="44" fill="#a1a1aa" font-family="${DISPLAY_FONT_FAMILY}" font-size="16" font-weight="700" letter-spacing="2.4">${escapeXml(c.label)}</text>
-            <text x="28" y="130" fill="#ffffff" font-family="JetBrains Mono, DejaVu Sans Mono, monospace" font-size="76" font-weight="700">${escapeXml(c.value)}</text>
-            <text x="28" y="162" fill="#a1a1aa" font-family="JetBrains Mono, DejaVu Sans Mono, monospace" font-size="15" font-weight="700" letter-spacing="1.8">${escapeXml(c.sub)}</text>
+            <rect width="${boxW}" height="168" rx="18" fill="${c.bg}" fill-opacity="${cardFillOpacity}" stroke="${c.border}" stroke-width="2.5" />
+            <text x="28" y="40" fill="#a1a1aa" font-family="${DISPLAY_FONT_FAMILY}" font-size="15" font-weight="700" letter-spacing="2.4">${escapeXml(c.label)}</text>
+            <text x="28" y="118" fill="#ffffff" font-family="JetBrains Mono, DejaVu Sans Mono, monospace" font-size="68" font-weight="700">${escapeXml(c.value)}</text>
+            <text x="28" y="148" fill="#a1a1aa" font-family="JetBrains Mono, DejaVu Sans Mono, monospace" font-size="14" font-weight="700" letter-spacing="1.8">${escapeXml(c.sub)}</text>
           </g>
         `;
       })
@@ -448,7 +592,7 @@ export function buildAthleteOgSvg(
     const boxW = 336;
     const gap = 24;
     const startX = 72;
-    const y = 314;
+    const y = 256;
 
     boxesSvg = tracks
       .map((t, idx) => {
@@ -456,10 +600,10 @@ export function buildAthleteOgSvg(
         const style = getLevelHexStyle(t.level);
         return `
           <g transform="translate(${x}, ${y})">
-            <rect width="${boxW}" height="184" rx="18" fill="${style.bg}" stroke="${style.border}" stroke-width="2.5" />
-            <text x="28" y="44" fill="#a1a1aa" font-family="${DISPLAY_FONT_FAMILY}" font-size="16" font-weight="700" letter-spacing="2.4">${escapeXml(t.label)}</text>
-            <text x="28" y="130" fill="${style.text}" font-family="JetBrains Mono, DejaVu Sans Mono, monospace" font-size="76" font-weight="700">${t.level}</text>
-            <text x="28" y="162" fill="#a1a1aa" font-family="JetBrains Mono, DejaVu Sans Mono, monospace" font-size="15" font-weight="700" letter-spacing="2">${escapeXml(style.label)} TIER</text>
+            <rect width="${boxW}" height="168" rx="18" fill="${style.bg}" fill-opacity="${cardFillOpacity}" stroke="${style.border}" stroke-width="2.5" />
+            <text x="28" y="40" fill="#a1a1aa" font-family="${DISPLAY_FONT_FAMILY}" font-size="15" font-weight="700" letter-spacing="2.4">${escapeXml(t.label)}</text>
+            <text x="28" y="118" fill="${style.text}" font-family="JetBrains Mono, DejaVu Sans Mono, monospace" font-size="68" font-weight="700">${t.level}</text>
+            <text x="28" y="148" fill="#a1a1aa" font-family="JetBrains Mono, DejaVu Sans Mono, monospace" font-size="14" font-weight="700" letter-spacing="2">${escapeXml(style.label)} TIER</text>
           </g>
         `;
       })
@@ -469,31 +613,52 @@ export function buildAthleteOgSvg(
   const cleanHost = siteHost.replace(/^https?:\/\//i, "").replace(/\/+$/, "") || "apexparkourworld.com";
   const sectionPath = isCoachFocus ? "coaches" : isSetterFocus ? "setters" : "players";
   const routePath = `${cleanHost}/${sectionPath}/${athlete.slug}`;
+  const dividerStroke = hasBackdrop ? "#3f3f46" : "#27272a";
+
+  const frameSvg = safeBackdropUri
+    ? `
+  <defs>
+    <clipPath id="ath-card-clip">
+      <rect x="28" y="28" width="1144" height="574" rx="28" />
+    </clipPath>
+    <linearGradient id="ath-scrim" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#030303" stop-opacity="0.88" />
+      <stop offset="50%" stop-color="#030303" stop-opacity="0.72" />
+      <stop offset="100%" stop-color="#030303" stop-opacity="0.94" />
+    </linearGradient>
+  </defs>
+  <g clip-path="url(#ath-card-clip)">
+    <image href="${safeBackdropUri}" x="28" y="28" width="1144" height="574" preserveAspectRatio="xMidYMid slice" />
+    <rect x="28" y="28" width="1144" height="574" fill="url(#ath-scrim)" />
+  </g>
+  <rect x="28" y="28" width="1144" height="574" rx="28" fill="none" stroke="#3f3f46" stroke-width="2" />`
+    : `
+  <rect x="28" y="28" width="1144" height="574" rx="28" fill="#09090b" stroke="#27272a" stroke-width="2" />`;
 
   return `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
   <rect width="1200" height="630" fill="#030303" />
-  <rect x="28" y="28" width="1144" height="574" rx="28" fill="#09090b" stroke="#27272a" stroke-width="2" />
+  ${frameSvg}
   <rect x="72" y="28" width="1056" height="4" rx="2" fill="${isCoachFocus ? "#38bdf8" : "#f4f4f5"}" />
 
-  <!-- Brand Header -->
-  <text x="72" y="96" fill="#ffffff" font-family="${DISPLAY_FONT_FAMILY}" font-size="20" font-weight="700" letter-spacing="3.2">APEX PARKOUR WORLD</text>
-  <rect x="888" y="66" width="240" height="40" rx="20" fill="#030303" stroke="${badgeBorder}" stroke-width="1.5" />
-  <text x="1008" y="92" text-anchor="middle" fill="${badgeColor}" font-family="JetBrains Mono, DejaVu Sans Mono, monospace" font-size="14" font-weight="700" letter-spacing="1.6">${escapeXml(badgeLabel)}</text>
+  <!-- Brand Header (Safe Zone y >= 44) -->
+  <text x="72" y="82" fill="#ffffff" font-family="${DISPLAY_FONT_FAMILY}" font-size="19" font-weight="700" letter-spacing="3.2">APEX PARKOUR WORLD</text>
+  <rect x="868" y="54" width="260" height="38" rx="19" fill="#030303" fill-opacity="${hasBackdrop ? "0.88" : "1"}" stroke="${badgeBorder}" stroke-width="1.5" />
+  <text x="998" y="79" text-anchor="middle" fill="${badgeColor}" font-family="JetBrains Mono, DejaVu Sans Mono, monospace" font-size="13" font-weight="700" letter-spacing="1.6">${escapeXml(badgeLabel)}</text>
 
-  <line x1="72" y1="126" x2="1128" y2="126" stroke="#27272a" stroke-width="1.5" />
+  <line x1="72" y1="108" x2="1128" y2="108" stroke="${dividerStroke}" stroke-width="1.5" />
 
   <!-- Athlete Identity -->
-  ${safeFlagUri ? `<image href="${safeFlagUri}" x="72" y="164" width="58" height="58" />` : ""}
-  <text x="${safeFlagUri ? 148 : 72}" y="216" fill="#ffffff" font-family="${DISPLAY_FONT_FAMILY}" font-size="${nameFontSize}" font-weight="700">${escapeXml(cleanName)}</text>
-  <text x="72" y="264" fill="#a1a1aa" font-family="JetBrains Mono, DejaVu Sans Mono, monospace" font-size="18" font-weight="600" letter-spacing="1.2">${escapeXml(subtitle)}</text>
+  ${safeFlagUri ? `<image href="${safeFlagUri}" x="72" y="138" width="54" height="54" />` : ""}
+  <text x="${safeFlagUri ? 148 : 72}" y="186" fill="#ffffff" font-family="${DISPLAY_FONT_FAMILY}" font-size="${nameFontSize}" font-weight="700">${escapeXml(cleanName)}</text>
+  <text x="72" y="228" fill="${hasBackdrop ? "#d4d4d8" : "#a1a1aa"}" font-family="JetBrains Mono, DejaVu Sans Mono, monospace" font-size="17" font-weight="600" letter-spacing="1.2">${escapeXml(subtitle)}</text>
 
-  <!-- Primary Progression Readout -->
+  <!-- Primary Progression Readout (y = 256..424) -->
   ${boxesSvg}
 
-  <!-- Footer -->
-  <line x1="72" y1="534" x2="1128" y2="534" stroke="#27272a" stroke-width="1.5" />
-  <text x="72" y="572" fill="#71717a" font-family="JetBrains Mono, DejaVu Sans Mono, monospace" font-size="16" font-weight="600">${escapeXml(routePath)}</text>
-  <text x="1128" y="572" text-anchor="end" fill="#71717a" font-family="${DISPLAY_FONT_FAMILY}" font-size="15" font-weight="600" letter-spacing="1.4">PUBLIC PROGRESSION LEDGER</text>
+  <!-- Safe-Zone Footer (y <= 474 so iMessage/IG bottom bars never occlude text) -->
+  <line x1="72" y1="444" x2="1128" y2="444" stroke="${dividerStroke}" stroke-width="1.5" />
+  <text x="72" y="470" fill="${hasBackdrop ? "#a1a1aa" : "#71717a"}" font-family="JetBrains Mono, DejaVu Sans Mono, monospace" font-size="15" font-weight="600">${escapeXml(truncateText(routePath, 62))}</text>
+  <text x="1128" y="470" text-anchor="end" fill="${hasBackdrop ? "#a1a1aa" : "#71717a"}" font-family="${DISPLAY_FONT_FAMILY}" font-size="14" font-weight="600" letter-spacing="1.4">PUBLIC PROGRESSION LEDGER</text>
 </svg>`;
 }
 
@@ -815,22 +980,24 @@ export function buildSpotOgSvg(
       : 0;
 
   const cleanName = truncateText(stripEmojiForSvg(spot.name) || spot.name, 28);
-  const nameFontSize = cleanName.length > 22 ? 52 : cleanName.length > 16 ? 60 : 68;
+  const nameFontSize = cleanName.length > 22 ? 48 : cleanName.length > 16 ? 56 : 64;
   const locationText = truncateText(
     [spot.city, spot.state, spot.country].filter(Boolean).join(", ").toUpperCase() || "GLOBAL SPOT MAP",
     safeFlagUri ? 58 : 64,
   );
-  const hasLead = spot.leadNames.length > 0;
-  const hasAssist = spot.assistNames.length > 0;
+  const leadNames = spot.leadNames ?? [];
+  const assistNames = spot.assistNames ?? [];
+  const hasLead = leadNames.length > 0;
+  const hasAssist = assistNames.length > 0;
   const setterCardLabel = hasLead ? "LEAD SETTER" : hasAssist ? "ASSISTANT SETTER" : "SETTER";
   const setterSummary = hasLead
-    ? truncateText(spot.leadNames.join(", "), 24)
+    ? truncateText(leadNames.join(", "), 24)
     : hasAssist
-      ? truncateText(spot.assistNames.join(", "), 24)
+      ? truncateText(assistNames.join(", "), 24)
       : "Community Set";
   const setterCardSub =
     hasLead && hasAssist
-      ? truncateText(`+ ${spot.assistNames.join(", ")}`, 28).toUpperCase()
+      ? truncateText(`+ ${assistNames.join(", ")}`, 28).toUpperCase()
       : hasLead || hasAssist
         ? "VERIFIED SETTER"
         : "VERIFIED SPOT";
@@ -872,45 +1039,45 @@ export function buildSpotOgSvg(
       label: setterCardLabel,
       value: setterSummary,
       sub: setterCardSub,
-      fontSize: setterSummary.length > 16 ? 30 : 38,
+      fontSize: setterSummary.length > 16 ? 28 : 36,
       border: accentHex,
       bg: badgeBg,
-      fillOpacity: hasBackdrop ? "0.86" : "1",
+      fillOpacity: hasBackdrop ? "0.88" : "1",
     },
     {
       label: secondaryMetric.label,
       value: secondaryValue,
       sub: truncateText(secondaryMetric.sub, 26),
-      fontSize: secondaryValue.length > 10 ? 36 : secondaryValue.length > 7 ? 44 : 52,
+      fontSize: secondaryValue.length > 10 ? 34 : secondaryValue.length > 7 ? 42 : 48,
       border: hasBackdrop ? "#3f3f46" : "#27272a",
       bg: "#09090b",
-      fillOpacity: hasBackdrop ? "0.84" : "1",
+      fillOpacity: hasBackdrop ? "0.86" : "1",
     },
     {
       label: "DATE SET",
       value: dateValue,
       sub: `${spot.lat.toFixed(4)}, ${spot.lng.toFixed(4)}`,
-      fontSize: dateValue.length > 10 ? 34 : 40,
+      fontSize: dateValue.length > 10 ? 32 : 38,
       border: hasBackdrop ? "#3f3f46" : "#27272a",
       bg: "#09090b",
-      fillOpacity: hasBackdrop ? "0.84" : "1",
+      fillOpacity: hasBackdrop ? "0.86" : "1",
     },
   ];
 
   const boxW = 336;
   const gap = 24;
   const startX = 72;
-  const y = 314;
+  const y = 256;
 
   const boxesSvg = cards
     .map((c, idx) => {
       const x = startX + idx * (boxW + gap);
       return `
         <g transform="translate(${x}, ${y})">
-          <rect width="${boxW}" height="184" rx="18" fill="${c.bg}" fill-opacity="${c.fillOpacity}" stroke="${c.border}" stroke-width="2.5" />
-          <text x="28" y="44" fill="#a1a1aa" font-family="${DISPLAY_FONT_FAMILY}" font-size="15" font-weight="700" letter-spacing="2.2">${escapeXml(c.label)}</text>
-          <text x="28" y="118" fill="#ffffff" font-family="${idx === 0 ? DISPLAY_FONT_FAMILY : "JetBrains Mono, DejaVu Sans Mono, monospace"}" font-size="${c.fontSize}" font-weight="700">${escapeXml(c.value)}</text>
-          <text x="28" y="160" fill="#a1a1aa" font-family="JetBrains Mono, DejaVu Sans Mono, monospace" font-size="14" font-weight="700" letter-spacing="1.4">${escapeXml(c.sub)}</text>
+          <rect width="${boxW}" height="168" rx="18" fill="${c.bg}" fill-opacity="${c.fillOpacity}" stroke="${c.border}" stroke-width="2.5" />
+          <text x="28" y="40" fill="#a1a1aa" font-family="${DISPLAY_FONT_FAMILY}" font-size="14" font-weight="700" letter-spacing="2.2">${escapeXml(c.label)}</text>
+          <text x="28" y="108" fill="#ffffff" font-family="${idx === 0 ? DISPLAY_FONT_FAMILY : "JetBrains Mono, DejaVu Sans Mono, monospace"}" font-size="${c.fontSize}" font-weight="700">${escapeXml(c.value)}</text>
+          <text x="28" y="148" fill="#a1a1aa" font-family="JetBrains Mono, DejaVu Sans Mono, monospace" font-size="13" font-weight="700" letter-spacing="1.4">${escapeXml(c.sub)}</text>
         </g>
       `;
     })
@@ -935,8 +1102,8 @@ export function buildSpotOgSvg(
   <g clip-path="url(#spot-card-clip)">
     <image href="${options.backdropDataUri}" x="28" y="28" width="1144" height="574" preserveAspectRatio="xMidYMid slice" />
     <rect x="28" y="28" width="1144" height="574" fill="url(#spot-scrim)" />
-    <circle cx="998" cy="210" r="18" fill="${accentHex}" fill-opacity="0.22" />
-    <circle cx="998" cy="210" r="7" fill="${accentHex}" stroke="#ffffff" stroke-width="2.5" />
+    <circle cx="998" cy="178" r="18" fill="${accentHex}" fill-opacity="0.22" />
+    <circle cx="998" cy="178" r="7" fill="${accentHex}" stroke="#ffffff" stroke-width="2.5" />
   </g>
   <rect x="28" y="28" width="1144" height="574" rx="28" fill="none" stroke="#3f3f46" stroke-width="2" />`
       : `
@@ -947,27 +1114,27 @@ export function buildSpotOgSvg(
   ${backdropSvg}
   <rect x="72" y="28" width="1056" height="4" rx="2" fill="${accentHex}" />
 
-  <text x="72" y="96" fill="#ffffff" font-family="${DISPLAY_FONT_FAMILY}" font-size="20" font-weight="700" letter-spacing="3.2">APEX PARKOUR WORLD</text>
-  <rect x="868" y="66" width="260" height="40" rx="20" fill="${badgeBg}" fill-opacity="${hasBackdrop ? "0.9" : "1"}" stroke="${accentHex}" stroke-width="1.5" />
-  <text x="998" y="92" text-anchor="middle" fill="${accentHex}" font-family="JetBrains Mono, DejaVu Sans Mono, monospace" font-size="14" font-weight="700" letter-spacing="1.6">${escapeXml(badgeLabel)}</text>
+  <text x="72" y="82" fill="#ffffff" font-family="${DISPLAY_FONT_FAMILY}" font-size="19" font-weight="700" letter-spacing="3.2">APEX PARKOUR WORLD</text>
+  <rect x="868" y="54" width="260" height="38" rx="19" fill="${badgeBg}" fill-opacity="${hasBackdrop ? "0.9" : "1"}" stroke="${accentHex}" stroke-width="1.5" />
+  <text x="998" y="79" text-anchor="middle" fill="${accentHex}" font-family="JetBrains Mono, DejaVu Sans Mono, monospace" font-size="13" font-weight="700" letter-spacing="1.6">${escapeXml(badgeLabel)}</text>
 
-  <line x1="72" y1="126" x2="1128" y2="126" stroke="${hasBackdrop ? "#3f3f46" : "#27272a"}" stroke-width="1.5" />
+  <line x1="72" y1="108" x2="1128" y2="108" stroke="${hasBackdrop ? "#3f3f46" : "#27272a"}" stroke-width="1.5" />
 
-  <text x="72" y="216" fill="#ffffff" font-family="${DISPLAY_FONT_FAMILY}" font-size="${nameFontSize}" font-weight="700">${escapeXml(cleanName)}</text>
-  ${safeFlagUri ? `<image href="${safeFlagUri}" x="72" y="244" width="24" height="24" />` : ""}
-  <text x="${safeFlagUri ? 106 : 72}" y="264" fill="#d4d4d8" font-family="JetBrains Mono, DejaVu Sans Mono, monospace" font-size="18" font-weight="600" letter-spacing="1.2">${escapeXml(locationText)}</text>
+  <text x="72" y="186" fill="#ffffff" font-family="${DISPLAY_FONT_FAMILY}" font-size="${nameFontSize}" font-weight="700">${escapeXml(cleanName)}</text>
+  ${safeFlagUri ? `<image href="${safeFlagUri}" x="72" y="208" width="22" height="22" />` : ""}
+  <text x="${safeFlagUri ? 104 : 72}" y="228" fill="#d4d4d8" font-family="JetBrains Mono, DejaVu Sans Mono, monospace" font-size="17" font-weight="600" letter-spacing="1.2">${escapeXml(locationText)}</text>
 
   ${boxesSvg}
 
-  <line x1="72" y1="534" x2="1128" y2="534" stroke="${hasBackdrop ? "#3f3f46" : "#27272a"}" stroke-width="1.5" />
-  <text x="72" y="572" fill="#a1a1aa" font-family="JetBrains Mono, DejaVu Sans Mono, monospace" font-size="15" font-weight="600">${escapeXml(truncateText(routePath, 58))}</text>
-  <text x="1128" y="572" text-anchor="end" fill="#a1a1aa" font-family="${DISPLAY_FONT_FAMILY}" font-size="14" font-weight="600" letter-spacing="1.4">${escapeXml(footerRight)}</text>
+  <line x1="72" y1="444" x2="1128" y2="444" stroke="${hasBackdrop ? "#3f3f46" : "#27272a"}" stroke-width="1.5" />
+  <text x="72" y="470" fill="#a1a1aa" font-family="JetBrains Mono, DejaVu Sans Mono, monospace" font-size="15" font-weight="600">${escapeXml(truncateText(routePath, 58))}</text>
+  <text x="1128" y="470" text-anchor="end" fill="#a1a1aa" font-family="${DISPLAY_FONT_FAMILY}" font-size="14" font-weight="600" letter-spacing="1.4">${escapeXml(footerRight)}</text>
 </svg>`;
 }
 
 export function buildGlobalOgSvg(
   state: ComputedAPWState | null,
-  view: "home" | "players" | "setters" | "coaches" | "map" | "hof" = "home",
+  view: GlobalOgView = "home",
   siteHost = "apexparkourworld.com",
 ): string {
   const cleanHost = siteHost.replace(/^https?:\/\//i, "").replace(/\/+$/, "") || "apexparkourworld.com";
@@ -983,7 +1150,9 @@ export function buildGlobalOgSvg(
             ? "HALL OF FAME"
             : view === "players"
               ? "PLAYERS LEADERBOARD"
-              : "APEX PARKOUR WORLD";
+              : view === "submit"
+                ? "VERIFY YOUR PROGRESS"
+                : "APEX PARKOUR WORLD";
 
   const subheading =
     view === "coaches"
@@ -994,7 +1163,9 @@ export function buildGlobalOgSvg(
           ? "Explore every verified Speed course and Skill challenge worldwide."
           : view === "hof"
             ? "All-time Speed, Skill, Free, Setter, Coaching, and Foundations milestones worldwide."
-            : "Unified level-up progressions, Foundations video proofs, and coaching records.";
+            : view === "submit"
+              ? "Submit public video proof for Speed, Skill, Free, Foundations, Coaching, or Spot Sets."
+              : "Unified level-up progressions, Foundations video proofs, and coaching records.";
 
   const mappedSpotsCount = kpi ? (kpi.mappedSpots ?? state?.spots?.length ?? kpi.totalSpots) : null;
   const metrics =
@@ -1012,17 +1183,24 @@ export function buildGlobalOgSvg(
             { label: "COUNTRIES", value: kpi ? kpi.totalCountries.toLocaleString("en-US") : "—" },
             { label: "CLIPS LOGGED", value: kpi ? getGlobalTotalClips(kpi).toLocaleString("en-US") : "—" },
           ]
-        : [
-            { label: "PLAYERS", value: kpi ? kpi.totalPlayers.toLocaleString("en-US") : "—" },
-            { label: "CLIPS LOGGED", value: kpi ? getGlobalTotalClips(kpi).toLocaleString("en-US") : "—" },
-            { label: "COUNTRIES", value: kpi ? kpi.totalCountries.toLocaleString("en-US") : "—" },
-            { label: "COACHES", value: kpi ? kpi.totalCoaches.toLocaleString("en-US") : "—" },
-          ];
+        : view === "submit"
+          ? [
+              { label: "PLAYERS", value: kpi ? kpi.totalPlayers.toLocaleString("en-US") : "—" },
+              { label: "CLIPS LOGGED", value: kpi ? getGlobalTotalClips(kpi).toLocaleString("en-US") : "—" },
+              { label: "SPOTS", value: kpi ? kpi.totalSpots.toLocaleString("en-US") : "—" },
+              { label: "COUNTRIES", value: kpi ? kpi.totalCountries.toLocaleString("en-US") : "—" },
+            ]
+          : [
+              { label: "PLAYERS", value: kpi ? kpi.totalPlayers.toLocaleString("en-US") : "—" },
+              { label: "CLIPS LOGGED", value: kpi ? getGlobalTotalClips(kpi).toLocaleString("en-US") : "—" },
+              { label: "COUNTRIES", value: kpi ? kpi.totalCountries.toLocaleString("en-US") : "—" },
+              { label: "COACHES", value: kpi ? kpi.totalCoaches.toLocaleString("en-US") : "—" },
+            ];
 
   const boxW = 248;
   const gap = 22;
   const startX = 72;
-  const y = 328;
+  const y = 256;
 
   const boxesSvg = metrics
     .map((m, idx) => {
@@ -1030,8 +1208,8 @@ export function buildGlobalOgSvg(
       return `
         <g transform="translate(${x}, ${y})">
           <rect width="${boxW}" height="168" rx="18" fill="#030303" stroke="#27272a" stroke-width="2" />
-          <text x="26" y="48" fill="#71717a" font-family="${DISPLAY_FONT_FAMILY}" font-size="15" font-weight="700" letter-spacing="2.2">${escapeXml(m.label)}</text>
-          <text x="26" y="128" fill="#ffffff" font-family="JetBrains Mono, DejaVu Sans Mono, monospace" font-size="56" font-weight="700">${escapeXml(m.value)}</text>
+          <text x="26" y="44" fill="#71717a" font-family="${DISPLAY_FONT_FAMILY}" font-size="14" font-weight="700" letter-spacing="2.2">${escapeXml(m.label)}</text>
+          <text x="26" y="124" fill="#ffffff" font-family="JetBrains Mono, DejaVu Sans Mono, monospace" font-size="52" font-weight="700">${escapeXml(m.value)}</text>
         </g>
       `;
     })
@@ -1042,17 +1220,17 @@ export function buildGlobalOgSvg(
   <rect x="28" y="28" width="1144" height="574" rx="28" fill="#09090b" stroke="#27272a" stroke-width="2" />
   <rect x="72" y="28" width="1056" height="4" rx="2" fill="${view === "coaches" ? "#38bdf8" : "#f4f4f5"}" />
 
-  <text x="72" y="96" fill="#a1a1aa" font-family="JetBrains Mono, DejaVu Sans Mono, monospace" font-size="16" font-weight="700" letter-spacing="3">APEX PARKOUR WORLD</text>
-  <line x1="72" y1="126" x2="1128" y2="126" stroke="#27272a" stroke-width="1.5" />
+  <text x="72" y="82" fill="#a1a1aa" font-family="JetBrains Mono, DejaVu Sans Mono, monospace" font-size="16" font-weight="700" letter-spacing="3">APEX PARKOUR WORLD</text>
+  <line x1="72" y1="108" x2="1128" y2="108" stroke="#27272a" stroke-width="1.5" />
 
-  <text x="72" y="220" fill="#ffffff" font-family="${DISPLAY_FONT_FAMILY}" font-size="64" font-weight="700">${escapeXml(heading)}</text>
-  <text x="72" y="272" fill="#a1a1aa" font-family="${DISPLAY_FONT_FAMILY}" font-size="22" font-weight="500">${escapeXml(subheading)}</text>
+  <text x="72" y="186" fill="#ffffff" font-family="${DISPLAY_FONT_FAMILY}" font-size="58" font-weight="700">${escapeXml(heading)}</text>
+  <text x="72" y="228" fill="#a1a1aa" font-family="${BODY_FONT_FAMILY}" font-size="21" font-weight="500">${escapeXml(subheading)}</text>
 
   ${boxesSvg}
 
-  <line x1="72" y1="534" x2="1128" y2="534" stroke="#27272a" stroke-width="1.5" />
-  <text x="72" y="572" fill="#71717a" font-family="JetBrains Mono, DejaVu Sans Mono, monospace" font-size="16" font-weight="600">100 COUNTRIES  ·  1,000 PLAYERS  ·  1,000 SPOTS  ·  10,000 CLIPS</text>
-  <text x="1128" y="572" text-anchor="end" fill="#71717a" font-family="JetBrains Mono, DejaVu Sans Mono, monospace" font-size="16" font-weight="600">${escapeXml(cleanHost)}</text>
+  <line x1="72" y1="444" x2="1128" y2="444" stroke="#27272a" stroke-width="1.5" />
+  <text x="72" y="470" fill="#71717a" font-family="JetBrains Mono, DejaVu Sans Mono, monospace" font-size="15" font-weight="600">100 COUNTRIES  ·  1,000 PLAYERS  ·  1,000 SPOTS  ·  10,000 CLIPS</text>
+  <text x="1128" y="470" text-anchor="end" fill="#71717a" font-family="JetBrains Mono, DejaVu Sans Mono, monospace" font-size="15" font-weight="600">${escapeXml(cleanHost)}</text>
 </svg>`;
 }
 
@@ -1062,9 +1240,9 @@ export function renderSvgToPng(svg: string): Buffer {
     font: {
       fontFiles: RESOLVED_FONT_FILES,
       loadSystemFonts: RESOLVED_FONT_FILES.length === 0,
-      defaultFontFamily: HAS_SPACE_GROTESK ? "Space Grotesk" : "DejaVu Sans",
+      defaultFontFamily: HAS_INTER ? "Inter" : HAS_SPACE_GROTESK ? "Space Grotesk" : "DejaVu Sans",
       monospaceFamily: "JetBrains Mono",
-      sansSerifFamily: HAS_SPACE_GROTESK ? "Space Grotesk" : "DejaVu Sans",
+      sansSerifFamily: HAS_INTER ? "Inter" : HAS_SPACE_GROTESK ? "Space Grotesk" : "DejaVu Sans",
     },
   });
   const rendered = resvg.render();
@@ -1081,9 +1259,9 @@ export async function renderSvgToPngCached(
   svg: string,
   options?: { cacheDir?: string },
 ): Promise<RenderedOgCacheResult> {
-  const fontSalt = HAS_SPACE_GROTESK ? "sg1" : "sg0";
+  const fontSalt = `${HAS_SPACE_GROTESK ? "sg1" : "sg0"}_${HAS_INTER ? "in1" : "in0"}`;
   const digest = crypto.createHash("sha256").update(fontSalt).update("\0").update(svg).digest("hex");
-  const cacheFilename = `v1_${digest}.png`;
+  const cacheFilename = `${OG_IMAGE_CACHE_BUST}_${digest}.png`;
 
   if (options?.cacheDir) {
     const diskPath = resolveSafeCachePath(options.cacheDir, cacheFilename);

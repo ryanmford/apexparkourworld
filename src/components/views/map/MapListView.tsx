@@ -1,4 +1,4 @@
-import React, { useRef } from "react";
+import React, { useLayoutEffect, useRef } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { CheckCircle2, ChevronDown, Compass, ListChecks, ListPlus, LocateFixed, WifiOff, X } from "lucide-react";
 import { cn, formatEntityFlags } from "../../../lib/apw-utils";
@@ -14,6 +14,7 @@ import {
 } from "./map-utils";
 
 interface MapListViewProps {
+  isHidden?: boolean;
   topBarHeight: number;
   sortedListSpots: SpotRecord[];
   selectedSpotId: string | null;
@@ -39,6 +40,7 @@ interface MapListViewProps {
 }
 
 export const MapListView: React.FC<MapListViewProps> = ({
+  isHidden = false,
   topBarHeight,
   sortedListSpots,
   selectedSpotId,
@@ -63,6 +65,7 @@ export const MapListView: React.FC<MapListViewProps> = ({
   onFocusPinFromList,
 }) => {
   const listScrollRef = useRef<HTMLDivElement>(null);
+  const savedScrollTopRef = useRef(0);
   const queuedSpotIds = useSessionQueueStore((s) => s.spotIds);
   const toggleQueueSpot = useSessionQueueStore((s) => s.toggleSpot);
 
@@ -73,10 +76,28 @@ export const MapListView: React.FC<MapListViewProps> = ({
     overscan: 10,
   });
 
+  useLayoutEffect(() => {
+    if (!isHidden && listScrollRef.current) {
+      listVirtualizer.measure();
+      if (savedScrollTopRef.current > 0) {
+        listScrollRef.current.scrollTop = savedScrollTopRef.current;
+      }
+    }
+  }, [isHidden, listVirtualizer]);
+
   return (
     <div
       ref={listScrollRef}
-      className="absolute inset-0 z-10 overflow-y-auto bg-[#fafafa] dark:bg-[#030303] pb-[calc(6rem+var(--safe-bottom))] md:pb-12 px-3 sm:px-6"
+      aria-hidden={isHidden || undefined}
+      onScroll={() => {
+        if (!isHidden && listScrollRef.current) {
+          savedScrollTopRef.current = listScrollRef.current.scrollTop;
+        }
+      }}
+      className={cn(
+        "absolute inset-0 z-10 overflow-y-auto bg-[#fafafa] dark:bg-[#030303] pb-[calc(6rem+var(--safe-bottom))] md:pb-12 px-3 sm:px-6",
+        isHidden && "hidden",
+      )}
       style={{ paddingTop: topBarHeight + 12 }}
     >
       <div className="max-w-5xl mx-auto space-y-3">
