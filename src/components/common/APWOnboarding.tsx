@@ -94,7 +94,7 @@ export const APWOnboarding: React.FC = () => {
           <div
             role="tablist"
             aria-label="Guide steps"
-            className="flex items-center"
+            className="flex items-center gap-0.5"
           >
             {STEPS.map((item, idx) => {
               const active = idx === step;
@@ -111,7 +111,7 @@ export const APWOnboarding: React.FC = () => {
                   tabIndex={active ? 0 : -1}
                   onClick={() => setStep(idx)}
                   onKeyDown={(e) => handleStepKeyDown(e, idx)}
-                  className="min-w-[44px] min-h-[44px] -mx-2.5 flex items-center justify-center cursor-pointer group focus:outline-none"
+                  className="min-w-[44px] min-h-[44px] flex items-center justify-center cursor-pointer group focus:outline-none"
                 >
                   <span
                     className={cn(

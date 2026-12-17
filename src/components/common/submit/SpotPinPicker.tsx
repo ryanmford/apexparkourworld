@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
+  ClipboardPaste,
   Layers,
   Loader2,
   LocateFixed,
@@ -356,6 +357,27 @@ export const SpotPinPicker: React.FC<SpotPinPickerProps> = ({
     return false;
   };
 
+  const handlePasteFromClipboard = async () => {
+    onCoordsGeoError(null);
+    if (typeof navigator === "undefined" || !navigator.clipboard?.readText) {
+      onCoordsGeoError("Clipboard paste isn't available in this browser — tap the input and paste directly.");
+      return;
+    }
+    try {
+      const pasted = (await navigator.clipboard.readText()).trim();
+      if (!pasted) {
+        onCoordsGeoError("Your clipboard is empty — copy a Google Maps link or coordinates first.");
+        return;
+      }
+      const handled = await handleTryExtractMapsLink(pasted);
+      if (!handled) {
+        setPlaceQuery(pasted);
+      }
+    } catch {
+      onCoordsGeoError("Clipboard permission was blocked — tap the search input and paste directly.");
+    }
+  };
+
   return (
     <div className="sm:col-span-2 space-y-2.5">
       <div className="flex items-center justify-between gap-2 flex-wrap">
@@ -381,56 +403,72 @@ export const SpotPinPicker: React.FC<SpotPinPickerProps> = ({
         )}
       </div>
 
-      {/* Place search or Google Maps link resolver */}
+      {/* Place search or Google Maps link resolver with sibling 1-tap Paste button */}
       {HAS_VALID_MAPBOX_TOKEN && (
         <div className="relative">
-          <Search
-            className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-400 dark:text-zinc-500"
-            aria-hidden="true"
-          />
-          <input
-            type="text"
-            value={placeQuery}
-            onChange={(e) => {
-              const val = e.target.value;
-              setPlaceQuery(val);
-              if (extractCoordsFromMapsUrl(val)) {
-                void handleTryExtractMapsLink(val);
-              }
-            }}
-            onPaste={(e) => {
-              const pasted = e.clipboardData?.getData("text")?.trim();
-              if (
-                pasted &&
-                (/maps\.app\.goo\.gl|google\.com\/maps|maps\.google\.com/i.test(pasted) ||
-                  Boolean(extractCoordsFromMapsUrl(pasted)))
-              ) {
-                e.preventDefault();
-                void handleTryExtractMapsLink(pasted);
-              }
-            }}
-            placeholder="search a park, address, or paste a google maps link..."
-            aria-label="Search a place or paste a Google Maps link"
-            autoComplete="off"
-            className="w-full min-h-[44px] pl-9 pr-11 rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-zinc-900 apw-input-text text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-zinc-900 dark:focus:border-white"
-          />
-          {isSearchingPlaces ? (
-            <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400">
-              <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
-            </span>
-          ) : placeQuery.trim().length > 0 ? (
+          <div className="flex items-stretch gap-2">
+            <div className="relative flex-1 min-w-0">
+              <Search
+                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-400 dark:text-zinc-500"
+                aria-hidden="true"
+              />
+              <input
+                type="text"
+                value={placeQuery}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setPlaceQuery(val);
+                  if (extractCoordsFromMapsUrl(val)) {
+                    void handleTryExtractMapsLink(val);
+                  }
+                }}
+                onPaste={(e) => {
+                  const pasted = e.clipboardData?.getData("text")?.trim();
+                  if (
+                    pasted &&
+                    (/maps\.app\.goo\.gl|google\.com\/maps|maps\.google\.com/i.test(pasted) ||
+                      Boolean(extractCoordsFromMapsUrl(pasted)))
+                  ) {
+                    e.preventDefault();
+                    void handleTryExtractMapsLink(pasted);
+                  }
+                }}
+                placeholder="search a park, address, or paste a google maps link..."
+                aria-label="Search a place or paste a Google Maps link"
+                autoComplete="off"
+                className="w-full min-h-[44px] pl-9 pr-11 rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-zinc-900 apw-input-text text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-zinc-900 dark:focus:border-white"
+              />
+              {isSearchingPlaces ? (
+                <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400">
+                  <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                </span>
+              ) : placeQuery.trim().length > 0 ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPlaceQuery("");
+                    setPlaceResults([]);
+                  }}
+                  aria-label="Clear place search"
+                  className="absolute right-0 top-1/2 -translate-y-1/2 min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center text-zinc-400 hover:text-zinc-950 dark:hover:text-white transition-colors cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              ) : null}
+            </div>
+
             <button
               type="button"
               onClick={() => {
-                setPlaceQuery("");
-                setPlaceResults([]);
+                void handlePasteFromClipboard();
               }}
-              aria-label="Clear place search"
-              className="absolute right-0 top-1/2 -translate-y-1/2 min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center text-zinc-400 hover:text-zinc-950 dark:hover:text-white transition-colors cursor-pointer"
+              aria-label="Paste Google Maps link or coordinates from clipboard"
+              className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3 rounded-xl border border-zinc-200 dark:border-white/12 bg-zinc-50 dark:bg-zinc-900 hover:bg-zinc-100 dark:hover:bg-white/10 text-xs font-semibold text-zinc-800 dark:text-zinc-200 transition-colors cursor-pointer shrink-0 whitespace-nowrap"
             >
-              <X className="w-4 h-4" />
+              <ClipboardPaste className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span>Paste</span>
             </button>
-          ) : null}
+          </div>
 
           {placeResults.length > 0 && (
             <div

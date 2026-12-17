@@ -31,6 +31,18 @@ export const StatHintPopout: React.FC<StatHintPopoutProps> = ({ statKey, classNa
     const rect = btn.getBoundingClientRect();
     const vw = window.innerWidth;
     const vh = window.innerHeight;
+    if (
+      (rect.width === 0 && rect.height === 0) ||
+      rect.bottom < 0 ||
+      rect.top > vh ||
+      rect.right < 0 ||
+      rect.left > vw
+    ) {
+      setPinned(false);
+      setHovered(false);
+      setCoords(null);
+      return;
+    }
     const width = Math.min(POPOUT_MAX_WIDTH, vw - VIEWPORT_MARGIN * 2);
     const centeredLeft = rect.left + rect.width / 2 - width / 2;
     const clampedLeft = Math.max(

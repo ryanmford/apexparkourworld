@@ -1,10 +1,10 @@
 import React, { useCallback, useState } from "react";
-import { Download, Share, X } from "lucide-react";
+import { Compass, Download, Share, X } from "lucide-react";
 import { usePWAInstall } from "../../hooks/usePWAInstall";
 import { APWModalShell } from "./APWModalShell";
 
 export const PWAInstallButton: React.FC = () => {
-  const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
+  const { isInstallable, isInstalled, isIOS, isIOSNonSafari, install } = usePWAInstall();
   const [showIOSGuide, setShowIOSGuide] = useState(false);
 
   const handleClose = useCallback(() => setShowIOSGuide(false), []);
@@ -63,6 +63,20 @@ export const PWAInstallButton: React.FC = () => {
               <X className="w-4 h-4" />
             </button>
           </div>
+          {isIOSNonSafari && (
+            <div className="rounded-xl border border-zinc-200 dark:border-white/15 bg-zinc-50 dark:bg-zinc-900 p-3 flex items-start gap-2.5 text-xs leading-relaxed text-zinc-700 dark:text-zinc-200">
+              <Compass className="w-4 h-4 text-zinc-900 dark:text-white shrink-0 mt-0.5" aria-hidden="true" />
+              <div>
+                <div className="font-display font-bold uppercase tracking-wider text-[11px] text-zinc-950 dark:text-white">
+                  Open in Safari first
+                </div>
+                <p className="mt-0.5 text-zinc-600 dark:text-zinc-300">
+                  Inside Skool, Instagram, or another browser? Tap the Safari compass or{" "}
+                  <strong className="text-zinc-950 dark:text-white">Open in Safari</strong> first — iOS only installs Home Screen apps from Safari.
+                </p>
+              </div>
+            </div>
+          )}
           <ol className="space-y-2.5 text-sm text-zinc-600 dark:text-zinc-300 leading-relaxed">
             <li className="flex items-start gap-2">
               <span className="font-mono font-bold text-zinc-500 dark:text-zinc-400">1.</span>

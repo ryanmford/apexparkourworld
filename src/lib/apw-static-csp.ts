@@ -44,17 +44,10 @@ export function normalizeCspConnectOrigin(rawOrigin?: string): string | null {
   }
 }
 
-/**
- * Determines whether `frame-ancestors 'self'` should be enforced in HTTP `Content-Security-Policy`
- * response headers for a given request `Host` / `X-Forwarded-Host`.
- * Custom production domains (`apexparkourworld.com`) enforce clickjacking protection, while
- * loopback (`localhost`, `127.0.0.1`), Cloud Run (`.run.app`), and AI Studio preview hosts omit it
- * so preview iframes remain embeddable.
- */
-export function shouldIncludeFrameAncestorsForHost(
-  rawHost?: string | string[] | null,
+function isLocalOrPreviewHostHeader(
+  rawHeader?: string | string[] | null,
 ): boolean {
-  const firstVal = Array.isArray(rawHost) ? rawHost[0] : rawHost;
+  const firstVal = Array.isArray(rawHeader) ? rawHeader[0] : rawHeader;
   const candidate = String(firstVal || "")
     .split(",")[0]
     ?.trim()
@@ -65,14 +58,59 @@ export function shouldIncludeFrameAncestorsForHost(
   if (
     hostname === "localhost" ||
     hostname === "127.0.0.1" ||
-    hostname === "[::1]" ||
-    hostname.endsWith(".run.app") ||
-    hostname.endsWith(".aistudio.google.com") ||
-    hostname.endsWith(".googleusercontent.com")
+    hostname === "[::1]"
   ) {
-    return false;
+    return true;
   }
-  return true;
+  const previewSuffixes = [
+    ".run.app",
+    ".aistudio.google.com",
+    ".googleusercontent.com",
+  ];
+  return previewSuffixes.some(
+    (suffix) => hostname.length > suffix.length && hostname.endsWith(suffix),
+  );
+}
+
+interface FrameAncestorsHostOptions {
+  host?: string | string[] | null;
+  forwardedHost?: string | string[] | null;
+}
+
+function isHostOptionsObj(val: unknown): val is FrameAncestorsHostOptions {
+  return typeof val === "object" && val !== null && !Array.isArray(val);
+}
+
+/**
+ * Determines whether `frame-ancestors 'self'` should be enforced in HTTP `Content-Security-Policy`
+ * response headers for a given request `Host` and `X-Forwarded-Host`.
+ * Custom production domains (`apexparkourworld.com`) enforce clickjacking protection, while
+ * loopback (`localhost`, `127.0.0.1`, `[::1]`), Cloud Run (`.run.app`), and AI Studio preview hosts
+ * omit it so preview iframes remain embeddable.
+ * Requires every present host header (`host` and `forwardedHost`) to be a local/preview host so a
+ * forged `X-Forwarded-Host: fake.run.app` cannot strip `frame-ancestors` on custom domains, and
+ * defaults closed (`true`) when both headers are empty/absent.
+ */
+export function shouldIncludeFrameAncestorsForHost(
+  hostOrOpts?: string | string[] | null | FrameAncestorsHostOptions,
+  forwardedHostArg?: string | string[] | null,
+): boolean {
+  const hostVal: string | string[] | null | undefined = isHostOptionsObj(hostOrOpts)
+    ? hostOrOpts.host
+    : hostOrOpts;
+  const forwardedVal: string | string[] | null | undefined = isHostOptionsObj(hostOrOpts)
+    ? hostOrOpts.forwardedHost
+    : forwardedHostArg;
+  const hasHost = Boolean(
+    Array.isArray(hostVal) ? hostVal[0]?.trim() : String(hostVal || "").trim(),
+  );
+  const hasForwarded = Boolean(
+    Array.isArray(forwardedVal) ? forwardedVal[0]?.trim() : String(forwardedVal || "").trim(),
+  );
+  if (!hasHost && !hasForwarded) return true;
+  if (hasHost && !isLocalOrPreviewHostHeader(hostVal)) return true;
+  if (hasForwarded && !isLocalOrPreviewHostHeader(forwardedVal)) return true;
+  return false;
 }
 
 export function buildCspPolicy(options: {

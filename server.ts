@@ -770,10 +770,13 @@ function getDynamicMeta(
   query?: { spot?: string; setter?: string },
 ): DynamicMeta {
   const cleanPath = pathname.replace(/\/+$/, "") || "/";
+  const neutralNotFoundOgTitle = "APEX PARKOUR WORLD";
+  const neutralNotFoundDescription =
+    "Track level-up progressions across Speed, Skill, and Free, Foundations video proofs, and Coaching Certifications on the public record.";
   const notFoundMeta: DynamicMeta = {
     title: "Page Not Found | APEX PARKOUR WORLD",
-    ogTitle: "Page Not Found",
-    description: "This page could not be found on the APEX PARKOUR WORLD public record.",
+    ogTitle: neutralNotFoundOgTitle,
+    description: neutralNotFoundDescription,
     imagePath: `/api/og.png?v=${OG_IMAGE_CACHE_BUST}`,
     imageAlt: "APEX PARKOUR WORLD public progression record",
     canonicalPath: "/",
@@ -813,8 +816,8 @@ function getDynamicMeta(
       if (mapSlugMatch && decodedPathSpot === null) {
         return {
           title: "Spot Not Found | APEX PARKOUR WORLD",
-          ogTitle: "Spot Not Found",
-          description: "This parkour spot could not be found on the APEX PARKOUR WORLD Global Spot Map.",
+          ogTitle: neutralNotFoundOgTitle,
+          description: neutralNotFoundDescription,
           imagePath: `/api/og.png?view=map&v=${OG_IMAGE_CACHE_BUST}`,
           imageAlt: "APEX PARKOUR WORLD Global Spot Map",
           canonicalPath: "/map",
@@ -844,8 +847,8 @@ function getDynamicMeta(
         if (mapSlugMatch) {
           return {
             title: "Spot Not Found | APEX PARKOUR WORLD",
-            ogTitle: "Spot Not Found",
-            description: "This parkour spot could not be found on the APEX PARKOUR WORLD Global Spot Map.",
+            ogTitle: neutralNotFoundOgTitle,
+            description: neutralNotFoundDescription,
             imagePath: `/api/og.png?view=map&v=${OG_IMAGE_CACHE_BUST}`,
             imageAlt: "APEX PARKOUR WORLD Global Spot Map",
             canonicalPath: "/map",
@@ -946,8 +949,8 @@ function getDynamicMeta(
   if (!athlete) {
     return {
       title: "Record Not Found | APEX PARKOUR WORLD",
-      ogTitle: "Record Not Found",
-      description: "No public record matches that profile URL on APEX PARKOUR WORLD.",
+      ogTitle: neutralNotFoundOgTitle,
+      description: neutralNotFoundDescription,
       imagePath: `/api/og.png?v=${OG_IMAGE_CACHE_BUST}`,
       imageAlt: "APEX PARKOUR WORLD public progression record",
       canonicalPath: `/${canonicalSection}`,
@@ -1104,10 +1107,18 @@ async function startServer() {
       "Permissions-Policy",
       "camera=(), microphone=(), payment=(), usb=(), geolocation=(self)",
     );
-    const requestHost = req.headers["x-forwarded-host"] || req.headers.host;
-    const enforceFrameLock = isProd && shouldIncludeFrameAncestorsForHost(requestHost);
+    const enforceFrameLock =
+      isProd &&
+      shouldIncludeFrameAncestorsForHost(
+        req.headers.host,
+        req.headers["x-forwarded-host"],
+      );
     res.setHeader("Content-Security-Policy", enforceFrameLock ? frameLockedCspHeader : cspHeader);
-    if (isProd && req.secure) {
+    const forwardedProto = String(req.headers["x-forwarded-proto"] || "")
+      .split(",")[0]
+      ?.trim()
+      .toLowerCase();
+    if (isProd && (req.secure || forwardedProto === "https")) {
       res.setHeader("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
     }
     next();

@@ -1,5 +1,6 @@
 import React, { useMemo } from "react";
 import { useNavigate } from "react-router-dom";
+import { Pin } from "lucide-react";
 import { useDataStore } from "../../store/useDataStore";
 import { useAppStore } from "../../store/useAppStore";
 import {
@@ -56,6 +57,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const setOnboardingOpen = useAppStore((s) => s.setIsOnboardingOpen);
   const pinnedAthleteSlug = useAppStore((s) => s.pinnedAthleteSlug);
   const setPinnedAthleteSlug = useAppStore((s) => s.setPinnedAthleteSlug);
+  const pinPromptDismissed = useAppStore((s) => s.pinPromptDismissed);
+  const dismissPinPrompt = useAppStore((s) => s.dismissPinPrompt);
+  const restorePinPrompt = useAppStore((s) => s.restorePinPrompt);
 
   const pinnedAthlete = useMemo(
     () => (pinnedAthleteSlug ? resolveAthleteLookup(pinnedAthleteSlug, allAthletes, bySlug) : null),
@@ -133,13 +137,34 @@ export const HomeView: React.FC<HomeViewProps> = ({
         ) : pinnedAthleteSlug && isLoading && allAthletes.length === 0 ? (
           <HomePinnedCardSkeleton />
         ) : allAthletes.length > 0 || (isLoading && !hasError) ? (
-          <HomePinPromptCard
-            allAthletes={allAthletes}
-            isLoading={isLoading}
-            totalPlayers={kpiStats?.totalPlayers}
-            onPinAthlete={(slug) => setPinnedAthleteSlug(slug)}
-            onSelectAthlete={onSelectAthlete}
-          />
+          pinPromptDismissed ? (
+            <section aria-label="Pin your profile">
+              <div className="rounded-2xl border border-zinc-200 dark:border-white/[0.09] bg-white dark:bg-[#09090b] px-4 py-2 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2 min-w-0">
+                  <Pin className="w-3.5 h-3.5 text-zinc-500 dark:text-zinc-400 shrink-0" aria-hidden="true" />
+                  <span className="text-xs sm:text-sm text-zinc-600 dark:text-zinc-300 truncate">
+                    Pin your profile to track level-ups and uncleared map spots.
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={restorePinPrompt}
+                  className="min-h-[44px] px-3 rounded-xl text-xs font-semibold text-zinc-950 dark:text-white hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors shrink-0 cursor-pointer whitespace-nowrap"
+                >
+                  Pin profile
+                </button>
+              </div>
+            </section>
+          ) : (
+            <HomePinPromptCard
+              allAthletes={allAthletes}
+              isLoading={isLoading}
+              totalPlayers={kpiStats?.totalPlayers}
+              onPinAthlete={(slug) => setPinnedAthleteSlug(slug)}
+              onSelectAthlete={onSelectAthlete}
+              onDismiss={dismissPinPrompt}
+            />
+          )
         ) : null}
 
         <HomeKpiGrid

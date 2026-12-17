@@ -2067,4 +2067,64 @@ describe("apw-compute CSV aggregation & scoring rules", () => {
       resolveVideoThumbnailUrl("https://www.instagram.com/p/CZztureJ672/", "lg"),
     ).toBe("https://www.instagram.com/p/CZztureJ672/media/?size=l");
   });
+
+  it("quarantines (PENDING), unapproved, and off-catalog courses/runs across Speed, Skill, and Free feeds", () => {
+    const speedCoursesCsv = [
+      "Course,City,Country,Flag,Status,All-Time?",
+      "Approved Speed,Denver,USA,🇺🇸,✅,✅",
+      "Draft Speed (PENDING),Denver,USA,🇺🇸,⏳,✅",
+      "Rejected Speed,Denver,USA,🇺🇸,❌,✅",
+      "Inactive Speed,Denver,USA,🇺🇸,✅,❌",
+    ].join("\n");
+
+    const speedLiveFeedCsv = [
+      "Course,Player,Time,Division,Date,Status,Video",
+      "Approved Speed,Clean Runner,11.2,M,2026-03-01,✅,https://youtu.be/cleanrun001",
+      "Draft Speed (PENDING),Clean Runner,11.5,M,2026-03-02,✅,https://youtu.be/draftrun002",
+      "Rejected Speed,Clean Runner,12.0,M,2026-03-03,✅,https://youtu.be/rejectrun03",
+      "CRS-999,Clean Runner,12.1,M,2026-03-04,✅,https://youtu.be/crsdraft004",
+      "Approved Speed,Pending Runner,12.5,M,2026-03-05,⏳,https://youtu.be/pendrun0005",
+    ].join("\n");
+
+    const skillCoursesCsv = [
+      "Challenge,City,Country,Flag,Status,All-Time?",
+      "Approved Skill,Boulder,USA,🇺🇸,✅,✅",
+      "Pending Skill (PENDING),Boulder,USA,🇺🇸,⏳,✅",
+      "Unlisted Skill,Boulder,USA,🇺🇸,✅,NO",
+    ].join("\n");
+
+    const skillLiveFeedCsv = [
+      "Challenge,Player,✅ / ❌,Division,Date,Video",
+      "Approved Skill,Clean Runner,✅,M,2026-03-06,https://youtu.be/cleanskil06",
+      "Ghost Off-Catalog Skill,Clean Runner,✅,M,2026-03-07,https://youtu.be/ghostskil07",
+      "Pending Skill (PENDING),Clean Runner,✅,M,2026-03-08,https://youtu.be/pendskil008",
+      "Approved Skill,Pending Runner,⏳,M,2026-03-09,https://youtu.be/waitingsk09",
+    ].join("\n");
+
+    const freeLiveFeedCsv = [
+      "Date,Player,✅ / ❌,Division,Event,Video proof,City,State,Country",
+      "2026-03-10,Clean Runner,✅,M,Denver Jam,https://youtu.be/cleanfree10,Denver,CO,USA",
+      "2026-03-11,Clean Runner,⏳,M,Pending Jam,https://youtu.be/pendfree011,Denver,CO,USA",
+      "2026-03-12,Clean Runner,✅,M,Draft Jam (PENDING),https://youtu.be/draftfree12,Denver,CO,USA",
+    ].join("\n");
+
+    const state = computeAPWState(
+      emptyPayloads({
+        speedCoursesCsv,
+        speedLiveFeedCsv,
+        skillCoursesCsv,
+        skillLiveFeedCsv,
+        freeLiveFeedCsv,
+      }),
+    );
+
+    expect(state.players.map((p) => p.name)).toEqual(["Clean Runner"]);
+    const clean = state.players[0];
+    expect(clean.speedRuns).toBe(1);
+    expect(clean.skillRuns).toBe(1);
+    expect(clean.freeRuns).toBe(1);
+    expect(clean.totalRuns).toBe(3);
+    expect(state.kpiStats.totalSpots).toBe(3); // Approved Speed + Approved Skill + Denver Jam
+  });
 });
+

@@ -34,6 +34,7 @@ import {
   formatDistance,
   haversineKm,
   optimizeNearestNeighborCircuit,
+  type CircuitElevationStats,
   type GeoCoords,
 } from "./map-utils";
 
@@ -43,6 +44,7 @@ interface SessionQueueDrawerProps {
   collidingSpotKeys: Set<string>;
   clearedSpotIdSet: Set<string>;
   userCoords: GeoCoords | null;
+  circuitElevation?: CircuitElevationStats | null;
   canUseInteractiveMap: boolean;
   onSelectSpot: (spot: SpotRecord) => void;
   onFitQueue: (spots: SpotRecord[]) => void;
@@ -55,6 +57,7 @@ export const SessionQueueDrawer: React.FC<SessionQueueDrawerProps> = ({
   collidingSpotKeys,
   clearedSpotIdSet,
   userCoords,
+  circuitElevation,
   canUseInteractiveMap,
   onSelectSpot,
   onFitQueue,
@@ -191,6 +194,13 @@ export const SessionQueueDrawer: React.FC<SessionQueueDrawerProps> = ({
                   {userCoords ? " from you" : " from stop 1"}
                 </span>
               )}
+              {queuedSpots.length >= 2 &&
+                circuitElevation &&
+                (circuitElevation.gainMeters > 0 || circuitElevation.lossMeters > 0) && (
+                  <span title="Estimated terrain elevation gain and descent across this circuit">
+                    {" · "}↑{circuitElevation.gainMeters}m ↓{circuitElevation.lossMeters}m
+                  </span>
+                )}
             </div>
           </div>
 

@@ -1,6 +1,6 @@
 import React, { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { Crosshair, ListChecks, X } from "lucide-react";
+import { Crosshair, ListChecks, Plus, X } from "lucide-react";
 import { useDataStore } from "../../store/useDataStore";
 import { useAppStore } from "../../store/useAppStore";
 import {
@@ -37,6 +37,7 @@ import {
   HAS_VALID_MAPBOX_TOKEN,
   buildSelectedGeoJson,
   buildSessionRouteGeoJson,
+  buildSpotFootprintGeoJson,
   buildSpotsGeoJson,
   buildUserAccuracyGeoJson,
   countSpotsInViewport,
@@ -44,6 +45,7 @@ import {
   parseCircuitUrlParams,
   readStoredBasemap,
   type BasemapStyle,
+  type CircuitElevationStats,
   type ClearedFilter,
   type GeoCoords,
   type ListSortKey,
@@ -80,6 +82,7 @@ export const MapView: React.FC<MapViewProps> = ({
   const pinnedAthleteSlug = useAppStore((s) => s.pinnedAthleteSlug);
   const setPinnedAthleteSlug = useAppStore((s) => s.setPinnedAthleteSlug);
   const openVideo = useAppStore((s) => s.openVideo);
+  const openSubmitModal = useAppStore((s) => s.openSubmitModal);
   const setIsMapInspectorOpen = useAppStore((s) => s.setIsMapInspectorOpen);
   const mapResetTrigger = useAppStore((s) => s.mapResetTrigger);
   const sessionQueueIds = useSessionQueueStore((s) => s.spotIds);
@@ -193,9 +196,10 @@ export const MapView: React.FC<MapViewProps> = ({
     }
   }, [viewMode]);
 
-  // Co-located spot picker & mobile compact preview sheet state
+  // Co-located spot picker, mobile compact preview sheet & DEM circuit elevation state
   const [stackedSpots, setStackedSpots] = useState<SpotRecord[]>([]);
   const [previousStackedSpots, setPreviousStackedSpots] = useState<SpotRecord[]>([]);
+  const [circuitElevation, setCircuitElevation] = useState<CircuitElevationStats | null>(null);
   const [isMobileViewport, setIsMobileViewport] = useState<boolean>(() =>
     typeof window !== "undefined" && typeof window.matchMedia === "function"
       ? window.matchMedia("(max-width: 767px)").matches
@@ -1164,6 +1168,11 @@ export const MapView: React.FC<MapViewProps> = ({
     [clearedSpotIdSet, selectedSpot],
   );
 
+  const selectedFootprintGeoJson = useMemo(
+    () => buildSpotFootprintGeoJson(selectedSpot),
+    [selectedSpot],
+  );
+
   const userAccuracyGeoJson = useMemo(
     () => buildUserAccuracyGeoJson(userCoords, userLocation?.accuracy ?? null),
     [userCoords, userLocation?.accuracy],
@@ -1424,8 +1433,10 @@ export const MapView: React.FC<MapViewProps> = ({
         topBarHeight={topBarHeight}
         spotsGeoJson={spotsGeoJson}
         selectedGeoJson={selectedGeoJson}
+        selectedFootprintGeoJson={selectedFootprintGeoJson}
         userAccuracyGeoJson={userAccuracyGeoJson}
         sessionRouteGeoJson={sessionRouteGeoJson}
+        queuedSpots={queuedSpots}
         filteredSpots={filteredSpots}
         filteredSpotById={filteredSpotById}
         spotById={spotById}
@@ -1452,6 +1463,7 @@ export const MapView: React.FC<MapViewProps> = ({
         onSelectSpot={handleSelectSpot}
         onOpenStackedPicker={handleOpenStackedPicker}
         onViewportBoundsChange={setViewportBounds}
+        onCircuitElevationChange={setCircuitElevation}
       />
 
       {/* Loading / Error State Overlay */}
@@ -1593,14 +1605,34 @@ export const MapView: React.FC<MapViewProps> = ({
             className="pointer-events-none absolute inset-x-0 z-[25] flex justify-center px-4"
             style={{ top: topBarHeight + 12 }}
           >
-            <div className="pointer-events-auto inline-flex items-center gap-3 pl-4 pr-2 min-h-[44px] rounded-2xl border border-zinc-200 dark:border-white/12 bg-white/95 dark:bg-zinc-950/95 shadow-lg text-xs text-zinc-700 dark:text-zinc-300">
+            <div className="pointer-events-auto inline-flex flex-wrap items-center justify-center gap-2 pl-4 pr-1.5 py-1 min-h-[48px] rounded-2xl border border-zinc-200 dark:border-white/12 bg-white/95 dark:bg-zinc-950/95 shadow-lg text-xs text-zinc-700 dark:text-zinc-300">
               <span>No spots match your active filters.</span>
               <button
                 type="button"
                 onClick={handleResetAllFilters}
-                className="min-h-[44px] px-2 font-semibold text-zinc-950 dark:text-white underline cursor-pointer"
+                className="min-h-[44px] px-2.5 font-semibold text-zinc-950 dark:text-white underline cursor-pointer"
               >
                 Reset
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  openSubmitModal({
+                    mode: "set-spot",
+                    category: trackFilter === "skill" ? "skill" : "speed",
+                    location:
+                      [
+                        cityFilter !== "all" ? cityFilter : "",
+                        countryFilter !== "all" ? countryFilter : "",
+                      ]
+                        .filter(Boolean)
+                        .join(", ") || undefined,
+                  })
+                }
+                className="inline-flex items-center gap-1 min-h-[44px] px-3 rounded-xl bg-zinc-950 text-white dark:bg-white dark:text-zinc-950 font-semibold hover:opacity-90 active:scale-[0.98] transition-all cursor-pointer whitespace-nowrap"
+              >
+                <Plus className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span>Set a spot here</span>
               </button>
             </div>
           </div>
@@ -1617,15 +1649,35 @@ export const MapView: React.FC<MapViewProps> = ({
             className="pointer-events-none absolute inset-x-0 z-[25] flex justify-center px-4"
             style={{ top: topBarHeight + 12 }}
           >
-            <div className="pointer-events-auto inline-flex items-center gap-2.5 pl-3.5 pr-1 py-1 min-h-[48px] rounded-2xl border border-zinc-200 dark:border-white/15 bg-white/95 dark:bg-zinc-950/95 shadow-lg text-xs text-zinc-700 dark:text-zinc-300">
+            <div className="pointer-events-auto inline-flex flex-wrap items-center justify-center gap-2 pl-3.5 pr-1.5 py-1 min-h-[48px] rounded-2xl border border-zinc-200 dark:border-white/15 bg-white/95 dark:bg-zinc-950/95 shadow-lg text-xs text-zinc-700 dark:text-zinc-300">
               <span className="font-mono tabular-nums font-medium">0 spots in view</span>
               <button
                 type="button"
                 onClick={() => mapCanvasRef.current?.fitToSpots(filteredSpots)}
-                className="min-h-[44px] px-3 rounded-xl bg-zinc-950 text-white dark:bg-white dark:text-zinc-950 font-semibold hover:opacity-90 active:scale-[0.98] transition-all cursor-pointer"
+                className="min-h-[44px] px-3 rounded-xl bg-zinc-950 text-white dark:bg-white dark:text-zinc-950 font-semibold hover:opacity-90 active:scale-[0.98] transition-all cursor-pointer whitespace-nowrap"
               >
                 Zoom to {filteredSpots.length}{" "}
                 {filteredSpots.length === 1 ? "match" : "matches"}
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  openSubmitModal({
+                    mode: "set-spot",
+                    category: trackFilter === "skill" ? "skill" : "speed",
+                    location:
+                      [
+                        cityFilter !== "all" ? cityFilter : "",
+                        countryFilter !== "all" ? countryFilter : "",
+                      ]
+                        .filter(Boolean)
+                        .join(", ") || undefined,
+                  })
+                }
+                className="inline-flex items-center gap-1 min-h-[44px] px-3 rounded-xl border border-zinc-200 dark:border-white/15 bg-zinc-50 dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 font-semibold hover:bg-zinc-100 dark:hover:bg-white/10 active:scale-[0.98] transition-all cursor-pointer whitespace-nowrap"
+              >
+                <Plus className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span>Set a spot here</span>
               </button>
             </div>
           </div>
@@ -1742,6 +1794,7 @@ export const MapView: React.FC<MapViewProps> = ({
           clearerCount={clearerCountBySpotId.get(selectedSpot.id) ?? selectedSpot.clearerCount ?? 0}
           distanceKm={selectedDistanceKm}
           onExpand={() => setIsMobileSpotExpanded(true)}
+          onOpenVideo={openVideo}
           onClose={() => handleSelectSpot(null)}
         />
       ) : selectedSpot ? (
@@ -1775,6 +1828,7 @@ export const MapView: React.FC<MapViewProps> = ({
           collidingSpotKeys={collidingSpotKeys}
           clearedSpotIdSet={clearedSpotIdSet}
           userCoords={userCoords}
+          circuitElevation={circuitElevation}
           canUseInteractiveMap={canUseInteractiveMap}
           onSelectSpot={(spot) => {
             mapCanvasRef.current?.scheduleFlyToSpot(spot.id);

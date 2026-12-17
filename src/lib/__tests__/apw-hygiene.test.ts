@@ -56,13 +56,19 @@ import {
   CLUSTER_MAX_ZOOM,
   DEFAULT_ZOOM,
   SINGLE_SPOT_FOCUS_ZOOM,
+  buildApwClusterDonutExpression,
   buildSessionRouteGeoJson,
   buildSessionShareUrl,
+  buildSpotFootprintGeoJson,
   buildSpotsGeoJson,
+  buildStreetViewPanoUrl,
+  computeCircuitTerrainStats,
   computeSessionCircuitDistanceKm,
   optimizeNearestNeighborCircuit,
   parseCircuitUrlParams,
+  renderApwClusterDonutSprite,
 } from "../../components/views/map/map-utils";
+import { detectIOSBrowserState } from "../../hooks/usePWAInstall";
 import {
   HAS_INTER,
   OG_SAFE_BOTTOM_Y,
@@ -2285,16 +2291,28 @@ describe("APW-033 ecosystem parity & infrastructure guards", () => {
 });
 
 describe("APW-034 4-app ecosystem parity & security hardening", () => {
-  it("applies frame-ancestors 'none' only on custom production domains and skips loopback & preview iframe hosts", () => {
+  it("applies frame-ancestors 'none' on production or missing/spoofed headers and skips only verified local & preview iframe hosts", () => {
     expect(shouldIncludeFrameAncestorsForHost("apexparkourworld.com")).toBe(true);
     expect(shouldIncludeFrameAncestorsForHost("www.apexparkourworld.com:443")).toBe(true);
-    expect(shouldIncludeFrameAncestorsForHost("")).toBe(false);
+    // Default-closed when Host and X-Forwarded-Host are both absent/empty
+    expect(shouldIncludeFrameAncestorsForHost("")).toBe(true);
     expect(shouldIncludeFrameAncestorsForHost("localhost:3000")).toBe(false);
     expect(shouldIncludeFrameAncestorsForHost("127.0.0.1:3000")).toBe(false);
     expect(shouldIncludeFrameAncestorsForHost("[::1]:3000")).toBe(false);
     expect(shouldIncludeFrameAncestorsForHost("ais-pre-xyz.run.app")).toBe(false);
     expect(shouldIncludeFrameAncestorsForHost("preview.aistudio.google.com")).toBe(false);
     expect(shouldIncludeFrameAncestorsForHost("sandbox.googleusercontent.com")).toBe(false);
+    // Spoofed preview X-Forwarded-Host cannot bypass production Host enforcement
+    expect(
+      shouldIncludeFrameAncestorsForHost("apexparkourworld.com", "spoof.run.app"),
+    ).toBe(true);
+    expect(
+      shouldIncludeFrameAncestorsForHost("spoof.run.app", "apexparkourworld.com"),
+    ).toBe(true);
+    // Both headers preview/local -> iframe preview allowed
+    expect(
+      shouldIncludeFrameAncestorsForHost("localhost:3000", "ais-pre-xyz.run.app"),
+    ).toBe(false);
   });
 
   it("rejects empty, single-line, and 512-byte HTML interstitial CSV payloads in validateSheetCsvPayload", () => {
@@ -2593,6 +2611,149 @@ describe("APW-034 4-app ecosystem parity & security hardening", () => {
     expect(deployYml).toContain(".cache/healthy-snapshot.dirty");
   });
 });
+
+describe("APW-035 ecosystem parity, broadcast ticker & zero-cost Mapbox scouting suite", () => {
+  it("detects iOS Safari vs non-Safari iOS browsers (Chrome, Instagram, Firefox) cleanly", () => {
+    const iosSafari = detectIOSBrowserState(
+      "Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Mobile/15E148 Safari/604.1",
+      false,
+    );
+    expect(iosSafari).toEqual({ isIOS: true, isIOSNonSafari: false });
+
+    const iosChrome = detectIOSBrowserState(
+      "Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/122.0.0.0 Mobile/15E148 Safari/604.1",
+      false,
+    );
+    expect(iosChrome).toEqual({ isIOS: true, isIOSNonSafari: true });
+
+    const iosInstagram = detectIOSBrowserState(
+      "Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Instagram 320.0.0",
+      false,
+    );
+    expect(iosInstagram).toEqual({ isIOS: true, isIOSNonSafari: true });
+
+    const standaloneIOS = detectIOSBrowserState(
+      "Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148",
+      true,
+    );
+    expect(standaloneIOS).toEqual({ isIOS: true, isIOSNonSafari: false });
+  });
+
+  it("generates Street View deep links, geodesic spot footprints, @2x SDF GPU cluster donut sprites, and deadbanded DEM circuit stats", () => {
+    expect(buildStreetViewPanoUrl(39.7392, -104.9903)).toBe(
+      "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=39.7392%2C-104.9903",
+    );
+    expect(buildStreetViewPanoUrl(Number.NaN, -104.99)).toBe("");
+
+    const emptyFootprint = buildSpotFootprintGeoJson({
+      lat: 39.7392,
+      lng: -104.9903,
+      track: "speed",
+      lengthMeters: undefined,
+    });
+    expect(emptyFootprint.features).toHaveLength(0);
+
+    const speedFootprint = buildSpotFootprintGeoJson({
+      lat: 39.7392,
+      lng: -104.9903,
+      track: "speed",
+      lengthMeters: 60,
+    });
+    expect(speedFootprint.features).toHaveLength(1);
+    expect(speedFootprint.features[0].geometry.coordinates[0]).toHaveLength(49);
+
+    const unpinnedExpr = buildApwClusterDonutExpression(false, true);
+    const pinnedExpr = buildApwClusterDonutExpression(true, false);
+    expect(JSON.stringify(unpinnedExpr)).toContain("apw-cl-d:d:");
+    expect(JSON.stringify(pinnedExpr)).toContain("apw-cl-p:l:");
+
+    expect(renderApwClusterDonutSprite("invalid-id")).toBeNull();
+    expect(renderApwClusterDonutSprite("apw-cl-p:d:9:10:1")).toBeNull();
+
+    const splitSprite = renderApwClusterDonutSprite("apw-cl-d:d:1:10")!;
+    expect(splitSprite.width).toBe(88);
+    expect(splitSprite.height).toBe(88);
+    expect(splitSprite.data.length).toBe(88 * 88 * 4);
+
+    const pinnedWithPip = renderApwClusterDonutSprite("apw-cl-p:d:2:10:1")!;
+    const pinnedNoPip = renderApwClusterDonutSprite("apw-cl-p:d:2:10:0")!;
+    let diffPixels = 0;
+    for (let i = 0; i < pinnedWithPip.data.length; i += 4) {
+      if (
+        pinnedWithPip.data[i] !== pinnedNoPip.data[i] ||
+        pinnedWithPip.data[i + 3] !== pinnedNoPip.data[i + 3]
+      ) {
+        diffPixels += 1;
+      }
+    }
+    expect(diffPixels).toBeGreaterThan(10);
+
+    expect(computeCircuitTerrainStats([[39.7, -105.0]], () => 1600)).toBeNull();
+    const flatJitter = computeCircuitTerrainStats(
+      [
+        [39.7, -105.0],
+        [39.71, -105.0],
+      ],
+      ([, lat]) => 1600 + (Math.round(lat * 1000) % 2 === 0 ? 0.5 : -0.5),
+      4,
+    );
+    expect(flatJitter).toEqual({
+      gainMeters: 0,
+      lossMeters: 0,
+      minMeters: 1600,
+      maxMeters: 1601,
+      sampledStops: 2,
+    });
+
+    const hillRoute = computeCircuitTerrainStats(
+      [
+        [0, 0],
+        [0, 1],
+        [0, 2],
+      ],
+      ([lng]) => (lng <= 1 ? 100 + lng * 40 : 140 - (lng - 1) * 25),
+      4,
+    );
+    expect(hillRoute).toEqual({
+      gainMeters: 40,
+      lossMeters: 25,
+      minMeters: 100,
+      maxMeters: 140,
+      sampledStops: 3,
+    });
+  });
+
+  it("wires Mapbox scouting suite, broadcast ticker guards, neutral 404 OG, and Vite artifact pruning", () => {
+    const mapCanvasSrc = fs.readFileSync(
+      path.join(SRC_ROOT, "components/views/map/MapCanvas.tsx"),
+      "utf-8",
+    );
+    expect(mapCanvasSrc).toContain("ScaleControl");
+    expect(mapCanvasSrc).toContain("mapbox://mapbox.mapbox-terrain-dem-v1");
+    expect(mapCanvasSrc).toContain("styleimagemissing");
+    expect(mapCanvasSrc).toContain("SELECTED_FOOTPRINT_SOURCE_ID");
+    expect(mapCanvasSrc).toContain("apw-map-popup-poster");
+
+    const tickerSrc = fs.readFileSync(
+      path.join(SRC_ROOT, "components/common/APWLiveTicker.tsx"),
+      "utf-8",
+    );
+    expect(tickerSrc).toContain("IntersectionObserver");
+    expect(tickerSrc).toContain("visibilitychange");
+    expect(tickerSrc).toContain("overflow-clip");
+
+    const serverSrc = fs.readFileSync(path.resolve(process.cwd(), "server.ts"), "utf-8");
+    expect(serverSrc).toContain("x-forwarded-host");
+    expect(serverSrc).not.toContain('ogTitle: "Page Not Found"');
+    expect(serverSrc).not.toContain('ogTitle: "Spot Not Found"');
+    expect(serverSrc).not.toContain('ogTitle: "Record Not Found"');
+
+    const viteCfg = fs.readFileSync(path.resolve(process.cwd(), "vite.config.ts"), "utf-8");
+    expect(viteCfg).toContain("stripPlatformArtifactsPlugin");
+    expect(viteCfg).toContain("**/papaparse-*.js");
+  });
+});
+
 
 
 

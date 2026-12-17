@@ -248,6 +248,7 @@ const findHeaderRow = (rows: string[][], requiredAnySets: string[][]) => {
     if (matchesAll) {
       return {
         headerIdx: i,
+        normalizedHeaders: normalized,
         getCol: (candidates: string[]) => {
           for (const candidate of candidates) {
             const idx = normalized.indexOf(candidate);
@@ -807,8 +808,44 @@ export function computeAPWState(
     description?: string;
   }
 
+  const PENDING_COURSE_SUFFIX_RE = /\(PENDING\)\s*$/i;
+  const hasPendingOrRejectedMarker = (rawValue: string): boolean => {
+    const trimmed = rawValue.trim();
+    if (!trimmed) return false;
+    if (trimmed.includes("⏳") || trimmed.includes("❌")) return true;
+    const upper = trimmed.toUpperCase();
+    return (
+      upper === "PENDING" ||
+      upper === "REJECTED" ||
+      upper === "NO" ||
+      /\b(?:PENDING|REJECTED)\b/.test(upper)
+    );
+  };
+  const isLifecycleAffirmative = (rawValue: string, headerLabel: string): boolean => {
+    const upper = rawValue.trim().toUpperCase();
+    if (!upper) return false;
+    if (upper === "YES" || upper === "TRUE") return true;
+    const yearMatch = /^(20\d{2})\?$/.exec(headerLabel);
+    if (yearMatch) return upper.includes(yearMatch[1]);
+    if (headerLabel.includes("all-time") || headerLabel.includes("all time")) {
+      return upper.includes("ALL");
+    }
+    if (headerLabel.includes("season")) {
+      return upper.includes("SEASON");
+    }
+    return false;
+  };
+
   const courseLocations = new Map<string, CourseMeta>();
   const parsedCourseRecords: ParsedCourseRecord[] = [];
+  const approvedCourseKeys = {
+    speed: new Set<string>(),
+    skill: new Set<string>(),
+  };
+  const quarantinedCourseKeys = {
+    speed: new Set<string>(),
+    skill: new Set<string>(),
+  };
   const uniqueSpots = new Set<string>();
   const seenCourseRows = new Set<string>();
   const countryFlags = new Map<string, string>();
@@ -832,11 +869,61 @@ export function computeAPWState(
     const rulesCol = header.getCol(["course rules", "rules", "rules video"]);
     const pointsCol = header.getCol(["points", "pts"]);
     const descCol = header.getCol(["description", "desc"]);
+    const statusCol = header.getCol(["status", "audit", "✅ / ❌", "verified"]);
+
+    // Detect Speed Run (`All-Time?`, `2026?`) and Skill Run (`All-Time?`, `2026?`, `2027?`, `Season?`)
+    // lifecycle gate columns written by sister direct-submission workflows.
+    const lifecycleCols: Array<{ idx: number; label: string }> = [];
+    header.normalizedHeaders.forEach((colName, idx) => {
+      if (
+        colName === "all-time?" ||
+        colName === "all time?" ||
+        colName === "season?" ||
+        colName === "active season?" ||
+        /^20\d{2}\?$/.test(colName)
+      ) {
+        lifecycleCols.push({ idx, label: colName });
+      }
+    });
 
     for (let i = header.headerIdx + 1; i < rows.length; i++) {
       const row = rows[i];
-      const courseName = getCell(row, courseCol);
-      if (!courseName) continue;
+      const rawCourseName = getCell(row, courseCol);
+      if (!rawCourseName) continue;
+
+      const isPendingName = PENDING_COURSE_SUFFIX_RE.test(rawCourseName);
+      const courseName = rawCourseName.replace(PENDING_COURSE_SUFFIX_RE, "").trim();
+      const rawStatus = statusCol >= 0 ? getCell(row, statusCol) : "";
+
+      let hasExplicitPendingLifecycle = false;
+      let hasAnyLifecycleValue = false;
+      let hasApprovedLifecycle = false;
+      for (const col of lifecycleCols) {
+        const val = getCell(row, col.idx);
+        if (!val) continue;
+        hasAnyLifecycleValue = true;
+        if (val.includes("⏳") || val.trim().toUpperCase() === "PENDING") {
+          hasExplicitPendingLifecycle = true;
+        }
+        if (isLifecycleAffirmative(val, col.label)) {
+          hasApprovedLifecycle = true;
+        }
+      }
+
+      const isQuarantinedCourse =
+        !courseName ||
+        isPendingName ||
+        hasPendingOrRejectedMarker(rawStatus) ||
+        hasExplicitPendingLifecycle ||
+        (track === "skill"
+          ? lifecycleCols.length > 0 && !hasApprovedLifecycle
+          : hasAnyLifecycleValue && !hasApprovedLifecycle);
+
+      if (isQuarantinedCourse) {
+        const cleanNorm = normalizeSpotKey(courseName || rawCourseName);
+        if (cleanNorm) quarantinedCourseKeys[track].add(cleanNorm);
+        continue;
+      }
 
       const city = getCell(row, cityCol);
       const state = getCell(row, stateCol);
@@ -857,6 +944,10 @@ export function computeAPWState(
         seenCourseRows.add(dedupeKey);
         uniqueSpots.add(dedupeKey);
       }
+      if (normSpot) {
+        approvedCourseKeys[track].add(normSpot);
+      }
+      approvedCourseKeys[track].add(courseName.trim().toLowerCase());
 
       const flag =
         courseCountryEntities[0]?.flag || resolveCountryFlag(country, rawFlag);
@@ -944,8 +1035,8 @@ export function computeAPWState(
     if (count > 1) collidingCourseKeys.add(key);
   }
 
-  const hasCanonicalSpeedCourses = speedCoursesRaw.length > 1;
-  const hasCanonicalSkillCourses = skillCoursesRaw.length > 1;
+  const hasCanonicalSpeedCourses = approvedCourseKeys.speed.size > 0;
+  const hasCanonicalSkillCourses = approvedCourseKeys.skill.size > 0;
 
   const processFeed = (feed: string[][], track: "speed" | "skill") => {
     const header = findHeaderRow(feed, [["player"], ["course", "challenge"]]);
@@ -957,6 +1048,8 @@ export function computeAPWState(
       track === "skill"
         ? header.getCol(["✅ / ❌", "status", "completed", "time"])
         : header.getCol(["time", "status"]);
+    const explicitStatusCol = header.getCol(["status", "audit", "✅ / ❌", "verified"]);
+    const runIdCol = header.getCol(["run id", "send id", "submission id"]);
     const divisionCol = header.getCol(["division"]);
     const dateCol = header.getCol(["date"]);
     const flagCol = header.getCol(["🏴", "flag"]);
@@ -974,15 +1067,23 @@ export function computeAPWState(
       const player = getCell(row, playerCol);
       if (!course || !player) continue;
 
+      // Quarantine provisional `(PENDING)` course/challenge names written by direct-upload workflows
+      if (PENDING_COURSE_SUFFIX_RE.test(course)) {
+        continue;
+      }
+
       const statusOrTime = getCell(row, statusOrTimeCol);
-      if (track === "skill") {
-        if (!statusOrTime || statusOrTime === "?" || statusOrTime.includes("❌")) {
-          continue;
-        }
-      } else {
-        if (!statusOrTime || statusOrTime === "?") {
-          continue;
-        }
+      const explicitStatus =
+        explicitStatusCol >= 0 && explicitStatusCol !== statusOrTimeCol
+          ? getCell(row, explicitStatusCol)
+          : "";
+      if (
+        !statusOrTime ||
+        statusOrTime === "?" ||
+        hasPendingOrRejectedMarker(statusOrTime) ||
+        hasPendingOrRejectedMarker(explicitStatus)
+      ) {
+        continue;
       }
 
       const division = getCell(row, divisionCol).toUpperCase();
@@ -998,6 +1099,34 @@ export function computeAPWState(
 
       const courseKey = course.trim().toLowerCase();
       const normSpot = normalizeSpotKey(course);
+      const hasCanonicalList =
+        track === "speed" ? hasCanonicalSpeedCourses : hasCanonicalSkillCourses;
+      const inApprovedCatalog =
+        approvedCourseKeys[track].has(courseKey) ||
+        (Boolean(normSpot) && approvedCourseKeys[track].has(normSpot));
+      const isQuarantinedSpot =
+        Boolean(normSpot) &&
+        quarantinedCourseKeys[track].has(normSpot) &&
+        !inApprovedCatalog;
+      const rawRunId = runIdCol >= 0 ? getCell(row, runIdCol).toUpperCase() : "";
+
+      // Quarantine runs targeting explicitly pending/rejected courses, unapproved CRS-* drafts,
+      // or Skill Run LIVE FEED rows absent from the canonical SETS catalog (SKILL-066).
+      if (isQuarantinedSpot) {
+        continue;
+      }
+      if (track === "skill" && hasCanonicalList && !inApprovedCatalog) {
+        continue;
+      }
+      if (
+        track === "speed" &&
+        rawRunId.startsWith("CRS-") &&
+        hasCanonicalList &&
+        !inApprovedCatalog
+      ) {
+        continue;
+      }
+
       const normRowCity = normalizeForSearch(rowCity);
       const normRowCountry = normalizeForSearch(rowCountry);
       const rowLocSuffix =
@@ -1017,7 +1146,6 @@ export function computeAPWState(
           : courseLocations.get(`${track}:${courseKey}`) ??
             (normSpot ? courseLocations.get(`${track}:norm:${normSpot}`) : undefined) ??
             courseLocations.get(courseKey));
-      const hasCanonicalList = track === "speed" ? hasCanonicalSpeedCourses : hasCanonicalSkillCourses;
       // Only add spots from live feeds when the canonical course directory isn't loaded
       if (normSpot && !hasCanonicalList) {
         uniqueSpots.add(`${track}:${normSpot}`);
@@ -1096,7 +1224,7 @@ export function computeAPWState(
       if (!player) continue;
 
       const status = getCell(row, statusCol);
-      if (!status || status === "?" || status.includes("❌")) {
+      if (!status || status === "?" || hasPendingOrRejectedMarker(status)) {
         continue;
       }
 
@@ -1104,6 +1232,9 @@ export function computeAPWState(
       const rawDate = getCell(row, dateCol) || "?";
       const { formatted: formattedDate, ts } = parseSafeDate(rawDate);
       const event = getCell(row, eventCol);
+      if (event && PENDING_COURSE_SUFFIX_RE.test(event)) {
+        continue;
+      }
       const city = getCell(row, cityCol);
       const state = getCell(row, stateCol);
       const rawFreeCountry = getCell(row, countryCol);

@@ -397,8 +397,8 @@ export const APWSubmitModal: React.FC = () => {
     };
   }, [category, mode, pickedSpot, prefillTargetName, setTrack, spots, theme]);
 
-  const handleCopyTemplate = async () => {
-    const ok = await copyTextWithFallback(activeTemplate);
+  const handleCopyTemplate = async (syncFirst = false) => {
+    const ok = await copyTextWithFallback(activeTemplate, { syncFirst });
     if (ok) {
       setCopiedTemplate(true);
       if (copyTimerRef.current !== null) {
@@ -930,7 +930,9 @@ export const APWSubmitModal: React.FC = () => {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
             <button
               type="button"
-              onClick={handleCopyTemplate}
+              onClick={() => {
+                void handleCopyTemplate(false);
+              }}
               className="w-full min-h-[46px] px-4 py-2.5 rounded-xl border border-zinc-200 dark:border-white/12 bg-zinc-50 dark:bg-zinc-900 hover:bg-zinc-100 dark:hover:bg-white/10 text-sm font-semibold text-zinc-900 dark:text-zinc-100 flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
             >
               {copiedTemplate ? (
@@ -950,6 +952,9 @@ export const APWSubmitModal: React.FC = () => {
               href={withStoredUtmParams(CONFIG.LINKS.SKOOL_VERIFY)}
               target="_blank"
               rel="noopener noreferrer"
+              onClick={() => {
+                void handleCopyTemplate(true);
+              }}
               className="w-full min-h-[46px] px-4 py-2.5 rounded-xl bg-zinc-950 text-white dark:bg-white dark:text-zinc-950 text-sm font-semibold flex items-center justify-center gap-2 hover:opacity-90 active:scale-[0.99] transition-all whitespace-nowrap"
             >
               <span>Open Apex Skool</span>

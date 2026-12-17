@@ -9,6 +9,7 @@ import {
   Copy,
   Download,
   ExternalLink,
+  Eye,
   ListChecks,
   ListPlus,
   Navigation,
@@ -42,7 +43,12 @@ import { MAX_SESSION_QUEUE_SPOTS, useSessionQueueStore } from "../../../store/us
 import { LevelMark } from "../../common/LevelMark";
 import { CompactPromoFooter } from "../../common/CompactPromoFooter";
 import type { Athlete, ProfileSection, SpotRecord, ThemeMode } from "../../../types";
-import { buildSpotShareUrl, formatCourseLength, formatDistance } from "./map-utils";
+import {
+  buildSpotShareUrl,
+  buildStreetViewPanoUrl,
+  formatCourseLength,
+  formatDistance,
+} from "./map-utils";
 
 const StoryCardPreviewModal = lazy(() =>
   import("../../inspector/passport/StoryCardPreviewModal").then((m) => ({
@@ -474,14 +480,53 @@ export const SpotInspectorDrawer: React.FC<SpotInspectorDrawerProps> = ({
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close spot details"
-            className="min-w-[44px] min-h-[44px] -mr-2 rounded-xl flex items-center justify-center text-zinc-500 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors shrink-0 cursor-pointer"
-          >
-            <X className="w-4 h-4" />
-          </button>
+          <div className="flex items-center gap-0.5 -mr-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setIsStoryModalOpen(true)}
+              aria-label={`Preview and save 9:16 story card for ${spot.name}`}
+              title="Story card"
+              className="min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center text-zinc-500 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors cursor-pointer"
+            >
+              <Download className="w-4 h-4" aria-hidden="true" />
+            </button>
+
+            <button
+              type="button"
+              onClick={handleCopyShareLink}
+              aria-label={
+                shareFeedback === "shared"
+                  ? "Link shared"
+                  : shareFeedback === "copied"
+                    ? "Link copied"
+                    : `Share ${spot.name}`
+              }
+              title={
+                shareFeedback === "shared"
+                  ? "Shared"
+                  : shareFeedback === "copied"
+                    ? "Copied link"
+                    : "Share spot"
+              }
+              className="min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center text-zinc-500 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors cursor-pointer"
+            >
+              {shareFeedback !== "idle" ? (
+                <Check className="w-4 h-4 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+              ) : (
+                <Share2 className="w-4 h-4" aria-hidden="true" />
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close spot details"
+              title="Close"
+              className="min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center text-zinc-500 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
         </div>
 
         {/* Pinned Athlete Level-Up Impact Strip */}
@@ -521,34 +566,6 @@ export const SpotInspectorDrawer: React.FC<SpotInspectorDrawerProps> = ({
         {/* Zero-Autoplay 16:9 Video Showcase Stage (Walkthrough / First Clear / Verified Clear) */}
         {activeShowcaseVideo && (
           <div className="space-y-2">
-            {showcaseVideos.length > 1 && (
-              <div
-                className="flex items-center p-0.5 rounded-xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200/80 dark:border-white/10 overflow-x-auto overflow-y-hidden overscroll-x-contain no-scrollbar"
-                role="group"
-                aria-label="Select spot video source"
-              >
-                {showcaseVideos.map((vid) => {
-                  const isActiveVid = vid.id === activeShowcaseVideo.id;
-                  return (
-                    <button
-                      key={vid.id}
-                      type="button"
-                      aria-pressed={isActiveVid}
-                      onClick={() => setActiveShowcaseId(vid.id)}
-                      className={cn(
-                        "flex-1 min-h-[44px] sm:min-h-[34px] px-2.5 rounded-lg text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0",
-                        isActiveVid
-                          ? "bg-white dark:bg-zinc-800 text-zinc-950 dark:text-white font-semibold shadow-sm"
-                          : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white",
-                      )}
-                    >
-                      {vid.label}
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-
             <button
               type="button"
               onClick={() =>
@@ -613,6 +630,34 @@ export const SpotInspectorDrawer: React.FC<SpotInspectorDrawerProps> = ({
                 </span>
               </div>
             </button>
+
+            {showcaseVideos.length > 1 && (
+              <div
+                className="flex items-center p-0.5 rounded-xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200/80 dark:border-white/10 overflow-x-auto overflow-y-hidden overscroll-x-contain no-scrollbar"
+                role="group"
+                aria-label="Select spot video source"
+              >
+                {showcaseVideos.map((vid) => {
+                  const isActiveVid = vid.id === activeShowcaseVideo.id;
+                  return (
+                    <button
+                      key={vid.id}
+                      type="button"
+                      aria-pressed={isActiveVid}
+                      onClick={() => setActiveShowcaseId(vid.id)}
+                      className={cn(
+                        "flex-1 min-h-[44px] sm:min-h-[34px] px-2.5 rounded-lg text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0",
+                        isActiveVid
+                          ? "bg-white dark:bg-zinc-800 text-zinc-950 dark:text-white font-semibold shadow-sm"
+                          : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white",
+                      )}
+                    >
+                      {vid.label}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
         )}
 
@@ -921,7 +966,7 @@ export const SpotInspectorDrawer: React.FC<SpotInspectorDrawerProps> = ({
             </button>
           </div>
 
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-4 gap-1.5">
             <button
               type="button"
               aria-disabled={queueFull}
@@ -935,7 +980,7 @@ export const SpotInspectorDrawer: React.FC<SpotInspectorDrawerProps> = ({
                     : "Add to session queue"
               }
               className={cn(
-                "min-h-[44px] px-2.5 rounded-xl border text-xs font-medium inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer",
+                "min-h-[44px] px-2 rounded-xl border text-xs font-medium inline-flex items-center justify-center gap-1 transition-colors whitespace-nowrap cursor-pointer",
                 queueFull
                   ? "border-zinc-200 dark:border-white/10 bg-zinc-50/50 dark:bg-zinc-900/40 text-zinc-400 dark:text-zinc-600"
                   : isQueued
@@ -960,16 +1005,28 @@ export const SpotInspectorDrawer: React.FC<SpotInspectorDrawerProps> = ({
               href={mapsUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="min-h-[44px] px-2.5 rounded-xl border border-zinc-200 dark:border-white/12 bg-zinc-50 dark:bg-zinc-900 hover:bg-zinc-100 dark:hover:bg-white/10 text-xs font-medium text-zinc-800 dark:text-zinc-200 inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
+              className="min-h-[44px] px-2 rounded-xl border border-zinc-200 dark:border-white/12 bg-zinc-50 dark:bg-zinc-900 hover:bg-zinc-100 dark:hover:bg-white/10 text-xs font-medium text-zinc-800 dark:text-zinc-200 inline-flex items-center justify-center gap-1 transition-colors whitespace-nowrap"
             >
               <Navigation className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
               <span>Maps</span>
             </a>
 
+            <a
+              href={buildStreetViewPanoUrl(spot.lat, spot.lng) || mapsUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label={`Open Street View 360° at ${spot.name}`}
+              title="Street View 360°"
+              className="min-h-[44px] px-2 rounded-xl border border-zinc-200 dark:border-white/12 bg-zinc-50 dark:bg-zinc-900 hover:bg-zinc-100 dark:hover:bg-white/10 text-xs font-medium text-zinc-800 dark:text-zinc-200 inline-flex items-center justify-center gap-1 transition-colors whitespace-nowrap"
+            >
+              <Eye className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span>360°</span>
+            </a>
+
             <button
               type="button"
               onClick={handleCopyCoords}
-              className="min-h-[44px] px-2.5 rounded-xl border border-zinc-200 dark:border-white/12 bg-zinc-50 dark:bg-zinc-900 hover:bg-zinc-100 dark:hover:bg-white/10 text-xs font-medium text-zinc-800 dark:text-zinc-200 inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+              className="min-h-[44px] px-2 rounded-xl border border-zinc-200 dark:border-white/12 bg-zinc-50 dark:bg-zinc-900 hover:bg-zinc-100 dark:hover:bg-white/10 text-xs font-medium text-zinc-800 dark:text-zinc-200 inline-flex items-center justify-center gap-1 transition-colors cursor-pointer whitespace-nowrap"
             >
               {copiedCoords ? (
                 <>
@@ -983,41 +1040,6 @@ export const SpotInspectorDrawer: React.FC<SpotInspectorDrawerProps> = ({
                 <>
                   <Copy className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                   <span>GPS</span>
-                </>
-              )}
-            </button>
-          </div>
-
-          <div className="grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              onClick={() => setIsStoryModalOpen(true)}
-              aria-label={`Preview and save 9:16 story card for ${spot.name}`}
-              className="min-h-[44px] px-2.5 rounded-xl border border-zinc-200 dark:border-white/12 bg-zinc-50 dark:bg-zinc-900 hover:bg-zinc-100 dark:hover:bg-white/10 text-xs font-medium text-zinc-800 dark:text-zinc-200 inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
-            >
-              <Download className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-              <span>Story card</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={handleCopyShareLink}
-              className="min-h-[44px] px-2.5 rounded-xl border border-zinc-200 dark:border-white/12 bg-zinc-50 dark:bg-zinc-900 hover:bg-zinc-100 dark:hover:bg-white/10 text-xs font-medium text-zinc-800 dark:text-zinc-200 inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
-            >
-              {shareFeedback !== "idle" ? (
-                <>
-                  <Check
-                    className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0"
-                    aria-hidden="true"
-                  />
-                  <span className="text-emerald-600 dark:text-emerald-400">
-                    {shareFeedback === "shared" ? "Shared" : "Copied"}
-                  </span>
-                </>
-              ) : (
-                <>
-                  <Share2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                  <span>Share</span>
                 </>
               )}
             </button>

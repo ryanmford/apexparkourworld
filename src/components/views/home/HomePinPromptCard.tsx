@@ -76,10 +76,13 @@ export const HomePinPromptCard: React.FC<HomePinPromptCardProps> = ({
       <div className="rounded-2xl border border-zinc-200 dark:border-white/[0.09] bg-white dark:bg-[#09090b] p-4 sm:p-5 space-y-3">
         <div className="flex items-start justify-between gap-3">
           <div className="space-y-1 min-w-0">
-            <div className="inline-flex items-center gap-1.5 text-sm sm:text-base font-display font-bold text-zinc-950 dark:text-white">
-              <Pin className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-              <span>On the public record? Pin your profile</span>
+            <div className="inline-flex items-center gap-1.5 text-[11px] font-display font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+              <Pin className="w-3 h-3 shrink-0" aria-hidden="true" />
+              <span>PIN YOUR PROFILE</span>
             </div>
+            <h2 className="text-sm sm:text-base font-display font-bold text-zinc-950 dark:text-white leading-snug">
+              On the public record? Track your level-ups here.
+            </h2>
             <p className="text-xs sm:text-sm text-zinc-600 dark:text-zinc-400">
               Keep your level-ups, uncleared map spots, and side-by-side comparisons one tap away.
             </p>
@@ -88,8 +91,8 @@ export const HomePinPromptCard: React.FC<HomePinPromptCardProps> = ({
             <button
               type="button"
               onClick={onDismiss}
-              aria-label="Dismiss pin profile prompt"
-              title="Dismiss"
+              aria-label="Collapse pin profile prompt"
+              title="Collapse"
               className="-mr-2 min-w-[44px] min-h-[44px] rounded-xl inline-flex items-center justify-center text-zinc-500 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors shrink-0 cursor-pointer"
             >
               <X className="w-4 h-4" aria-hidden="true" />

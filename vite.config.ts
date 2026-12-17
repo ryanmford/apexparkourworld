@@ -1,6 +1,7 @@
 /// <reference types="vitest/config" />
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
+import fs from 'node:fs';
 import path from 'path';
 import { defineConfig, loadEnv, type Plugin } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
@@ -20,6 +21,23 @@ function disableHmrClientWsPlugin(): Plugin {
         };
       }
       return null;
+    },
+  };
+}
+
+function stripPlatformArtifactsPlugin(): Plugin {
+  return {
+    name: 'strip-platform-artifacts',
+    apply: 'build',
+    closeBundle() {
+      const artifactDir = path.resolve(__dirname, 'dist', 'assets', 'aistudio');
+      try {
+        if (fs.existsSync(artifactDir)) {
+          fs.rmSync(artifactDir, { recursive: true, force: true });
+        }
+      } catch {
+        // Non-fatal cleanup
+      }
     },
   };
 }
@@ -52,6 +70,7 @@ export default defineConfig(({ mode }) => {
       : {}),
     plugins: [
       ...(disableHmr ? [disableHmrClientWsPlugin()] : []),
+      stripPlatformArtifactsPlugin(),
       react(),
       tailwindcss(),
       VitePWA({
@@ -132,6 +151,10 @@ export default defineConfig(({ mode }) => {
             '**/submit/**',
             '**/stats/**',
             '**/mapbox-vendor-*.js',
+            '**/apw-sheets-*.js',
+            '**/apw-compute-*.js',
+            '**/papaparse-*.js',
+            '**/dataWorker-*.js',
             '**/snapshot.json',
             '**/snapshot-directory.json',
           ],

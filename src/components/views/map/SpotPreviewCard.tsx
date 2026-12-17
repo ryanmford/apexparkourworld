@@ -1,20 +1,32 @@
-import React, { useRef } from "react";
+import React, { useMemo, useRef, useState } from "react";
 import {
   CheckCircle2,
   Circle,
+  Eye,
   ListChecks,
   ListPlus,
   Navigation,
+  Play,
   X,
 } from "lucide-react";
-import { cn, formatEntityFlags, isSafeHttpUrl } from "../../../lib/apw-utils";
+import {
+  cn,
+  formatEntityFlags,
+  isSafeHttpUrl,
+  resolveVideoThumbnailUrl,
+} from "../../../lib/apw-utils";
 import { useSwipeSheet } from "../../../hooks/useSwipeSheet";
 import {
   MAX_SESSION_QUEUE_SPOTS,
   useSessionQueueStore,
 } from "../../../store/useSessionQueueStore";
 import type { Athlete, SpotRecord } from "../../../types";
-import { formatCourseLength, formatDistance } from "./map-utils";
+import {
+  buildStreetViewPanoUrl,
+  formatCourseLength,
+  formatDistance,
+  resolveSpotPreviewVideo,
+} from "./map-utils";
 
 interface SpotPreviewCardProps {
   spot: SpotRecord;
@@ -23,6 +35,7 @@ interface SpotPreviewCardProps {
   clearerCount: number;
   distanceKm?: number;
   onExpand: () => void;
+  onOpenVideo?: (url: string, title: string) => void;
   onClose: () => void;
 }
 
@@ -33,9 +46,11 @@ export const SpotPreviewCard: React.FC<SpotPreviewCardProps> = ({
   clearerCount,
   distanceKm,
   onExpand,
+  onOpenVideo,
   onClose,
 }) => {
   const panelRef = useRef<HTMLElement>(null);
+  const [failedPosterUrl, setFailedPosterUrl] = useState<string | null>(null);
   const isQueued = useSessionQueueStore((s) => s.spotIds.includes(spot.id));
   const queueFull = useSessionQueueStore(
     (s) => !s.spotIds.includes(spot.id) && s.spotIds.length >= MAX_SESSION_QUEUE_SPOTS,
@@ -57,6 +72,14 @@ export const SpotPreviewCard: React.FC<SpotPreviewCardProps> = ({
       : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
           `${spot.lat},${spot.lng}`,
         )}`;
+  const streetViewUrl = buildStreetViewPanoUrl(spot.lat, spot.lng);
+
+  const previewVideo = useMemo(() => resolveSpotPreviewVideo(spot), [spot]);
+  const posterUrl = useMemo(() => {
+    if (!previewVideo) return null;
+    const resolved = resolveVideoThumbnailUrl(previewVideo.url);
+    return resolved && resolved !== failedPosterUrl ? resolved : null;
+  }, [failedPosterUrl, previewVideo]);
 
   const locationLabel =
     [spot.city, spot.state, spot.country].filter(Boolean).join(", ") ||
@@ -83,7 +106,33 @@ export const SpotPreviewCard: React.FC<SpotPreviewCardProps> = ({
         <span className="w-10 h-1 rounded-full bg-zinc-300 dark:bg-zinc-700" />
       </div>
 
-      <div className="flex items-start justify-between gap-2">
+      <div className="flex items-start justify-between gap-2.5">
+        {posterUrl && previewVideo && onOpenVideo && (
+          <button
+            type="button"
+            onClick={() => onOpenVideo(previewVideo.url, `${spot.name} — ${previewVideo.label}`)}
+            aria-label={`Play ${previewVideo.label.toLowerCase()} video for ${spot.name}`}
+            className="group relative w-[84px] h-[52px] mt-0.5 rounded-xl overflow-hidden border border-zinc-200 dark:border-white/12 bg-zinc-950 shrink-0 cursor-pointer"
+          >
+            <img
+              src={posterUrl}
+              alt=""
+              loading="lazy"
+              referrerPolicy="no-referrer"
+              onError={() => setFailedPosterUrl(posterUrl)}
+              className="w-full h-full object-cover"
+            />
+            <span
+              className="absolute inset-0 bg-black/30 flex items-center justify-center"
+              aria-hidden="true"
+            >
+              <span className="w-6 h-6 rounded-full bg-black/70 border border-white/25 text-white flex items-center justify-center">
+                <Play className="w-2.5 h-2.5 fill-current translate-x-[0.5px]" />
+              </span>
+            </span>
+          </button>
+        )}
+
         <button
           type="button"
           onClick={onExpand}
@@ -136,7 +185,7 @@ export const SpotPreviewCard: React.FC<SpotPreviewCardProps> = ({
             {displayFlags && (
               <span className="emoji-font leading-none">{displayFlags}</span>
             )}
-            <span className="truncate max-w-[200px]">{locationLabel}</span>
+            <span className="truncate max-w-[170px]">{locationLabel}</span>
             {typeof distanceKm === "number" && (
               <>
                 <span aria-hidden="true">·</span>
@@ -174,13 +223,13 @@ export const SpotPreviewCard: React.FC<SpotPreviewCardProps> = ({
         </button>
       </div>
 
-      <div className="grid grid-cols-[1.35fr_1fr_1fr] gap-2">
+      <div className="grid grid-cols-[1.25fr_1fr_auto_auto] gap-1.5">
         <button
           type="button"
           onClick={onExpand}
           className="min-h-[44px] px-3 rounded-xl bg-zinc-950 text-white dark:bg-white dark:text-zinc-950 text-xs font-semibold inline-flex items-center justify-center hover:opacity-90 active:scale-[0.98] transition-all cursor-pointer whitespace-nowrap"
         >
-          Inspect spot
+          Inspect
         </button>
 
         <button
@@ -221,11 +270,27 @@ export const SpotPreviewCard: React.FC<SpotPreviewCardProps> = ({
           href={mapsUrl}
           target="_blank"
           rel="noopener noreferrer"
-          className="min-h-[44px] px-2.5 rounded-xl border border-zinc-200 dark:border-white/12 bg-zinc-50 dark:bg-zinc-900 hover:bg-zinc-100 dark:hover:bg-white/10 text-xs font-medium text-zinc-800 dark:text-zinc-200 inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
+          aria-label={`Open ${spot.name} in Google Maps`}
+          title="Google Maps"
+          className="min-h-[44px] px-2.5 rounded-xl border border-zinc-200 dark:border-white/12 bg-zinc-50 dark:bg-zinc-900 hover:bg-zinc-100 dark:hover:bg-white/10 text-xs font-medium text-zinc-800 dark:text-zinc-200 inline-flex items-center justify-center gap-1 transition-colors whitespace-nowrap"
         >
           <Navigation className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
           <span>Maps</span>
         </a>
+
+        {streetViewUrl && (
+          <a
+            href={streetViewUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label={`Open Street View 360° at ${spot.name}`}
+            title="Street View 360°"
+            className="min-w-[44px] min-h-[44px] px-2.5 rounded-xl border border-zinc-200 dark:border-white/12 bg-zinc-50 dark:bg-zinc-900 hover:bg-zinc-100 dark:hover:bg-white/10 text-xs font-medium text-zinc-800 dark:text-zinc-200 inline-flex items-center justify-center gap-1 transition-colors whitespace-nowrap"
+          >
+            <Eye className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+            <span>360°</span>
+          </a>
+        )}
       </div>
     </aside>
   );

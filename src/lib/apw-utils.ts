@@ -162,20 +162,8 @@ export const parseUtcDateTimestamp = (raw?: string | null): number => {
   return Number.isFinite(parsed) ? parsed : 0;
 };
 
-/**
- * Shared clipboard copy helper with off-screen textarea fallback for restricted/iOS contexts.
- */
-export const copyTextWithFallback = async (text: string): Promise<boolean> => {
-  if (!text) return false;
-  try {
-    if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(text);
-      return true;
-    }
-  } catch {
-    // Fall through to legacy execCommand copy
-  }
-  if (typeof document === "undefined") return false;
+const copyTextViaExecCommandSync = (text: string): boolean => {
+  if (typeof document === "undefined" || !text) return false;
   try {
     const ta = document.createElement("textarea");
     ta.value = text;
@@ -191,6 +179,39 @@ export const copyTextWithFallback = async (text: string): Promise<boolean> => {
   } catch {
     return false;
   }
+};
+
+/**
+ * Shared clipboard copy helper with off-screen textarea fallback for restricted/iOS contexts.
+ * Pass `{ syncFirst: true }` when copying right before opening an external tab (`<a target="_blank">`)
+ * so iOS Safari/WebViews execute the synchronous copy while the page still holds user-gesture focus.
+ */
+export const copyTextWithFallback = async (
+  text: string,
+  options?: { syncFirst?: boolean },
+): Promise<boolean> => {
+  if (!text) return false;
+  if (options?.syncFirst) {
+    const syncOk = copyTextViaExecCommandSync(text);
+    try {
+      if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+        return true;
+      }
+    } catch {
+      // Synchronous copy already executed while tab held user-gesture focus
+    }
+    return syncOk;
+  }
+  try {
+    if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    // Fall through to legacy execCommand copy
+  }
+  return copyTextViaExecCommandSync(text);
 };
 
 const COUNTRY_FLAG_MAP: Record<string, string> = {

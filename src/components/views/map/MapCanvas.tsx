@@ -1,4 +1,11 @@
-import React, { useCallback, useEffect, useImperativeHandle, useRef, useState } from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import type {
   GeoJSONSource,
   Map as MapboxMap,
@@ -9,7 +16,7 @@ import type {
   Popup as MapboxPopup,
 } from "mapbox-gl";
 import { Globe, Layers, LocateFixed, Minus, Navigation, Plus } from "lucide-react";
-import { cn } from "../../../lib/apw-utils";
+import { cn, resolveVideoThumbnailUrl } from "../../../lib/apw-utils";
 import { useAppStore } from "../../../store/useAppStore";
 import type { SpotRecord, ThemeMode } from "../../../types";
 import {
@@ -17,6 +24,7 @@ import {
   CLUSTER_COUNT_LAYER_ID,
   CLUSTER_LAYER_ID,
   CLUSTER_MAX_ZOOM,
+  CLUSTER_RING_LAYER_ID,
   CLUSTER_SHADOW_LAYER_ID,
   DEFAULT_CENTER,
   DEFAULT_ZOOM,
@@ -24,6 +32,9 @@ import {
   MAPBOX_TOKEN,
   POINT_LAYER_ID,
   SELECTED_DOT_LAYER_ID,
+  SELECTED_FOOTPRINT_FILL_LAYER_ID,
+  SELECTED_FOOTPRINT_LINE_LAYER_ID,
+  SELECTED_FOOTPRINT_SOURCE_ID,
   SELECTED_HALO_LAYER_ID,
   SELECTED_SOURCE_ID,
   SESSION_ROUTE_CASING_LAYER_ID,
@@ -37,21 +48,28 @@ import {
   STACK_COUNT_LAYER_ID,
   STACK_RING_LAYER_ID,
   TARGET_RING_LAYER_ID,
+  TERRAIN_DEM_SOURCE_ID,
   USER_ACCURACY_FILL_LAYER_ID,
   USER_ACCURACY_STROKE_LAYER_ID,
   USER_LOCATION_SOURCE_ID,
+  buildApwClusterDonutExpression,
+  computeCircuitTerrainStats,
   computeClusterExtent,
   getAtmosphereFog,
   getStyleUrl,
   haversineKm,
+  renderApwClusterDonutSprite,
   resolveClusterClickCamera,
+  resolveSpotPreviewVideo,
   shortestAngleDelta,
   type BasemapStyle,
+  type CircuitElevationStats,
   type GeoCoords,
   type LocationFollowMode,
   type MapDisplayMode,
   type SessionRouteFeatureCollection,
   type SpotFeatureCollection,
+  type SpotFootprintGeoJson,
   type UserAccuracyGeoJson,
   type UserLocationState,
   type ViewportBounds,
@@ -99,8 +117,10 @@ interface MapCanvasProps {
   topBarHeight: number;
   spotsGeoJson: SpotFeatureCollection;
   selectedGeoJson: SpotFeatureCollection;
+  selectedFootprintGeoJson: SpotFootprintGeoJson;
   userAccuracyGeoJson: UserAccuracyGeoJson;
   sessionRouteGeoJson: SessionRouteFeatureCollection;
+  queuedSpots: SpotRecord[];
   filteredSpots: SpotRecord[];
   filteredSpotById: Map<string, SpotRecord>;
   spotById: Map<string, SpotRecord>;
@@ -126,6 +146,7 @@ interface MapCanvasProps {
   onSelectSpot: (spot: SpotRecord | null) => void;
   onOpenStackedPicker: (spots: SpotRecord[]) => void;
   onViewportBoundsChange?: (bounds: ViewportBounds) => void;
+  onCircuitElevationChange?: (stats: CircuitElevationStats | null) => void;
 }
 
 const createHoverPopupNode = (
@@ -141,6 +162,23 @@ const createHoverPopupNode = (
   const { stackCount, clearerCount, isCleared, hasPinnedAthlete, trackTarget } = options;
   const root = document.createElement("div");
   root.className = "apw-map-popup-inner";
+
+  const previewVideo = resolveSpotPreviewVideo(spot);
+  const posterUrl = previewVideo ? resolveVideoThumbnailUrl(previewVideo.url) : null;
+  if (posterUrl) {
+    const posterWrap = document.createElement("div");
+    posterWrap.className = "apw-map-popup-poster";
+    const img = document.createElement("img");
+    img.src = posterUrl;
+    img.alt = "";
+    img.loading = "lazy";
+    img.referrerPolicy = "no-referrer";
+    img.onerror = () => {
+      posterWrap.remove();
+    };
+    posterWrap.appendChild(img);
+    root.appendChild(posterWrap);
+  }
 
   const titleRow = document.createElement("div");
   titleRow.className = "apw-map-popup-title";
@@ -339,8 +377,10 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
       topBarHeight,
       spotsGeoJson,
       selectedGeoJson,
+      selectedFootprintGeoJson,
       userAccuracyGeoJson,
       sessionRouteGeoJson,
+      queuedSpots,
       filteredSpots,
       filteredSpotById,
       spotById,
@@ -363,6 +403,7 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
       onSelectSpot,
       onOpenStackedPicker,
       onViewportBoundsChange,
+      onCircuitElevationChange,
     },
     ref,
   ) => {
@@ -592,8 +633,10 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
     const latestDataRef = useRef({
       spotsGeoJson,
       selectedGeoJson,
+      selectedFootprintGeoJson,
       userAccuracyGeoJson,
       sessionRouteGeoJson,
+      queuedSpots,
       userLocation,
       followMode,
       onFollowModeChange,
@@ -611,12 +654,15 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
       onSelectSpot,
       onOpenStackedPicker,
       onViewportBoundsChange,
+      onCircuitElevationChange,
     });
     latestDataRef.current = {
       spotsGeoJson,
       selectedGeoJson,
+      selectedFootprintGeoJson,
       userAccuracyGeoJson,
       sessionRouteGeoJson,
+      queuedSpots,
       userLocation,
       followMode,
       onFollowModeChange,
@@ -634,6 +680,7 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
       onSelectSpot,
       onOpenStackedPicker,
       onViewportBoundsChange,
+      onCircuitElevationChange,
     };
 
     const syncPovConeTransform = useCallback((map: MapboxMap, heading: number | null) => {
@@ -656,8 +703,11 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
       const {
         spotsGeoJson: data,
         selectedGeoJson: selectedData,
+        selectedFootprintGeoJson: selectedFootprintData,
         userAccuracyGeoJson: userAccuracyData,
         sessionRouteGeoJson: sessionRouteData,
+        queuedSpots: activeQueuedSpots,
+        hasPinnedAthlete: pinnedActive,
         theme: activeTheme,
         basemap: activeBasemap,
       } = latestDataRef.current;
@@ -666,9 +716,6 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
       // Tone-on-tone clusters: black on dark/satellite, white on light
       const clusterFill = isDarkVisual ? "#09090b" : "#ffffff";
       const clusterText = isDarkVisual ? "#ffffff" : "#09090b";
-      const clusterMixedStroke = isDarkVisual
-        ? "rgba(255, 255, 255, 0.36)"
-        : "rgba(9, 9, 11, 0.28)";
       const clusterShadowColor = isDarkVisual ? "#000000" : "#09090b";
       const clusterShadowOpacity = isDarkVisual ? 0.55 : 0.16;
       const pinStroke = isDarkVisual ? "#09090b" : "#ffffff";
@@ -685,6 +732,25 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
         // Non-fatal if projection/style does not support fog
       }
 
+      // Silent DEM source for zero-cost client-side circuit elevation climb/descent sampling
+      try {
+        if (!map.getSource(TERRAIN_DEM_SOURCE_ID)) {
+          map.addSource(TERRAIN_DEM_SOURCE_ID, {
+            type: "raster-dem",
+            url: "mapbox://mapbox.mapbox-terrain-dem-v1",
+            tileSize: 512,
+            maxzoom: 14,
+          });
+        }
+        if (activeQueuedSpots.length >= 2) {
+          map.setTerrain({ source: TERRAIN_DEM_SOURCE_ID, exaggeration: 0.0001 });
+        } else {
+          map.setTerrain(null);
+        }
+      } catch {
+        // Non-fatal if raster-dem unsupported
+      }
+
       const existingSource = map.getSource(SPOTS_SOURCE_ID) as GeoJSONSource | undefined;
       if (existingSource) {
         existingSource.setData(data);
@@ -699,6 +765,24 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
             speedCount: ["+", ["case", ["==", ["get", "track"], "speed"], 1, 0]],
             skillCount: ["+", ["case", ["==", ["get", "track"], "skill"], 1, 0]],
             clearedCount: ["+", ["get", "cleared"]],
+            speedTargetCount: [
+              "+",
+              [
+                "case",
+                ["all", ["==", ["get", "isNextTierTarget"], 1], ["==", ["get", "track"], "speed"]],
+                1,
+                0,
+              ],
+            ],
+            skillTargetCount: [
+              "+",
+              [
+                "case",
+                ["all", ["==", ["get", "isNextTierTarget"], 1], ["==", ["get", "track"], "skill"]],
+                1,
+                0,
+              ],
+            ],
           },
         });
       }
@@ -712,6 +796,18 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
         map.addSource(SELECTED_SOURCE_ID, {
           type: "geojson",
           data: selectedData,
+        });
+      }
+
+      const existingFootprintSource = map.getSource(SELECTED_FOOTPRINT_SOURCE_ID) as
+        | GeoJSONSource
+        | undefined;
+      if (existingFootprintSource) {
+        existingFootprintSource.setData(selectedFootprintData);
+      } else {
+        map.addSource(SELECTED_FOOTPRINT_SOURCE_ID, {
+          type: "geojson",
+          data: selectedFootprintData,
         });
       }
 
@@ -748,6 +844,51 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
             "line-color": "#4285F4",
             "line-opacity": 0.34,
             "line-width": 1.25,
+          },
+        });
+      }
+
+      // Street-zoom geodesic course footprint ring (for spots with measured lengthMeters)
+      if (!map.getLayer(SELECTED_FOOTPRINT_FILL_LAYER_ID)) {
+        map.addLayer({
+          id: SELECTED_FOOTPRINT_FILL_LAYER_ID,
+          type: "fill",
+          source: SELECTED_FOOTPRINT_SOURCE_ID,
+          minzoom: 16,
+          paint: {
+            "fill-color": [
+              "match",
+              ["get", "track"],
+              "speed",
+              "#f4792f",
+              "skill",
+              "#3b82f6",
+              "#f4792f",
+            ],
+            "fill-opacity": 0.08,
+          },
+        });
+      }
+
+      if (!map.getLayer(SELECTED_FOOTPRINT_LINE_LAYER_ID)) {
+        map.addLayer({
+          id: SELECTED_FOOTPRINT_LINE_LAYER_ID,
+          type: "line",
+          source: SELECTED_FOOTPRINT_SOURCE_ID,
+          minzoom: 16,
+          paint: {
+            "line-color": [
+              "match",
+              ["get", "track"],
+              "speed",
+              "#f4792f",
+              "skill",
+              "#3b82f6",
+              "#f4792f",
+            ],
+            "line-opacity": 0.72,
+            "line-width": 1.75,
+            "line-dasharray": [2.2, 1.8],
           },
         });
       }
@@ -825,21 +966,24 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
           paint: {
             "circle-color": clusterFill,
             "circle-radius": ["step", ["get", "point_count"], 13, 10, 15.5, 35, 18, 100, 21],
-            "circle-stroke-width": 2,
-            "circle-stroke-color": [
-              "case",
-              [
-                "all",
-                [">", ["get", "clearedCount"], 0],
-                ["==", ["get", "clearedCount"], ["get", "point_count"]],
-              ],
-              "#10b981",
-              ["all", [">", ["get", "speedCount"], 0], ["==", ["get", "skillCount"], 0]],
-              "#f4792f",
-              ["all", [">", ["get", "skillCount"], 0], ["==", ["get", "speedCount"], 0]],
-              "#3b82f6",
-              clusterMixedStroke,
-            ],
+          },
+        });
+      }
+
+      // GPU @2x Cluster Donut Rings (Speed/Skill discipline split or Pinned Emerald completion progress)
+      if (!map.getLayer(CLUSTER_RING_LAYER_ID)) {
+        map.addLayer({
+          id: CLUSTER_RING_LAYER_ID,
+          type: "symbol",
+          source: SPOTS_SOURCE_ID,
+          filter: ["has", "point_count"],
+          layout: {
+            "icon-image": buildApwClusterDonutExpression(pinnedActive, isDarkVisual),
+            "icon-size": 1,
+            "icon-allow-overlap": true,
+            "icon-ignore-placement": true,
+            "icon-pitch-alignment": "viewport",
+            "icon-rotation-alignment": "viewport",
           },
         });
       }
@@ -855,6 +999,7 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
             "text-font": ["DIN Offc Pro Bold", "Arial Unicode MS Bold"],
             "text-size": 11,
             "text-allow-overlap": true,
+            "text-ignore-placement": true,
           },
           paint: {
             "text-color": clusterText,
@@ -1171,9 +1316,24 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
             attributionControl: false,
           });
           mapInstance.addControl(
+            new mapboxgl.ScaleControl({ maxWidth: 88, unit: "metric" }),
+            "bottom-left",
+          );
+          mapInstance.addControl(
             new mapboxgl.AttributionControl({ compact: true }),
             "bottom-left",
           );
+          mapInstance.on("styleimagemissing", (e: { id: string }) => {
+            const id = e?.id;
+            if (!id || !mapInstance || mapInstance.hasImage(id)) return;
+            const sprite = renderApwClusterDonutSprite(id);
+            if (!sprite) return;
+            try {
+              mapInstance.addImage(id, sprite, { pixelRatio: 2 });
+            } catch {
+              // Ignore concurrent duplicate image registration
+            }
+          });
         } catch {
           onMapInitError("Unable to initialize Mapbox WebGL canvas. Browse spots in List view.");
           return;
@@ -1642,6 +1802,109 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
         source.setData(selectedGeoJson);
       }
     }, [isActive, selectedGeoJson]);
+
+    useEffect(() => {
+      if (!isActive) return;
+      const map = mapRef.current;
+      if (!map) return;
+      const source = map.getSource(SELECTED_FOOTPRINT_SOURCE_ID) as GeoJSONSource | undefined;
+      if (source) {
+        source.setData(selectedFootprintGeoJson);
+      }
+    }, [isActive, selectedFootprintGeoJson]);
+
+    // Keep GPU cluster donut ring expression synced when pinned athlete or visual surface changes
+    const isDarkVisualSurface = theme === "dark" || basemap === "satellite";
+    useEffect(() => {
+      if (!isActive) return;
+      const map = mapRef.current;
+      if (!map || !mapReady || !map.getLayer(CLUSTER_RING_LAYER_ID)) return;
+      try {
+        map.setLayoutProperty(
+          CLUSTER_RING_LAYER_ID,
+          "icon-image",
+          buildApwClusterDonutExpression(hasPinnedAthlete, isDarkVisualSurface),
+        );
+      } catch {
+        // Ignore transient style reload errors
+      }
+    }, [hasPinnedAthlete, isActive, isDarkVisualSurface, mapReady]);
+
+    // Mount silent near-zero-exaggeration DEM terrain strictly when 2+ circuit stops need climb/descent sampling
+    useEffect(() => {
+      if (!isActive) return;
+      const map = mapRef.current;
+      if (!map || !mapReady) return;
+      try {
+        if (map.getSource(TERRAIN_DEM_SOURCE_ID)) {
+          if (queuedSpots.length >= 2) {
+            map.setTerrain({ source: TERRAIN_DEM_SOURCE_ID, exaggeration: 0.0001 });
+          } else {
+            map.setTerrain(null);
+          }
+        }
+      } catch {
+        // Ignore if terrain unsupported
+      }
+    }, [basemap, isActive, mapReady, queuedSpots.length, theme]);
+
+    const circuitCoordsList = useMemo(
+      () =>
+        queuedSpots.length >= 2
+          ? queuedSpots
+              .filter((s) => Number.isFinite(s.lat) && Number.isFinite(s.lng))
+              .map((s) => [s.lat, s.lng] as const)
+          : [],
+      [queuedSpots],
+    );
+    const circuitKey = useMemo(
+      () => queuedSpots.map((s) => s.id).join("|"),
+      [queuedSpots],
+    );
+    const lastElevationSigRef = useRef<string>("");
+
+    const sampleCircuitElevation = useCallback(() => {
+      const cb = latestDataRef.current.onCircuitElevationChange;
+      if (!cb) return;
+      if (circuitCoordsList.length < 2) {
+        if (lastElevationSigRef.current !== "") {
+          lastElevationSigRef.current = "";
+          cb(null);
+        }
+        return;
+      }
+      const map = mapRef.current;
+      if (!map || !mapReady) return;
+      try {
+        const stats = computeCircuitTerrainStats(
+          circuitCoordsList,
+          (lngLat) => map.queryTerrainElevation(lngLat, { exaggerated: false }),
+          8,
+        );
+        if (!stats) return;
+        const sig = `${circuitKey}::${stats.gainMeters}:${stats.lossMeters}:${stats.sampledStops}`;
+        if (sig !== lastElevationSigRef.current) {
+          lastElevationSigRef.current = sig;
+          cb(stats);
+        }
+      } catch {
+        // Ignore while DEM tiles are still streaming
+      }
+    }, [circuitCoordsList, circuitKey, mapReady]);
+
+    useEffect(() => {
+      if (!isActive) return;
+      sampleCircuitElevation();
+      const map = mapRef.current;
+      if (!map) return;
+      const onSample = () => sampleCircuitElevation();
+      map.on("idle", onSample);
+      map.on("moveend", onSample);
+      return () => {
+        map.off("idle", onSample);
+        map.off("moveend", onSample);
+      };
+    }, [isActive, sampleCircuitElevation]);
 
     useEffect(() => {
       if (!isActive) return;

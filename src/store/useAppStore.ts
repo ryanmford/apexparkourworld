@@ -84,6 +84,7 @@ interface AppStoreState {
   setPinnedAthleteSlug: (slug: string | null) => void;
   pinPromptDismissed: boolean;
   dismissPinPrompt: () => void;
+  restorePinPrompt: () => void;
   recentSearches: RecentSearchItem[];
   recentSearchSlugs: string[];
   addRecentSearch: (item: RecentSearchItem) => void;
@@ -318,6 +319,14 @@ export const useAppStore = create<AppStoreState>((set) => ({
       // ignore storage errors
     }
     set({ pinPromptDismissed: true });
+  },
+  restorePinPrompt: () => {
+    try {
+      localStorage.removeItem(PIN_PROMPT_DISMISSED_KEY);
+    } catch {
+      // ignore storage errors
+    }
+    set({ pinPromptDismissed: false });
   },
   recentSearches: initialRecentSearches,
   recentSearchSlugs: initialRecentSearches
