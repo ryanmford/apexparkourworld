@@ -1,11 +1,6 @@
 import React from "react";
-import { ArrowLeftRight, Check } from "lucide-react";
-import {
-  cn,
-  formatCoachCredentials,
-  formatEntityFlags,
-  getCoachCertSummary,
-} from "../../../lib/apw-utils";
+import { ArrowLeftRight } from "lucide-react";
+import { cn, formatEntityFlags, getCoachCertSummary } from "../../../lib/apw-utils";
 import {
   cancelPrefetchAthleteDetail,
   prefetchAthleteDetail,
@@ -60,7 +55,6 @@ export const LeaderboardRow: React.FC<LeaderboardRowProps> = React.memo(
     onCompareAthlete,
   }) => {
     const coachSummary = mode === "coaches" ? getCoachCertSummary(athlete.coaching) : null;
-    const earnedCertCount = coachSummary?.earnedCount || 0;
     const setter = scopedSetterStats ?? athlete.setterStats;
     const displayedSpeedSets =
       setterRoleFilter === "lead" ? setter?.speedLeadSets || 0 : setter?.speedSets || 0;
@@ -138,10 +132,7 @@ export const LeaderboardRow: React.FC<LeaderboardRowProps> = React.memo(
               : singleTrackValue === 1
                 ? "city"
                 : "cities";
-    const totalColor =
-      mode === "players" || mode === "setters" || earnedCertCount > 0
-        ? "text-zinc-950 dark:text-white"
-        : "text-zinc-500 dark:text-zinc-400";
+    const totalColor = "text-zinc-950 dark:text-white";
     const rankColor =
       rank === 1
         ? "text-amber-600 dark:text-amber-400"
@@ -221,24 +212,16 @@ export const LeaderboardRow: React.FC<LeaderboardRowProps> = React.memo(
                 ) : (
                   <StatCircle value={singleTrackValue} isPercent={mode === "coaches"} />
                 )
-              ) : (
+              ) : mode !== "coaches" ? (
                 <span
                   className={cn(
                     "font-mono font-bold tabular-nums text-sm shrink-0",
                     totalColor,
                   )}
                 >
-                  {mode === "players"
-                    ? athlete.totalRuns
-                    : mode === "setters"
-                      ? displayedSetterTotal
-                      : earnedCertCount > 0
-                        ? `${earnedCertCount} ${earnedCertCount === 1 ? "cert" : "certs"}`
-                        : coachSummary && coachSummary.inProgress.length > 0
-                          ? "In progress"
-                          : "—"}
+                  {mode === "players" ? athlete.totalRuns : displayedSetterTotal}
                 </span>
-              )}
+              ) : null}
             </div>
 
             {!isSingleTrackMobile && (
@@ -325,7 +308,7 @@ export const LeaderboardRow: React.FC<LeaderboardRowProps> = React.memo(
                 ? "grid-cols-[1fr_80px_80px_80px_84px]"
                 : mode === "setters"
                   ? "grid-cols-[1fr_64px_64px_108px_96px_68px_72px]"
-                  : "grid-cols-[1fr_76px_84px_76px_76px_84px]",
+                  : "grid-cols-[1fr_84px_92px_84px_84px] pr-2",
             )}
           >
             <div className="flex items-center gap-3 pl-6 pr-2 h-full min-w-0">
@@ -442,25 +425,6 @@ export const LeaderboardRow: React.FC<LeaderboardRowProps> = React.memo(
                 </div>
                 <div className="flex justify-center">
                   <StatCircle value={athlete.coaching?.l2 || 0} isPercent />
-                </div>
-                <div
-                  title={formatCoachCredentials(athlete.coaching, { includeInProgress: true })}
-                  className={cn(
-                    "text-right pr-6 font-mono font-bold tabular-nums text-sm inline-flex items-center justify-end gap-1",
-                    totalColor,
-                  )}
-                >
-                  {earnedCertCount > 0 ? (
-                    <>
-                      <span>{earnedCertCount}</span>
-                      <Check
-                        className="w-3.5 h-3.5 stroke-[2.5] text-zinc-900 dark:text-white opacity-75 shrink-0"
-                        aria-hidden="true"
-                      />
-                    </>
-                  ) : (
-                    "—"
-                  )}
                 </div>
               </>
             )}

@@ -187,6 +187,11 @@ export const APWLeaderboardTable: React.FC<APWLeaderboardTableProps> = ({
     [updateParam],
   );
 
+  const toggleCoachSort = useCallback(
+    (val: Exclude<CoachSortColumn, "certs">) => setCoachSort(coachSort === val ? "certs" : val),
+    [coachSort, setCoachSort],
+  );
+
   const handleSearchChange = useCallback(
     (value: string) => {
       setSearchInput(value);
@@ -978,7 +983,7 @@ export const APWLeaderboardTable: React.FC<APWLeaderboardTableProps> = ({
                 ))
               : (
                   [
-                    { id: "certs", label: "Certs" },
+                    { id: "certs", label: "All" },
                     { id: "l1", label: "LVL 1" },
                     { id: "strength", label: "Strength" },
                     { id: "speed", label: "Speed" },
@@ -1121,42 +1126,34 @@ export const APWLeaderboardTable: React.FC<APWLeaderboardTableProps> = ({
               </div>
             </div>
           ) : (
-            <div className="flex-1 grid grid-cols-[1fr_76px_84px_76px_76px_84px] items-center">
+            <div className="flex-1 grid grid-cols-[1fr_84px_92px_84px_84px] pr-2 items-center">
               {renderDesktopStickyLeftCell("Coach")}
               <div className="flex justify-center">
                 <SortButton
                   active={coachSort === "l1"}
                   label="LVL 1"
-                  onClick={() => startTransition(() => setCoachSort("l1"))}
+                  onClick={() => startTransition(() => toggleCoachSort("l1"))}
                 />
               </div>
               <div className="flex justify-center">
                 <SortButton
                   active={coachSort === "strength"}
                   label="Strength"
-                  onClick={() => startTransition(() => setCoachSort("strength"))}
+                  onClick={() => startTransition(() => toggleCoachSort("strength"))}
                 />
               </div>
               <div className="flex justify-center">
                 <SortButton
                   active={coachSort === "speed"}
                   label="Speed"
-                  onClick={() => startTransition(() => setCoachSort("speed"))}
+                  onClick={() => startTransition(() => toggleCoachSort("speed"))}
                 />
               </div>
               <div className="flex justify-center">
                 <SortButton
                   active={coachSort === "l2"}
                   label="LVL 2"
-                  onClick={() => startTransition(() => setCoachSort("l2"))}
-                />
-              </div>
-              <div className="flex justify-end pr-6">
-                <SortButton
-                  active={coachSort === "certs"}
-                  align="right"
-                  label="Certs"
-                  onClick={() => startTransition(() => setCoachSort("certs"))}
+                  onClick={() => startTransition(() => toggleCoachSort("l2"))}
                 />
               </div>
             </div>
