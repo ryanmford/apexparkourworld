@@ -507,6 +507,12 @@ export function buildAthleteOgSvg(
   const badgeBorder = showFoundationsPill ? "#166534" : hasBackdrop ? "#3f3f46" : "#27272a";
   const cardFillOpacity = hasBackdrop ? "0.88" : "1";
 
+  const stripX = 72;
+  const stripY = 256;
+  const stripW = 1056;
+  const stripH = 168;
+  const stripStroke = hasBackdrop ? "#3f3f46" : "#27272a";
+  const stripFill = "#09090b";
   let boxesSvg: string;
 
   if (isCoachFocus && athlete.coaching) {
@@ -516,30 +522,37 @@ export function buildAthleteOgSvg(
       { label: "SPEED", value: athlete.coaching.speed },
       { label: "LVL 2", value: athlete.coaching.l2 },
     ];
-    const boxW = 248;
-    const gap = 22;
-    const startX = 72;
-    const y = 256;
+    const colW = stripW / 4; // 264
 
-    boxesSvg = tracks
+    const segments = tracks
       .map((t, idx) => {
-        const x = startX + idx * (boxW + gap);
+        const x = stripX + idx * colW;
         const style = getCoachCertHexStyle(t.value);
         const isCertified = t.value >= 100;
         const isNotStarted = t.value <= 0;
         const mainText = isNotStarted ? "—" : `${t.value}%`;
         const subText = style.label;
-        const subFill = isCertified ? "#34d399" : isNotStarted ? "#71717a" : "#38bdf8";
+        const subFill = isCertified ? "#34d399" : isNotStarted ? "#a1a1aa" : "#38bdf8";
+        const divider =
+          idx > 0
+            ? `<line x1="${x}" y1="${stripY + 18}" x2="${x}" y2="${stripY + stripH - 18}" stroke="${stripStroke}" stroke-width="1.5" />`
+            : "";
         return `
-          <g transform="translate(${x}, ${y})">
-            <rect width="${boxW}" height="168" rx="18" fill="${style.bg}" fill-opacity="${cardFillOpacity}" stroke="${style.border}" stroke-width="2.5" />
-            <text x="26" y="40" fill="#e4e4e7" font-family="${DISPLAY_FONT_FAMILY}" font-size="15" font-weight="700" letter-spacing="2.2">${escapeXml(t.label)}</text>
-            <text x="26" y="116" fill="${style.text}" font-family="JetBrains Mono, DejaVu Sans Mono, monospace" font-size="62" font-weight="700">${escapeXml(mainText)}</text>
+          ${divider}
+          <g transform="translate(${x}, ${stripY})">
+            <rect x="24" y="0" width="${colW - 48}" height="4" rx="2" fill="${style.border}" />
+            <text x="26" y="42" fill="#ffffff" font-family="${DISPLAY_FONT_FAMILY}" font-size="16" font-weight="700" letter-spacing="2.2">${escapeXml(t.label)}</text>
+            <text x="26" y="114" fill="${style.text}" font-family="JetBrains Mono, DejaVu Sans Mono, monospace" font-size="60" font-weight="700">${escapeXml(mainText)}</text>
             <text x="26" y="148" fill="${subFill}" font-family="JetBrains Mono, DejaVu Sans Mono, monospace" font-size="14" font-weight="700" letter-spacing="1.8">${escapeXml(subText)}</text>
           </g>
         `;
       })
       .join("");
+
+    boxesSvg = `
+      <rect x="${stripX}" y="${stripY}" width="${stripW}" height="${stripH}" rx="18" fill="${stripFill}" fill-opacity="${cardFillOpacity}" stroke="${stripStroke}" stroke-width="2" />
+      ${segments}
+    `;
   } else if (isSetterFocus && athlete.setterStats) {
     const stats = athlete.setterStats;
     const cards = [
@@ -547,67 +560,81 @@ export function buildAthleteOgSvg(
         label: "TOTAL SETS",
         value: stats.totalSets.toLocaleString("en-US"),
         sub: `${stats.leadSets.toLocaleString("en-US")} LEAD · ${stats.assistSets.toLocaleString("en-US")} ASSIST`,
-        border: "#f4f4f5",
-        bg: "#111114",
+        accent: "#f4f4f5",
+        subFill: "#e4e4e7",
       },
       {
         label: "SPEED SETS",
         value: stats.speedSets.toLocaleString("en-US"),
         sub: "APEX SPEED RUN",
-        border: "#f4792f",
-        bg: "#2b1206",
+        accent: "#f4792f",
+        subFill: "#fb923c",
       },
       {
         label: "SKILL SETS",
         value: stats.skillSets.toLocaleString("en-US"),
         sub: "APEX SKILL RUN",
-        border: "#3b82f6",
-        bg: "#0d1829",
+        accent: "#3b82f6",
+        subFill: "#60a5fa",
       },
     ];
-    const boxW = 336;
-    const gap = 24;
-    const startX = 72;
-    const y = 256;
+    const colW = stripW / 3; // 352
 
-    boxesSvg = cards
+    const segments = cards
       .map((c, idx) => {
-        const x = startX + idx * (boxW + gap);
+        const x = stripX + idx * colW;
+        const divider =
+          idx > 0
+            ? `<line x1="${x}" y1="${stripY + 18}" x2="${x}" y2="${stripY + stripH - 18}" stroke="${stripStroke}" stroke-width="1.5" />`
+            : "";
         return `
-          <g transform="translate(${x}, ${y})">
-            <rect width="${boxW}" height="168" rx="18" fill="${c.bg}" fill-opacity="${cardFillOpacity}" stroke="${c.border}" stroke-width="2.5" />
-            <text x="28" y="40" fill="#e4e4e7" font-family="${DISPLAY_FONT_FAMILY}" font-size="15" font-weight="700" letter-spacing="2.4">${escapeXml(c.label)}</text>
-            <text x="28" y="118" fill="#ffffff" font-family="JetBrains Mono, DejaVu Sans Mono, monospace" font-size="68" font-weight="700">${escapeXml(c.value)}</text>
-            <text x="28" y="148" fill="#d4d4d8" font-family="JetBrains Mono, DejaVu Sans Mono, monospace" font-size="14" font-weight="700" letter-spacing="1.8">${escapeXml(c.sub)}</text>
+          ${divider}
+          <g transform="translate(${x}, ${stripY})">
+            <rect x="28" y="0" width="${colW - 56}" height="4" rx="2" fill="${c.accent}" />
+            <text x="28" y="42" fill="#ffffff" font-family="${DISPLAY_FONT_FAMILY}" font-size="16" font-weight="700" letter-spacing="2.4">${escapeXml(c.label)}</text>
+            <text x="28" y="116" fill="#ffffff" font-family="JetBrains Mono, DejaVu Sans Mono, monospace" font-size="66" font-weight="700">${escapeXml(c.value)}</text>
+            <text x="28" y="148" fill="${c.subFill}" font-family="JetBrains Mono, DejaVu Sans Mono, monospace" font-size="14" font-weight="700" letter-spacing="1.8">${escapeXml(c.sub)}</text>
           </g>
         `;
       })
       .join("");
+
+    boxesSvg = `
+      <rect x="${stripX}" y="${stripY}" width="${stripW}" height="${stripH}" rx="18" fill="${stripFill}" fill-opacity="${cardFillOpacity}" stroke="${stripStroke}" stroke-width="2" />
+      ${segments}
+    `;
   } else {
     const tracks = [
       { label: "SPEED", level: athlete.speedLevel },
       { label: "SKILL", level: athlete.skillLevel },
       { label: "FREE", level: athlete.freeLevel },
     ];
-    const boxW = 336;
-    const gap = 24;
-    const startX = 72;
-    const y = 256;
+    const colW = stripW / 3; // 352
 
-    boxesSvg = tracks
+    const segments = tracks
       .map((t, idx) => {
-        const x = startX + idx * (boxW + gap);
+        const x = stripX + idx * colW;
         const style = getLevelHexStyle(t.level);
+        const divider =
+          idx > 0
+            ? `<line x1="${x}" y1="${stripY + 18}" x2="${x}" y2="${stripY + stripH - 18}" stroke="${stripStroke}" stroke-width="1.5" />`
+            : "";
         return `
-          <g transform="translate(${x}, ${y})">
-            <rect width="${boxW}" height="168" rx="18" fill="${style.bg}" fill-opacity="${cardFillOpacity}" stroke="${style.border}" stroke-width="2.5" />
-            <text x="28" y="40" fill="#e4e4e7" font-family="${DISPLAY_FONT_FAMILY}" font-size="15" font-weight="700" letter-spacing="2.4">${escapeXml(t.label)}</text>
-            <text x="28" y="118" fill="${style.text}" font-family="JetBrains Mono, DejaVu Sans Mono, monospace" font-size="68" font-weight="700">${t.level.toLocaleString("en-US")}</text>
-            <text x="28" y="148" fill="#d4d4d8" font-family="JetBrains Mono, DejaVu Sans Mono, monospace" font-size="14" font-weight="700" letter-spacing="2">${escapeXml(style.label)} TIER</text>
+          ${divider}
+          <g transform="translate(${x}, ${stripY})">
+            <rect x="28" y="0" width="${colW - 56}" height="4" rx="2" fill="${style.border}" />
+            <text x="28" y="42" fill="#ffffff" font-family="${DISPLAY_FONT_FAMILY}" font-size="16" font-weight="700" letter-spacing="2.4">${escapeXml(t.label)}</text>
+            <text x="28" y="116" fill="${style.text}" font-family="JetBrains Mono, DejaVu Sans Mono, monospace" font-size="66" font-weight="700">${t.level.toLocaleString("en-US")}</text>
+            <text x="28" y="148" fill="${t.level > 0 ? "#e4e4e7" : "#a1a1aa"}" font-family="JetBrains Mono, DejaVu Sans Mono, monospace" font-size="14" font-weight="700" letter-spacing="2">${escapeXml(style.label)} TIER</text>
           </g>
         `;
       })
       .join("");
+
+    boxesSvg = `
+      <rect x="${stripX}" y="${stripY}" width="${stripW}" height="${stripH}" rx="18" fill="${stripFill}" fill-opacity="${cardFillOpacity}" stroke="${stripStroke}" stroke-width="2" />
+      ${segments}
+    `;
   }
 
   const cleanHost = siteHost.replace(/^https?:\/\//i, "").replace(/\/+$/, "") || "apexparkourworld.com";
@@ -650,15 +677,15 @@ export function buildAthleteOgSvg(
   <!-- Athlete Identity -->
   ${safeFlagUri ? `<image href="${safeFlagUri}" x="72" y="138" width="54" height="54" />` : ""}
   <text x="${safeFlagUri ? 148 : 72}" y="186" fill="#ffffff" font-family="${DISPLAY_FONT_FAMILY}" font-size="${nameFontSize}" font-weight="700">${escapeXml(cleanName)}</text>
-  <text x="72" y="228" fill="${hasBackdrop ? "#e4e4e7" : "#d4d4d8"}" font-family="JetBrains Mono, DejaVu Sans Mono, monospace" font-size="17" font-weight="600" letter-spacing="1.2">${escapeXml(subtitle)}</text>
+  <text x="72" y="228" fill="#ffffff" fill-opacity="0.88" font-family="JetBrains Mono, DejaVu Sans Mono, monospace" font-size="17" font-weight="600" letter-spacing="1.2">${escapeXml(subtitle)}</text>
 
   <!-- Primary Progression Readout (y = 256..424) -->
   ${boxesSvg}
 
   <!-- Safe-Zone Footer (y <= 474 so iMessage/IG bottom bars never occlude text) -->
   <line x1="72" y1="444" x2="1128" y2="444" stroke="${dividerStroke}" stroke-width="1.5" />
-  <text x="72" y="470" fill="${hasBackdrop ? "#a1a1aa" : "#71717a"}" font-family="JetBrains Mono, DejaVu Sans Mono, monospace" font-size="15" font-weight="600">${escapeXml(truncateText(routePath, 62))}</text>
-  <text x="1128" y="470" text-anchor="end" fill="${hasBackdrop ? "#a1a1aa" : "#71717a"}" font-family="${DISPLAY_FONT_FAMILY}" font-size="14" font-weight="600" letter-spacing="1.4">PUBLIC PROGRESSION LEDGER</text>
+  <text x="72" y="470" fill="#e4e4e7" font-family="JetBrains Mono, DejaVu Sans Mono, monospace" font-size="15" font-weight="600">${escapeXml(truncateText(routePath, 62))}</text>
+  <text x="1128" y="470" text-anchor="end" fill="#e4e4e7" font-family="${DISPLAY_FONT_FAMILY}" font-size="14" font-weight="700" letter-spacing="1.4">PUBLIC PROGRESSION LEDGER</text>
 </svg>`;
 }
 
@@ -1040,48 +1067,54 @@ export function buildSpotOgSvg(
       value: setterSummary,
       sub: setterCardSub,
       fontSize: setterSummary.length > 16 ? 28 : 36,
-      border: accentHex,
-      bg: badgeBg,
-      fillOpacity: hasBackdrop ? "0.88" : "1",
+      accent: accentHex,
     },
     {
       label: secondaryMetric.label,
       value: secondaryValue,
       sub: truncateText(secondaryMetric.sub, 26),
       fontSize: secondaryValue.length > 10 ? 34 : secondaryValue.length > 7 ? 42 : 48,
-      border: hasBackdrop ? "#3f3f46" : "#27272a",
-      bg: "#09090b",
-      fillOpacity: hasBackdrop ? "0.86" : "1",
+      accent: "#f4f4f5",
     },
     {
       label: "DATE SET",
       value: dateValue,
       sub: `${spot.lat.toFixed(4)}, ${spot.lng.toFixed(4)}`,
       fontSize: dateValue.length > 10 ? 32 : 38,
-      border: hasBackdrop ? "#3f3f46" : "#27272a",
-      bg: "#09090b",
-      fillOpacity: hasBackdrop ? "0.86" : "1",
+      accent: "#71717a",
     },
   ];
 
-  const boxW = 336;
-  const gap = 24;
-  const startX = 72;
-  const y = 256;
+  const stripX = 72;
+  const stripY = 256;
+  const stripW = 1056;
+  const stripH = 168;
+  const colW = stripW / 3; // 352
+  const stripStroke = hasBackdrop ? "#3f3f46" : "#27272a";
 
-  const boxesSvg = cards
+  const segmentsSvg = cards
     .map((c, idx) => {
-      const x = startX + idx * (boxW + gap);
+      const x = stripX + idx * colW;
+      const divider =
+        idx > 0
+          ? `<line x1="${x}" y1="${stripY + 18}" x2="${x}" y2="${stripY + stripH - 18}" stroke="${stripStroke}" stroke-width="1.5" />`
+          : "";
       return `
-        <g transform="translate(${x}, ${y})">
-          <rect width="${boxW}" height="168" rx="18" fill="${c.bg}" fill-opacity="${c.fillOpacity}" stroke="${c.border}" stroke-width="2.5" />
-          <text x="28" y="40" fill="#e4e4e7" font-family="${DISPLAY_FONT_FAMILY}" font-size="14" font-weight="700" letter-spacing="2.2">${escapeXml(c.label)}</text>
+        ${divider}
+        <g transform="translate(${x}, ${stripY})">
+          <rect x="28" y="0" width="${colW - 56}" height="4" rx="2" fill="${c.accent}" />
+          <text x="28" y="42" fill="#ffffff" font-family="${DISPLAY_FONT_FAMILY}" font-size="15" font-weight="700" letter-spacing="2.2">${escapeXml(c.label)}</text>
           <text x="28" y="108" fill="#ffffff" font-family="${idx === 0 ? DISPLAY_FONT_FAMILY : "JetBrains Mono, DejaVu Sans Mono, monospace"}" font-size="${c.fontSize}" font-weight="700">${escapeXml(c.value)}</text>
-          <text x="28" y="148" fill="#d4d4d8" font-family="JetBrains Mono, DejaVu Sans Mono, monospace" font-size="13" font-weight="700" letter-spacing="1.4">${escapeXml(c.sub)}</text>
+          <text x="28" y="148" fill="#e4e4e7" font-family="JetBrains Mono, DejaVu Sans Mono, monospace" font-size="13" font-weight="700" letter-spacing="1.4">${escapeXml(c.sub)}</text>
         </g>
       `;
     })
     .join("");
+
+  const boxesSvg = `
+    <rect x="${stripX}" y="${stripY}" width="${stripW}" height="${stripH}" rx="18" fill="#09090b" fill-opacity="${hasBackdrop ? "0.88" : "1"}" stroke="${stripStroke}" stroke-width="2" />
+    ${segmentsSvg}
+  `;
 
   const routePath = `${cleanHost}/map/${spot.slug}`;
   const footerRight = hasBackdrop ? "MAPBOX · OPENSTREETMAP" : "GLOBAL SPOT MAP";
@@ -1122,13 +1155,13 @@ export function buildSpotOgSvg(
 
   <text x="72" y="186" fill="#ffffff" font-family="${DISPLAY_FONT_FAMILY}" font-size="${nameFontSize}" font-weight="700">${escapeXml(cleanName)}</text>
   ${safeFlagUri ? `<image href="${safeFlagUri}" x="72" y="208" width="22" height="22" />` : ""}
-  <text x="${safeFlagUri ? 104 : 72}" y="228" fill="#d4d4d8" font-family="JetBrains Mono, DejaVu Sans Mono, monospace" font-size="17" font-weight="600" letter-spacing="1.2">${escapeXml(locationText)}</text>
+  <text x="${safeFlagUri ? 104 : 72}" y="228" fill="#ffffff" fill-opacity="0.88" font-family="JetBrains Mono, DejaVu Sans Mono, monospace" font-size="17" font-weight="600" letter-spacing="1.2">${escapeXml(locationText)}</text>
 
   ${boxesSvg}
 
   <line x1="72" y1="444" x2="1128" y2="444" stroke="${hasBackdrop ? "#3f3f46" : "#27272a"}" stroke-width="1.5" />
-  <text x="72" y="470" fill="#a1a1aa" font-family="JetBrains Mono, DejaVu Sans Mono, monospace" font-size="15" font-weight="600">${escapeXml(truncateText(routePath, 58))}</text>
-  <text x="1128" y="470" text-anchor="end" fill="#a1a1aa" font-family="${DISPLAY_FONT_FAMILY}" font-size="14" font-weight="600" letter-spacing="1.4">${escapeXml(footerRight)}</text>
+  <text x="72" y="470" fill="#e4e4e7" font-family="JetBrains Mono, DejaVu Sans Mono, monospace" font-size="15" font-weight="600">${escapeXml(truncateText(routePath, 58))}</text>
+  <text x="1128" y="470" text-anchor="end" fill="#e4e4e7" font-family="${DISPLAY_FONT_FAMILY}" font-size="14" font-weight="700" letter-spacing="1.4">${escapeXml(footerRight)}</text>
 </svg>`;
 }
 
@@ -1197,40 +1230,50 @@ export function buildGlobalOgSvg(
               { label: "COACHES", value: kpi ? kpi.totalCoaches.toLocaleString("en-US") : "—" },
             ];
 
-  const boxW = 248;
-  const gap = 22;
-  const startX = 72;
-  const y = 256;
+  const stripX = 72;
+  const stripY = 256;
+  const stripW = 1056;
+  const stripH = 168;
+  const colW = stripW / 4; // 264
 
-  const boxesSvg = metrics
+  const segmentsSvg = metrics
     .map((m, idx) => {
-      const x = startX + idx * (boxW + gap);
+      const x = stripX + idx * colW;
+      const divider =
+        idx > 0
+          ? `<line x1="${x}" y1="${stripY + 18}" x2="${x}" y2="${stripY + stripH - 18}" stroke="#27272a" stroke-width="1.5" />`
+          : "";
       return `
-        <g transform="translate(${x}, ${y})">
-          <rect width="${boxW}" height="168" rx="18" fill="#030303" stroke="#27272a" stroke-width="2" />
-          <text x="26" y="44" fill="#d4d4d8" font-family="${DISPLAY_FONT_FAMILY}" font-size="14" font-weight="700" letter-spacing="2.2">${escapeXml(m.label)}</text>
+        ${divider}
+        <g transform="translate(${x}, ${stripY})">
+          <text x="26" y="48" fill="#ffffff" font-family="${DISPLAY_FONT_FAMILY}" font-size="15" font-weight="700" letter-spacing="2.2">${escapeXml(m.label)}</text>
           <text x="26" y="124" fill="#ffffff" font-family="JetBrains Mono, DejaVu Sans Mono, monospace" font-size="52" font-weight="700">${escapeXml(m.value)}</text>
         </g>
       `;
     })
     .join("");
 
+  const boxesSvg = `
+    <rect x="${stripX}" y="${stripY}" width="${stripW}" height="${stripH}" rx="18" fill="#030303" stroke="#27272a" stroke-width="2" />
+    ${segmentsSvg}
+  `;
+
   return `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
   <rect width="1200" height="630" fill="#030303" />
   <rect x="28" y="28" width="1144" height="574" rx="28" fill="#09090b" stroke="#27272a" stroke-width="2" />
   <rect x="72" y="28" width="1056" height="4" rx="2" fill="${view === "coaches" ? "#38bdf8" : "#f4f4f5"}" />
 
-  <text x="72" y="82" fill="#e4e4e7" font-family="JetBrains Mono, DejaVu Sans Mono, monospace" font-size="16" font-weight="700" letter-spacing="3">APEX PARKOUR WORLD</text>
+  <text x="72" y="82" fill="#ffffff" font-family="JetBrains Mono, DejaVu Sans Mono, monospace" font-size="16" font-weight="700" letter-spacing="3">APEX PARKOUR WORLD</text>
   <line x1="72" y1="108" x2="1128" y2="108" stroke="#27272a" stroke-width="1.5" />
 
   <text x="72" y="186" fill="#ffffff" font-family="${DISPLAY_FONT_FAMILY}" font-size="58" font-weight="700">${escapeXml(heading)}</text>
-  <text x="72" y="228" fill="#d4d4d8" font-family="${BODY_FONT_FAMILY}" font-size="21" font-weight="500">${escapeXml(subheading)}</text>
+  <text x="72" y="228" fill="#ffffff" fill-opacity="0.86" font-family="${BODY_FONT_FAMILY}" font-size="21" font-weight="500">${escapeXml(subheading)}</text>
 
   ${boxesSvg}
 
   <line x1="72" y1="444" x2="1128" y2="444" stroke="#27272a" stroke-width="1.5" />
-  <text x="72" y="470" fill="#a1a1aa" font-family="JetBrains Mono, DejaVu Sans Mono, monospace" font-size="15" font-weight="600">100 COUNTRIES  ·  1,000 PLAYERS  ·  1,000 SPOTS  ·  10,000 CLIPS</text>
-  <text x="1128" y="470" text-anchor="end" fill="#a1a1aa" font-family="JetBrains Mono, DejaVu Sans Mono, monospace" font-size="15" font-weight="600">${escapeXml(cleanHost)}</text>
+  <text x="72" y="470" fill="#e4e4e7" font-family="JetBrains Mono, DejaVu Sans Mono, monospace" font-size="15" font-weight="600">100 COUNTRIES  ·  1,000 PLAYERS  ·  1,000 SPOTS  ·  10,000 CLIPS</text>
+  <text x="1128" y="470" text-anchor="end" fill="#e4e4e7" font-family="JetBrains Mono, DejaVu Sans Mono, monospace" font-size="15" font-weight="600">${escapeXml(cleanHost)}</text>
 </svg>`;
 }
 

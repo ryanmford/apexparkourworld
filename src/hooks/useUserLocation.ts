@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   normalizeHeading,
+  saveCoarseHomeAnchor,
   shortestAngleDelta,
   type UserLocationState,
 } from "../components/views/map/map-utils";
@@ -241,6 +242,7 @@ export const useUserLocation = (options?: UseUserLocationOptions): UseUserLocati
             headingSource: resolvedSource,
           };
 
+          saveCoarseHomeAnchor({ lat: latitude, lng: longitude });
           setUserLocation(nextLoc);
           setIsLocating(false);
           setGeoError(null);

@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import { CheckCircle2, ChevronDown, Globe, List, ListChecks, LocateFixed, Map as MapIcon, MapPin, Pin, X } from "lucide-react";
 import { cn, formatEntityFlags, resolveCountryFlag } from "../../../lib/apw-utils";
 import { APWSearchInput } from "../../common/APWSearchInput";
+import { APWSegmentedControl } from "../../common/APWSegmentedControl";
 import type { Athlete, ProfileSection } from "../../../types";
 import type { ClearedFilter, GeoCoords, MapDisplayMode, TrackFilter } from "./map-utils";
 
@@ -171,50 +172,37 @@ export const MapTopBar: React.FC<MapTopBarProps> = ({
             </div>
 
             {/* Map / List toggle for accessibility & offline resilience */}
-            <div
-              className="inline-flex items-center p-0.5 rounded-xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200/80 dark:border-white/10 shrink-0"
-              role="group"
-              aria-label="Map display mode"
-            >
-              <button
-                type="button"
-                disabled={!canUseInteractiveMap}
-                onClick={() => onViewModeChange("map")}
-                aria-pressed={viewMode === "map"}
-                aria-label={
-                  canUseInteractiveMap ? "Map view" : "Map view unavailable right now"
-                }
-                title={
-                  canUseInteractiveMap ? "Map view" : "Interactive map unavailable right now"
-                }
-                className={cn(
-                  "inline-flex items-center justify-center gap-1.5 min-w-[44px] min-h-[44px] sm:min-h-[38px] px-2.5 rounded-lg text-xs font-medium transition-colors",
-                  !canUseInteractiveMap
-                    ? "opacity-40 cursor-not-allowed text-zinc-500 dark:text-zinc-500"
-                    : viewMode === "map"
-                      ? "bg-white dark:bg-zinc-800 text-zinc-950 dark:text-white font-semibold shadow-sm cursor-pointer"
-                      : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white cursor-pointer",
-                )}
-              >
-                <MapIcon className="w-3.5 h-3.5" aria-hidden="true" />
-                <span className="hidden md:inline">Map</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => onViewModeChange("list")}
-                aria-pressed={viewMode === "list"}
-                aria-label="List view"
-                className={cn(
-                  "inline-flex items-center justify-center gap-1.5 min-w-[44px] min-h-[44px] sm:min-h-[38px] px-2.5 rounded-lg text-xs font-medium transition-colors cursor-pointer",
-                  viewMode === "list"
-                    ? "bg-white dark:bg-zinc-800 text-zinc-950 dark:text-white font-semibold shadow-sm"
-                    : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white",
-                )}
-              >
-                <List className="w-3.5 h-3.5" aria-hidden="true" />
-                <span className="hidden md:inline">List</span>
-              </button>
-            </div>
+            <APWSegmentedControl
+              ariaLabel="Map display mode"
+              value={viewMode}
+              onChange={onViewModeChange}
+              options={[
+                {
+                  value: "map",
+                  disabled: !canUseInteractiveMap,
+                  ariaLabel: canUseInteractiveMap ? "Map view" : "Map view unavailable right now",
+                  title: canUseInteractiveMap
+                    ? "Map view"
+                    : "Interactive map unavailable right now",
+                  label: (
+                    <>
+                      <MapIcon className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span className="hidden md:inline">Map</span>
+                    </>
+                  ),
+                },
+                {
+                  value: "list",
+                  ariaLabel: "List view",
+                  label: (
+                    <>
+                      <List className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span className="hidden md:inline">List</span>
+                    </>
+                  ),
+                },
+              ]}
+            />
           </div>
         </div>
 

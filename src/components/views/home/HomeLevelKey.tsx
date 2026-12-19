@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { ChevronDown, ChevronUp } from "lucide-react";
+import { ArrowRight, ChevronDown, ChevronUp } from "lucide-react";
 import {
   FOUNDATIONS_REQUIRED_CLIPS,
   PROGRESSION_LEVELS,
@@ -145,9 +145,10 @@ export const HomeLevelKey: React.FC<HomeLevelKeyProps> = ({
             <button
               type="button"
               onClick={onViewFoundationsGraduates}
-              className="min-h-[44px] sm:min-h-[32px] inline-flex items-center font-medium text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer"
+              className="min-h-[44px] sm:min-h-[32px] inline-flex items-center gap-1 font-medium text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer"
             >
-              View graduates →
+              <span>View graduates</span>
+              <ArrowRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
             </button>
           </div>
         </div>

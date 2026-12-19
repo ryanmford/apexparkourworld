@@ -1,6 +1,6 @@
 import React, { useMemo } from "react";
 import { useNavigate } from "react-router-dom";
-import { ArrowLeftRight, ArrowUpRight, MapPin, Navigation, Pin, Plus, X } from "lucide-react";
+import { ArrowLeftRight, ArrowRight, MapPin, Navigation, Pin, Plus, X } from "lucide-react";
 import { cancelPrefetchAthleteDetail, prefetchAthleteDetail } from "../../../hooks/useAPWData";
 import { preloadRouteChunk } from "../../../lib/route-preload";
 import { useAppStore } from "../../../store/useAppStore";
@@ -17,7 +17,7 @@ import {
   getNextLevelTarget,
   hasAthleteClearedSpot,
 } from "../../../lib/apw-utils";
-import { formatDistance, haversineKm } from "../map/map-utils";
+import { formatDistance, haversineKm, loadCoarseHomeAnchor } from "../map/map-utils";
 import { LevelMark, FoundationsMark } from "../../common/LevelMark";
 import type { Athlete, ProfileSection, SpotRecord } from "../../../types";
 
@@ -71,17 +71,24 @@ export const HomePinnedCard: React.FC<HomePinnedCardProps> = ({
   const mapSpotTrack: "speed" | "skill" | null =
     nextTrack?.key === "speed" || nextTrack?.key === "skill" ? nextTrack.key : null;
 
-  const nearestUncleared = useMemo<{ spot: SpotRecord; distanceKm: number } | null>(() => {
-    if (!userLocation || spots.length === 0) return null;
+  const nearestUncleared = useMemo<{
+    spot: SpotRecord;
+    distanceKm: number;
+    isApproximate: boolean;
+  } | null>(() => {
+    const coarseAnchor = userLocation ? null : loadCoarseHomeAnchor();
+    const anchor = userLocation
+      ? { lat: userLocation.lat, lng: userLocation.lng }
+      : coarseAnchor;
+    if (!anchor || spots.length === 0) return null;
 
     const collidingKeys = getCollidingSpotNameKeys(spots);
-    const userCoords = { lat: userLocation.lat, lng: userLocation.lng };
     let bestPreferred: { spot: SpotRecord; distanceKm: number } | null = null;
     let bestAny: { spot: SpotRecord; distanceKm: number } | null = null;
 
     for (const spot of spots) {
       if (hasAthleteClearedSpot(athlete, spot, collidingKeys)) continue;
-      const dist = haversineKm(userCoords, { lat: spot.lat, lng: spot.lng });
+      const dist = haversineKm(anchor, { lat: spot.lat, lng: spot.lng });
       if (!bestAny || dist < bestAny.distanceKm) {
         bestAny = { spot, distanceKm: dist };
       }
@@ -92,7 +99,8 @@ export const HomePinnedCard: React.FC<HomePinnedCardProps> = ({
       }
     }
 
-    return bestPreferred || bestAny;
+    const best = bestPreferred || bestAny;
+    return best ? { ...best, isApproximate: !userLocation } : null;
   }, [athlete, mapSpotTrack, spots, userLocation]);
 
   const earnedLevels = getEarnedPlayerLevels(athlete);
@@ -223,6 +231,7 @@ export const HomePinnedCard: React.FC<HomePinnedCardProps> = ({
               />
               <span className="truncate">{nearestUncleared.spot.name}</span>
               <span className="font-mono text-[11px] tabular-nums text-zinc-500 dark:text-zinc-400 shrink-0">
+                {nearestUncleared.isApproximate ? "~" : ""}
                 {formatDistance(nearestUncleared.distanceKm)}
               </span>
             </button>
@@ -295,7 +304,7 @@ export const HomePinnedCard: React.FC<HomePinnedCardProps> = ({
             className="pointer-events-none inline-flex items-center gap-1.5 min-h-[44px] px-4 rounded-xl bg-zinc-950 text-white dark:bg-white dark:text-zinc-950 text-xs font-semibold"
           >
             <span>Passport</span>
-            <ArrowUpRight className="w-4 h-4" />
+            <ArrowRight className="w-4 h-4" />
           </span>
           {onUnpin && (
             <button

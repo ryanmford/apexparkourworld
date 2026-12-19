@@ -1,6 +1,6 @@
 import React, { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Check, CornerUpLeft, CornerUpRight, Share2, X } from "lucide-react";
+import { Check, CornerUpLeft, CornerUpRight, Share, X } from "lucide-react";
 import { useModalBehavior } from "../../hooks/useModalBehavior";
 import { useSwipeSheet } from "../../hooks/useSwipeSheet";
 import { shareOrCopyUrl } from "../../lib/apw-utils";
@@ -156,7 +156,7 @@ export const APWBaseModal: React.FC<APWBaseModalProps> = ({
                   <span className="text-amber-600 dark:text-amber-400">Copy URL from bar</span>
                 ) : (
                   <>
-                    <Share2 className="w-3.5 h-3.5" />
+                    <Share className="w-3.5 h-3.5" />
                     <span className="hidden sm:inline">Share</span>
                   </>
                 )}

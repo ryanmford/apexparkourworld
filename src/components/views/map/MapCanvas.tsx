@@ -26,8 +26,6 @@ import {
   CLUSTER_MAX_ZOOM,
   CLUSTER_RING_LAYER_ID,
   CLUSTER_SHADOW_LAYER_ID,
-  DEFAULT_CENTER,
-  DEFAULT_ZOOM,
   HAS_VALID_MAPBOX_TOKEN,
   MAPBOX_TOKEN,
   POINT_LAYER_ID,
@@ -60,6 +58,7 @@ import {
   haversineKm,
   renderApwClusterDonutSprite,
   resolveClusterClickCamera,
+  resolveRegionalWorldView,
   resolveSpotPreviewVideo,
   shortestAngleDelta,
   type BasemapStyle,
@@ -583,9 +582,12 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
             return;
           }
           programmaticCameraRef.current = true;
+          const fallbackView = resolveRegionalWorldView({
+            userLocation: useAppStore.getState().userLocation,
+          });
           map.flyTo({
-            center: DEFAULT_CENTER,
-            zoom: DEFAULT_ZOOM,
+            center: fallbackView.center,
+            zoom: fallbackView.zoom,
             pitch: 0,
             bearing: 0,
             padding: { top: 0, bottom: 0, left: 0, right: 0 },
@@ -600,13 +602,16 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
           lastFocusedSpotRef.current = "";
           pendingFlySpotIdRef.current = null;
           programmaticCameraRef.current = true;
+          const regionalView = resolveRegionalWorldView({
+            userLocation: useAppStore.getState().userLocation,
+          });
           useAppStore.getState().setMapViewport({
-            center: DEFAULT_CENTER,
-            zoom: DEFAULT_ZOOM,
+            center: regionalView.center,
+            zoom: regionalView.zoom,
           });
           map?.flyTo({
-            center: DEFAULT_CENTER,
-            zoom: DEFAULT_ZOOM,
+            center: regionalView.center,
+            zoom: regionalView.zoom,
             pitch: 0,
             bearing: 0,
             padding: { top: 0, bottom: 0, left: 0, right: 0 },
@@ -1305,12 +1310,15 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
             !latestDataRef.current.selectedSpot && !latestDataRef.current.hasFilterBounds
               ? useAppStore.getState().mapViewport
               : null;
+          const initialRegionalView = resolveRegionalWorldView({
+            userLocation: useAppStore.getState().userLocation,
+          });
           mapInstance = new mapboxgl.Map({
             container: mapContainerRef.current,
             style: initialStyle,
             projection: "globe",
-            center: savedViewport ? savedViewport.center : DEFAULT_CENTER,
-            zoom: savedViewport ? savedViewport.zoom : DEFAULT_ZOOM,
+            center: savedViewport ? savedViewport.center : initialRegionalView.center,
+            zoom: savedViewport ? savedViewport.zoom : initialRegionalView.zoom,
             minZoom: 1,
             maxZoom: 21,
             attributionControl: false,
@@ -2089,14 +2097,17 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
       onFollowModeChange("off");
       lastFittedKeyRef.current = "";
       programmaticCameraRef.current = true;
+      const regionalView = resolveRegionalWorldView({
+        userLocation: useAppStore.getState().userLocation,
+      });
       useAppStore.getState().setMapViewport({
-        center: DEFAULT_CENTER,
-        zoom: DEFAULT_ZOOM,
+        center: regionalView.center,
+        zoom: regionalView.zoom,
       });
       if (!map) return;
       map.flyTo({
-        center: DEFAULT_CENTER,
-        zoom: DEFAULT_ZOOM,
+        center: regionalView.center,
+        zoom: regionalView.zoom,
         pitch: 0,
         bearing: 0,
         padding: { top: 0, bottom: 0, left: 0, right: 0 },

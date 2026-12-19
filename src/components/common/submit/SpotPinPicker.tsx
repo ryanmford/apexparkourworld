@@ -11,11 +11,12 @@ import {
   X,
 } from "lucide-react";
 import {
-  DEFAULT_CENTER,
   HAS_VALID_MAPBOX_TOKEN,
   MAPBOX_STYLES,
   MAPBOX_TOKEN,
+  getSoftProximityAnchor,
   haversineKm,
+  resolveRegionalWorldView,
   type GeoCoords,
 } from "../../views/map/map-utils";
 import { ensureMapboxPreconnect } from "../../../lib/route-preload";
@@ -103,8 +104,11 @@ export const SpotPinPicker: React.FC<SpotPinPickerProps> = ({
     [parsedCoords, spots],
   );
 
+  const softAnchor = useMemo(() => getSoftProximityAnchor(userCoords), [userCoords]);
+
   const nearbyContextSpots = useMemo(() => {
-    const anchor: GeoCoords | null = parsedCoords ?? userCoords;
+    const anchor: GeoCoords | null =
+      parsedCoords ?? (softAnchor.source !== "region" ? softAnchor.coords : null);
     if (!anchor || spots.length === 0) return [];
     const within: Array<{ spot: SpotRecord; km: number }> = [];
     for (const s of spots) {
@@ -116,7 +120,7 @@ export const SpotPinPicker: React.FC<SpotPinPickerProps> = ({
     }
     within.sort((a, b) => a.km - b.km);
     return within.slice(0, 24).map((w) => w.spot);
-  }, [parsedCoords, spots, userCoords]);
+  }, [parsedCoords, softAnchor, spots]);
 
   // Debounced Mapbox place search with AbortController + sequence guard
   useEffect(() => {
@@ -154,7 +158,7 @@ export const SpotPinPicker: React.FC<SpotPinPickerProps> = ({
       geocodeAbortRef.current = controller;
       const results = await forwardGeocodeMapbox(
         q,
-        parsedCoords ?? userCoords,
+        parsedCoords ?? softAnchor.coords,
         controller?.signal,
       );
       if (reqSeq !== geocodeSeqRef.current) return;
@@ -171,7 +175,7 @@ export const SpotPinPicker: React.FC<SpotPinPickerProps> = ({
         geocodeAbortRef.current = null;
       }
     };
-  }, [parsedCoords, placeQuery, userCoords]);
+  }, [parsedCoords, placeQuery, softAnchor]);
 
   const desiredStyleUrl =
     basemapMode === "satellite"
@@ -193,9 +197,16 @@ export const SpotPinPicker: React.FC<SpotPinPickerProps> = ({
     let cancelled = false;
 
     const current = latestCoordsRef.current;
-    const startLng = current?.lng ?? userCoords?.lng ?? DEFAULT_CENTER[0];
-    const startLat = current?.lat ?? userCoords?.lat ?? DEFAULT_CENTER[1];
-    const startZoom = current ? 18 : userCoords ? 15.5 : 2.6;
+    const regional = resolveRegionalWorldView({ userLocation: userCoords });
+    const startLng = current?.lng ?? softAnchor.coords.lng;
+    const startLat = current?.lat ?? softAnchor.coords.lat;
+    const startZoom = current
+      ? 18
+      : softAnchor.source === "gps"
+        ? 15.5
+        : softAnchor.source === "anchor"
+          ? 11.5
+          : Math.max(2.6, regional.zoom);
     const initialStyle = desiredStyleRef.current;
 
     (async () => {
@@ -255,7 +266,7 @@ export const SpotPinPicker: React.FC<SpotPinPickerProps> = ({
       mapInstanceRef.current = null;
       currentStyleRef.current = "";
     };
-  }, [showInteractiveMap, userCoords]);
+  }, [showInteractiveMap, softAnchor, userCoords]);
 
   // Rebuild draggable marker color when switching Speed Course <-> Skill Challenge
   useEffect(() => {
@@ -265,8 +276,8 @@ export const SpotPinPicker: React.FC<SpotPinPickerProps> = ({
     const mapboxgl = mapboxglModuleRef.current;
     const map = mapInstanceRef.current;
     const current = latestCoordsRef.current;
-    const lng = current?.lng ?? userCoords?.lng ?? DEFAULT_CENTER[0];
-    const lat = current?.lat ?? userCoords?.lat ?? DEFAULT_CENTER[1];
+    const lng = current?.lng ?? softAnchor.coords.lng;
+    const lat = current?.lat ?? softAnchor.coords.lat;
     markerRef.current?.remove();
     const nextMarker = new mapboxgl.Marker({ color: pinColor, draggable: true })
       .setLngLat([lng, lat])
@@ -277,7 +288,7 @@ export const SpotPinPicker: React.FC<SpotPinPickerProps> = ({
       void onApplyRef.current(pos.lat, pos.lng);
     });
     markerRef.current = nextMarker;
-  }, [mapReady, pinColor, showInteractiveMap, userCoords]);
+  }, [mapReady, pinColor, showInteractiveMap, softAnchor]);
 
   // Swap Satellite <-> Street style without destroying WebGL canvas
   useEffect(() => {

@@ -7,7 +7,7 @@ import {
   resolveCountryFromFlag,
 } from "./apw-utils.ts";
 
-export const OG_IMAGE_CACHE_BUST = "v2";
+export const OG_IMAGE_CACHE_BUST = "v3";
 
 export interface PageMeta {
   title: string;
@@ -105,7 +105,31 @@ export function resolveAthleteLookup(
   );
 }
 
+function hasControlCharOrBackslash(value: string): boolean {
+  for (let i = 0; i < value.length; i++) {
+    const code = value.charCodeAt(i);
+    if (code <= 0x1f || code === 0x7f || code === 0x5c) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function isSafeDynamicRouteSegment(rawSegment: string, maxLength = 200): boolean {
+  if (!rawSegment || rawSegment.length > maxLength) return false;
+  if (hasControlCharOrBackslash(rawSegment)) return false;
+  const decoded = safeDecodeRouteSegment(rawSegment);
+  if (!decoded || decoded.length > maxLength) return false;
+  if (decoded === "." || decoded === "..") return false;
+  if (decoded.includes("/") || hasControlCharOrBackslash(decoded)) return false;
+  if (/(?:^|\/)\.\.?(?:\/|$)/.test(decoded)) return false;
+  return true;
+}
+
 export function isKnownAppRoute(pathname: string): boolean {
+  if (!pathname || pathname.length > 512 || hasControlCharOrBackslash(pathname)) {
+    return false;
+  }
   const clean = pathname.replace(/\/+$/, "") || "/";
   if (
     clean === "/" ||
@@ -120,8 +144,10 @@ export function isKnownAppRoute(pathname: string): boolean {
   ) {
     return true;
   }
-  if (/^\/map\/[^/?#]+$/i.test(clean)) return true;
-  if (/^\/(players|setters|coaches)\/[^/?#]+$/i.test(clean)) return true;
+  const mapMatch = clean.match(/^\/map\/([^/?#]+)$/i);
+  if (mapMatch) return isSafeDynamicRouteSegment(mapMatch[1], 200);
+  const profileMatch = clean.match(/^\/(?:players|setters|coaches)\/([^/?#]+)$/i);
+  if (profileMatch) return isSafeDynamicRouteSegment(profileMatch[1], 160);
   return false;
 }
 

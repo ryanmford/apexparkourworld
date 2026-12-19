@@ -34,7 +34,7 @@ jobs:
         run: npm run typecheck && npm run lint && npm test
       - name: Restore Mapbox OG backdrop cache
         continue-on-error: true
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v5
         with:
           path: .cache/og-backdrops
           key: apw-og-backdrops-v1-${{ github.run_id }}-${{ github.run_attempt }}
@@ -43,7 +43,7 @@ jobs:
             og-assets-v4-
       - name: Restore Twemoji OG flag cache
         continue-on-error: true
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v5
         with:
           path: .cache/og-flags
           key: apw-og-flags-v1-${{ github.run_id }}-${{ github.run_attempt }}
@@ -52,7 +52,7 @@ jobs:
             og-assets-v4-
       - name: Restore rendered OG PNG cache
         continue-on-error: true
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v5
         with:
           path: .cache/og-rendered
           key: apw-og-rendered-v1-${{ github.run_id }}-${{ github.run_attempt }}
@@ -61,7 +61,7 @@ jobs:
             og-assets-v4-
       - name: Restore healthy snapshot continuity baseline
         continue-on-error: true
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v5
         with:
           path: .cache/last-healthy-snapshot.json
           key: apw-healthy-snapshot-v1-${{ github.run_id }}-${{ github.run_attempt }}
@@ -82,28 +82,28 @@ jobs:
       - name: Save Mapbox OG backdrop cache (only when updated)
         if: hashFiles('.cache/og-backdrops.dirty') != ''
         continue-on-error: true
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v5
         with:
           path: .cache/og-backdrops
           key: apw-og-backdrops-v1-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Save Twemoji OG flag cache (only when updated)
         if: hashFiles('.cache/og-flags.dirty') != ''
         continue-on-error: true
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v5
         with:
           path: .cache/og-flags
           key: apw-og-flags-v1-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Save rendered OG PNG cache (only when updated)
         if: hashFiles('.cache/og-rendered.dirty') != ''
         continue-on-error: true
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v5
         with:
           path: .cache/og-rendered
           key: apw-og-rendered-v1-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Save healthy snapshot continuity baseline (only when updated)
         if: hashFiles('.cache/healthy-snapshot.dirty') != ''
         continue-on-error: true
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v5
         with:
           path: .cache/last-healthy-snapshot.json
           key: apw-healthy-snapshot-v1-${{ github.run_id }}-${{ github.run_attempt }}

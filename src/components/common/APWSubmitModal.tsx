@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
-import { AlertCircle, Check, Copy, ExternalLink, MapPin, X } from "lucide-react";
+import { AlertCircle, ArrowUpRight, Check, Copy, MapPin, X } from "lucide-react";
 import { useAppStore } from "../../store/useAppStore";
 import { useDataStore } from "../../store/useDataStore";
 import {
@@ -906,7 +906,7 @@ export const APWSubmitModal: React.FC = () => {
                       className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3 rounded-xl border border-orange-500/35 bg-white/80 dark:bg-zinc-950/70 text-zinc-900 dark:text-zinc-100 text-xs font-semibold hover:bg-white dark:hover:bg-zinc-900 transition-colors whitespace-nowrap shrink-0"
                     >
                       <span>Apex Speed Run Video Lab</span>
-                      <ExternalLink className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                      <ArrowUpRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                     </a>
                   )}
                   <a
@@ -916,7 +916,7 @@ export const APWSubmitModal: React.FC = () => {
                     className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3.5 rounded-xl bg-zinc-950 text-white dark:bg-white dark:text-zinc-950 text-xs font-semibold hover:opacity-90 transition-opacity whitespace-nowrap shrink-0"
                   >
                     <span>Open {sisterAppBridge.appName}</span>
-                    <ExternalLink className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    <ArrowUpRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                   </a>
                 </div>
               </div>
@@ -958,7 +958,7 @@ export const APWSubmitModal: React.FC = () => {
               className="w-full min-h-[46px] px-4 py-2.5 rounded-xl bg-zinc-950 text-white dark:bg-white dark:text-zinc-950 text-sm font-semibold flex items-center justify-center gap-2 hover:opacity-90 active:scale-[0.99] transition-all whitespace-nowrap"
             >
               <span>Open Apex Skool</span>
-              <ExternalLink className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <ArrowUpRight className="w-4 h-4 shrink-0" aria-hidden="true" />
             </a>
           </div>
         </div>

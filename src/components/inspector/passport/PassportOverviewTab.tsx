@@ -1,5 +1,5 @@
 import React from "react";
-import { Check, MapPin, Medal, Plus } from "lucide-react";
+import { ArrowRight, Check, MapPin, Medal, Plus } from "lucide-react";
 import { cn, getCoachCertPalette, getNextLevelTarget } from "../../../lib/apw-utils";
 import type { CoachCertSummary } from "../../../lib/apw-utils";
 import { useAppStore } from "../../../store/useAppStore";
@@ -258,17 +258,19 @@ export const PassportOverviewTab: React.FC<PassportOverviewTabProps> = ({
                   <button
                     type="button"
                     onClick={() => onSelectTab("sets")}
-                    className="min-h-[44px] px-2.5 rounded-lg text-xs font-medium text-zinc-600 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-200/60 dark:hover:bg-white/10 transition-colors cursor-pointer"
+                    className="inline-flex items-center gap-1 min-h-[44px] px-2.5 rounded-lg text-xs font-medium text-zinc-600 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-200/60 dark:hover:bg-white/10 transition-colors cursor-pointer"
                   >
-                    View sets →
+                    <span>View sets</span>
+                    <ArrowRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                   </button>
                   {onViewOnMap && hasMappedSpots && (
                     <button
                       type="button"
                       onClick={() => onViewOnMap({ setterSlug: athlete.slug })}
-                      className="min-h-[44px] px-2.5 rounded-lg text-xs font-semibold text-zinc-900 dark:text-white hover:bg-zinc-200/60 dark:hover:bg-white/10 transition-colors cursor-pointer"
+                      className="inline-flex items-center gap-1 min-h-[44px] px-2.5 rounded-lg text-xs font-semibold text-zinc-900 dark:text-white hover:bg-zinc-200/60 dark:hover:bg-white/10 transition-colors cursor-pointer"
                     >
-                      Map →
+                      <span>Map</span>
+                      <ArrowRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                     </button>
                   )}
                 </div>
@@ -288,8 +290,9 @@ export const PassportOverviewTab: React.FC<PassportOverviewTabProps> = ({
                         <Medal className="w-3.5 h-3.5 text-sky-500 dark:text-sky-400" aria-hidden="true" />
                         <span>Coaching</span>
                       </span>
-                      <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400 group-hover:text-zinc-900 dark:group-hover:text-white transition-colors">
-                        Details →
+                      <span className="inline-flex items-center gap-1 text-xs font-medium text-zinc-500 dark:text-zinc-400 group-hover:text-zinc-900 dark:group-hover:text-white transition-colors">
+                        <span>Details</span>
+                        <ArrowRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                       </span>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
@@ -352,7 +355,10 @@ export const PassportOverviewTab: React.FC<PassportOverviewTabProps> = ({
                       <Medal className="w-3.5 h-3.5" aria-hidden="true" />
                       <span>Coaching</span>
                     </span>
-                    <span className="font-medium">Not started →</span>
+                    <span className="inline-flex items-center gap-1 font-medium">
+                      <span>Not started</span>
+                      <ArrowRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    </span>
                   </button>
                 )}
               </div>

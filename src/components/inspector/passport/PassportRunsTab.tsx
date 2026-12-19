@@ -9,6 +9,7 @@ import {
   parseUtcDateTimestamp,
 } from "../../../lib/apw-utils";
 import { APWSearchInput } from "../../common/APWSearchInput";
+import { APWSegmentedControl } from "../../common/APWSegmentedControl";
 import { APWEmptyState } from "../../common/APWEmptyState";
 import type { Athlete, Track } from "../../../types";
 import { DetailSkeletonRows, ProofButton, ProofSlotSpacer } from "./ProofButton";
@@ -179,23 +180,17 @@ export const PassportRunsTab: React.FC<PassportRunsTabProps> = ({
         <>
           <div className="flex flex-wrap items-center justify-between gap-2">
             {activeClipTracks.length > 1 ? (
-              <div className="inline-flex flex-wrap bg-zinc-100 dark:bg-zinc-900/80 border border-zinc-200 dark:border-white/10 rounded-xl p-0.5">
-                {(["all", ...activeClipTracks] as const).map((t) => (
-                  <button
-                    key={t}
-                    type="button"
-                    onClick={() => onTrackFilterChange(t)}
-                    className={cn(
-                      "min-h-[44px] sm:min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer",
-                      runTrackFilter === t
-                        ? "bg-white dark:bg-zinc-800 text-zinc-950 dark:text-white shadow-sm"
-                        : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white",
-                    )}
-                  >
-                    {TRACK_LABELS[t]}
-                  </button>
-                ))}
-              </div>
+              <APWSegmentedControl
+                ariaLabel="Filter clips by track"
+                value={runTrackFilter}
+                onChange={onTrackFilterChange}
+                equalWidth={false}
+                className="flex-wrap"
+                options={(["all", ...activeClipTracks] as const).map((t) => ({
+                  value: t,
+                  label: TRACK_LABELS[t],
+                }))}
+              />
             ) : (
               <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-zinc-500 dark:text-zinc-400">
                 {activeClipTracks[0] ? `${TRACK_LABELS[activeClipTracks[0]]} clips` : "Clips"}

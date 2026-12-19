@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from "react";
-import { MapPin, Play } from "lucide-react";
+import { ArrowRight, MapPin, Play } from "lucide-react";
 import { cancelPrefetchAthleteDetail, prefetchAthleteDetail } from "../../../hooks/useAPWData";
 import {
   cn,
@@ -126,9 +126,10 @@ export const HomeRecentFeed: React.FC<HomeRecentFeedProps> = ({
         <button
           type="button"
           onClick={onExploreLeaderboard}
-          className="min-h-[44px] sm:min-h-[32px] inline-flex items-center text-xs font-medium text-zinc-900 dark:text-white hover:opacity-80 transition-opacity cursor-pointer"
+          className="min-h-[44px] sm:min-h-[32px] inline-flex items-center gap-1 text-xs font-medium text-zinc-900 dark:text-white hover:opacity-80 transition-opacity cursor-pointer"
         >
-          Leaderboard →
+          <span>Leaderboard</span>
+          <ArrowRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
         </button>
       </div>
       <div className="rounded-2xl border border-zinc-200 dark:border-white/[0.09] bg-white dark:bg-[#09090b] divide-y divide-zinc-100 dark:divide-white/[0.05] overflow-hidden">

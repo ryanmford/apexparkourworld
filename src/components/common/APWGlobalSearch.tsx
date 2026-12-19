@@ -13,9 +13,10 @@ import {
   Medal,
   Pin,
   Plus,
-  Sparkles,
+  TrendingUp,
   Trophy,
   Users,
+  Waypoints,
   X,
 } from "lucide-react";
 import { useDataStore } from "../../store/useDataStore";
@@ -33,14 +34,24 @@ import {
   getAthleteDefaultSection,
   getAthleteFoundationsClips,
   getCoachCertSummary,
+  getCollidingSpotNameKeys,
   getEarnedCoachCertCount,
   getEarnedPlayerLevels,
+  getNextLevelTarget,
   getSearchShortcutLabel,
+  hasAthleteClearedSpot,
   matchesSingleCharAthletePrefix,
   normalizeForSearch,
   rankSearchMatch,
   resolveCountryFlag,
 } from "../../lib/apw-utils";
+import {
+  classifyCoordsToWorldRegion,
+  formatDistance,
+  getSoftProximityAnchor,
+  haversineKm,
+  resolveRegionalWorldView,
+} from "../views/map/map-utils";
 import { APWSearchInput } from "./APWSearchInput";
 import { LevelMark, FoundationsMark } from "./LevelMark";
 import type { Athlete, ProfileSection } from "../../types";
@@ -105,6 +116,7 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({
   const recentSearches = useAppStore((s) => s.recentSearches);
   const addRecentSearch = useAppStore((s) => s.addRecentSearch);
   const clearRecentSearches = useAppStore((s) => s.clearRecentSearches);
+  const userLocation = useAppStore((s) => s.userLocation);
   const queuedSpotCount = useSessionQueueStore((s) => s.spotIds.length);
 
   const allAthletes = useDataStore((s) => s.allAthletes);
@@ -440,6 +452,83 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({
         }
       }
 
+      // Smart zero-query spot suggestions: Pinned uncleared nearby -> Local region -> Popular
+      if (spots.length > 0) {
+        const recentSpotSlugs = new Set(
+          recentSearches.filter((r) => r.kind === "spot").map((r) => r.slug),
+        );
+        const pinned = pinnedAthleteSlug ? bySlug[pinnedAthleteSlug] : undefined;
+        const collidingKeys = pinned ? getCollidingSpotNameKeys(spots) : null;
+        const softAnchor = getSoftProximityAnchor(userLocation);
+        const userRegion = resolveRegionalWorldView({ userLocation }).regionId;
+        const hasPointAnchor = softAnchor.source === "gps" || softAnchor.source === "anchor";
+
+        let preferredTrack: "speed" | "skill" | null = null;
+        if (pinned && pinned.totalRuns > 0) {
+          const speedTarget = getNextLevelTarget(pinned.speedLevel);
+          const skillTarget = getNextLevelTarget(pinned.skillLevel);
+          if (!speedTarget.isMax && !skillTarget.isMax) {
+            preferredTrack = speedTarget.remaining <= skillTarget.remaining ? "speed" : "skill";
+          } else if (!speedTarget.isMax) {
+            preferredTrack = "speed";
+          } else if (!skillTarget.isMax) {
+            preferredTrack = "skill";
+          }
+        }
+
+        const candidateSpots = spots.filter((s) => {
+          if (recentSpotSlugs.has(s.slug)) return false;
+          if (pinned && collidingKeys && hasAthleteClearedSpot(pinned, s, collidingKeys)) {
+            return false;
+          }
+          return true;
+        });
+
+        const ranked = candidateSpots
+          .map((spot) => {
+            const distKm = haversineKm(softAnchor.coords, { lat: spot.lat, lng: spot.lng });
+            const inRegion =
+              classifyCoordsToWorldRegion({ lat: spot.lat, lng: spot.lng }) === userRegion;
+            const trackBonus = preferredTrack && spot.track === preferredTrack ? 1 : 0;
+            return { spot, distKm, inRegion, trackBonus };
+          })
+          .sort((a, b) => {
+            if (hasPointAnchor) {
+              const aNear = a.distKm <= 250 ? 1 : 0;
+              const bNear = b.distKm <= 250 ? 1 : 0;
+              if (aNear !== bNear) return bNear - aNear;
+              if (aNear === 1) {
+                return a.distKm - b.distKm || b.trackBonus - a.trackBonus;
+              }
+            }
+            if (a.inRegion !== b.inRegion) return a.inRegion ? -1 : 1;
+            if (a.trackBonus !== b.trackBonus) return b.trackBonus - a.trackBonus;
+            return (b.spot.clearerCount || 0) - (a.spot.clearerCount || 0) || a.distKm - b.distKm;
+          })
+          .slice(0, 3);
+
+        for (const item of ranked) {
+          const { spot, distKm } = item;
+          const loc = [spot.city, spot.country].filter(Boolean).join(", ");
+          const trackLabel = spot.track === "speed" ? "Speed" : "Skill";
+          const distTag =
+            hasPointAnchor && distKm <= 250
+              ? ` · ${softAnchor.source === "anchor" ? "~" : ""}${formatDistance(distKm)}`
+              : "";
+          list.push({
+            key: `suggested-spot-${spot.slug}`,
+            group: "Spots",
+            actionLabel: spot.name,
+            actionMeta: `${trackLabel}${loc ? ` · ${loc}` : ""}${distTag}`,
+            actionIcon: MapPin,
+            actionRun: () => {
+              addRecentSearch({ kind: "spot", slug: spot.slug });
+              navigateFromSearch(`/map/${encodeURIComponent(spot.slug)}`);
+            },
+          });
+        }
+      }
+
       const quickJumps: SearchItem[] = [
         ...(queuedSpotCount > 0
           ? [
@@ -491,7 +580,7 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({
           group: "Quick Jump",
           actionLabel: "Setters leaderboard",
           actionMeta: "Course designers & spot leads",
-          actionIcon: MapPin,
+          actionIcon: Waypoints,
           actionRun: () => {
             navigateFromSearch("/setters");
           },
@@ -679,7 +768,7 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({
               group: "Quick Jump",
               actionLabel: `${tier.label} tier players (${tier.range}${trackTitle})`,
               actionMeta: `Filter Players leaderboard to ${tier.label} level-up tier`,
-              actionIcon: Sparkles,
+              actionIcon: TrendingUp,
               actionRun: () => {
                 navigateFromSearch(`/players?${params.toString()}`);
               },
@@ -1055,6 +1144,8 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({
     selectAthlete,
     setIsFoundationsModalOpen,
     spotBySlug,
+    spots,
+    userLocation,
   ]);
 
   useEffect(() => {

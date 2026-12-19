@@ -1,5 +1,6 @@
 import type { SpotRecord, ThemeMode } from "../types";
 import { CONFIG, buildSisterAppUrl, buildSisterSpotUrl, readStoredUtmParams } from "./apw-utils";
+import { classifyTimeZoneToWorldRegion } from "../components/views/map/map-utils";
 
 export type PromoScope = "player" | "spot" | "page";
 
@@ -19,11 +20,13 @@ export type PromoId =
 export type PromoIcon =
   | "upload"
   | "network"
+  | "waypoints"
   | "map-pin"
   | "gauge"
   | "zap"
   | "flame"
   | "trending-up"
+  | "building"
   | "dumbbell"
   | "shopping-bag"
   | "compass";
@@ -40,6 +43,7 @@ export interface PromoContext {
   entityLocation?: string;
   spot?: Pick<SpotRecord, "name" | "track">;
   userLocation?: { lat: number; lng: number } | [number, number] | null;
+  timeZone?: string | null;
   isCertifiedSetter?: boolean;
 }
 
@@ -127,6 +131,20 @@ function hasGeoToken(text: string, tokens: string[]): boolean {
   return false;
 }
 
+function resolvePromoTimeZone(ctx: PromoContext): string | null {
+  if (ctx.timeZone !== undefined) return ctx.timeZone;
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || null;
+  } catch {
+    return null;
+  }
+}
+
+function isColoradoTimeZone(tz: string | null): boolean {
+  const lower = String(tz || "").trim().toLowerCase();
+  return lower === "america/denver" || lower === "us/mountain" || lower === "mst7mdt";
+}
+
 export function isColoradoOrNearDenver(ctx: PromoContext): boolean {
   const coords = extractLatLng(ctx.userLocation);
   if (coords && haversineKm(coords[0], coords[1], DENVER_LAT, DENVER_LNG) <= DENVER_RADIUS_KM) {
@@ -135,8 +153,17 @@ export function isColoradoOrNearDenver(ctx: PromoContext): boolean {
   const combined = [ctx.entityState, ctx.entityLocation, ctx.entityName]
     .filter(Boolean)
     .join(" ");
-  if (!combined.trim()) return false;
-  return hasGeoToken(combined, COLORADO_TOKENS);
+  if (combined.trim() && hasGeoToken(combined, COLORADO_TOKENS)) {
+    return true;
+  }
+  const geoContext = [ctx.entityCountry, ctx.entityState, ctx.entityLocation]
+    .filter(Boolean)
+    .join(" ")
+    .trim();
+  if (!geoContext && isColoradoTimeZone(resolvePromoTimeZone(ctx))) {
+    return true;
+  }
+  return false;
 }
 
 export function isDenverEligible(ctx: PromoContext): boolean {
@@ -157,6 +184,11 @@ export function isDenverEligible(ctx: PromoContext): boolean {
   if (coords) {
     const [lat, lng] = coords;
     return lat >= 24 && lat <= 50 && lng >= -126 && lng <= -66;
+  }
+
+  const tzRegion = classifyTimeZoneToWorldRegion(resolvePromoTimeZone(ctx));
+  if (tzRegion && tzRegion !== "north_america") {
+    return false;
   }
 
   return true;
@@ -235,7 +267,7 @@ export function getEligiblePromos(ctx: PromoContext): ResolvedPromoItem[] {
       title: "Course Setter Certification",
       subtitle: "Design & validate official courses and challenges worldwide",
       href: appendPromoUtm(CONFIG.LINKS.SKOOL, "setter-cert", scope),
-      icon: "map-pin",
+      icon: "waypoints",
       accent: "emerald",
       weight: 1,
     },
@@ -287,7 +319,7 @@ export function getEligiblePromos(ctx: PromoContext): ResolvedPromoItem[] {
       title: "Apex Denver",
       subtitle: "Train at the flagship Apex gym in Colorado",
       href: appendPromoUtm(CONFIG.LINKS.DENVER, "apex-denver", scope),
-      icon: "dumbbell",
+      icon: "building",
       accent: "emerald",
       weight: coloradoBoost ? 3 : 1,
     },

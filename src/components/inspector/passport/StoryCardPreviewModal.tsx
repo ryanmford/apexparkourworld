@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Check, Copy, Download, Loader2, Share2, X } from "lucide-react";
+import { Check, Copy, Download, Loader2, Share, X } from "lucide-react";
 import { useModalBehavior, useModalHistoryEntry } from "../../../hooks/useModalBehavior";
 import { useSwipeSheet } from "../../../hooks/useSwipeSheet";
 import {
@@ -367,7 +367,7 @@ export const StoryCardPreviewModal: React.FC<StoryCardPreviewModalProps> = ({
                   </>
                 ) : (
                   <>
-                    <Share2 className="w-3.5 h-3.5" aria-hidden="true" />
+                    <Share className="w-3.5 h-3.5" aria-hidden="true" />
                     <span>Share Story</span>
                   </>
                 )}

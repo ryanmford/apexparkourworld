@@ -1,6 +1,7 @@
 import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
+  ArrowUpRight,
   Check,
   CheckCircle2,
   ChevronDown,
@@ -8,14 +9,13 @@ import {
   Circle,
   Copy,
   Download,
-  ExternalLink,
   Eye,
   ListChecks,
   ListPlus,
   Navigation,
   Play,
   Plus,
-  Share2,
+  Share,
   User,
   Users,
   X,
@@ -513,7 +513,7 @@ export const SpotInspectorDrawer: React.FC<SpotInspectorDrawerProps> = ({
               {shareFeedback !== "idle" ? (
                 <Check className="w-4 h-4 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
               ) : (
-                <Share2 className="w-4 h-4" aria-hidden="true" />
+                <Share className="w-4 h-4" aria-hidden="true" />
               )}
             </button>
 
@@ -946,7 +946,7 @@ export const SpotInspectorDrawer: React.FC<SpotInspectorDrawerProps> = ({
               <span>
                 {spot.track === "speed" ? "Open Apex Speed Run" : "Open Apex Skill Run"}
               </span>
-              <ExternalLink className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <ArrowUpRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
             </a>
 
             <button

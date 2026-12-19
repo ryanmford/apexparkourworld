@@ -8,9 +8,9 @@ import {
   Filter,
   Navigation,
   Route as RouteIcon,
-  Share2,
-  Sparkles,
+  Share,
   Trash2,
+  TrendingUp,
   X,
 } from "lucide-react";
 import {
@@ -349,7 +349,7 @@ export const SessionQueueDrawer: React.FC<SessionQueueDrawerProps> = ({
 
               {(projection.speedTierUp || projection.skillTierUp) && (
                 <div className="flex items-center gap-1.5 text-xs font-medium text-emerald-700 dark:text-emerald-300 pt-0.5">
-                  <Sparkles className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  <TrendingUp className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                   <span>
                     {projection.speedTierUp && projection.skillTierUp
                       ? `Unlocks ${projection.speedTierAfter.label} in Speed and ${projection.skillTierAfter.label} in Skill.`
@@ -527,7 +527,7 @@ export const SessionQueueDrawer: React.FC<SessionQueueDrawerProps> = ({
                 </span>
               </>
             ) : (
-              <Share2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <Share className="w-4 h-4 shrink-0" aria-hidden="true" />
             )}
           </button>
 

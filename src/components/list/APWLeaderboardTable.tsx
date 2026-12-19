@@ -83,6 +83,20 @@ export const APWLeaderboardTable: React.FC<APWLeaderboardTableProps> = ({
     typeof window !== "undefined" ? window.innerWidth < 640 : false,
   );
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [highlightedSlug, setHighlightedSlug] = useState<string | null>(null);
+  const highlightTimerRef = useRef<number | null>(null);
+
+  const flashHighlightedRow = useCallback((slug: string | null) => {
+    if (!slug) return;
+    setHighlightedSlug(slug);
+    if (highlightTimerRef.current !== null) {
+      window.clearTimeout(highlightTimerRef.current);
+    }
+    highlightTimerRef.current = window.setTimeout(() => {
+      setHighlightedSlug((prev) => (prev === slug ? null : prev));
+      highlightTimerRef.current = null;
+    }, 2200);
+  }, []);
 
   useEffect(() => {
     const mq = window.matchMedia("(max-width: 639px)");
@@ -104,6 +118,9 @@ export const APWLeaderboardTable: React.FC<APWLeaderboardTableProps> = ({
     return () => {
       if (queryDebounceRef.current !== null) {
         window.clearTimeout(queryDebounceRef.current);
+      }
+      if (highlightTimerRef.current !== null) {
+        window.clearTimeout(highlightTimerRef.current);
       }
     };
   }, []);
@@ -674,7 +691,8 @@ export const APWLeaderboardTable: React.FC<APWLeaderboardTableProps> = ({
     if (!pendingJumpToPinnedRef.current || pinnedIndex < 0) return;
     pendingJumpToPinnedRef.current = false;
     virtualizer.scrollToIndex(pinnedIndex, { align: "center" });
-  }, [pinnedIndex, virtualizer]);
+    flashHighlightedRow(pinnedAthleteSlug);
+  }, [pinnedIndex, pinnedAthleteSlug, virtualizer, flashHighlightedRow]);
 
   const activeFilterCount =
     (mode === "players" && levelFilter ? 1 : 0) +
@@ -771,11 +789,12 @@ export const APWLeaderboardTable: React.FC<APWLeaderboardTableProps> = ({
   const handleJumpToPinned = useCallback(() => {
     if (pinnedIndex >= 0) {
       virtualizer.scrollToIndex(pinnedIndex, { align: "center" });
+      flashHighlightedRow(pinnedAthleteSlug);
     } else if (isPinnedInBaseList) {
       pendingJumpToPinnedRef.current = true;
       resetAllFilters();
     }
-  }, [pinnedIndex, virtualizer, isPinnedInBaseList, resetAllFilters]);
+  }, [pinnedIndex, pinnedAthleteSlug, virtualizer, isPinnedInBaseList, resetAllFilters, flashHighlightedRow]);
 
   const renderDesktopStickyLeftCell = (singularLabel: string) => (
     <div className="flex items-center gap-2.5 pl-6 pr-2 h-11 min-w-0">
@@ -1228,6 +1247,7 @@ export const APWLeaderboardTable: React.FC<APWLeaderboardTableProps> = ({
                     coachSort={coachSort}
                     rank={rank}
                     isPinned={isPinned}
+                    isHighlighted={highlightedSlug === athlete.slug}
                     isLastVisible={isLastVisible}
                     showRoundedBottom={isLastVisible && filteredItems.length <= 25}
                     onSelectAthlete={onSelectAthlete}

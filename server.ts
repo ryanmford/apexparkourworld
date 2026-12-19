@@ -1217,7 +1217,7 @@ async function startServer() {
   ]);
   const sendOgNotFound = (res: express.Response, message = "OpenGraph card not found") => {
     res.setHeader("Cache-Control", "no-store, max-age=0");
-    res.setHeader("X-Robots-Tag", "noindex");
+    res.setHeader("X-Robots-Tag", "noindex, nofollow");
     return res.status(404).json({ error: message });
   };
 

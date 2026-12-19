@@ -2078,8 +2078,8 @@ describe("APW-033 ecosystem parity & infrastructure guards", () => {
     }
   });
 
-  it("keeps OpenGraph v2 text & stat blocks inside y <= 474, pairs entity spot backdrops, uses pure-entity ogTitle, and omits canonicalUrl on 404", () => {
-    expect(OG_IMAGE_CACHE_BUST).toBe("v2");
+  it("keeps OpenGraph v3 text & stat blocks inside y <= 474, pairs entity spot backdrops, uses pure-entity ogTitle, and omits canonicalUrl on 404", () => {
+    expect(OG_IMAGE_CACHE_BUST).toBe("v3");
     expect(OG_SAFE_BOTTOM_Y).toBe(474);
 
     const sampleSpot: SpotRecord = {
@@ -2185,7 +2185,7 @@ describe("APW-033 ecosystem parity & infrastructure guards", () => {
         title: "Page Not Found | APEX PARKOUR WORLD",
         ogTitle: "Page Not Found",
         description: "Missing route.",
-        imageUrl: "https://apexparkourworld.com/og-banner.png?v=v2",
+        imageUrl: "https://apexparkourworld.com/og-banner.png?v=v3",
         imageAlt: "APEX PARKOUR WORLD",
       },
     );
@@ -2753,6 +2753,114 @@ describe("APW-035 ecosystem parity, broadcast ticker & zero-cost Mapbox scouting
     expect(viteCfg).toContain("**/papaparse-*.js");
   });
 });
+
+describe("APW-036 4-app ecosystem audit upgrades (security, iconography, segmented controls, OG v3, jump flash)", () => {
+  it("hardens isKnownAppRoute against percent-encoded path traversal, control chars, malformed URIs, and overlong slugs", () => {
+    expect(isKnownAppRoute("/players/alex-runner")).toBe(true);
+    expect(isKnownAppRoute("/setters/alex-runner")).toBe(true);
+    expect(isKnownAppRoute("/coaches/alex-runner")).toBe(true);
+    expect(isKnownAppRoute("/map/commons-sprint-denver")).toBe(true);
+    expect(isKnownAppRoute("/players/jos%C3%A9-silva")).toBe(true);
+
+    // Reject dot segments, percent-encoded traversal, slashes, control chars, invalid encoding, >512 chars
+    expect(isKnownAppRoute("/players/..")).toBe(false);
+    expect(isKnownAppRoute("/players/.")).toBe(false);
+    expect(isKnownAppRoute("/players/%2e%2e")).toBe(false);
+    expect(isKnownAppRoute("/players/%2E")).toBe(false);
+    expect(isKnownAppRoute("/map/foo%2fbar")).toBe(false);
+    expect(isKnownAppRoute("/map/foo%5cbar")).toBe(false);
+    expect(isKnownAppRoute("/players/abc%00def")).toBe(false);
+    expect(isKnownAppRoute("/players/%E0%A4%A")).toBe(false);
+    expect(isKnownAppRoute(`/players/${"a".repeat(513)}`)).toBe(false);
+  });
+
+  it("enforces Workbox cleanupOutdatedCaches, CI actions/cache v5, og:image:type, OG 404 noindex nofollow, and telemetry-free footer", () => {
+    const viteCfg = fs.readFileSync(path.resolve(process.cwd(), "vite.config.ts"), "utf-8");
+    expect(viteCfg).toContain("cleanupOutdatedCaches: true");
+
+    const deployYml = fs.readFileSync(
+      path.resolve(process.cwd(), ".github/workflows/deploy.yml"),
+      "utf-8",
+    );
+    expect(deployYml).toContain("actions/cache/restore@v5");
+    expect(deployYml).toContain("actions/cache/save@v5");
+    expect(deployYml).not.toContain("actions/cache/restore@v4");
+    expect(deployYml).not.toContain("actions/cache/save@v4");
+
+    const indexHtml = fs.readFileSync(path.resolve(process.cwd(), "index.html"), "utf-8");
+    expect(indexHtml).toContain('property="og:image:type" content="image/png"');
+
+    const serverSrc = fs.readFileSync(path.resolve(process.cwd(), "server.ts"), "utf-8");
+    expect(serverSrc).toMatch(/X-Robots-Tag",\s*"noindex, nofollow"/);
+
+    const footerSrc = fs.readFileSync(
+      path.join(SRC_ROOT, "components/common/APWFooter.tsx"),
+      "utf-8",
+    );
+    expect(footerSrc).not.toContain("Syncing record");
+    expect(footerSrc).not.toContain("Updated ");
+    expect(footerSrc).not.toContain("useDataStore");
+  });
+
+  it("enforces unified ecosystem iconography (zero ExternalLink/Share2/Sparkles/fractional strokeWidth) across src/components", () => {
+    const walk = (dir: string): string[] => {
+      const out: string[] = [];
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, entry.name);
+        if (entry.isDirectory()) out.push(...walk(full));
+        else if (entry.name.endsWith(".ts") || entry.name.endsWith(".tsx")) out.push(full);
+      }
+      return out;
+    };
+    const componentFiles = walk(path.join(SRC_ROOT, "components"));
+    expect(componentFiles.length).toBeGreaterThan(20);
+    for (const file of componentFiles) {
+      const src = fs.readFileSync(file, "utf-8");
+      expect(src, `${path.relative(SRC_ROOT, file)} must not use ExternalLink`).not.toMatch(
+        /\bExternalLink\b/,
+      );
+      expect(src, `${path.relative(SRC_ROOT, file)} must not use Share2`).not.toMatch(/\bShare2\b/);
+      expect(src, `${path.relative(SRC_ROOT, file)} must not use Sparkles`).not.toMatch(
+        /\bSparkles\b/,
+      );
+      expect(
+        src,
+        `${path.relative(SRC_ROOT, file)} must not use fractional strokeWidth`,
+      ).not.toMatch(/strokeWidth=\{\d+\.\d+\}/);
+    }
+  });
+
+  it("wires shared APWSegmentedControl, HOF state-safe replaceState + HOFSkeleton, OG v3 crisp strip, and pinned jump flash", () => {
+    const hofSrc = fs.readFileSync(path.join(SRC_ROOT, "components/views/HOFView.tsx"), "utf-8");
+    expect(hofSrc).toContain("APWSegmentedControl");
+    expect(hofSrc).toContain("HOFSkeleton");
+    expect(hofSrc).toContain("window.history.replaceState(window.history.state,");
+    expect(hofSrc).not.toContain("window.history.replaceState(null,");
+
+    const toolbarSrc = fs.readFileSync(
+      path.join(SRC_ROOT, "components/list/leaderboard/LeaderboardToolbar.tsx"),
+      "utf-8",
+    );
+    expect(toolbarSrc).toContain("APWSegmentedControl");
+
+    const mapTopBarSrc = fs.readFileSync(
+      path.join(SRC_ROOT, "components/views/map/MapTopBar.tsx"),
+      "utf-8",
+    );
+    expect(mapTopBarSrc).toContain("APWSegmentedControl");
+
+    const leaderboardSrc = fs.readFileSync(
+      path.join(SRC_ROOT, "components/list/APWLeaderboardTable.tsx"),
+      "utf-8",
+    );
+    expect(leaderboardSrc).toContain("highlightedSlug");
+
+    const globalOg = buildGlobalOgSvg(null, "home", "apexparkourworld.com");
+    expect(globalOg).toContain('width="1056" height="168" rx="18"');
+    expect(globalOg).toContain('fill="#ffffff"');
+  });
+});
+
 
 
 

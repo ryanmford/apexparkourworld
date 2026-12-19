@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from "react";
 import {
   ArrowUpRight,
+  Building2,
   Compass,
   Dumbbell,
   Flame,
@@ -10,6 +11,7 @@ import {
   ShoppingBag,
   TrendingUp,
   Upload,
+  Waypoints,
   Zap,
 } from "lucide-react";
 import { cn } from "../../lib/apw-utils";
@@ -22,6 +24,7 @@ import {
   type PromoPageKind,
   type PromoScope,
 } from "../../lib/promo-policy";
+import { loadCoarseHomeAnchor } from "../views/map/map-utils";
 import { useAppStore } from "../../store/useAppStore";
 import type { SpotRecord } from "../../types";
 
@@ -42,11 +45,13 @@ export interface CompactPromoFooterProps {
 const PROMO_ICON_MAP: Record<PromoIcon, React.ReactNode> = {
   upload: <Upload className="w-4 h-4" aria-hidden="true" />,
   network: <Network className="w-4 h-4" aria-hidden="true" />,
+  waypoints: <Waypoints className="w-4 h-4" aria-hidden="true" />,
   "map-pin": <MapPin className="w-4 h-4" aria-hidden="true" />,
   gauge: <Gauge className="w-4 h-4" aria-hidden="true" />,
   zap: <Zap className="w-4 h-4" aria-hidden="true" />,
   flame: <Flame className="w-4 h-4" aria-hidden="true" />,
   "trending-up": <TrendingUp className="w-4 h-4" aria-hidden="true" />,
+  building: <Building2 className="w-4 h-4" aria-hidden="true" />,
   dumbbell: <Dumbbell className="w-4 h-4" aria-hidden="true" />,
   "shopping-bag": <ShoppingBag className="w-4 h-4" aria-hidden="true" />,
   compass: <Compass className="w-4 h-4" aria-hidden="true" />,
@@ -99,6 +104,10 @@ const CompactPromoFooterInner: React.FC<Omit<CompactPromoFooterProps, "entityKey
     const theme = useAppStore((s) => s.theme);
     const userLocation = useAppStore((s) => s.userLocation);
     const openSubmitModal = useAppStore((s) => s.openSubmitModal);
+    const effectiveUserLocation = useMemo(
+      () => userLocation ?? loadCoarseHomeAnchor(),
+      [userLocation],
+    );
 
     const [chosenId] = useState<PromoId>(
       () =>
@@ -111,7 +120,7 @@ const CompactPromoFooterInner: React.FC<Omit<CompactPromoFooterProps, "entityKey
           entityState,
           entityLocation,
           spot,
-          userLocation,
+          userLocation: effectiveUserLocation,
           isCertifiedSetter,
         }).id,
     );
@@ -126,7 +135,7 @@ const CompactPromoFooterInner: React.FC<Omit<CompactPromoFooterProps, "entityKey
         entityState,
         entityLocation,
         spot,
-        userLocation,
+        userLocation: effectiveUserLocation,
         isCertifiedSetter,
       });
       return eligible.find((p) => p.id === chosenId) || eligible[0];
@@ -140,7 +149,7 @@ const CompactPromoFooterInner: React.FC<Omit<CompactPromoFooterProps, "entityKey
       entityState,
       entityLocation,
       spot,
-      userLocation,
+      effectiveUserLocation,
       isCertifiedSetter,
     ]);
 

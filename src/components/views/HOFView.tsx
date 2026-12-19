@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import {
   Award,
@@ -31,8 +31,9 @@ import {
   scrollIntoViewSmooth,
 } from "../../lib/apw-utils";
 import { preloadRouteChunk } from "../../lib/route-preload";
-import { LeaderboardSkeleton } from "../common/Skeletons";
+import { HOFSkeleton } from "../common/Skeletons";
 import { APWEmptyState } from "../common/APWEmptyState";
+import { APWSegmentedControl } from "../common/APWSegmentedControl";
 import { LevelMark, FoundationsMark } from "../common/LevelMark";
 import { CompactPromoFooter } from "../common/CompactPromoFooter";
 import type { Athlete, ProfileSection } from "../../types";
@@ -95,7 +96,9 @@ export const HOFView: React.FC<HOFViewProps> = ({ onSelectAthlete }) => {
   const triggerRefresh = useDataStore((s) => s.triggerRefresh);
   const [expandedBoards, setExpandedBoards] = useState<Record<string, boolean>>({});
   const [activeWindowOverride, setActiveWindowOverride] = useState<"30d" | "year" | null>(null);
-  const roleTabRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const [activeBoardId, setActiveBoardId] = useState<string>(() =>
+    location.hash.replace(/^#/, ""),
+  );
 
   const { has30dActivity, hasYearActivity } = useMemo(
     () => ({
@@ -484,6 +487,7 @@ export const HOFView: React.FC<HOFViewProps> = ({ onSelectAthlete }) => {
   useEffect(() => {
     const hashId = location.hash.replace(/^#/, "");
     if (!hashId || boards.length === 0) return;
+    setActiveBoardId(hashId);
     const timer = window.setTimeout(() => {
       const target = document.getElementById(hashId);
       if (target) {
@@ -493,27 +497,31 @@ export const HOFView: React.FC<HOFViewProps> = ({ onSelectAthlete }) => {
     return () => window.clearTimeout(timer);
   }, [location.hash, boards.length]);
 
-  const roleTabs: Array<{ id: ProfileSection | "hof"; label: string; count?: number }> = [
-    { id: "players", label: "Players", count: players.length },
-    { id: "setters", label: "Setters", count: setters.length },
-    { id: "coaches", label: "Coaches", count: coaches.length },
-    { id: "hof", label: "HOF" },
+  const roleOptions = [
+    {
+      value: "players" as const,
+      label: "Players",
+      count: players.length,
+      onPrefetch: () => preloadRouteChunk("rankings"),
+    },
+    {
+      value: "setters" as const,
+      label: "Setters",
+      count: setters.length,
+      onPrefetch: () => preloadRouteChunk("rankings"),
+    },
+    {
+      value: "coaches" as const,
+      label: "Coaches",
+      count: coaches.length,
+      onPrefetch: () => preloadRouteChunk("rankings"),
+    },
+    {
+      value: "hof" as const,
+      label: "HOF",
+      onPrefetch: () => preloadRouteChunk("hof"),
+    },
   ];
-
-  const handleRoleTabKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>, idx: number) => {
-    let nextIndex: number | null = null;
-    if (e.key === "ArrowRight") nextIndex = (idx + 1) % roleTabs.length;
-    else if (e.key === "ArrowLeft") nextIndex = (idx - 1 + roleTabs.length) % roleTabs.length;
-    else if (e.key === "Home") nextIndex = 0;
-    else if (e.key === "End") nextIndex = roleTabs.length - 1;
-    if (nextIndex === null) return;
-    e.preventDefault();
-    const nextTab = roleTabs[nextIndex];
-    roleTabRefs.current[nextIndex]?.focus();
-    if (nextTab.id !== "hof") {
-      navigate(`/${nextTab.id}`);
-    }
-  };
 
   return (
     <div className="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-10 space-y-6 sm:space-y-8">
@@ -527,80 +535,70 @@ export const HOFView: React.FC<HOFViewProps> = ({ onSelectAthlete }) => {
           </p>
         </div>
 
-        <div
-          role="tablist"
-          aria-label="Leaderboard roles"
-          className="flex bg-zinc-100 dark:bg-zinc-900/80 border border-zinc-200 dark:border-white/10 rounded-xl p-1 w-full sm:w-auto shrink-0"
-        >
-          {roleTabs.map((tab, idx) => {
-            const active = tab.id === "hof";
-            const isHof = tab.id === "hof";
-            return (
-              <button
-                key={tab.id}
-                ref={(el) => {
-                  roleTabRefs.current[idx] = el;
-                }}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                tabIndex={active ? 0 : -1}
-                onPointerEnter={() => preloadRouteChunk(isHof ? "hof" : "rankings")}
-                onFocus={() => preloadRouteChunk(isHof ? "hof" : "rankings")}
-                onKeyDown={(e) => handleRoleTabKeyDown(e, idx)}
-                onClick={() => {
-                  if (!isHof) navigate(`/${tab.id}`);
-                }}
-                className={cn(
-                  "grow sm:grow-0 min-h-[44px] sm:min-h-[38px] px-2 sm:px-3.5 text-xs font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap inline-flex items-center justify-center gap-1 sm:gap-1.5",
-                  active
-                    ? "bg-white dark:bg-zinc-800 text-zinc-950 dark:text-white shadow-sm"
-                    : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200",
-                )}
-              >
-                <span>{tab.label}</span>
-                {typeof tab.count === "number" && tab.count > 0 && (
-                  <span className="hidden sm:inline font-mono text-[11px] font-medium tabular-nums text-zinc-400 dark:text-zinc-500">
-                    {tab.count}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </div>
+        <APWSegmentedControl
+          ariaLabel="Leaderboard roles"
+          value="hof"
+          onChange={(next) => {
+            if (next !== "hof") navigate(`/${next}`);
+          }}
+          options={roleOptions}
+          equalWidth={false}
+          fullWidthOnMobile
+        />
       </div>
 
       {!isLoading && allAthletes.length > 0 && boards.length > 1 && (
-        <nav
-          aria-label="Jump to Hall of Fame board"
-          className="sticky top-[calc(3.5rem+var(--safe-top))] z-20 -mx-4 px-4 py-2 bg-[#fafafa]/95 dark:bg-[#030303]/95 border-b border-zinc-200/70 dark:border-white/[0.06] sm:static sm:mx-0 sm:px-0 sm:py-0 sm:bg-transparent sm:dark:bg-transparent sm:border-0 flex items-center gap-1.5 overflow-x-auto overflow-y-hidden overscroll-x-contain no-scrollbar"
-        >
-          {boards.map((board) => (
-            <button
-              key={board.id}
-              type="button"
-              onClick={() => {
-                const target = document.getElementById(board.id);
-                if (target) {
-                  scrollIntoViewSmooth(target, { block: "start" });
-                }
-                if (typeof window !== "undefined") {
-                  window.history.replaceState(null, "", `#${board.id}`);
-                }
-              }}
-              className="inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-[36px] px-3 rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#09090b] hover:border-zinc-400 dark:hover:border-white/25 hover:bg-zinc-50 dark:hover:bg-white/[0.05] text-xs font-medium text-zinc-700 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white whitespace-nowrap shrink-0 transition-colors cursor-pointer"
-            >
-              {board.isFoundations ? (
-                <FoundationsMark size="xs" />
-              ) : board.isEther ? (
-                <LevelMark level={100} size="xs" />
-              ) : board.icon ? (
-                <board.icon className={cn("w-3.5 h-3.5 shrink-0", board.iconColor)} />
-              ) : null}
-              <span>{board.title}</span>
-            </button>
-          ))}
-        </nav>
+        <div className="sticky top-[calc(3.5rem+var(--safe-top))] z-20 -mx-4 sm:static sm:mx-0 bg-[#fafafa]/95 dark:bg-[#030303]/95 border-b border-zinc-200/70 dark:border-white/[0.06] sm:bg-transparent sm:dark:bg-transparent sm:border-0">
+          <nav
+            aria-label="Jump to Hall of Fame board"
+            className="px-4 py-2 sm:px-0 sm:py-0 flex items-center gap-1.5 overflow-x-auto overflow-y-hidden overscroll-x-contain no-scrollbar sm:flex-wrap sm:overflow-visible pr-10 sm:pr-0"
+          >
+            {boards.map((board) => {
+              const isSelected = activeBoardId === board.id;
+              return (
+                <button
+                  key={board.id}
+                  type="button"
+                  aria-current={isSelected ? "location" : undefined}
+                  onClick={() => {
+                    setActiveBoardId(board.id);
+                    const target = document.getElementById(board.id);
+                    if (target) {
+                      scrollIntoViewSmooth(target, { block: "start" });
+                    }
+                    if (typeof window !== "undefined") {
+                      window.history.replaceState(window.history.state, "", `#${board.id}`);
+                    }
+                  }}
+                  className={cn(
+                    "relative before:content-[''] before:absolute before:-inset-y-1.5 before:inset-x-0 inline-flex items-center gap-1.5 h-8 px-3 rounded-full border text-xs font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer",
+                    isSelected
+                      ? "border-zinc-950 dark:border-white bg-zinc-950 text-white dark:bg-white dark:text-zinc-950 font-semibold"
+                      : "border-zinc-200 dark:border-white/10 bg-white dark:bg-[#09090b] hover:border-zinc-400 dark:hover:border-white/25 hover:bg-zinc-50 dark:hover:bg-white/[0.05] text-zinc-700 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white",
+                  )}
+                >
+                  {board.isFoundations ? (
+                    <FoundationsMark size="xs" />
+                  ) : board.isEther ? (
+                    <LevelMark level={100} size="xs" />
+                  ) : board.icon ? (
+                    <board.icon
+                      className={cn(
+                        "w-3.5 h-3.5 shrink-0",
+                        isSelected ? "text-current" : board.iconColor,
+                      )}
+                    />
+                  ) : null}
+                  <span>{board.title}</span>
+                </button>
+              );
+            })}
+          </nav>
+          <div
+            aria-hidden="true"
+            className="sm:hidden pointer-events-none absolute inset-y-0 right-0 w-10 bg-gradient-to-l from-[#fafafa] dark:from-[#030303] to-transparent"
+          />
+        </div>
       )}
 
       {!isOnline && allAthletes.length === 0 ? (
@@ -618,7 +616,7 @@ export const HOFView: React.FC<HOFViewProps> = ({ onSelectAthlete }) => {
           onAction={triggerRefresh}
         />
       ) : isLoading && allAthletes.length === 0 ? (
-        <LeaderboardSkeleton />
+        <HOFSkeleton />
       ) : (
         <>
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
@@ -649,33 +647,17 @@ export const HOFView: React.FC<HOFViewProps> = ({ onSelectAthlete }) => {
                       </p>
                     </div>
                     {board.id === "active" ? (
-                      <div
-                        className="inline-flex items-center p-0.5 rounded-xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-white/10 shrink-0"
-                        role="group"
-                        aria-label="Activity window"
-                      >
-                        {(
-                          [
-                            { id: "30d", label: "30d" },
-                            { id: "year", label: `${currentUtcYear}` },
-                          ] as const
-                        ).map((opt) => (
-                          <button
-                            key={opt.id}
-                            type="button"
-                            aria-pressed={activeWindow === opt.id}
-                            onClick={() => setActiveWindowOverride(opt.id)}
-                            className={cn(
-                              "min-h-[44px] sm:min-h-[36px] px-3 sm:px-2.5 rounded-lg font-mono text-[11px] font-semibold transition-colors cursor-pointer",
-                              activeWindow === opt.id
-                                ? "bg-white dark:bg-zinc-800 text-zinc-950 dark:text-white shadow-sm"
-                                : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white",
-                            )}
-                          >
-                            {opt.label}
-                          </button>
-                        ))}
-                      </div>
+                      <APWSegmentedControl
+                        ariaLabel="Activity window"
+                        size="sm"
+                        value={activeWindow}
+                        onChange={setActiveWindowOverride}
+                        className="font-mono"
+                        options={[
+                          { value: "30d", label: "30d" },
+                          { value: "year", label: `${currentUtcYear}` },
+                        ]}
+                      />
                     ) : board.isFoundations ? (
                       <FoundationsMark size="sm" className="mt-0.5" />
                     ) : board.isEther ? (

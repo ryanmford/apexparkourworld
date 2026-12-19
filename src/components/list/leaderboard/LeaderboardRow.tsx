@@ -30,6 +30,7 @@ interface LeaderboardRowProps {
   coachSort: CoachSortColumn;
   rank: number;
   isPinned: boolean;
+  isHighlighted?: boolean;
   isLastVisible: boolean;
   showRoundedBottom: boolean;
   onSelectAthlete: (athlete: Athlete, mode: LeaderboardMode) => void;
@@ -49,6 +50,7 @@ export const LeaderboardRow: React.FC<LeaderboardRowProps> = React.memo(
     coachSort,
     rank,
     isPinned,
+    isHighlighted = false,
     isLastVisible,
     showRoundedBottom,
     onSelectAthlete,
@@ -145,11 +147,13 @@ export const LeaderboardRow: React.FC<LeaderboardRowProps> = React.memo(
     return (
       <div
         className={cn(
-          "group flex items-stretch transition-colors",
+          "group flex items-stretch transition-colors duration-300",
           isSingleTrackMobile ? "h-[52px] sm:h-[56px]" : "sm:h-[56px]",
-          isPinned
-            ? "bg-zinc-900/[0.05] dark:bg-white/[0.07] hover:bg-zinc-900/[0.08] dark:hover:bg-white/[0.11]"
-            : "hover:bg-zinc-50 dark:hover:bg-white/[0.035]",
+          isHighlighted
+            ? "bg-zinc-900/[0.11] dark:bg-white/[0.14] ring-1 ring-inset ring-zinc-950/30 dark:ring-white/35"
+            : isPinned
+              ? "bg-zinc-900/[0.05] dark:bg-white/[0.07] hover:bg-zinc-900/[0.08] dark:hover:bg-white/[0.11]"
+              : "hover:bg-zinc-50 dark:hover:bg-white/[0.035]",
           !isLastVisible && "border-b border-zinc-100 dark:border-white/[0.05]",
           showRoundedBottom && "rounded-b-2xl",
         )}

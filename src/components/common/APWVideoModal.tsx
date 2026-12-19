@@ -1,9 +1,9 @@
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
+  ArrowUpRight,
   Check,
   Copy,
-  ExternalLink,
   Link2,
   Loader2,
   Play,
@@ -677,7 +677,7 @@ export const APWVideoModal: React.FC = () => {
         <span className="font-medium truncate">{title || "Verified video proof"}</span>
         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white/15 text-[11px] font-semibold text-white shrink-0">
           <span>{providerLabel}</span>
-          <ExternalLink className="w-3 h-3" />
+          <ArrowUpRight className="w-3 h-3" />
         </span>
       </div>
     </a>
@@ -729,7 +729,7 @@ export const APWVideoModal: React.FC = () => {
               >
                 <span className="sm:hidden">Source</span>
                 <span className="hidden sm:inline">Open source</span>
-                <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+                <ArrowUpRight className="w-3.5 h-3.5 shrink-0" />
               </a>
               <button
                 type="button"
@@ -760,7 +760,7 @@ export const APWVideoModal: React.FC = () => {
                   className="inline-flex items-center gap-2 min-h-[44px] px-5 py-2.5 rounded-xl bg-white text-zinc-950 text-xs font-semibold hover:bg-zinc-200 transition-colors whitespace-nowrap"
                 >
                   <span>Open original video</span>
-                  <ExternalLink className="w-4 h-4" />
+                  <ArrowUpRight className="w-4 h-4" />
                 </a>
               </div>
             ) : (
@@ -821,7 +821,7 @@ export const APWVideoModal: React.FC = () => {
                   className="inline-flex items-center justify-center gap-2 min-h-[44px] w-full sm:w-auto px-5 py-2.5 rounded-xl bg-white text-zinc-950 text-xs sm:text-sm font-semibold hover:bg-zinc-200 transition-colors cursor-pointer whitespace-nowrap"
                 >
                   <span>Watch on Instagram</span>
-                  <ExternalLink className="w-4 h-4" />
+                  <ArrowUpRight className="w-4 h-4" />
                 </a>
                 <button
                   type="button"
@@ -863,7 +863,7 @@ export const APWVideoModal: React.FC = () => {
                   className="inline-flex items-center justify-center gap-2 min-h-[44px] w-full sm:w-auto px-5 py-2.5 rounded-xl bg-white text-zinc-950 text-xs sm:text-sm font-semibold hover:bg-zinc-200 transition-colors cursor-pointer whitespace-nowrap"
                 >
                   <span>Open Video on Google Drive</span>
-                  <ExternalLink className="w-4 h-4" />
+                  <ArrowUpRight className="w-4 h-4" />
                 </a>
                 <button
                   type="button"
@@ -921,7 +921,7 @@ export const APWVideoModal: React.FC = () => {
                           className="inline-flex items-center gap-1.5 min-h-[44px] px-4 rounded-xl bg-white text-zinc-950 text-xs font-semibold hover:bg-zinc-200 transition-colors whitespace-nowrap"
                         >
                           <span>Open original video</span>
-                          <ExternalLink className="w-3.5 h-3.5" />
+                          <ArrowUpRight className="w-3.5 h-3.5" />
                         </a>
                       </div>
                     ) : isDriveFile || isDriveFolder ? (
@@ -932,7 +932,7 @@ export const APWVideoModal: React.FC = () => {
                         className="inline-flex items-center gap-1.5 min-h-[44px] px-3.5 rounded-xl border border-white/15 bg-white/[0.08] hover:bg-white/15 text-xs font-medium text-zinc-100 transition-colors whitespace-nowrap"
                       >
                         <span>Open in Drive</span>
-                        <ExternalLink className="w-3.5 h-3.5" />
+                        <ArrowUpRight className="w-3.5 h-3.5" />
                       </a>
                     ) : null}
                   </div>
@@ -995,7 +995,7 @@ export const APWVideoModal: React.FC = () => {
                       className="inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-[34px] px-3 rounded-lg bg-white/10 hover:bg-white/15 font-semibold text-zinc-100 hover:text-white transition-colors whitespace-nowrap"
                     >
                       <span>Open in new tab</span>
-                      <ExternalLink className="w-3 h-3" />
+                      <ArrowUpRight className="w-3 h-3" />
                     </a>
                   </div>
                 </div>
@@ -1018,7 +1018,7 @@ export const APWVideoModal: React.FC = () => {
                 className="inline-flex items-center justify-center gap-2 min-h-[44px] w-full sm:w-auto px-5 py-2.5 rounded-xl bg-white text-zinc-950 text-xs font-semibold hover:bg-zinc-200 transition-colors whitespace-nowrap"
               >
                 <span>Watch Proof</span>
-                <ExternalLink className="w-4 h-4" />
+                <ArrowUpRight className="w-4 h-4" />
               </a>
               <button
                 type="button"

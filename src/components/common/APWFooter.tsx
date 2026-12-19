@@ -1,8 +1,7 @@
 import React, { useCallback, useState } from "react";
-import { ArrowUpRight, RefreshCw, X } from "lucide-react";
+import { ArrowUpRight, X } from "lucide-react";
 import { CONFIG, buildSisterAppUrl, withStoredUtmParams } from "../../lib/apw-utils";
 import { useAppStore } from "../../store/useAppStore";
-import { useDataStore } from "../../store/useDataStore";
 import { APWModalShell } from "./APWModalShell";
 import { InstagramIcon, YoutubeIcon } from "./SocialIcons";
 
@@ -11,9 +10,6 @@ type LegalModalType = "about" | "privacy" | "terms" | null;
 export const APWFooter: React.FC = () => {
   const [activeModal, setActiveModal] = useState<LegalModalType>(null);
   const theme = useAppStore((s) => s.theme);
-  const lastUpdated = useDataStore((s) => s.lastUpdated);
-  const isSyncing = useDataStore((s) => s.isSyncing);
-  const triggerRefresh = useDataStore((s) => s.triggerRefresh);
 
   const handleClose = useCallback(() => setActiveModal(null), []);
 
@@ -152,64 +148,25 @@ export const APWFooter: React.FC = () => {
             <span className="font-mono tabular-nums text-zinc-500 dark:text-zinc-500">
               © {new Date().getFullYear()} APEX PARKOUR WORLD
             </span>
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="flex items-center gap-0.5">
-                <a
-                  href={CONFIG.LINKS.INSTAGRAM}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  aria-label="Apex Movement CO on Instagram"
-                  className="min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center text-zinc-500 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-200/60 dark:hover:bg-white/[0.06] transition-colors"
-                >
-                  <InstagramIcon className="w-4 h-4" />
-                </a>
-                <a
-                  href={CONFIG.LINKS.YOUTUBE}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  aria-label="Apex Movement CO on YouTube"
-                  className="min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center text-zinc-500 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-200/60 dark:hover:bg-white/[0.06] transition-colors"
-                >
-                  <YoutubeIcon className="w-4 h-4" />
-                </a>
-              </div>
-              <span aria-hidden="true" className="text-zinc-300 dark:text-zinc-700">
-                ·
-              </span>
-              <button
-                type="button"
-                onClick={triggerRefresh}
-                disabled={isSyncing}
-                title="Refresh live sheet data"
-                aria-label="Refresh live sheet data"
-                className="group inline-flex items-center gap-1.5 min-h-[44px] px-1.5 text-xs tabular-nums text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white disabled:opacity-60 disabled:cursor-wait transition-colors cursor-pointer"
+            <div className="flex items-center gap-0.5">
+              <a
+                href={CONFIG.LINKS.INSTAGRAM}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="Apex Movement CO on Instagram"
+                className="min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center text-zinc-500 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-200/60 dark:hover:bg-white/[0.06] transition-colors"
               >
-                {isSyncing ? (
-                  <>
-                    <RefreshCw className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
-                    <span>Syncing record...</span>
-                  </>
-                ) : lastUpdated ? (
-                  <>
-                    <RefreshCw
-                      className="w-3.5 h-3.5 text-zinc-400 dark:text-zinc-500 group-hover:text-zinc-900 dark:group-hover:text-white transition-colors"
-                      aria-hidden="true"
-                    />
-                    <span>
-                      Updated{" "}
-                      {new Date(lastUpdated).toLocaleTimeString([], {
-                        hour: "2-digit",
-                        minute: "2-digit",
-                      })}
-                    </span>
-                  </>
-                ) : (
-                  <>
-                    <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>Refresh data</span>
-                  </>
-                )}
-              </button>
+                <InstagramIcon className="w-4 h-4" />
+              </a>
+              <a
+                href={CONFIG.LINKS.YOUTUBE}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="Apex Movement CO on YouTube"
+                className="min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center text-zinc-500 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-200/60 dark:hover:bg-white/[0.06] transition-colors"
+              >
+                <YoutubeIcon className="w-4 h-4" />
+              </a>
             </div>
           </div>
         </div>

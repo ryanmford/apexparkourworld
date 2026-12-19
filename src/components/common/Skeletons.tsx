@@ -65,3 +65,47 @@ export const HomePinnedCardSkeleton: React.FC = () => (
     </div>
   </section>
 );
+
+export const HOFSkeleton: React.FC = () => (
+  <div className="space-y-6 animate-pulse" aria-label="Loading Hall of Fame">
+    <div className="flex items-center gap-2 overflow-hidden">
+      {Array.from({ length: 6 }).map((_, idx) => (
+        <div
+          key={idx}
+          className="h-8 rounded-full bg-zinc-200/80 dark:bg-zinc-800/80 shrink-0"
+          style={{ width: `${92 + (idx % 3) * 24}px` }}
+        />
+      ))}
+    </div>
+    <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+      {Array.from({ length: 4 }).map((_, cardIdx) => (
+        <div
+          key={cardIdx}
+          className="rounded-2xl border border-zinc-200 dark:border-white/[0.09] bg-white dark:bg-[#09090b] overflow-hidden"
+        >
+          <div className="px-5 py-4 border-b border-zinc-200 dark:border-white/[0.08] space-y-2">
+            <div className="h-5 w-36 rounded bg-zinc-200 dark:bg-zinc-800" />
+            <div className="h-3.5 w-3/4 rounded bg-zinc-200/70 dark:bg-zinc-800/70" />
+          </div>
+          <div className="divide-y divide-zinc-100 dark:divide-white/[0.05]">
+            {Array.from({ length: 6 }).map((_, rowIdx) => (
+              <div
+                key={rowIdx}
+                className="px-5 py-3 flex items-center justify-between gap-3"
+              >
+                <div className="flex items-center gap-3 flex-1 min-w-0">
+                  <div className="h-3.5 w-4 rounded bg-zinc-200 dark:bg-zinc-800 shrink-0" />
+                  <div className="space-y-1.5 flex-1 min-w-0">
+                    <div className="h-3.5 w-36 sm:w-44 rounded bg-zinc-200 dark:bg-zinc-800" />
+                    <div className="h-2.5 w-48 max-w-full rounded bg-zinc-200/60 dark:bg-zinc-800/60" />
+                  </div>
+                </div>
+                <div className="h-4 w-12 rounded bg-zinc-200 dark:bg-zinc-800 shrink-0" />
+              </div>
+            ))}
+          </div>
+        </div>
+      ))}
+    </div>
+  </div>
+);

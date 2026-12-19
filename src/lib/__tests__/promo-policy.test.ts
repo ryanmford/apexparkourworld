@@ -206,4 +206,55 @@ describe("APW promo & commercialization policy", () => {
     const second = pickRandomPromo(ctx, { rng: () => 0 });
     expect(first.id).not.toBe(second.id);
   });
+
+  it("uses passive IANA timezone fallback for Apex Denver eligibility/weight and preserves aligned promo icons", () => {
+    const londonPageCtx: PromoContext = {
+      scope: "page",
+      pageKind: "home",
+      theme: "dark",
+      timeZone: "Europe/London",
+    };
+    expect(isDenverEligible(londonPageCtx)).toBe(false);
+    expect(getEligiblePromos(londonPageCtx).some((p) => p.id === "apex-denver")).toBe(false);
+
+    const denverPageCtx: PromoContext = {
+      scope: "page",
+      pageKind: "home",
+      theme: "dark",
+      timeZone: "America/Denver",
+    };
+    expect(isColoradoOrNearDenver(denverPageCtx)).toBe(true);
+    expect(isDenverEligible(denverPageCtx)).toBe(true);
+    const denverPromo = getEligiblePromos(denverPageCtx).find((p) => p.id === "apex-denver");
+    expect(denverPromo?.weight).toBe(3);
+    expect(denverPromo?.icon).toBe("building");
+
+    const nyPageCtx: PromoContext = {
+      scope: "page",
+      pageKind: "home",
+      theme: "dark",
+      timeZone: "America/New_York",
+    };
+    expect(isColoradoOrNearDenver(nyPageCtx)).toBe(false);
+    expect(isDenverEligible(nyPageCtx)).toBe(true);
+    expect(getEligiblePromos(nyPageCtx).find((p) => p.id === "apex-denver")?.weight).toBe(1);
+
+    // Explicit non-US entity overrides Colorado browser timezone
+    const franceEntityFromDenverTz: PromoContext = {
+      scope: "spot",
+      theme: "dark",
+      entityName: "Lisses Plaza",
+      entityCountry: "France",
+      timeZone: "America/Denver",
+    };
+    expect(isDenverEligible(franceEntityFromDenverTz)).toBe(false);
+
+    const playerPromos = getEligiblePromos({
+      scope: "player",
+      theme: "dark",
+      isCertifiedSetter: false,
+    });
+    expect(playerPromos.find((p) => p.id === "setter-cert")?.icon).toBe("waypoints");
+  });
 });
+

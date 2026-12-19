@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   computeAPWState,
   validateMinimumFeedIntegrity,
@@ -45,17 +45,29 @@ import {
   CLUSTER_CLICK_MAX_ZOOM,
   CLUSTER_MAX_ZOOM,
   CLUSTER_UNCLUSTER_ZOOM,
+  COARSE_HOME_ANCHOR_STORAGE_KEY,
+  DEFAULT_CENTER,
+  DEFAULT_MOBILE_ZOOM,
+  DEFAULT_ZOOM,
+  WORLD_REGION_PRESETS,
   buildSpotShareUrl,
   buildSpotsGeoJson,
   buildUserAccuracyGeoJson,
+  classifyCoordsToWorldRegion,
+  classifyLanguagesToWorldRegion,
+  classifyTimeZoneToWorldRegion,
   computeClusterExtent,
   countSpotsInViewport,
   formatCourseLength,
   formatDistance,
+  getSoftProximityAnchor,
   haversineKm,
   isSpotInViewportBounds,
+  loadCoarseHomeAnchor,
   normalizeHeading,
   resolveClusterClickCamera,
+  resolveRegionalWorldView,
+  saveCoarseHomeAnchor,
   shortestAngleDelta,
 } from "../../components/views/map/map-utils";
 import { computeSpotsFingerprint } from "../../store/useDataStore";
@@ -1280,7 +1292,121 @@ describe("APW-015 sister deep-links, Twemoji OG cards, next-tier target rings & 
     expect(mayaAfterFallback.foundations?.completedCount).toBe(1);
     expect(mayaAfterFallback.foundations?.videoProofCount).toBe(1);
   });
+
+  it("resolves regional globe auto-centering, coarse home anchor rounding/TTL, and soft proximity anchors", () => {
+    // 1. IANA timezones & legacy aliases across all 8 macro-regions
+    expect(classifyTimeZoneToWorldRegion("America/Denver")).toBe("north_america");
+    expect(classifyTimeZoneToWorldRegion("America/Sao_Paulo")).toBe("south_america");
+    expect(classifyTimeZoneToWorldRegion("America/Argentina/Buenos_Aires")).toBe("south_america");
+    expect(classifyTimeZoneToWorldRegion("Europe/London")).toBe("europe");
+    expect(classifyTimeZoneToWorldRegion("Asia/Dubai")).toBe("middle_east");
+    expect(classifyTimeZoneToWorldRegion("Asia/Kolkata")).toBe("south_asia");
+    expect(classifyTimeZoneToWorldRegion("Asia/Tokyo")).toBe("east_se_asia");
+    expect(classifyTimeZoneToWorldRegion("Australia/Sydney")).toBe("oceania");
+    expect(classifyTimeZoneToWorldRegion("Africa/Johannesburg")).toBe("africa");
+    expect(classifyTimeZoneToWorldRegion("Japan")).toBe("east_se_asia");
+    expect(classifyTimeZoneToWorldRegion("CET")).toBe("europe");
+    expect(classifyTimeZoneToWorldRegion("UTC")).toBeNull();
+    expect(classifyTimeZoneToWorldRegion("Etc/UTC")).toBeNull();
+
+    // 2. Coordinates & BCP-47 language fallback
+    expect(classifyCoordsToWorldRegion({ lat: 48.8566, lng: 2.3522 })).toBe("europe");
+    expect(classifyCoordsToWorldRegion({ lat: 35.6762, lng: 139.6503 })).toBe("east_se_asia");
+    expect(classifyCoordsToWorldRegion({ lat: -33.8688, lng: 151.2093 })).toBe("oceania");
+    expect(classifyCoordsToWorldRegion({ lat: -23.5505, lng: -46.6333 })).toBe("south_america");
+    expect(classifyLanguagesToWorldRegion(["en-GB", "en"])).toBe("europe");
+    expect(classifyLanguagesToWorldRegion(["es-419"])).toBe("south_america");
+    expect(classifyLanguagesToWorldRegion(["ja-JP"])).toBe("east_se_asia");
+    expect(classifyLanguagesToWorldRegion(["en"])).toBeNull();
+
+    // 3. Resolution cascade: GPS > coarseAnchor > timeZone > languages > north_america
+    const fromGps = resolveRegionalWorldView({
+      isMobile: false,
+      userLocation: { lat: 35.68, lng: 139.76 },
+      timeZone: "Europe/London",
+    });
+    expect(fromGps.regionId).toBe("east_se_asia");
+    expect(fromGps.center).toEqual(WORLD_REGION_PRESETS.east_se_asia.center);
+
+    const fromTzMobile = resolveRegionalWorldView({
+      isMobile: true,
+      userLocation: null,
+      coarseAnchor: null,
+      timeZone: "Europe/Paris",
+    });
+    expect(fromTzMobile.regionId).toBe("europe");
+    expect(fromTzMobile.zoom).toBe(WORLD_REGION_PRESETS.europe.zoomMobile);
+
+    const fromLangWhenUtc = resolveRegionalWorldView({
+      isMobile: false,
+      userLocation: null,
+      coarseAnchor: null,
+      timeZone: "UTC",
+      languages: ["en-AU"],
+    });
+    expect(fromLangWhenUtc.regionId).toBe("oceania");
+
+    const fallbackDesktop = resolveRegionalWorldView({
+      isMobile: false,
+      userLocation: null,
+      coarseAnchor: null,
+      timeZone: "UTC",
+      languages: ["en"],
+    });
+    expect(fallbackDesktop.regionId).toBe("north_america");
+    expect(fallbackDesktop.center).toEqual(DEFAULT_CENTER);
+    expect(fallbackDesktop.zoom).toBe(DEFAULT_ZOOM);
+
+    const fallbackMobile = resolveRegionalWorldView({
+      isMobile: true,
+      userLocation: null,
+      coarseAnchor: null,
+      timeZone: "UTC",
+      languages: [],
+    });
+    expect(fallbackMobile.zoom).toBe(DEFAULT_MOBILE_ZOOM);
+
+    // 4. Coarse home anchor 0.05 deg rounding + 30-day TTL + soft proximity fallback
+    const storage = new Map<string, string>();
+    const localStorage = {
+      getItem: (k: string) => storage.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        storage.set(k, v);
+      },
+      removeItem: (k: string) => {
+        storage.delete(k);
+      },
+      clear: () => storage.clear(),
+    };
+
+    try {
+      vi.stubGlobal("window", { localStorage, innerWidth: 1280 });
+      const t0 = 1_700_000_000_000;
+      saveCoarseHomeAnchor({ lat: 39.7392, lng: -104.9903 }, t0);
+      expect(storage.has(COARSE_HOME_ANCHOR_STORAGE_KEY)).toBe(true);
+
+      const loadedFresh = loadCoarseHomeAnchor(t0 + 1000);
+      expect(loadedFresh).toEqual({ lat: 39.75, lng: -105 });
+
+      const loadedExpired = loadCoarseHomeAnchor(t0 + 31 * 24 * 60 * 60 * 1000);
+      expect(loadedExpired).toBeNull();
+
+      // Soft proximity anchor: live GPS wins, then coarse anchor
+      expect(getSoftProximityAnchor({ lat: 51.5074, lng: -0.1278 })).toEqual({
+        coords: { lat: 51.5074, lng: -0.1278 },
+        source: "gps",
+      });
+      saveCoarseHomeAnchor({ lat: 48.8566, lng: 2.3522 }, Date.now());
+      expect(getSoftProximityAnchor(null)).toEqual({
+        coords: { lat: 48.85, lng: 2.35 },
+        source: "anchor",
+      });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });
+
 
 
 

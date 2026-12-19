@@ -2,9 +2,9 @@ import React, { Suspense, lazy, useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import {
   ArrowLeftRight,
+  ArrowUpRight,
   Check,
   Download,
-  ExternalLink,
   Map as MapIcon,
   MapPin,
   Medal,
@@ -609,7 +609,7 @@ export const PassportHeader: React.FC<PassportHeaderProps> = ({
                 className="inline-flex items-center gap-1 min-h-[44px] sm:min-h-[38px] px-2.5 rounded-lg text-zinc-600 dark:text-zinc-300 hover:text-orange-600 dark:hover:text-orange-400 hover:bg-zinc-100 dark:hover:bg-white/5 transition-colors whitespace-nowrap"
               >
                 <span>Apex Speed Run</span>
-                <ExternalLink className="w-3 h-3 shrink-0" aria-hidden="true" />
+                <ArrowUpRight className="w-3 h-3 shrink-0" aria-hidden="true" />
               </a>
             )}
 
@@ -626,7 +626,7 @@ export const PassportHeader: React.FC<PassportHeaderProps> = ({
                 className="inline-flex items-center gap-1 min-h-[44px] sm:min-h-[38px] px-2.5 rounded-lg text-zinc-600 dark:text-zinc-300 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-zinc-100 dark:hover:bg-white/5 transition-colors whitespace-nowrap"
               >
                 <span>Apex Skill Run</span>
-                <ExternalLink className="w-3 h-3 shrink-0" aria-hidden="true" />
+                <ArrowUpRight className="w-3 h-3 shrink-0" aria-hidden="true" />
               </a>
             )}
           </div>

@@ -1,4 +1,4 @@
-import React, { useRef } from "react";
+import React from "react";
 import { useNavigate } from "react-router-dom";
 import { ChevronDown, Crosshair, SlidersHorizontal, X } from "lucide-react";
 import {
@@ -9,6 +9,7 @@ import {
 } from "../../../lib/apw-utils";
 import { preloadRouteChunk } from "../../../lib/route-preload";
 import { APWSearchInput } from "../../common/APWSearchInput";
+import { APWSegmentedControl } from "../../common/APWSegmentedControl";
 import { LevelMark, FoundationsMark } from "../../common/LevelMark";
 import type {
   LeaderboardMode,
@@ -120,13 +121,31 @@ export const LeaderboardToolbar: React.FC<LeaderboardToolbarProps> = ({
         : "Search coaches";
 
   const navigate = useNavigate();
-  const modeTabs: Array<{ id: LeaderboardMode | "hof"; label: string; count?: number }> = [
-    { id: "players", label: "Players", count: playersCount },
-    { id: "setters", label: "Setters", count: settersCount },
-    { id: "coaches", label: "Coaches", count: coachesCount },
-    { id: "hof", label: "HOF" },
+  const modeOptions = [
+    {
+      value: "players" as const,
+      label: "Players",
+      count: playersCount,
+      onPrefetch: () => preloadRouteChunk("rankings"),
+    },
+    {
+      value: "setters" as const,
+      label: "Setters",
+      count: settersCount,
+      onPrefetch: () => preloadRouteChunk("rankings"),
+    },
+    {
+      value: "coaches" as const,
+      label: "Coaches",
+      count: coachesCount,
+      onPrefetch: () => preloadRouteChunk("rankings"),
+    },
+    {
+      value: "hof" as const,
+      label: "HOF",
+      onPrefetch: () => preloadRouteChunk("hof"),
+    },
   ];
-  const roleTabRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
   const selectRoleTab = (target: LeaderboardMode | "hof") => {
     if (target === "hof") {
@@ -134,18 +153,6 @@ export const LeaderboardToolbar: React.FC<LeaderboardToolbarProps> = ({
     } else {
       onModeChange(target);
     }
-  };
-
-  const handleRoleTabKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>, idx: number) => {
-    let nextIndex: number | null = null;
-    if (e.key === "ArrowRight") nextIndex = (idx + 1) % modeTabs.length;
-    else if (e.key === "ArrowLeft") nextIndex = (idx - 1 + modeTabs.length) % modeTabs.length;
-    else if (e.key === "Home") nextIndex = 0;
-    else if (e.key === "End") nextIndex = modeTabs.length - 1;
-    if (nextIndex === null) return;
-    e.preventDefault();
-    selectRoleTab(modeTabs[nextIndex].id);
-    roleTabRefs.current[nextIndex]?.focus();
   };
 
   return (
@@ -215,52 +222,14 @@ export const LeaderboardToolbar: React.FC<LeaderboardToolbarProps> = ({
           </div>
         </div>
 
-        <div
-          role="tablist"
-          aria-label="Leaderboard roles"
-          className="flex bg-zinc-100 dark:bg-zinc-900/80 border border-zinc-200 dark:border-white/10 rounded-xl p-1 w-full sm:w-auto"
-        >
-          {modeTabs.map((tab, idx) => {
-            const active = mode === tab.id;
-            const isHof = tab.id === "hof";
-            return (
-              <button
-                key={tab.id}
-                ref={(el) => {
-                  roleTabRefs.current[idx] = el;
-                }}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                tabIndex={active ? 0 : -1}
-                onPointerEnter={() => preloadRouteChunk(isHof ? "hof" : "rankings")}
-                onFocus={() => preloadRouteChunk(isHof ? "hof" : "rankings")}
-                onKeyDown={(e) => handleRoleTabKeyDown(e, idx)}
-                onClick={() => selectRoleTab(tab.id)}
-                className={cn(
-                  "grow sm:grow-0 min-h-[44px] sm:min-h-[38px] px-2 sm:px-3.5 text-xs font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap inline-flex items-center justify-center gap-1 sm:gap-1.5",
-                  active
-                    ? "bg-white dark:bg-zinc-800 text-zinc-950 dark:text-white shadow-sm"
-                    : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200",
-                )}
-              >
-                <span>{tab.label}</span>
-                {typeof tab.count === "number" && (
-                  <span
-                    className={cn(
-                      "hidden sm:inline font-mono text-[11px] font-medium tabular-nums",
-                      active
-                        ? "text-zinc-500 dark:text-zinc-300"
-                        : "text-zinc-400 dark:text-zinc-500",
-                    )}
-                  >
-                    {tab.count}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </div>
+        <APWSegmentedControl
+          ariaLabel="Leaderboard roles"
+          value={mode}
+          onChange={selectRoleTab}
+          options={modeOptions}
+          equalWidth={false}
+          fullWidthOnMobile
+        />
       </div>
 
       {/* Search + Filter Toggle Row (16px on touch via apw-input-text; keep lowercase placeholder) */}
@@ -319,62 +288,26 @@ export const LeaderboardToolbar: React.FC<LeaderboardToolbarProps> = ({
         <div className="flex flex-wrap items-center gap-2 pt-1">
           {mode === "setters" && (
             <>
-              <div
-                className="inline-flex bg-zinc-100 dark:bg-zinc-900/80 border border-zinc-200 dark:border-white/10 rounded-xl p-0.5"
-                role="group"
-                aria-label="Setter discipline filter"
-              >
-                {(
-                  [
-                    { id: "all", label: "All" },
-                    { id: "speed", label: "Speed" },
-                    { id: "skill", label: "Skill" },
-                  ] as const
-                ).map((opt) => (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    aria-pressed={setterTrackFilter === opt.id}
-                    onClick={() => onSetterTrackChange(opt.id)}
-                    className={cn(
-                      "min-h-[44px] sm:min-h-[38px] px-3.5 rounded-lg text-xs font-medium transition-colors cursor-pointer",
-                      setterTrackFilter === opt.id
-                        ? "bg-white dark:bg-zinc-800 text-zinc-950 dark:text-white shadow-sm"
-                        : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white",
-                    )}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
-              </div>
+              <APWSegmentedControl
+                ariaLabel="Setter discipline filter"
+                value={setterTrackFilter}
+                onChange={onSetterTrackChange}
+                options={[
+                  { value: "all", label: "All" },
+                  { value: "speed", label: "Speed" },
+                  { value: "skill", label: "Skill" },
+                ]}
+              />
 
-              <div
-                className="inline-flex bg-zinc-100 dark:bg-zinc-900/80 border border-zinc-200 dark:border-white/10 rounded-xl p-0.5"
-                role="group"
-                aria-label="Setter role filter"
-              >
-                {(
-                  [
-                    { id: "all", label: "All Roles" },
-                    { id: "lead", label: "Leads Only" },
-                  ] as const
-                ).map((opt) => (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    aria-pressed={setterRoleFilter === opt.id}
-                    onClick={() => onSetterRoleChange(opt.id)}
-                    className={cn(
-                      "min-h-[44px] sm:min-h-[38px] px-3.5 rounded-lg text-xs font-medium transition-colors cursor-pointer",
-                      setterRoleFilter === opt.id
-                        ? "bg-white dark:bg-zinc-800 text-zinc-950 dark:text-white shadow-sm"
-                        : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white",
-                    )}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
-              </div>
+              <APWSegmentedControl
+                ariaLabel="Setter role filter"
+                value={setterRoleFilter}
+                onChange={onSetterRoleChange}
+                options={[
+                  { value: "all", label: "All Roles" },
+                  { value: "lead", label: "Leads Only" },
+                ]}
+              />
             </>
           )}
 

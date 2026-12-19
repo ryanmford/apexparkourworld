@@ -197,7 +197,7 @@ export const APWNavDock = React.memo<APWNavDockProps>(({ activeKey, onSelect }) 
                 >
                   <Icon
                     size={isSubmit ? 24 : 21}
-                    strokeWidth={isSubmit ? 2.5 : active ? 2.4 : 2}
+                    strokeWidth={isSubmit || active ? 2.5 : 2}
                     className={cn(
                       "transition-shadow duration-200",
                       active && !isModalTrigger
