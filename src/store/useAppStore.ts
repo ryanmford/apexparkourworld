@@ -19,6 +19,18 @@ export interface MapViewportState {
   zoom: number;
 }
 
+export interface VideoPlaylistItem {
+  url: string;
+  title: string;
+  subtitle?: string;
+  badge?: string;
+}
+
+export interface OpenVideoOptions {
+  playlist?: VideoPlaylistItem[];
+  initialIndex?: number;
+}
+
 export function syncThemeDom(theme: ThemeMode) {
   if (typeof document === "undefined") return;
   const isDark = theme === "dark";
@@ -64,7 +76,10 @@ interface AppStoreState {
   toggleTheme: () => void;
   playingVideoUrl: string | null;
   playingVideoTitle: string | null;
-  openVideo: (url: string, title?: string) => void;
+  playingVideoPlaylist: VideoPlaylistItem[];
+  playingVideoIndex: number;
+  openVideo: (url: string, title?: string, options?: OpenVideoOptions) => void;
+  selectVideoIndex: (index: number) => void;
   closeVideo: () => void;
   isSearchOpen: boolean;
   setIsSearchOpen: (open: boolean) => void;
@@ -273,9 +288,54 @@ export const useAppStore = create<AppStoreState>((set) => ({
     }),
   playingVideoUrl: null,
   playingVideoTitle: null,
-  openVideo: (url, title) =>
-    set({ playingVideoUrl: url, playingVideoTitle: title || "Video Proof" }),
-  closeVideo: () => set({ playingVideoUrl: null, playingVideoTitle: null }),
+  playingVideoPlaylist: [],
+  playingVideoIndex: 0,
+  openVideo: (url, title, options) => {
+    const rawPlaylist = options?.playlist?.filter((item) => Boolean(item?.url?.trim())) ?? [];
+    if (rawPlaylist.length > 0) {
+      let idx =
+        typeof options?.initialIndex === "number" && Number.isFinite(options.initialIndex)
+          ? Math.max(0, Math.min(rawPlaylist.length - 1, Math.floor(options.initialIndex)))
+          : rawPlaylist.findIndex((item) => item.url === url);
+      if (idx < 0) idx = 0;
+      const active = rawPlaylist[idx];
+      set({
+        playingVideoUrl: active.url,
+        playingVideoTitle: active.title || title || "Video Proof",
+        playingVideoPlaylist: rawPlaylist,
+        playingVideoIndex: idx,
+      });
+      return;
+    }
+    set({
+      playingVideoUrl: url,
+      playingVideoTitle: title || "Video Proof",
+      playingVideoPlaylist: [],
+      playingVideoIndex: 0,
+    });
+  },
+  selectVideoIndex: (index) =>
+    set((state) => {
+      if (state.playingVideoPlaylist.length === 0) return state;
+      const clamped = Math.max(
+        0,
+        Math.min(state.playingVideoPlaylist.length - 1, Math.floor(index)),
+      );
+      const next = state.playingVideoPlaylist[clamped];
+      if (!next) return state;
+      return {
+        playingVideoIndex: clamped,
+        playingVideoUrl: next.url,
+        playingVideoTitle: next.title || "Video Proof",
+      };
+    }),
+  closeVideo: () =>
+    set({
+      playingVideoUrl: null,
+      playingVideoTitle: null,
+      playingVideoPlaylist: [],
+      playingVideoIndex: 0,
+    }),
   isSearchOpen: false,
   setIsSearchOpen: (isSearchOpen) => set({ isSearchOpen }),
   isSubmitModalOpen: false,

@@ -13,7 +13,8 @@ import {
   isSafeHttpUrl,
   normalizeForSearch,
 } from "../../lib/apw-utils";
-import { useAppStore } from "../../store/useAppStore";
+import { preloadRouteChunk } from "../../lib/route-preload";
+import { useAppStore, type VideoPlaylistItem } from "../../store/useAppStore";
 import { useDataStore } from "../../store/useDataStore";
 import type { CurriculumAssignment, FoundationsCatalogItem } from "../../types";
 import { APWEmptyState } from "./APWEmptyState";
@@ -189,6 +190,28 @@ export const APWFoundationsModal: React.FC = () => {
       return true;
     });
   }, [rows, query, filterMode, hasPersonalAssignments]);
+
+  const modalPlaylist = useMemo<VideoPlaylistItem[]>(() => {
+    const items: VideoPlaylistItem[] = [];
+    for (const row of filteredRows) {
+      const personalVideoUrl = isSafeHttpUrl(row.personal?.videoUrl)
+        ? row.personal?.videoUrl
+        : undefined;
+      const activeProofUrl = personalVideoUrl || row.sampleVideoUrl;
+      if (!activeProofUrl) continue;
+      const isOwnClip = Boolean(personalVideoUrl);
+      const proofTitle = isOwnClip
+        ? `${pinnedAthlete?.name || "Verified"} — #${row.number} ${row.title}`
+        : `${row.sampleAthleteName ? `${row.sampleAthleteName} — ` : ""}#${row.number} ${row.title}`;
+      items.push({
+        url: activeProofUrl,
+        title: proofTitle,
+        subtitle: `#${row.number}`,
+        badge: `#${row.number}`,
+      });
+    }
+    return items;
+  }, [filteredRows, pinnedAthlete?.name]);
 
   const totalBadgeEarners = kpiStats?.totalFoundationsEarned ?? 0;
   const personalEarned = Boolean(
@@ -451,7 +474,20 @@ export const APWFoundationsModal: React.FC = () => {
                     {activeProofUrl && (
                       <button
                         type="button"
-                        onClick={() => openVideo(activeProofUrl, proofTitle)}
+                        onMouseEnter={() => preloadRouteChunk("video")}
+                        onFocus={() => preloadRouteChunk("video")}
+                        onClick={() => {
+                          const idx = modalPlaylist.findIndex(
+                            (p) => p.url === activeProofUrl && p.title === proofTitle,
+                          );
+                          openVideo(
+                            activeProofUrl,
+                            proofTitle,
+                            modalPlaylist.length > 1 && idx >= 0
+                              ? { playlist: modalPlaylist, initialIndex: idx }
+                              : undefined,
+                          );
+                        }}
                         title={isOwnClip ? "Watch your verified clip" : `Watch sample proof clip`}
                         aria-label={
                           isOwnClip

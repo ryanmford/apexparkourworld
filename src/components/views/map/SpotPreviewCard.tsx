@@ -15,6 +15,7 @@ import {
   isSafeHttpUrl,
   resolveVideoThumbnailUrl,
 } from "../../../lib/apw-utils";
+import { preloadRouteChunk } from "../../../lib/route-preload";
 import { useSwipeSheet } from "../../../hooks/useSwipeSheet";
 import {
   MAX_SESSION_QUEUE_SPOTS,
@@ -107,21 +108,30 @@ export const SpotPreviewCard: React.FC<SpotPreviewCardProps> = ({
       </div>
 
       <div className="flex items-start justify-between gap-2.5">
-        {posterUrl && previewVideo && onOpenVideo && (
+        {previewVideo && onOpenVideo && (
           <button
             type="button"
+            onMouseEnter={() => preloadRouteChunk("video")}
+            onFocus={() => preloadRouteChunk("video")}
             onClick={() => onOpenVideo(previewVideo.url, `${spot.name} — ${previewVideo.label}`)}
             aria-label={`Play ${previewVideo.label.toLowerCase()} video for ${spot.name}`}
             className="group relative w-[84px] h-[52px] mt-0.5 rounded-xl overflow-hidden border border-zinc-200 dark:border-white/12 bg-zinc-950 shrink-0 cursor-pointer"
           >
-            <img
-              src={posterUrl}
-              alt=""
-              loading="lazy"
-              referrerPolicy="no-referrer"
-              onError={() => setFailedPosterUrl(posterUrl)}
-              className="w-full h-full object-cover"
-            />
+            {posterUrl ? (
+              <img
+                src={posterUrl}
+                alt=""
+                loading="lazy"
+                referrerPolicy="no-referrer"
+                onError={() => setFailedPosterUrl(posterUrl)}
+                className="w-full h-full object-cover"
+              />
+            ) : (
+              <span
+                className="block w-full h-full bg-gradient-to-br from-zinc-900 via-zinc-950 to-black"
+                aria-hidden="true"
+              />
+            )}
             <span
               className="absolute inset-0 bg-black/30 flex items-center justify-center"
               aria-hidden="true"

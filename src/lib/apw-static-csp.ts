@@ -151,7 +151,7 @@ export function buildCspPolicy(options: {
     "img-src 'self' data: blob: https:",
     "media-src 'self' https:",
     `connect-src ${connectSources.join(" ")}`,
-    "frame-src 'self' https://www.youtube-nocookie.com https://www.youtube.com https://www.instagram.com https://drive.google.com https://player.vimeo.com https://www.tiktok.com",
+    "frame-src 'self' https://www.youtube-nocookie.com https://www.youtube.com https://drive.google.com https://player.vimeo.com https://www.tiktok.com https://www.loom.com https://streamable.com",
     "worker-src 'self' blob:",
     "child-src 'self' blob:",
     "object-src 'none'",

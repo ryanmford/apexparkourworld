@@ -12,6 +12,7 @@ import {
   MAX_SESSION_QUEUE_SPOTS,
   useSessionQueueStore,
 } from "../../../store/useSessionQueueStore";
+import type { OpenVideoOptions, VideoPlaylistItem } from "../../../store/useAppStore";
 import { APWSearchInput } from "../../common/APWSearchInput";
 import { ProofButton } from "./ProofButton";
 import type { Athlete, SetterCourseLog } from "../../../types";
@@ -24,7 +25,7 @@ interface PassportSettersTabProps {
   detailsPending?: boolean;
   detailError?: string | null;
   onRetryDetail?: () => void;
-  onOpenVideo: (url: string, title?: string) => void;
+  onOpenVideo: (url: string, title?: string, options?: OpenVideoOptions) => void;
   onViewOnMap?: (params: {
     setterSlug?: string;
     spotId?: string;
@@ -471,7 +472,29 @@ export const PassportSettersTab: React.FC<PassportSettersTabProps> = ({
                     {hasRulesVideo && item.rulesUrl && (
                       <ProofButton
                         label="Rules"
-                        onClick={() => onOpenVideo(item.rulesUrl!, `${item.name} — Rules`)}
+                        onClick={() => {
+                          const rulesPlaylist: VideoPlaylistItem[] = [];
+                          let initialIndex = -1;
+                          for (const course of filteredCourses) {
+                            if (!course.rulesUrl || !isSafeHttpUrl(course.rulesUrl)) continue;
+                            if (course.spotId === item.spotId && course.rulesUrl === item.rulesUrl) {
+                              initialIndex = rulesPlaylist.length;
+                            }
+                            rulesPlaylist.push({
+                              url: course.rulesUrl,
+                              title: `${course.name} — Rules`,
+                              subtitle: course.dateSet || undefined,
+                              badge: course.name,
+                            });
+                          }
+                          onOpenVideo(
+                            item.rulesUrl!,
+                            `${item.name} — Rules`,
+                            rulesPlaylist.length > 1 && initialIndex >= 0
+                              ? { playlist: rulesPlaylist, initialIndex }
+                              : undefined,
+                          );
+                        }}
                       />
                     )}
                   </div>

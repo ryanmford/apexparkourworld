@@ -6,7 +6,8 @@ export type PreloadableRouteKey =
   | "passport"
   | "submit"
   | "onboarding"
-  | "foundations";
+  | "foundations"
+  | "video";
 
 const preloaded = new Set<PreloadableRouteKey>();
 let mapboxPreconnected = false;
@@ -87,6 +88,9 @@ export function preloadRouteChunk(
       break;
     case "foundations":
       promise = import("../components/common/APWFoundationsModal");
+      break;
+    case "video":
+      promise = import("../components/common/APWVideoModal");
       break;
   }
 

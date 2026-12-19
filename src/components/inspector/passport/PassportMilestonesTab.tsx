@@ -7,6 +7,7 @@ import {
   getTrackTextColor,
   parseUtcDateTimestamp,
 } from "../../../lib/apw-utils";
+import type { OpenVideoOptions, VideoPlaylistItem } from "../../../store/useAppStore";
 import type { Athlete, AuditMilestone } from "../../../types";
 import { APWEmptyState } from "../../common/APWEmptyState";
 import { LevelMark } from "../../common/LevelMark";
@@ -23,7 +24,7 @@ interface PassportMilestonesTabProps {
   detailsPending: boolean;
   detailError?: string | null;
   onRetryDetail?: () => void;
-  onOpenVideo: (url: string, title: string) => void;
+  onOpenVideo: (url: string, title: string, options?: OpenVideoOptions) => void;
 }
 
 export const PassportMilestonesTab: React.FC<PassportMilestonesTabProps> = ({
@@ -133,9 +134,36 @@ export const PassportMilestonesTab: React.FC<PassportMilestonesTabProps> = ({
                           </span>
                           {c.videoUrl ? (
                             <ProofButton
-                              onClick={() =>
-                                onOpenVideo(c.videoUrl!, `${athlete.name} — ${c.name}`)
-                              }
+                              onClick={() => {
+                                const auditPlaylist: VideoPlaylistItem[] = [];
+                                let initialIndex = -1;
+                                audit.courses.forEach((courseItem, courseIdx) => {
+                                  if (!courseItem.videoUrl) return;
+                                  const num =
+                                    audit.level === 1
+                                      ? 1
+                                      : Math.max(
+                                          1,
+                                          audit.level - audit.courses.length + courseIdx + 1,
+                                        );
+                                  if (courseIdx === i) {
+                                    initialIndex = auditPlaylist.length;
+                                  }
+                                  auditPlaylist.push({
+                                    url: courseItem.videoUrl,
+                                    title: `${athlete.name} — ${courseItem.name}`,
+                                    subtitle: `#${num} · ${courseItem.date}`,
+                                    badge: `#${num} ${courseItem.name}`,
+                                  });
+                                });
+                                onOpenVideo(
+                                  c.videoUrl!,
+                                  `${athlete.name} — ${c.name}`,
+                                  auditPlaylist.length > 1 && initialIndex >= 0
+                                    ? { playlist: auditPlaylist, initialIndex }
+                                    : undefined,
+                                );
+                              }}
                             />
                           ) : (
                             anyAuditHasProof && <ProofSlotSpacer />

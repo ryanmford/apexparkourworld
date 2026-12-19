@@ -37,8 +37,13 @@ import {
   cancelPrefetchAthleteDetail,
   prefetchAthleteDetail,
 } from "../../../hooks/useAPWData";
+import { preloadRouteChunk } from "../../../lib/route-preload";
 import { useSwipeSheet } from "../../../hooks/useSwipeSheet";
-import { useAppStore } from "../../../store/useAppStore";
+import {
+  useAppStore,
+  type OpenVideoOptions,
+  type VideoPlaylistItem,
+} from "../../../store/useAppStore";
 import { MAX_SESSION_QUEUE_SPOTS, useSessionQueueStore } from "../../../store/useSessionQueueStore";
 import { LevelMark } from "../../common/LevelMark";
 import { CompactPromoFooter } from "../../common/CompactPromoFooter";
@@ -69,7 +74,7 @@ interface SpotInspectorDrawerProps {
   onBackToStack: () => void;
   onClose: () => void;
   onSelectAthlete: (athlete: Athlete, preferredSection?: ProfileSection) => void;
-  onOpenVideo: (url: string, title?: string) => void;
+  onOpenVideo: (url: string, title?: string, options?: OpenVideoOptions) => void;
 }
 
 const DEFAULT_CLEARERS_LIMIT = 8;
@@ -309,6 +314,49 @@ export const SpotInspectorDrawer: React.FC<SpotInspectorDrawerProps> = ({
 
     return items;
   }, [clearers, firstClearPioneer, hasSafeRules, spot.name, spot.rulesUrl, spot.track]);
+
+  const spotPlaylist = useMemo<VideoPlaylistItem[]>(() => {
+    const list: VideoPlaylistItem[] = [];
+    const seen = new Set<string>();
+    const pushItem = (item: VideoPlaylistItem) => {
+      const key = item.url.trim();
+      if (!key || seen.has(key)) return;
+      seen.add(key);
+      list.push({ ...item, url: key });
+    };
+
+    for (const vid of showcaseVideos) {
+      pushItem({
+        url: vid.url,
+        title: vid.modalTitle,
+        subtitle: vid.subtitle,
+        badge: vid.label,
+      });
+    }
+
+    for (const entry of clearers) {
+      if (!entry.hasSafeVideo || !entry.videoUrl) continue;
+      const dateStr = entry.date && entry.date !== "?" ? ` (${entry.date})` : "";
+      pushItem({
+        url: entry.videoUrl,
+        title: `${entry.athlete.name} — ${spot.name}${dateStr}`,
+        subtitle: entry.date && entry.date !== "?" ? entry.date : undefined,
+        badge: entry.athlete.name,
+      });
+    }
+
+    return list;
+  }, [clearers, showcaseVideos, spot.name]);
+
+  const openSpotVideo = (url: string, title: string) => {
+    const trimmed = url.trim();
+    const idx = spotPlaylist.findIndex((item) => item.url === trimmed);
+    if (spotPlaylist.length > 1 && idx >= 0) {
+      onOpenVideo(trimmed, title, { playlist: spotPlaylist, initialIndex: idx });
+      return;
+    }
+    onOpenVideo(trimmed, title);
+  };
 
   const activeShowcaseVideo =
     showcaseVideos.find((v) => v.id === activeShowcaseId) || showcaseVideos[0] || null;
@@ -568,8 +616,10 @@ export const SpotInspectorDrawer: React.FC<SpotInspectorDrawerProps> = ({
           <div className="space-y-2">
             <button
               type="button"
+              onMouseEnter={() => preloadRouteChunk("video")}
+              onFocus={() => preloadRouteChunk("video")}
               onClick={() =>
-                onOpenVideo(activeShowcaseVideo.url, activeShowcaseVideo.modalTitle)
+                openSpotVideo(activeShowcaseVideo.url, activeShowcaseVideo.modalTitle)
               }
               aria-label={`Play ${activeShowcaseVideo.label.toLowerCase()} video for ${spot.name}`}
               className="group relative w-full aspect-video rounded-xl overflow-hidden border border-zinc-200 dark:border-white/12 bg-zinc-950 text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900 dark:focus-visible:ring-white"
@@ -726,8 +776,10 @@ export const SpotInspectorDrawer: React.FC<SpotInspectorDrawerProps> = ({
               {firstClearPioneer.hasSafeVideo && firstClearPioneer.meta.videoUrl && (
                 <button
                   type="button"
+                  onMouseEnter={() => preloadRouteChunk("video")}
+                  onFocus={() => preloadRouteChunk("video")}
                   onClick={() =>
-                    onOpenVideo(
+                    openSpotVideo(
                       firstClearPioneer.meta.videoUrl!,
                       `${firstClearPioneer.meta.athleteName} — ${spot.name} (First Clear)`,
                     )
@@ -802,8 +854,10 @@ export const SpotInspectorDrawer: React.FC<SpotInspectorDrawerProps> = ({
                           </button>
                           <button
                             type="button"
+                            onMouseEnter={() => preloadRouteChunk("video")}
+                            onFocus={() => preloadRouteChunk("video")}
                             onClick={() =>
-                              onOpenVideo(
+                              openSpotVideo(
                                 entry.videoUrl!,
                                 `${player.name} — ${spot.name}${entry.date && entry.date !== "?" ? ` (${entry.date})` : ""}`,
                               )

@@ -861,6 +861,9 @@ export const APWSubmitModal: React.FC = () => {
                   placeholder="https://..."
                   className="w-full min-h-[44px] px-3 rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-zinc-900 apw-input-text text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-zinc-900 dark:focus:border-white"
                 />
+                <span className="text-[11px] text-zinc-500 dark:text-zinc-400 block">
+                  YouTube (Public or Unlisted) gives the fastest inline playback and frame-by-frame audit tools.
+                </span>
               </label>
             </div>
           </div>
@@ -926,6 +929,12 @@ export const APWSubmitModal: React.FC = () => {
           <pre className="rounded-xl border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-zinc-900/70 p-3 text-xs font-mono text-zinc-800 dark:text-zinc-200 whitespace-pre-wrap leading-relaxed select-all">
             {activeTemplate}
           </pre>
+
+          {mode !== "set-spot" && (
+            <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+              Tip: YouTube (Public or Unlisted) gives the fastest inline playback and frame-by-frame audit tools.
+            </p>
+          )}
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
             <button

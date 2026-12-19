@@ -19,6 +19,7 @@ let savedBodyPaddingRight: string | null = null;
  * `replaceState` instead of racing an async `window.history.back()`.
  */
 let pendingReleasedModalHistoryId: string | null = null;
+let pendingReleasedVideoHistoryId: string | null = null;
 
 function stripRouterKeyFromState(raw: unknown): Record<string, unknown> {
   if (!raw || typeof raw !== "object") return {};
@@ -36,8 +37,8 @@ export function hasActiveModalHistorySlot(): boolean {
 
 /**
  * Synchronously syncs an overlay modal with browser/hardware Back history,
- * supporting nested stacks, same-tick modal-to-modal handoffs, and dirty-form
- * `preventDismiss` guards.
+ * supporting nested stacks, same-tick modal-to-modal handoffs, React StrictMode
+ * effect remounts, and dirty-form `preventDismiss` guards.
  */
 export function useModalHistoryEntry(
   isOpen: boolean,
@@ -68,7 +69,10 @@ export function useModalHistoryEntry(
     const safePrev = stripRouterKeyFromState(rawPrev);
 
     if (kind === "video") {
-      if (
+      if (pendingReleasedVideoHistoryId && rawPrev.apwVideoModal === true) {
+        pendingReleasedVideoHistoryId = null;
+        window.history.replaceState({ ...safePrev, apwVideoModal: true }, "");
+      } else if (
         pendingReleasedModalHistoryId &&
         rawPrev.apwModalShell === pendingReleasedModalHistoryId
       ) {
@@ -98,7 +102,19 @@ export function useModalHistoryEntry(
           )
         : [];
 
-      if (
+      if (pendingReleasedVideoHistoryId && rawPrev.apwVideoModal === true) {
+        pendingReleasedVideoHistoryId = null;
+        const nextStack = [...prevStack.filter((id) => id !== modalHistoryId), modalHistoryId];
+        window.history.replaceState(
+          {
+            ...safePrev,
+            apwVideoModal: undefined,
+            apwModalShell: modalHistoryId,
+            apwModalStack: nextStack,
+          },
+          "",
+        );
+      } else if (
         pendingReleasedModalHistoryId &&
         rawPrev.apwModalShell === pendingReleasedModalHistoryId
       ) {
@@ -170,7 +186,14 @@ export function useModalHistoryEntry(
 
       if (kind === "video") {
         if (window.history.state?.apwVideoModal === true) {
-          window.history.back();
+          pendingReleasedVideoHistoryId = modalHistoryId;
+          queueMicrotask(() => {
+            if (pendingReleasedVideoHistoryId !== modalHistoryId) return;
+            pendingReleasedVideoHistoryId = null;
+            if (window.history.state?.apwVideoModal === true) {
+              window.history.back();
+            }
+          });
         }
         return;
       }

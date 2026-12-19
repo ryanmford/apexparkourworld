@@ -14,6 +14,7 @@ import {
   isSafeHttpUrl,
   resolveVideoThumbnailUrl,
 } from "../../../lib/apw-utils";
+import { preloadRouteChunk } from "../../../lib/route-preload";
 import { useAppStore } from "../../../store/useAppStore";
 import { LevelMark, FoundationsMark } from "../../common/LevelMark";
 import type { Athlete, ProfileSection } from "../../../types";
@@ -54,6 +55,8 @@ const SpotlightClipPreviewStage: React.FC<{
   return (
     <button
       type="button"
+      onMouseEnter={() => preloadRouteChunk("video")}
+      onFocus={() => preloadRouteChunk("video")}
       onClick={(e) => {
         e.stopPropagation();
         onPlay(videoUrl, `${athlete.name} — ${clip.course}`);

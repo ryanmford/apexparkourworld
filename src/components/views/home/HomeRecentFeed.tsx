@@ -9,7 +9,8 @@ import {
   getTrackLevelBadge,
   isSafeHttpUrl,
 } from "../../../lib/apw-utils";
-import { useAppStore } from "../../../store/useAppStore";
+import { preloadRouteChunk } from "../../../lib/route-preload";
+import { useAppStore, type VideoPlaylistItem } from "../../../store/useAppStore";
 import { LevelMark, FoundationsMark } from "../../common/LevelMark";
 import type { Athlete, ProfileSection, TickerEvent } from "../../../types";
 
@@ -79,6 +80,20 @@ export const HomeRecentFeed: React.FC<HomeRecentFeedProps> = ({
           : recentEvents.filter((ev) => ev.type !== "spot" && ev.track === effectiveFilter);
     return filtered.slice(0, 6);
   }, [effectiveFilter, recentEvents]);
+
+  const feedPlaylist = useMemo<VideoPlaylistItem[]>(() => {
+    const items: VideoPlaylistItem[] = [];
+    for (const ev of visibleEvents) {
+      if (!ev.videoUrl || !isSafeHttpUrl(ev.videoUrl)) continue;
+      items.push({
+        url: ev.videoUrl,
+        title: `${ev.athleteName} — ${ev.title}`,
+        subtitle: ev.date,
+        badge: ev.athleteName,
+      });
+    }
+    return items;
+  }, [visibleEvents]);
 
   if (recentEvents.length === 0) return null;
 
@@ -232,7 +247,18 @@ export const HomeRecentFeed: React.FC<HomeRecentFeedProps> = ({
               {hasSafeVideo && ev.videoUrl && (
                 <button
                   type="button"
-                  onClick={() => openVideo(ev.videoUrl!, `${ev.athleteName} — ${ev.title}`)}
+                  onMouseEnter={() => preloadRouteChunk("video")}
+                  onFocus={() => preloadRouteChunk("video")}
+                  onClick={() => {
+                    const idx = feedPlaylist.findIndex((item) => item.url === ev.videoUrl);
+                    openVideo(
+                      ev.videoUrl!,
+                      `${ev.athleteName} — ${ev.title}`,
+                      feedPlaylist.length > 1 && idx >= 0
+                        ? { playlist: feedPlaylist, initialIndex: idx }
+                        : undefined,
+                    );
+                  }}
                   title="Watch verified video proof"
                   aria-label={`Watch verified video proof for ${ev.athleteName} — ${ev.title}`}
                   className="min-w-[44px] min-h-[44px] -mr-2 rounded-xl inline-flex items-center justify-center text-zinc-500 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors shrink-0 cursor-pointer"

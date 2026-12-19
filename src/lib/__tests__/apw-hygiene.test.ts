@@ -8,10 +8,14 @@ import {
   buildSessionWalkingRouteUrl,
   buildSisterAppUrl,
   buildSpotSetAuditTemplate,
+  buildTimestampedVideoUrl,
   captureIncomingUtmParams,
   cleanFoundationsAssignmentTitle,
   computeSessionQueueProjection,
   createFoldedSlug,
+  extractGoogleDriveResourceKey,
+  extractInstagramShortcode,
+  extractInstagramSlideIndex,
   extractYouTubeId,
   foldSpecialLatin,
   formatEntityFlags,
@@ -21,12 +25,15 @@ import {
   hydrateSnapshot,
   isAllowedUtmForwardHost,
   isAthleteDetailsHydrated,
+  isInstagramUrl,
   matchesSingleCharAthletePrefix,
   normalizeForSearch,
   parseUtcDateTimestamp,
   rankSearchMatch,
   resolveCountryEntities,
+  resolveExternalVideoHostMeta,
   resolveVideoEmbed,
+  resolveVideoThumbnailUrl,
   serializeDirectorySnapshot,
   withStoredUtmParams,
 } from "../apw-utils";
@@ -38,6 +45,7 @@ import {
 } from "../apw-compute";
 import { appendPromoUtm, getEligiblePromos } from "../promo-policy";
 import {
+  buildCspPolicy,
   extractInlineScriptHashes,
   injectStaticCspMeta,
   rewriteWorkboxIndexRevision,
@@ -84,7 +92,7 @@ import {
   resetTwemojiFlagCacheForTests,
 } from "../apw-og";
 import { validateSheetCsvPayload } from "../apw-sheets";
-import { resolveInitialThemeMode } from "../../store/useAppStore";
+import { resolveInitialThemeMode, useAppStore } from "../../store/useAppStore";
 import {
   buildAthletePersonSuggestions,
   extractCoordsFromMapsUrl,
@@ -2860,6 +2868,159 @@ describe("APW-036 4-app ecosystem audit upgrades (security, iconography, segment
     expect(globalOg).toContain('fill="#ffffff"');
   });
 });
+
+describe("APW-037 video player reliability, Google Drive adaptive stage & clip playlists", () => {
+  it("preserves Google Drive resourcekey, Vimeo unlisted hash, Loom/Streamable embeds, and Instagram /share + img_index metadata", () => {
+    const driveRkUrl =
+      "https://drive.google.com/file/d/1yQLGV-GKuJJdTUIR4DAW11PQaAQ2WffU/view?usp=sharing&resourcekey=0-AbCdEf1234";
+    expect(extractGoogleDriveResourceKey(driveRkUrl)).toBe("0-AbCdEf1234");
+    expect(resolveVideoEmbed(driveRkUrl)).toMatchObject({
+      kind: "iframe",
+      provider: "gdrive-file",
+      src: "https://drive.google.com/file/d/1yQLGV-GKuJJdTUIR4DAW11PQaAQ2WffU/preview?resourcekey=0-AbCdEf1234",
+    });
+    expect(resolveVideoThumbnailUrl(driveRkUrl, "sm")).toBe(
+      "https://drive.google.com/thumbnail?id=1yQLGV-GKuJJdTUIR4DAW11PQaAQ2WffU&sz=w400&resourcekey=0-AbCdEf1234",
+    );
+
+    const drivePlainUrl = "https://drive.google.com/file/d/1yQLGV-GKuJJdTUIR4DAW11PQaAQ2WffU/view";
+    expect(resolveVideoThumbnailUrl(drivePlainUrl, "sm")).toBe(
+      "https://lh3.googleusercontent.com/d/1yQLGV-GKuJJdTUIR4DAW11PQaAQ2WffU=w400",
+    );
+
+    expect(resolveVideoEmbed("https://vimeo.com/123456789/abcdef1234#t=42s")).toMatchObject({
+      kind: "iframe",
+      provider: "vimeo",
+      src: "https://player.vimeo.com/video/123456789?h=abcdef1234&autoplay=1#t=42s",
+      startSeconds: 42,
+    });
+
+    expect(
+      resolveVideoEmbed("https://www.loom.com/share/a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4"),
+    ).toMatchObject({
+      kind: "iframe",
+      provider: "loom",
+      src: "https://www.loom.com/embed/a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4",
+    });
+
+    expect(resolveVideoEmbed("https://streamable.com/abc123")).toMatchObject({
+      kind: "iframe",
+      provider: "streamable",
+      src: "https://streamable.com/e/abc123",
+    });
+
+    const igShareUrl = "https://www.instagram.com/share/reel/BAc1234567/?img_index=3";
+    expect(isInstagramUrl(igShareUrl)).toBe(true);
+    expect(extractInstagramShortcode(igShareUrl)).toBeNull();
+    expect(extractInstagramSlideIndex(igShareUrl)).toBe(3);
+    expect(resolveVideoThumbnailUrl(igShareUrl, "lg")).toBeNull();
+    expect(resolveExternalVideoHostMeta(igShareUrl)).toMatchObject({
+      provider: "instagram",
+      providerLabel: "Instagram",
+      slideIndex: 3,
+    });
+
+    expect(resolveExternalVideoHostMeta("https://www.skool.com/parkour/test-post")).toMatchObject({
+      provider: "skool",
+      providerLabel: "Skool",
+    });
+    expect(resolveExternalVideoHostMeta("https://www.icloud.com/iclouddrive/0abc123")).toMatchObject({
+      provider: "icloud",
+      providerLabel: "iCloud Drive",
+    });
+    expect(
+      resolveExternalVideoHostMeta("https://docs.google.com/document/d/1abc123456789/edit"),
+    ).toMatchObject({
+      provider: "gdocs",
+      providerLabel: "Google Docs",
+      kind: "document",
+    });
+  });
+
+  it("rewrites YouTube Shorts timestamps to /watch?v=&t= and uses #t fragments for direct video and Vimeo", () => {
+    expect(buildTimestampedVideoUrl("https://www.youtube.com/shorts/dQw4w9WgXcQ", 14.8)).toBe(
+      "https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=14s",
+    );
+    expect(buildTimestampedVideoUrl("https://youtu.be/dQw4w9WgXcQ", 25)).toBe(
+      "https://youtu.be/dQw4w9WgXcQ?t=25s",
+    );
+    expect(buildTimestampedVideoUrl("https://cdn.example.com/run.mp4", 9.9)).toBe(
+      "https://cdn.example.com/run.mp4#t=9",
+    );
+    expect(buildTimestampedVideoUrl("https://vimeo.com/123456789", 18)).toBe(
+      "https://vimeo.com/123456789#t=18s",
+    );
+    expect(buildTimestampedVideoUrl("https://www.youtube.com/shorts/dQw4w9WgXcQ", 0)).toBe(
+      "https://www.youtube.com/shorts/dQw4w9WgXcQ",
+    );
+  });
+
+  it("manages in-modal video playlists cleanly in useAppStore and allows Loom/Streamable in CSP", () => {
+    const store = useAppStore.getState();
+    store.openVideo("https://youtu.be/dQw4w9WgXcQ", "Clip 2", {
+      playlist: [
+        { url: "https://youtu.be/11111111111", title: "Walkthrough", badge: "Walkthrough" },
+        { url: "https://youtu.be/dQw4w9WgXcQ", title: "First Clear", badge: "First clear" },
+        { url: "https://youtu.be/22222222222", title: "Alex Clear", badge: "Alex" },
+      ],
+      initialIndex: 1,
+    });
+    expect(useAppStore.getState().playingVideoIndex).toBe(1);
+    expect(useAppStore.getState().playingVideoTitle).toBe("First Clear");
+    expect(useAppStore.getState().playingVideoPlaylist).toHaveLength(3);
+
+    useAppStore.getState().selectVideoIndex(2);
+    expect(useAppStore.getState().playingVideoIndex).toBe(2);
+    expect(useAppStore.getState().playingVideoUrl).toBe("https://youtu.be/22222222222");
+    expect(useAppStore.getState().playingVideoTitle).toBe("Alex Clear");
+
+    useAppStore.getState().selectVideoIndex(99);
+    expect(useAppStore.getState().playingVideoIndex).toBe(2);
+
+    useAppStore.getState().closeVideo();
+    expect(useAppStore.getState().playingVideoUrl).toBeNull();
+    expect(useAppStore.getState().playingVideoPlaylist).toEqual([]);
+    expect(useAppStore.getState().playingVideoIndex).toBe(0);
+
+    const csp = buildCspPolicy({ isProd: true });
+    expect(csp).toContain("https://www.loom.com");
+    expect(csp).toContain("https://streamable.com");
+    expect(csp).toContain("https://www.tiktok.com");
+    expect(csp).not.toContain("https://www.instagram.com");
+  });
+
+  it("enforces handle-only swipe, video/iframe swipe exclusion, adaptive Drive stage, and non-poster-gated SpotPreviewCard Play tile", () => {
+    const swipeSrc = fs.readFileSync(path.join(SRC_ROOT, "hooks/useSwipeSheet.ts"), "utf-8");
+    expect(swipeSrc).toContain("video, iframe");
+    expect(swipeSrc).toContain("handleOnly");
+
+    const videoModalSrc = fs.readFileSync(
+      path.join(SRC_ROOT, "components/common/APWVideoModal.tsx"),
+      "utf-8",
+    );
+    expect(videoModalSrc).toContain("handleOnly: true");
+    expect(videoModalSrc).toContain("driveOrientation");
+    expect(videoModalSrc).toContain("buildTimestampedVideoUrl");
+    expect(videoModalSrc).toContain("hasYtTelemetry");
+    expect(videoModalSrc).toContain("selectVideoIndex");
+    expect(videoModalSrc).not.toContain("(isDriveFile || isDriveFolder) && isEmbeddedFrame");
+
+    const modalBehaviorSrc = fs.readFileSync(
+      path.join(SRC_ROOT, "hooks/useModalBehavior.ts"),
+      "utf-8",
+    );
+    expect(modalBehaviorSrc).toContain("pendingReleasedVideoHistoryId");
+    expect(modalBehaviorSrc).toContain("if (pendingReleasedVideoHistoryId !== modalHistoryId)");
+
+    const previewCardSrc = fs.readFileSync(
+      path.join(SRC_ROOT, "components/views/map/SpotPreviewCard.tsx"),
+      "utf-8",
+    );
+    expect(previewCardSrc).toContain("{previewVideo && onOpenVideo && (");
+    expect(previewCardSrc).not.toContain("{posterUrl && previewVideo && onOpenVideo && (");
+  });
+});
+
 
 
 

@@ -1,6 +1,7 @@
 import React from "react";
 import { Play } from "lucide-react";
 import { cn } from "../../../lib/apw-utils";
+import { preloadRouteChunk } from "../../../lib/route-preload";
 
 interface ProofButtonProps {
   onClick: () => void;
@@ -17,6 +18,8 @@ export const ProofButton: React.FC<ProofButtonProps> = ({
 }) => (
   <button
     type="button"
+    onMouseEnter={() => preloadRouteChunk("video")}
+    onFocus={() => preloadRouteChunk("video")}
     onClick={onClick}
     className={cn(
       "inline-flex items-center justify-center gap-1 w-[86px] min-h-[44px] px-3 rounded-lg bg-zinc-950 text-white dark:bg-white dark:text-zinc-950 text-xs font-semibold hover:opacity-90 transition-opacity cursor-pointer shrink-0",

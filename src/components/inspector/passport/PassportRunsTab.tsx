@@ -11,6 +11,7 @@ import {
 import { APWSearchInput } from "../../common/APWSearchInput";
 import { APWSegmentedControl } from "../../common/APWSegmentedControl";
 import { APWEmptyState } from "../../common/APWEmptyState";
+import type { OpenVideoOptions, VideoPlaylistItem } from "../../../store/useAppStore";
 import type { Athlete, Track } from "../../../types";
 import { DetailSkeletonRows, ProofButton, ProofSlotSpacer } from "./ProofButton";
 
@@ -49,7 +50,7 @@ interface PassportRunsTabProps {
   onClearLocationFilter?: () => void;
   onToggleProofOnly: () => void;
   onShowMore: () => void;
-  onOpenVideo: (url: string, title: string) => void;
+  onOpenVideo: (url: string, title: string, options?: OpenVideoOptions) => void;
 }
 
 const TRACK_LABELS: Record<ClipTrackFilter, string> = {
@@ -160,6 +161,20 @@ export const PassportRunsTab: React.FC<PassportRunsTabProps> = ({
     () => filteredClips.slice(0, visibleRunsCount),
     [filteredClips, visibleRunsCount],
   );
+
+  const clipsPlaylist = useMemo<VideoPlaylistItem[]>(() => {
+    const list: VideoPlaylistItem[] = [];
+    for (const c of filteredClips) {
+      if (!c.videoUrl) continue;
+      list.push({
+        url: c.videoUrl,
+        title: `${athlete.name} — ${c.course}`,
+        subtitle: `${TRACK_LABELS[c.track]} · ${c.date}`,
+        badge: c.course,
+      });
+    }
+    return list;
+  }, [athlete.name, filteredClips]);
 
   const locationLabel = locationFilter
     ? [locationFilter.city, locationFilter.country].filter(Boolean).join(", ")
@@ -295,9 +310,20 @@ export const PassportRunsTab: React.FC<PassportRunsTabProps> = ({
                     </span>
                     {clip.videoUrl ? (
                       <ProofButton
-                        onClick={() =>
-                          onOpenVideo(clip.videoUrl!, `${athlete.name} — ${clip.course}`)
-                        }
+                        onClick={() => {
+                          const idx = clipsPlaylist.findIndex(
+                            (item) =>
+                              item.url === clip.videoUrl &&
+                              item.title === `${athlete.name} — ${clip.course}`,
+                          );
+                          onOpenVideo(
+                            clip.videoUrl!,
+                            `${athlete.name} — ${clip.course}`,
+                            clipsPlaylist.length > 1 && idx >= 0
+                              ? { playlist: clipsPlaylist, initialIndex: idx }
+                              : undefined,
+                          );
+                        }}
                       />
                     ) : (
                       clipsWithProofCount > 0 && <ProofSlotSpacer />

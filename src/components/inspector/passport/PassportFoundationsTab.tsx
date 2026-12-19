@@ -1,7 +1,11 @@
-import React from "react";
+import React, { useMemo } from "react";
 import { Circle } from "lucide-react";
 import { cn, isSafeHttpUrl } from "../../../lib/apw-utils";
-import { useAppStore } from "../../../store/useAppStore";
+import {
+  useAppStore,
+  type OpenVideoOptions,
+  type VideoPlaylistItem,
+} from "../../../store/useAppStore";
 import type { Athlete } from "../../../types";
 import { APWEmptyState } from "../../common/APWEmptyState";
 import { FoundationsMark } from "../../common/LevelMark";
@@ -12,7 +16,7 @@ interface PassportFoundationsTabProps {
   detailsPending: boolean;
   detailError?: string | null;
   onRetryDetail?: () => void;
-  onOpenVideo: (url: string, title: string) => void;
+  onOpenVideo: (url: string, title: string, options?: OpenVideoOptions) => void;
 }
 
 export const PassportFoundationsTab: React.FC<PassportFoundationsTabProps> = ({
@@ -25,6 +29,22 @@ export const PassportFoundationsTab: React.FC<PassportFoundationsTabProps> = ({
   const openSubmitModal = useAppStore((s) => s.openSubmitModal);
   const pinnedAthleteSlug = useAppStore((s) => s.pinnedAthleteSlug);
   const foundations = athlete.foundations;
+
+  const foundationsPlaylist = useMemo<VideoPlaylistItem[]>(() => {
+    if (!foundations?.assignments?.length) return [];
+    const list: VideoPlaylistItem[] = [];
+    for (const item of foundations.assignments) {
+      if (!isSafeHttpUrl(item.videoUrl)) continue;
+      list.push({
+        url: item.videoUrl,
+        title: `${athlete.name} — ${item.title}`,
+        subtitle: item.date || `#${item.number}`,
+        badge: `#${item.number}`,
+      });
+    }
+    return list;
+  }, [athlete.name, foundations]);
+
   if (!foundations) return null;
 
   const isPinned = pinnedAthleteSlug === athlete.slug;
@@ -103,9 +123,19 @@ export const PassportFoundationsTab: React.FC<PassportFoundationsTabProps> = ({
                     {hasSafeVideo ? (
                       <ProofButton
                         label={item.completed ? "Proof" : "Clip"}
-                        onClick={() =>
-                          onOpenVideo(item.videoUrl!, `${athlete.name} — ${item.title}`)
-                        }
+                        onClick={() => {
+                          const title = `${athlete.name} — ${item.title}`;
+                          const idx = foundationsPlaylist.findIndex(
+                            (p) => p.url === item.videoUrl && p.title === title,
+                          );
+                          onOpenVideo(
+                            item.videoUrl!,
+                            title,
+                            foundationsPlaylist.length > 1 && idx >= 0
+                              ? { playlist: foundationsPlaylist, initialIndex: idx }
+                              : undefined,
+                          );
+                        }}
                       />
                     ) : !isViewingOtherAthlete ? (
                       <button

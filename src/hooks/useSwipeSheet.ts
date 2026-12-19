@@ -17,6 +17,8 @@ interface UseSwipeSheetOptions {
   dismissVelocityPxPerMs?: number;
   /** Callback fired once the sheet commits dismissal. */
   onDismiss: () => void;
+  /** When true, swipe-to-dismiss only engages when starting on `[data-swipe-handle]`. */
+  handleOnly?: boolean;
 }
 
 interface SwipeHandlers {
@@ -28,7 +30,7 @@ interface SwipeHandlers {
 
 const SLOP_PX = 6;
 const INTERACTIVE_SELECTOR =
-  "a, button, input, select, textarea, summary, pre, [data-no-swipe], [role='button'], [role='link'], [contenteditable='true']";
+  "a, button, input, select, textarea, summary, pre, video, iframe, [data-no-swipe], [role='button'], [role='link'], [contenteditable='true']";
 
 function isInsideNestedActiveScroller(
   target: HTMLElement | null,
@@ -73,6 +75,7 @@ export function useSwipeSheet({
   dismissDistancePx = 100,
   dismissVelocityPxPerMs = 0.55,
   onDismiss,
+  handleOnly = false,
 }: UseSwipeSheetOptions): SwipeHandlers {
   const dragRef = useRef<{
     pointerId: number;
@@ -135,6 +138,7 @@ export function useSwipeSheet({
 
       const target = e.target as HTMLElement | null;
       const startedOnHandle = Boolean(target?.closest("[data-swipe-handle]"));
+      if (handleOnly && !startedOnHandle) return;
 
       // Don't start swipe when pressing interactive controls unless explicitly inside the handle
       if (!startedOnHandle && target?.closest(INTERACTIVE_SELECTOR)) return;
@@ -167,7 +171,7 @@ export function useSwipeSheet({
         startedOnHandle,
       };
     },
-    [enabled, maxWidthPx, panelRef, scrollRef],
+    [enabled, handleOnly, maxWidthPx, panelRef, scrollRef],
   );
 
   const onPointerMove = useCallback(
