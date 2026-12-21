@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import type { UserLocationState } from "../components/views/map/map-utils";
-import { CONFIG, type AuditPostTemplateInput } from "../lib/apw-utils";
+import { CONFIG } from "../lib/config";
+import type { AuditPostTemplateInput } from "../lib/apw-utils";
 import type { ProfileSection, ThemeMode } from "../types";
 
 const PINNED_ATHLETE_KEY = "apw_pinned_athlete_v1";
@@ -46,6 +47,7 @@ export function syncThemeDom(theme: ThemeMode) {
 
 export function resolveInitialThemeMode(options: {
   urlSearch?: string;
+  datasetTheme?: string | null;
   storedTheme?: string | null;
   prefersLight?: boolean | null;
   domHasDarkClass?: boolean | null;
@@ -57,6 +59,9 @@ export function resolveInitialThemeMode(options: {
     } catch {
       // ignore URL parse errors
     }
+  }
+  if (options.datasetTheme === "light" || options.datasetTheme === "dark") {
+    return options.datasetTheme;
   }
   if (options.storedTheme === "light" || options.storedTheme === "dark") {
     return options.storedTheme;
@@ -156,6 +161,8 @@ const getInitialTheme = (): ThemeMode => {
     }
   }
 
+  const datasetTheme =
+    typeof document !== "undefined" ? document.documentElement.dataset.apwTheme : null;
   const domHasDarkClass =
     typeof document !== "undefined"
       ? document.documentElement.classList.contains("dark")
@@ -163,6 +170,7 @@ const getInitialTheme = (): ThemeMode => {
 
   return resolveInitialThemeMode({
     urlSearch,
+    datasetTheme,
     storedTheme,
     prefersLight,
     domHasDarkClass,
@@ -468,13 +476,34 @@ export const useAppStore = create<AppStoreState>((set) => ({
     })),
 }));
 
-// Keep dark/light mode synchronized across open APW tabs and live OS color-scheme changes
+// Keep user preferences and pinned state synchronized across open APW tabs and live OS color-scheme changes
 if (typeof window !== "undefined") {
   window.addEventListener("storage", (event) => {
-    if (event.key !== CONFIG.THEME_KEY) return;
-    if (event.newValue === "dark" || event.newValue === "light") {
-      syncThemeDom(event.newValue);
-      useAppStore.setState({ theme: event.newValue });
+    if (event.key === CONFIG.THEME_KEY) {
+      if (event.newValue === "dark" || event.newValue === "light") {
+        syncThemeDom(event.newValue);
+        useAppStore.setState({ theme: event.newValue });
+      }
+      return;
+    }
+    if (event.key === PINNED_ATHLETE_KEY) {
+      useAppStore.setState({ pinnedAthleteSlug: getInitialPinnedSlug() });
+      return;
+    }
+    if (event.key === PIN_PROMPT_DISMISSED_KEY) {
+      useAppStore.setState({ pinPromptDismissed: getInitialPinPromptDismissed() });
+      return;
+    }
+    if (event.key === RECENT_SEARCHES_KEY) {
+      const next = getInitialRecentSearches();
+      useAppStore.setState({
+        recentSearches: next,
+        recentSearchSlugs: next.filter((i) => i.kind === "athlete").map((i) => i.slug),
+      });
+      return;
+    }
+    if (event.key === LAST_RANKINGS_MODE_KEY) {
+      useAppStore.setState({ lastRankingsMode: getInitialLastRankingsMode() });
     }
   });
 

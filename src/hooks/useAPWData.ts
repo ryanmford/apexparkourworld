@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef } from "react";
-import localforage from "localforage";
+import { idbCache } from "../lib/idb-cache";
 import {
   CONFIG,
   createFoldedSlug,
@@ -16,7 +16,7 @@ const IS_STATIC_DEPLOY = import.meta.env.VITE_STATIC_DEPLOY === "true";
 const STATIC_POLL_INTERVAL_MS = 10 * 60 * 1000;
 const STATIC_VISIBILITY_THROTTLE_MS = 5 * 60 * 1000;
 const SERVER_VISIBILITY_THROTTLE_MS = 60 * 1000;
-const STATIC_SNAPSHOT_FRESH_MS = 5 * 60 * 1000;
+const STATIC_SNAPSHOT_FRESH_MS = 70 * 60 * 1000;
 const ETAG_HINT_STORAGE_KEY = "apw_etag_hint_v1";
 const PREFETCH_HOVER_DEBOUNCE_MS = 130;
 const MAX_CONCURRENT_PREFETCH = 2;
@@ -154,17 +154,17 @@ function getAthleteCacheKey(slug: string): string {
 
 async function saveCachedAthleteDetail(slug: string, athlete: Athlete): Promise<void> {
   try {
-    await localforage.setItem(getAthleteCacheKey(slug), athlete);
-    const existingLru = (await localforage.getItem<string[]>(ATHLETE_LRU_KEY)) || [];
+    await idbCache.setItem(getAthleteCacheKey(slug), athlete);
+    const existingLru = (await idbCache.getItem<string[]>(ATHLETE_LRU_KEY)) || [];
     const nextLru = [slug, ...existingLru.filter((item) => item !== slug)];
     if (nextLru.length > MAX_CACHED_ATHLETES) {
       const evicted = nextLru.slice(MAX_CACHED_ATHLETES);
       await Promise.all(
-        evicted.map((oldSlug) => localforage.removeItem(getAthleteCacheKey(oldSlug)).catch(() => {})),
+        evicted.map((oldSlug) => idbCache.removeItem(getAthleteCacheKey(oldSlug)).catch(() => {})),
       );
       nextLru.length = MAX_CACHED_ATHLETES;
     }
-    await localforage.setItem(ATHLETE_LRU_KEY, nextLru);
+    await idbCache.setItem(ATHLETE_LRU_KEY, nextLru);
   } catch {
     // ignore storage quota errors
   }
@@ -335,7 +335,7 @@ export async function fetchAthleteDetail(
 
     // Fall back to cached IndexedDB detail if available
     try {
-      const cached = await localforage.getItem<Athlete>(getAthleteCacheKey(normalized));
+      const cached = await idbCache.getItem<Athlete>(getAthleteCacheKey(normalized));
       const existingSummary = useDataStore.getState().bySlug[normalized];
       if (cached && cached.slug) {
         if (!isIncomingDetailDegraded(cached, existingSummary)) {
@@ -584,7 +584,7 @@ export const useAPWData = (initialProfileSlug?: string | null) => {
       if (isInitial) {
         // Evict legacy v2 cache entries in the background to reclaim IndexedDB quota
         Promise.all(
-          CONFIG.LEGACY_CACHE_KEYS.map((key) => localforage.removeItem(key).catch(() => {})),
+          CONFIG.LEGACY_CACHE_KEYS.map((key) => idbCache.removeItem(key).catch(() => {})),
         ).catch(() => {});
 
         // On cold profile deep links, fetch single-athlete detail in parallel with directory snapshot
@@ -593,7 +593,7 @@ export const useAPWData = (initialProfileSlug?: string | null) => {
         }
 
         try {
-          const cached = await localforage.getItem<ComputedAPWState | SerializedAPWSnapshot>(
+          const cached = await idbCache.getItem<ComputedAPWState | SerializedAPWSnapshot>(
             CONFIG.SNAPSHOT_KEY,
           );
           const cachedKpi = cached?.kpiStats;
@@ -631,7 +631,7 @@ export const useAPWData = (initialProfileSlug?: string | null) => {
           try {
             const savedEtag =
               !forceRefresh && (restoredFromCache || !isInitial)
-                ? await localforage.getItem<string>(CONFIG.ETAG_KEY)
+                ? await idbCache.getItem<string>(CONFIG.ETAG_KEY)
                 : null;
             let res: Response;
             if (primed && (restoredFromCache || !savedEtag)) {
@@ -662,9 +662,9 @@ export const useAPWData = (initialProfileSlug?: string | null) => {
                     "version" in payload && (payload.version === 3 || payload.version === 4)
                       ? payload
                       : serializeSnapshot(payload as ComputedAPWState);
-                  await localforage.setItem(CONFIG.SNAPSHOT_KEY, toStore).catch(() => {});
+                  await idbCache.setItem(CONFIG.SNAPSHOT_KEY, toStore).catch(() => {});
                   if (etag) {
-                    await localforage.setItem(CONFIG.ETAG_KEY, etag).catch(() => {});
+                    await idbCache.setItem(CONFIG.ETAG_KEY, etag).catch(() => {});
                     try {
                       localStorage.setItem(ETAG_HINT_STORAGE_KEY, etag);
                     } catch {
@@ -687,9 +687,9 @@ export const useAPWData = (initialProfileSlug?: string | null) => {
                     "version" in payload && (payload.version === 3 || payload.version === 4)
                       ? payload
                       : serializeSnapshot(payload as ComputedAPWState);
-                  await localforage.setItem(CONFIG.SNAPSHOT_KEY, toStore).catch(() => {});
+                  await idbCache.setItem(CONFIG.SNAPSHOT_KEY, toStore).catch(() => {});
                   if (etag) {
-                    await localforage.setItem(CONFIG.ETAG_KEY, etag).catch(() => {});
+                    await idbCache.setItem(CONFIG.ETAG_KEY, etag).catch(() => {});
                     try {
                       localStorage.setItem(ETAG_HINT_STORAGE_KEY, etag);
                     } catch {
@@ -732,10 +732,12 @@ export const useAPWData = (initialProfileSlug?: string | null) => {
                   const currentUpdated = useDataStore.getState().lastUpdated || 0;
                   const prebuiltTs = prebuilt.generatedAt || 0;
                   const isFresh =
-                    prebuiltTs > 0 && Date.now() - prebuiltTs < STATIC_SNAPSHOT_FRESH_MS;
+                    !forceRefresh &&
+                    prebuiltTs > 0 &&
+                    Date.now() - prebuiltTs < STATIC_SNAPSHOT_FRESH_MS;
                   if (!restoredFromCache || prebuiltTs >= currentUpdated) {
                     hydrateState(prebuilt);
-                    await localforage
+                    await idbCache
                       .setItem(CONFIG.SNAPSHOT_KEY, prebuilt)
                       .catch(() => {});
                   } else if (
@@ -816,10 +818,10 @@ export const useAPWData = (initialProfileSlug?: string | null) => {
                   : computed,
             );
             await Promise.all([
-              localforage
+              idbCache
                 .setItem(CONFIG.SNAPSHOT_KEY, snapshotToPersist)
                 .catch(() => {}),
-              localforage.removeItem(CONFIG.ETAG_KEY).catch(() => {}),
+              idbCache.removeItem(CONFIG.ETAG_KEY).catch(() => {}),
             ]);
           } else {
             setFetchStatus({ isLoading: false, isSyncing: false, hasError: false });

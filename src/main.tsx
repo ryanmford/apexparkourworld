@@ -8,6 +8,7 @@ import {
   primeInitialSnapshotFetch,
 } from "./hooks/useAPWData.ts";
 import { preloadInitialRouteAssets } from "./lib/route-preload.ts";
+import { seedColdDeepLinkParentHistory } from "./lib/apw-history.ts";
 import "./index.css";
 
 const routerBasename = import.meta.env.BASE_URL.replace(/\/+$/, "") || "/";
@@ -44,10 +45,15 @@ if (typeof window !== "undefined") {
   });
 
   // Un-waterfall initial route chunk (+ passport modal chunk & detail JSON on profile deep links) before React mounts
-  const initialProfileSlug = preloadInitialRouteAssets(window.location.pathname, routerBasename);
-  primeInitialSnapshotFetch();
-  if (initialProfileSlug) {
-    primeInitialAthleteDetailFetch(initialProfileSlug);
+  try {
+    seedColdDeepLinkParentHistory(routerBasename);
+    const initialProfileSlug = preloadInitialRouteAssets(window.location.pathname, routerBasename);
+    primeInitialSnapshotFetch();
+    if (initialProfileSlug) {
+      primeInitialAthleteDetailFetch(initialProfileSlug);
+    }
+  } catch {
+    // Never allow pre-mount asset or fetch priming errors to block React hydration
   }
 }
 
@@ -60,3 +66,7 @@ createRoot(document.getElementById("root")!).render(
     </ErrorBoundary>
   </StrictMode>,
 );
+
+if (typeof window !== "undefined") {
+  (window as unknown as { __apwMarkMounted?: () => void }).__apwMarkMounted?.();
+}

@@ -16,6 +16,7 @@
     "lint": "tsc --noEmit && eslint \"src/**/*.{ts,tsx}\" server.ts scripts/prerender.ts",
     "pretest": "rm -rf bun.lock bun.lockb public/assets/aistudio",
     "test": "vitest run",
+    "test:e2e": "node scripts/e2e-smoke.mjs",
     "clean": "rm -rf dist bun.lock bun.lockb public/assets/aistudio",
     "preview": "vite preview"
   },
@@ -23,7 +24,6 @@
     "@resvg/resvg-js": "^2.6.2",
     "@tanstack/react-virtual": "^3.14.28",
     "express": "4.22.3",
-    "localforage": "^1.10.0",
     "lucide-react": "^0.546.0",
     "mapbox-gl": "^3.36.0",
     "papaparse": "^5.6.0",
@@ -45,6 +45,7 @@
     "esbuild": "^0.25.0",
     "eslint": "^10.16.0",
     "eslint-plugin-react-hooks": "^7.1.1",
+    "happy-dom": "^21.0.4",
     "tailwindcss": "^4.1.14",
     "tsx": "^4.21.0",
     "typescript": "~5.8.2",

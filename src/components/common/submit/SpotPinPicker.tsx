@@ -20,7 +20,7 @@ import {
   type GeoCoords,
 } from "../../views/map/map-utils";
 import { ensureMapboxPreconnect } from "../../../lib/route-preload";
-import { cn } from "../../../lib/apw-utils";
+import { cn } from "../../../lib/cn";
 import {
   extractCoordsFromMapsUrl,
   findClosestSpotWithinMeters,

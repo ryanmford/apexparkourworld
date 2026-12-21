@@ -1,8 +1,9 @@
 import React, { useCallback, useId, useRef } from "react";
 import { createPortal } from "react-dom";
 import { useModalBehavior, useModalHistoryEntry } from "../../hooks/useModalBehavior";
-import { useSwipeSheet } from "../../hooks/useSwipeSheet";
-import { cn } from "../../lib/apw-utils";
+import { MOBILE_MODAL_SHEET_MAX_PX, useSwipeSheet } from "../../hooks/useSwipeSheet";
+import { useVisualViewportMaxHeight } from "../../hooks/useVisualViewportMaxHeight";
+import { cn } from "../../lib/cn";
 
 interface APWModalShellProps {
   isOpen: boolean;
@@ -53,12 +54,19 @@ export const APWModalShell: React.FC<APWModalShellProps> = ({
     onPreventedDismiss,
   });
 
+  useVisualViewportMaxHeight(isOpen, dialogRef, "--apw-modal-vvh", {
+    bottomGapPx: 16,
+    minHeightPx: 240,
+    edgeToEdge: true,
+  });
+
   const swipeHandlers = useSwipeSheet({
     panelRef: dialogRef,
     scrollRef,
     backdropRef,
     enabled: isOpen && !preventDismiss,
-    maxWidthPx: 768,
+    handleOnly: true,
+    maxWidthPx: MOBILE_MODAL_SHEET_MAX_PX,
     dismissDistancePx: 90,
     dismissVelocityPxPerMs: 0.45,
     onDismiss: requestDismiss,
@@ -88,14 +96,14 @@ export const APWModalShell: React.FC<APWModalShellProps> = ({
         onClick={(e) => e.stopPropagation()}
         {...swipeHandlers}
         className={cn(
-          "apw-sheet-in relative w-full max-h-[92dvh] sm:max-h-[calc(100dvh-2rem)] flex flex-col rounded-t-3xl sm:rounded-2xl border border-zinc-200 dark:border-white/[0.08] bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 shadow-2xl overflow-hidden outline-none",
+          "apw-sheet-in relative w-full mb-[var(--apw-modal-vvh-bottom,0px)] sm:mb-0 max-h-[min(92dvh,var(--apw-modal-vvh,92dvh))] sm:max-h-[min(calc(100dvh-2rem),var(--apw-modal-vvh,calc(100dvh-2rem)))] flex flex-col rounded-t-3xl sm:rounded-2xl border border-zinc-200 dark:border-white/[0.08] bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 shadow-2xl overflow-hidden outline-none",
           maxWidthClass,
           panelClassName,
         )}
       >
         <div
           data-swipe-handle="true"
-          className="sm:hidden flex justify-center pt-2.5 pb-1 shrink-0 touch-none"
+          className="sm:hidden flex justify-center pt-3 pb-2 shrink-0 touch-none"
           aria-hidden="true"
         >
           <div className="w-10 h-1 rounded-full bg-zinc-300 dark:bg-zinc-700" />

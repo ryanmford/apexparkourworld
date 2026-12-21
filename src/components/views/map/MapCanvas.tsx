@@ -15,51 +15,44 @@ import type {
   PointLike,
   Popup as MapboxPopup,
 } from "mapbox-gl";
-import { Globe, Layers, LocateFixed, Minus, Navigation, Plus } from "lucide-react";
-import { cn, resolveVideoThumbnailUrl } from "../../../lib/apw-utils";
+import { Globe, Layers, LocateFixed, Navigation } from "lucide-react";
+import { matchesMediaQuery } from "../../../hooks/useMediaQuery";
+import { cn } from "../../../lib/cn";
 import { useAppStore } from "../../../store/useAppStore";
 import type { SpotRecord, ThemeMode } from "../../../types";
+import "./map-mapbox.css";
+import {
+  createClusterHoverPopupNode,
+  createHoverPopupNode,
+  createUserLocationMarkerDom,
+  type PinnedTrackTargetInfo,
+} from "./map-hover-popup";
+import { syncMapLayersOnInstance } from "./map-layers";
 import {
   CLUSTER_CLICK_MAX_ZOOM,
-  CLUSTER_COUNT_LAYER_ID,
   CLUSTER_LAYER_ID,
-  CLUSTER_MAX_ZOOM,
   CLUSTER_RING_LAYER_ID,
-  CLUSTER_SHADOW_LAYER_ID,
   HAS_VALID_MAPBOX_TOKEN,
   MAPBOX_TOKEN,
   POINT_LAYER_ID,
   SELECTED_DOT_LAYER_ID,
-  SELECTED_FOOTPRINT_FILL_LAYER_ID,
-  SELECTED_FOOTPRINT_LINE_LAYER_ID,
   SELECTED_FOOTPRINT_SOURCE_ID,
-  SELECTED_HALO_LAYER_ID,
   SELECTED_SOURCE_ID,
-  SESSION_ROUTE_CASING_LAYER_ID,
-  SESSION_ROUTE_LINE_LAYER_ID,
   SESSION_ROUTE_SOURCE_ID,
   SESSION_STOP_CIRCLE_LAYER_ID,
-  SESSION_STOP_LABEL_LAYER_ID,
   SINGLE_SPOT_FOCUS_ZOOM,
   SPOT_LABEL_LAYER_ID,
   SPOTS_SOURCE_ID,
-  STACK_COUNT_LAYER_ID,
-  STACK_RING_LAYER_ID,
-  TARGET_RING_LAYER_ID,
   TERRAIN_DEM_SOURCE_ID,
-  USER_ACCURACY_FILL_LAYER_ID,
-  USER_ACCURACY_STROKE_LAYER_ID,
   USER_LOCATION_SOURCE_ID,
   buildApwClusterDonutExpression,
   computeCircuitTerrainStats,
   computeClusterExtent,
-  getAtmosphereFog,
   getStyleUrl,
   haversineKm,
   renderApwClusterDonutSprite,
   resolveClusterClickCamera,
   resolveRegionalWorldView,
-  resolveSpotPreviewVideo,
   shortestAngleDelta,
   type BasemapStyle,
   type CircuitElevationStats,
@@ -73,6 +66,8 @@ import {
   type UserLocationState,
   type ViewportBounds,
 } from "./map-utils";
+
+export type { PinnedTrackTargetInfo };
 
 export interface MapCanvasHandle {
   flyToCoords: (
@@ -93,12 +88,6 @@ let sessionHasLoadedMap = false;
 
 export function hasLoadedMapInSession(): boolean {
   return sessionHasLoadedMap;
-}
-
-export interface PinnedTrackTargetInfo {
-  remaining: number;
-  nextTierLabel: string;
-  isMax: boolean;
 }
 
 interface MapCanvasProps {
@@ -147,217 +136,6 @@ interface MapCanvasProps {
   onViewportBoundsChange?: (bounds: ViewportBounds) => void;
   onCircuitElevationChange?: (stats: CircuitElevationStats | null) => void;
 }
-
-const createHoverPopupNode = (
-  spot: SpotRecord,
-  options: {
-    stackCount: number;
-    clearerCount: number;
-    isCleared: boolean;
-    hasPinnedAthlete: boolean;
-    trackTarget?: PinnedTrackTargetInfo;
-  },
-): HTMLDivElement => {
-  const { stackCount, clearerCount, isCleared, hasPinnedAthlete, trackTarget } = options;
-  const root = document.createElement("div");
-  root.className = "apw-map-popup-inner";
-
-  const previewVideo = resolveSpotPreviewVideo(spot);
-  const posterUrl = previewVideo ? resolveVideoThumbnailUrl(previewVideo.url) : null;
-  if (posterUrl) {
-    const posterWrap = document.createElement("div");
-    posterWrap.className = "apw-map-popup-poster";
-    const img = document.createElement("img");
-    img.src = posterUrl;
-    img.alt = "";
-    img.loading = "lazy";
-    img.referrerPolicy = "no-referrer";
-    img.onerror = () => {
-      posterWrap.remove();
-    };
-    posterWrap.appendChild(img);
-    root.appendChild(posterWrap);
-  }
-
-  const titleRow = document.createElement("div");
-  titleRow.className = "apw-map-popup-title";
-
-  const dot = document.createElement("span");
-  dot.className =
-    spot.track === "speed" ? "apw-map-popup-dot apw-dot-speed" : "apw-map-popup-dot apw-dot-skill";
-  titleRow.appendChild(dot);
-
-  const name = document.createElement("span");
-  name.className = "apw-map-popup-name";
-  name.textContent = spot.name;
-  titleRow.appendChild(name);
-
-  root.appendChild(titleRow);
-
-  const sub = document.createElement("div");
-  sub.className = "apw-map-popup-meta";
-  const trackLabel = spot.track === "speed" ? "Speed" : "Skill";
-  const loc = [spot.city, spot.country].filter(Boolean).join(", ");
-  const metaParts = [trackLabel];
-  if (loc) metaParts.push(loc);
-  if (clearerCount > 0) {
-    metaParts.push(`${clearerCount} ${clearerCount === 1 ? "clearer" : "clearers"}`);
-  }
-  sub.textContent = metaParts.join(" · ");
-  root.appendChild(sub);
-
-  if (hasPinnedAthlete) {
-    const statusRow = document.createElement("div");
-    if (isCleared) {
-      statusRow.className = "apw-map-popup-status apw-status-cleared";
-      statusRow.textContent = "Cleared";
-    } else {
-      statusRow.className =
-        spot.track === "speed"
-          ? "apw-map-popup-status apw-status-speed"
-          : "apw-map-popup-status apw-status-skill";
-      if (trackTarget && !trackTarget.isMax && trackTarget.remaining <= 3) {
-        statusRow.textContent =
-          trackTarget.remaining === 1
-            ? `Uncleared · 1 ${trackLabel} to ${trackTarget.nextTierLabel}`
-            : `Uncleared · ${trackTarget.remaining} ${trackLabel} to ${trackTarget.nextTierLabel}`;
-      } else {
-        statusRow.textContent = `Uncleared · +1 ${trackLabel} LVL`;
-      }
-    }
-    root.appendChild(statusRow);
-  }
-
-  if (stackCount > 1) {
-    const extra = stackCount - 1;
-    const stackRow = document.createElement("div");
-    stackRow.className = "apw-map-popup-stack";
-    stackRow.textContent = `+${extra} more ${extra === 1 ? "spot" : "spots"} here · click to pick`;
-    root.appendChild(stackRow);
-  }
-
-  return root;
-};
-
-const createClusterHoverPopupNode = (options: {
-  totalCount: number;
-  speedCount: number;
-  skillCount: number;
-  clearedCount: number;
-  hasPinnedAthlete: boolean;
-}): HTMLDivElement => {
-  const { totalCount, speedCount, skillCount, clearedCount, hasPinnedAthlete } = options;
-  const root = document.createElement("div");
-  root.className = "apw-map-popup-inner";
-
-  const titleRow = document.createElement("div");
-  titleRow.className = "apw-map-popup-title";
-
-  if (speedCount > 0 && skillCount === 0) {
-    const dot = document.createElement("span");
-    dot.className = "apw-map-popup-dot apw-dot-speed";
-    titleRow.appendChild(dot);
-  } else if (skillCount > 0 && speedCount === 0) {
-    const dot = document.createElement("span");
-    dot.className = "apw-map-popup-dot apw-dot-skill";
-    titleRow.appendChild(dot);
-  }
-
-  const label = document.createElement("span");
-  label.className = "apw-map-popup-name";
-  label.textContent = `${totalCount} ${totalCount === 1 ? "spot" : "spots"}`;
-  titleRow.appendChild(label);
-  root.appendChild(titleRow);
-
-  const hasSingleDot = (speedCount > 0 && skillCount === 0) || (skillCount > 0 && speedCount === 0);
-  const metaParts: string[] = [];
-  if (speedCount > 0) metaParts.push(`${speedCount} Speed`);
-  if (skillCount > 0) metaParts.push(`${skillCount} Skill`);
-  if (metaParts.length > 0) {
-    const sub = document.createElement("div");
-    sub.className = hasSingleDot ? "apw-map-popup-meta" : "apw-map-popup-meta apw-popup-flush";
-    sub.textContent = metaParts.join(" · ");
-    root.appendChild(sub);
-  }
-
-  if (hasPinnedAthlete && clearedCount > 0) {
-    const statusRow = document.createElement("div");
-    statusRow.className = hasSingleDot
-      ? "apw-map-popup-status apw-status-cleared"
-      : "apw-map-popup-status apw-status-cleared apw-popup-flush";
-    statusRow.textContent =
-      clearedCount >= totalCount ? "All cleared" : `${clearedCount}/${totalCount} cleared`;
-    root.appendChild(statusRow);
-  }
-
-  return root;
-};
-
-const createUserLocationMarkerDom = (): {
-  root: HTMLDivElement;
-  povEl: HTMLDivElement;
-} => {
-  const root = document.createElement("div");
-  root.className = "apw-user-marker";
-  root.setAttribute("aria-hidden", "true");
-
-  // Translucent Google Maps POV viewing direction cone
-  const povEl = document.createElement("div");
-  povEl.className = "apw-user-pov";
-
-  const svgNs = "http://www.w3.org/2000/svg";
-  const svg = document.createElementNS(svgNs, "svg");
-  svg.setAttribute("viewBox", "0 0 84 84");
-  svg.setAttribute("width", "84");
-  svg.setAttribute("height", "84");
-
-  const defs = document.createElementNS(svgNs, "defs");
-  const grad = document.createElementNS(svgNs, "radialGradient");
-  grad.setAttribute("id", "apw-user-pov-gradient");
-  grad.setAttribute("cx", "42");
-  grad.setAttribute("cy", "42");
-  grad.setAttribute("r", "40");
-  grad.setAttribute("gradientUnits", "userSpaceOnUse");
-
-  const stops: Array<[string, string]> = [
-    ["0%", "0.62"],
-    ["42%", "0.28"],
-    ["78%", "0.09"],
-    ["100%", "0"],
-  ];
-  for (const [offset, opacity] of stops) {
-    const stop = document.createElementNS(svgNs, "stop");
-    stop.setAttribute("offset", offset);
-    stop.setAttribute("stop-color", "#4285F4");
-    stop.setAttribute("stop-opacity", opacity);
-    grad.appendChild(stop);
-  }
-  defs.appendChild(grad);
-  svg.appendChild(defs);
-
-  // Symmetric 72-degree FOV cone pointing straight up (North at 0 deg)
-  const beam = document.createElementNS(svgNs, "path");
-  beam.setAttribute("d", "M 42 42 L 17.9 8.83 A 41 41 0 0 1 66.1 8.83 Z");
-  beam.setAttribute("fill", "url(#apw-user-pov-gradient)");
-  svg.appendChild(beam);
-
-  povEl.appendChild(svg);
-  root.appendChild(povEl);
-
-  const pulseA = document.createElement("div");
-  pulseA.className = "apw-user-pulse";
-  root.appendChild(pulseA);
-
-  const pulseB = document.createElement("div");
-  pulseB.className = "apw-user-pulse apw-user-pulse-delay";
-  root.appendChild(pulseB);
-
-  const dot = document.createElement("div");
-  dot.className = "apw-user-dot-core";
-  root.appendChild(dot);
-
-  return { root, povEl };
-};
 
 export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
   (
@@ -420,6 +198,7 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
     const pendingFlySpotIdRef = useRef<string | null>(null);
     const lastFittedKeyRef = useRef<string>("");
     const styleLoadTimeoutRef = useRef<number | null>(null);
+    const moveBoundsRafRef = useRef<number | null>(null);
     const contextLostCleanupRef = useRef<(() => void) | null>(null);
     const clusterClickSeqRef = useRef(0);
     const programmaticCameraRef = useRef(false);
@@ -458,6 +237,10 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
       if (styleLoadTimeoutRef.current !== null) {
         window.clearTimeout(styleLoadTimeoutRef.current);
         styleLoadTimeoutRef.current = null;
+      }
+      if (moveBoundsRafRef.current !== null) {
+        window.cancelAnimationFrame(moveBoundsRafRef.current);
+        moveBoundsRafRef.current = null;
       }
       if (contextLostCleanupRef.current) {
         contextLostCleanupRef.current();
@@ -706,555 +489,28 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
 
     const syncMapLayers = useCallback((map: MapboxMap) => {
       const {
-        spotsGeoJson: data,
-        selectedGeoJson: selectedData,
-        selectedFootprintGeoJson: selectedFootprintData,
-        userAccuracyGeoJson: userAccuracyData,
-        sessionRouteGeoJson: sessionRouteData,
-        queuedSpots: activeQueuedSpots,
-        hasPinnedAthlete: pinnedActive,
+        spotsGeoJson,
+        selectedGeoJson,
+        selectedFootprintGeoJson,
+        userAccuracyGeoJson,
+        sessionRouteGeoJson,
+        queuedSpots,
+        hasPinnedAthlete,
         theme: activeTheme,
         basemap: activeBasemap,
       } = latestDataRef.current;
 
-      const isDarkVisual = activeTheme === "dark" || activeBasemap === "satellite";
-      // Tone-on-tone clusters: black on dark/satellite, white on light
-      const clusterFill = isDarkVisual ? "#09090b" : "#ffffff";
-      const clusterText = isDarkVisual ? "#ffffff" : "#09090b";
-      const clusterShadowColor = isDarkVisual ? "#000000" : "#09090b";
-      const clusterShadowOpacity = isDarkVisual ? 0.55 : 0.16;
-      const pinStroke = isDarkVisual ? "#09090b" : "#ffffff";
-
-      try {
-        map.setProjection("globe");
-      } catch {
-        // Non-fatal if projection unsupported
-      }
-
-      try {
-        map.setFog(getAtmosphereFog(activeTheme, activeBasemap));
-      } catch {
-        // Non-fatal if projection/style does not support fog
-      }
-
-      // Silent DEM source for zero-cost client-side circuit elevation climb/descent sampling
-      try {
-        if (!map.getSource(TERRAIN_DEM_SOURCE_ID)) {
-          map.addSource(TERRAIN_DEM_SOURCE_ID, {
-            type: "raster-dem",
-            url: "mapbox://mapbox.mapbox-terrain-dem-v1",
-            tileSize: 512,
-            maxzoom: 14,
-          });
-        }
-        if (activeQueuedSpots.length >= 2) {
-          map.setTerrain({ source: TERRAIN_DEM_SOURCE_ID, exaggeration: 0.0001 });
-        } else {
-          map.setTerrain(null);
-        }
-      } catch {
-        // Non-fatal if raster-dem unsupported
-      }
-
-      const existingSource = map.getSource(SPOTS_SOURCE_ID) as GeoJSONSource | undefined;
-      if (existingSource) {
-        existingSource.setData(data);
-      } else {
-        map.addSource(SPOTS_SOURCE_ID, {
-          type: "geojson",
-          data,
-          cluster: true,
-          clusterMaxZoom: CLUSTER_MAX_ZOOM,
-          clusterRadius: 32,
-          clusterProperties: {
-            speedCount: ["+", ["case", ["==", ["get", "track"], "speed"], 1, 0]],
-            skillCount: ["+", ["case", ["==", ["get", "track"], "skill"], 1, 0]],
-            clearedCount: ["+", ["get", "cleared"]],
-            speedTargetCount: [
-              "+",
-              [
-                "case",
-                ["all", ["==", ["get", "isNextTierTarget"], 1], ["==", ["get", "track"], "speed"]],
-                1,
-                0,
-              ],
-            ],
-            skillTargetCount: [
-              "+",
-              [
-                "case",
-                ["all", ["==", ["get", "isNextTierTarget"], 1], ["==", ["get", "track"], "skill"]],
-                1,
-                0,
-              ],
-            ],
-          },
-        });
-      }
-
-      const existingSelectedSource = map.getSource(SELECTED_SOURCE_ID) as
-        | GeoJSONSource
-        | undefined;
-      if (existingSelectedSource) {
-        existingSelectedSource.setData(selectedData);
-      } else {
-        map.addSource(SELECTED_SOURCE_ID, {
-          type: "geojson",
-          data: selectedData,
-        });
-      }
-
-      const existingFootprintSource = map.getSource(SELECTED_FOOTPRINT_SOURCE_ID) as
-        | GeoJSONSource
-        | undefined;
-      if (existingFootprintSource) {
-        existingFootprintSource.setData(selectedFootprintData);
-      } else {
-        map.addSource(SELECTED_FOOTPRINT_SOURCE_ID, {
-          type: "geojson",
-          data: selectedFootprintData,
-        });
-      }
-
-      const existingUserSource = map.getSource(USER_LOCATION_SOURCE_ID) as
-        | GeoJSONSource
-        | undefined;
-      if (existingUserSource) {
-        existingUserSource.setData(userAccuracyData);
-      } else {
-        map.addSource(USER_LOCATION_SOURCE_ID, {
-          type: "geojson",
-          data: userAccuracyData,
-        });
-      }
-
-      if (!map.getLayer(USER_ACCURACY_FILL_LAYER_ID)) {
-        map.addLayer({
-          id: USER_ACCURACY_FILL_LAYER_ID,
-          type: "fill",
-          source: USER_LOCATION_SOURCE_ID,
-          paint: {
-            "fill-color": "#4285F4",
-            "fill-opacity": 0.13,
-          },
-        });
-      }
-
-      if (!map.getLayer(USER_ACCURACY_STROKE_LAYER_ID)) {
-        map.addLayer({
-          id: USER_ACCURACY_STROKE_LAYER_ID,
-          type: "line",
-          source: USER_LOCATION_SOURCE_ID,
-          paint: {
-            "line-color": "#4285F4",
-            "line-opacity": 0.34,
-            "line-width": 1.25,
-          },
-        });
-      }
-
-      // Street-zoom geodesic course footprint ring (for spots with measured lengthMeters)
-      if (!map.getLayer(SELECTED_FOOTPRINT_FILL_LAYER_ID)) {
-        map.addLayer({
-          id: SELECTED_FOOTPRINT_FILL_LAYER_ID,
-          type: "fill",
-          source: SELECTED_FOOTPRINT_SOURCE_ID,
-          minzoom: 16,
-          paint: {
-            "fill-color": [
-              "match",
-              ["get", "track"],
-              "speed",
-              "#f4792f",
-              "skill",
-              "#3b82f6",
-              "#f4792f",
-            ],
-            "fill-opacity": 0.08,
-          },
-        });
-      }
-
-      if (!map.getLayer(SELECTED_FOOTPRINT_LINE_LAYER_ID)) {
-        map.addLayer({
-          id: SELECTED_FOOTPRINT_LINE_LAYER_ID,
-          type: "line",
-          source: SELECTED_FOOTPRINT_SOURCE_ID,
-          minzoom: 16,
-          paint: {
-            "line-color": [
-              "match",
-              ["get", "track"],
-              "speed",
-              "#f4792f",
-              "skill",
-              "#3b82f6",
-              "#f4792f",
-            ],
-            "line-opacity": 0.72,
-            "line-width": 1.75,
-            "line-dasharray": [2.2, 1.8],
-          },
-        });
-      }
-
-      const existingSessionSource = map.getSource(SESSION_ROUTE_SOURCE_ID) as
-        | GeoJSONSource
-        | undefined;
-      if (existingSessionSource) {
-        existingSessionSource.setData(sessionRouteData);
-      } else {
-        map.addSource(SESSION_ROUTE_SOURCE_ID, {
-          type: "geojson",
-          data: sessionRouteData,
-        });
-      }
-
-      if (!map.getLayer(SESSION_ROUTE_CASING_LAYER_ID)) {
-        map.addLayer({
-          id: SESSION_ROUTE_CASING_LAYER_ID,
-          type: "line",
-          source: SESSION_ROUTE_SOURCE_ID,
-          filter: ["==", ["get", "kind"], "route"],
-          layout: {
-            "line-cap": "round",
-            "line-join": "round",
-          },
-          paint: {
-            "line-color": isDarkVisual ? "rgba(9, 9, 11, 0.88)" : "rgba(255, 255, 255, 0.94)",
-            "line-width": 6,
-          },
-        });
-      }
-
-      if (!map.getLayer(SESSION_ROUTE_LINE_LAYER_ID)) {
-        map.addLayer({
-          id: SESSION_ROUTE_LINE_LAYER_ID,
-          type: "line",
-          source: SESSION_ROUTE_SOURCE_ID,
-          filter: ["==", ["get", "kind"], "route"],
-          layout: {
-            "line-cap": "round",
-            "line-join": "round",
-          },
-          paint: {
-            "line-color": "#10b981",
-            "line-width": 3,
-            "line-dasharray": [2, 1.75],
-            "line-opacity": 0.94,
-          },
-        });
-      }
-
-      if (!map.getLayer(CLUSTER_SHADOW_LAYER_ID)) {
-        map.addLayer({
-          id: CLUSTER_SHADOW_LAYER_ID,
-          type: "circle",
-          source: SPOTS_SOURCE_ID,
-          filter: ["has", "point_count"],
-          paint: {
-            "circle-color": clusterShadowColor,
-            "circle-opacity": clusterShadowOpacity,
-            "circle-radius": ["step", ["get", "point_count"], 16.5, 10, 19, 35, 21.5, 100, 24.5],
-            "circle-blur": 0.75,
-            "circle-translate": [0, 2],
-          },
-        });
-      }
-
-      if (!map.getLayer(CLUSTER_LAYER_ID)) {
-        map.addLayer({
-          id: CLUSTER_LAYER_ID,
-          type: "circle",
-          source: SPOTS_SOURCE_ID,
-          filter: ["has", "point_count"],
-          paint: {
-            "circle-color": clusterFill,
-            "circle-radius": ["step", ["get", "point_count"], 13, 10, 15.5, 35, 18, 100, 21],
-          },
-        });
-      }
-
-      // GPU @2x Cluster Donut Rings (Speed/Skill discipline split or Pinned Emerald completion progress)
-      if (!map.getLayer(CLUSTER_RING_LAYER_ID)) {
-        map.addLayer({
-          id: CLUSTER_RING_LAYER_ID,
-          type: "symbol",
-          source: SPOTS_SOURCE_ID,
-          filter: ["has", "point_count"],
-          layout: {
-            "icon-image": buildApwClusterDonutExpression(pinnedActive, isDarkVisual),
-            "icon-size": 1,
-            "icon-allow-overlap": true,
-            "icon-ignore-placement": true,
-            "icon-pitch-alignment": "viewport",
-            "icon-rotation-alignment": "viewport",
-          },
-        });
-      }
-
-      if (!map.getLayer(CLUSTER_COUNT_LAYER_ID)) {
-        map.addLayer({
-          id: CLUSTER_COUNT_LAYER_ID,
-          type: "symbol",
-          source: SPOTS_SOURCE_ID,
-          filter: ["has", "point_count"],
-          layout: {
-            "text-field": ["get", "point_count_abbreviated"],
-            "text-font": ["DIN Offc Pro Bold", "Arial Unicode MS Bold"],
-            "text-size": 11,
-            "text-allow-overlap": true,
-            "text-ignore-placement": true,
-          },
-          paint: {
-            "text-color": clusterText,
-          },
-        });
-      }
-
-      if (!map.getLayer(STACK_RING_LAYER_ID)) {
-        map.addLayer({
-          id: STACK_RING_LAYER_ID,
-          type: "circle",
-          source: SPOTS_SOURCE_ID,
-          filter: [
-            "all",
-            ["!", ["has", "point_count"]],
-            [">", ["get", "stackCount"], 1],
-            ["==", ["get", "isStackTop"], 1],
-          ],
-          paint: {
-            "circle-color": isDarkVisual ? "#ffffff" : "#09090b",
-            "circle-opacity": 0.14,
-            "circle-radius": 15,
-            "circle-stroke-width": 1.5,
-            "circle-stroke-color": isDarkVisual ? "#ffffff" : "#09090b",
-            "circle-stroke-opacity": 0.55,
-          },
-        });
-      }
-
-      if (!map.getLayer(TARGET_RING_LAYER_ID)) {
-        map.addLayer({
-          id: TARGET_RING_LAYER_ID,
-          type: "circle",
-          source: SPOTS_SOURCE_ID,
-          filter: [
-            "all",
-            ["!", ["has", "point_count"]],
-            ["==", ["get", "isNextTierTarget"], 1],
-          ],
-          paint: {
-            "circle-color": [
-              "match",
-              ["get", "track"],
-              "speed",
-              "#f4792f",
-              "skill",
-              "#3b82f6",
-              "#f4792f",
-            ],
-            "circle-opacity": 0.16,
-            "circle-radius": [
-              "interpolate",
-              ["linear"],
-              ["zoom"],
-              2,
-              9.5,
-              8,
-              12,
-              14,
-              14.5,
-              17,
-              16,
-            ],
-            "circle-stroke-width": 1.5,
-            "circle-stroke-color": [
-              "match",
-              ["get", "track"],
-              "speed",
-              "#f4792f",
-              "skill",
-              "#3b82f6",
-              "#f4792f",
-            ],
-            "circle-stroke-opacity": 0.72,
-          },
-        });
-      }
-
-      if (!map.getLayer(POINT_LAYER_ID)) {
-        map.addLayer({
-          id: POINT_LAYER_ID,
-          type: "circle",
-          source: SPOTS_SOURCE_ID,
-          filter: ["!", ["has", "point_count"]],
-          paint: {
-            "circle-color": [
-              "match",
-              ["get", "track"],
-              "speed",
-              "#f4792f",
-              "skill",
-              "#3b82f6",
-              "#f4792f",
-            ],
-            "circle-radius": [
-              "interpolate",
-              ["linear"],
-              ["zoom"],
-              2,
-              ["case", [">", ["get", "stackCount"], 1], 11, 5.5],
-              8,
-              ["case", [">", ["get", "stackCount"], 1], 11, 7.5],
-              14,
-              ["case", [">", ["get", "stackCount"], 1], 11, 9.5],
-              17,
-              ["case", [">", ["get", "stackCount"], 1], 12, 10.5],
-            ],
-            "circle-stroke-width": ["case", ["==", ["get", "cleared"], 1], 3, 2],
-            "circle-stroke-color": ["case", ["==", ["get", "cleared"], 1], "#10b981", pinStroke],
-          },
-        });
-      }
-
-      if (!map.getLayer(STACK_COUNT_LAYER_ID)) {
-        map.addLayer({
-          id: STACK_COUNT_LAYER_ID,
-          type: "symbol",
-          source: SPOTS_SOURCE_ID,
-          filter: [
-            "all",
-            ["!", ["has", "point_count"]],
-            [">", ["get", "stackCount"], 1],
-            ["==", ["get", "isStackTop"], 1],
-          ],
-          layout: {
-            "text-field": ["to-string", ["get", "stackCount"]],
-            "text-font": ["DIN Offc Pro Bold", "Arial Unicode MS Bold"],
-            "text-size": 11,
-            "text-allow-overlap": true,
-            "text-ignore-placement": true,
-          },
-          paint: {
-            "text-color": "#ffffff",
-          },
-        });
-      }
-
-      if (!map.getLayer(SPOT_LABEL_LAYER_ID)) {
-        map.addLayer({
-          id: SPOT_LABEL_LAYER_ID,
-          type: "symbol",
-          source: SPOTS_SOURCE_ID,
-          minzoom: 16.5,
-          filter: [
-            "all",
-            ["!", ["has", "point_count"]],
-            ["==", ["get", "isStackTop"], 1],
-          ],
-          layout: {
-            "text-field": ["get", "spotLabel"],
-            "text-font": ["DIN Offc Pro Bold", "Arial Unicode MS Bold"],
-            "text-size": 10.5,
-            "text-offset": [0, 1.35],
-            "text-anchor": "top",
-            "text-max-width": 14,
-            "text-padding": 3,
-            "text-allow-overlap": false,
-          },
-          paint: {
-            "text-color": isDarkVisual ? "#ffffff" : "#18181b",
-            "text-halo-color": isDarkVisual
-              ? "rgba(9, 9, 11, 0.92)"
-              : "rgba(255, 255, 255, 0.95)",
-            "text-halo-width": 1.6,
-          },
-        });
-      }
-
-      if (!map.getLayer(SELECTED_HALO_LAYER_ID)) {
-        map.addLayer({
-          id: SELECTED_HALO_LAYER_ID,
-          type: "circle",
-          source: SELECTED_SOURCE_ID,
-          paint: {
-            "circle-radius": 16,
-            "circle-color": [
-              "match",
-              ["get", "track"],
-              "speed",
-              "#f4792f",
-              "skill",
-              "#3b82f6",
-              "#f4792f",
-            ],
-            "circle-opacity": 0.24,
-            "circle-stroke-width": 2,
-            "circle-stroke-color": isDarkVisual ? "#ffffff" : "#09090b",
-          },
-        });
-      }
-
-      if (!map.getLayer(SELECTED_DOT_LAYER_ID)) {
-        map.addLayer({
-          id: SELECTED_DOT_LAYER_ID,
-          type: "circle",
-          source: SELECTED_SOURCE_ID,
-          paint: {
-            "circle-radius": 9.5,
-            "circle-color": [
-              "match",
-              ["get", "track"],
-              "speed",
-              "#f4792f",
-              "skill",
-              "#3b82f6",
-              "#f4792f",
-            ],
-            "circle-stroke-width": 2.5,
-            "circle-stroke-color": ["case", ["==", ["get", "cleared"], 1], "#10b981", pinStroke],
-          },
-        });
-      }
-
-      if (!map.getLayer(SESSION_STOP_CIRCLE_LAYER_ID)) {
-        map.addLayer({
-          id: SESSION_STOP_CIRCLE_LAYER_ID,
-          type: "circle",
-          source: SESSION_ROUTE_SOURCE_ID,
-          filter: ["==", ["get", "kind"], "stop"],
-          paint: {
-            "circle-radius": 8.5,
-            "circle-color": "#059669",
-            "circle-stroke-width": 1.75,
-            "circle-stroke-color": isDarkVisual ? "#09090b" : "#ffffff",
-            "circle-translate": [10, -10],
-            "circle-translate-anchor": "viewport",
-          },
-        });
-      }
-
-      if (!map.getLayer(SESSION_STOP_LABEL_LAYER_ID)) {
-        map.addLayer({
-          id: SESSION_STOP_LABEL_LAYER_ID,
-          type: "symbol",
-          source: SESSION_ROUTE_SOURCE_ID,
-          filter: ["==", ["get", "kind"], "stop"],
-          layout: {
-            "text-field": ["to-string", ["get", "order"]],
-            "text-font": ["DIN Offc Pro Bold", "Arial Unicode MS Bold"],
-            "text-size": 10,
-            "text-allow-overlap": true,
-            "text-ignore-placement": true,
-          },
-          paint: {
-            "text-color": "#ffffff",
-            "text-translate": [10, -10],
-            "text-translate-anchor": "viewport",
-          },
-        });
-      }
+      syncMapLayersOnInstance(map, {
+        spotsGeoJson,
+        selectedGeoJson,
+        selectedFootprintGeoJson,
+        userAccuracyGeoJson,
+        sessionRouteGeoJson,
+        queuedSpots,
+        hasPinnedAthlete,
+        theme: activeTheme,
+        basemap: activeBasemap,
+      });
     }, []);
 
     // Dynamically import & initialize Mapbox GL JS when Map view is active, token is valid, and online (or already cached in session)
@@ -1324,10 +580,6 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
             attributionControl: false,
           });
           mapInstance.addControl(
-            new mapboxgl.ScaleControl({ maxWidth: 88, unit: "metric" }),
-            "bottom-left",
-          );
-          mapInstance.addControl(
             new mapboxgl.AttributionControl({ compact: true }),
             "bottom-left",
           );
@@ -1356,9 +608,17 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
             "WebGL map context was interrupted. Tap Retry map or browse spots in List view.",
           );
         };
+        const handleContextRestored = () => {
+          if (!cancelled && mapInstance && mapRef.current === mapInstance) {
+            syncMapLayers(mapInstance);
+            onMapReadyChange(true);
+          }
+        };
         canvasEl.addEventListener("webglcontextlost", handleContextLost, false);
+        canvasEl.addEventListener("webglcontextrestored", handleContextRestored, false);
         contextLostCleanupRef.current = () => {
           canvasEl.removeEventListener("webglcontextlost", handleContextLost, false);
+          canvasEl.removeEventListener("webglcontextrestored", handleContextRestored, false);
         };
 
         // Timeout guard if style tiles never finish loading (e.g., restricted network/firewall)
@@ -1375,9 +635,8 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
           }
         }, 12000);
 
-        // Lightweight desktop-only hover popup (XSS-safe DOM nodes, fine pointer only)
-        const supportsFinePointer =
-          typeof window !== "undefined" && window.matchMedia("(pointer: fine)").matches;
+        // Lightweight fine-pointer hover popup (supports desktop + hybrid touch/trackpad devices)
+        const supportsFinePointer = matchesMediaQuery("(any-pointer: fine)");
         const hoverPopup = supportsFinePointer
           ? new mapboxgl.Popup({
               closeButton: false,
@@ -1392,17 +651,8 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
           hoverPopup?.remove();
         };
 
-        const emitViewportBounds = () => {
+        const publishBoundsOnly = () => {
           if (!mapInstance) return;
-          programmaticCameraRef.current = false;
-          const c = mapInstance.getCenter();
-          const z = mapInstance.getZoom();
-          if (c && Number.isFinite(c.lng) && Number.isFinite(c.lat) && Number.isFinite(z)) {
-            useAppStore.getState().setMapViewport({
-              center: [c.lng, c.lat],
-              zoom: z,
-            });
-          }
           const cb = latestDataRef.current.onViewportBoundsChange;
           if (!cb) return;
           const b = mapInstance.getBounds();
@@ -1413,6 +663,32 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
             east: b.getEast(),
             north: b.getNorth(),
           });
+        };
+
+        const scheduleLiveBounds = () => {
+          if (moveBoundsRafRef.current !== null) return;
+          moveBoundsRafRef.current = window.requestAnimationFrame(() => {
+            moveBoundsRafRef.current = null;
+            publishBoundsOnly();
+          });
+        };
+
+        const emitViewportBounds = () => {
+          if (!mapInstance) return;
+          if (moveBoundsRafRef.current !== null) {
+            window.cancelAnimationFrame(moveBoundsRafRef.current);
+            moveBoundsRafRef.current = null;
+          }
+          programmaticCameraRef.current = false;
+          const c = mapInstance.getCenter();
+          const z = mapInstance.getZoom();
+          if (c && Number.isFinite(c.lng) && Number.isFinite(c.lat) && Number.isFinite(z)) {
+            useAppStore.getState().setMapViewport({
+              center: [c.lng, c.lat],
+              zoom: z,
+            });
+          }
+          publishBoundsOnly();
         };
 
         mapInstance.on("style.load", () => {
@@ -1443,8 +719,8 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
           hideHoverPopup();
           if (!mapInstance) return;
           const isCoarse =
-            typeof window !== "undefined" &&
-            (window.matchMedia("(pointer: coarse)").matches || window.innerWidth < 768);
+            matchesMediaQuery("(pointer: coarse)") ||
+            (typeof window !== "undefined" && window.innerWidth < 768);
           const pointLayers = [
             SESSION_STOP_CIRCLE_LAYER_ID,
             SELECTED_DOT_LAYER_ID,
@@ -1746,6 +1022,7 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
         mapInstance.on("rotate", syncCameraCompass);
         mapInstance.on("pitch", syncCameraCompass);
         mapInstance.on("zoomstart", hideHoverPopup);
+        mapInstance.on("move", scheduleLiveBounds);
         mapInstance.on("moveend", emitViewportBounds);
         mapInstance.on("zoomend", emitViewportBounds);
 
@@ -2022,6 +1299,28 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
       return () => window.clearTimeout(timer);
     }, [filteredSpotById, getFlyToPadding, mapReady, spotById, viewMode]);
 
+    // Observe container dimension changes (foldable unfold, split-screen, Chrome address bar) via rAF-coalesced ResizeObserver
+    useEffect(() => {
+      if (!isActive || viewMode !== "map" || !mapReady) return;
+      const container = mapContainerRef.current;
+      if (!container || typeof ResizeObserver === "undefined") return;
+      let rafId: number | null = null;
+      const ro = new ResizeObserver(() => {
+        if (rafId !== null) return;
+        rafId = window.requestAnimationFrame(() => {
+          rafId = null;
+          mapRef.current?.resize();
+        });
+      });
+      ro.observe(container);
+      return () => {
+        ro.disconnect();
+        if (rafId !== null) {
+          window.cancelAnimationFrame(rafId);
+        }
+      };
+    }, [isActive, mapReady, viewMode]);
+
     // Smooth flyTo when selectedSpot changes while Map view is visible, and reset camera padding on close
     useEffect(() => {
       const map = mapRef.current;
@@ -2130,14 +1429,6 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
       });
     }, [followMode, onFollowModeChange]);
 
-    const handleZoomIn = useCallback(() => {
-      mapRef.current?.zoomIn({ duration: 220 });
-    }, []);
-
-    const handleZoomOut = useCallback(() => {
-      mapRef.current?.zoomOut({ duration: 220 });
-    }, []);
-
     const showCompassReset = Math.abs(cameraPose.bearing) > 1 || cameraPose.pitch > 1;
     const isFollowActive = followMode === "follow" || followMode === "compass";
     const locateLabel =
@@ -2167,7 +1458,7 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
           )}
         />
 
-        {/* Mapbox Controls: Compass Reset, Google Maps-style Locate, Satellite Toggle, Zoom +/-, Reset Globe */}
+        {/* Mapbox Controls: Compass Reset, Google Maps-style Locate, Satellite Toggle, Reset Globe */}
         {viewMode === "map" && (
           <div
             className={cn(
@@ -2242,25 +1533,6 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
             >
               <Layers className="w-4 h-4" />
             </button>
-
-            <div className="flex flex-col rounded-xl border border-zinc-200/90 dark:border-white/12 bg-white/95 dark:bg-zinc-950/95 shadow-md overflow-hidden">
-              <button
-                type="button"
-                onClick={handleZoomIn}
-                aria-label="Zoom in"
-                className="w-11 h-11 flex items-center justify-center text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors cursor-pointer border-b border-zinc-200/80 dark:border-white/10"
-              >
-                <Plus className="w-4 h-4" />
-              </button>
-              <button
-                type="button"
-                onClick={handleZoomOut}
-                aria-label="Zoom out"
-                className="w-11 h-11 flex items-center justify-center text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors cursor-pointer"
-              >
-                <Minus className="w-4 h-4" />
-              </button>
-            </div>
 
             <button
               type="button"

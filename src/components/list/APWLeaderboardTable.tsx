@@ -22,6 +22,7 @@ import {
 } from "../../lib/apw-utils";
 import { useAppStore } from "../../store/useAppStore";
 import { useDataStore } from "../../store/useDataStore";
+import { useMediaQuery } from "../../hooks/useMediaQuery";
 import { APWEmptyState } from "../common/APWEmptyState";
 import {
   SortButton,
@@ -79,9 +80,7 @@ export const APWLeaderboardTable: React.FC<APWLeaderboardTableProps> = ({
   const listRef = useRef<HTMLDivElement>(null);
   const [scrollMargin, setScrollMargin] = useState(0);
   const [isToolbarScrolledOut, setIsToolbarScrolledOut] = useState(false);
-  const [isMobile, setIsMobile] = useState(() =>
-    typeof window !== "undefined" ? window.innerWidth < 640 : false,
-  );
+  const isMobile = useMediaQuery("(max-width: 639px)");
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [highlightedSlug, setHighlightedSlug] = useState<string | null>(null);
   const highlightTimerRef = useRef<number | null>(null);
@@ -96,14 +95,6 @@ export const APWLeaderboardTable: React.FC<APWLeaderboardTableProps> = ({
       setHighlightedSlug((prev) => (prev === slug ? null : prev));
       highlightTimerRef.current = null;
     }, 2200);
-  }, []);
-
-  useEffect(() => {
-    const mq = window.matchMedia("(max-width: 639px)");
-    const sync = () => setIsMobile(mq.matches);
-    sync();
-    mq.addEventListener("change", sync);
-    return () => mq.removeEventListener("change", sync);
   }, []);
 
   useEffect(() => {
@@ -687,12 +678,55 @@ export const APWLeaderboardTable: React.FC<APWLeaderboardTableProps> = ({
     virtualizer.measure();
   }, [virtualizer, isCompactMobileRow, isMobile, mode]);
 
+  const jumpRafRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (jumpRafRef.current !== null) {
+        window.cancelAnimationFrame(jumpRafRef.current);
+      }
+    };
+  }, []);
+
+  const scrollToRowInSafeViewport = useCallback(
+    (index: number) => {
+      virtualizer.scrollToIndex(index, { align: "center" });
+      if (typeof window === "undefined") return;
+      if (jumpRafRef.current !== null) {
+        window.cancelAnimationFrame(jumpRafRef.current);
+      }
+      jumpRafRef.current = window.requestAnimationFrame(() => {
+        jumpRafRef.current = null;
+        const container = listRef.current;
+        if (!container) return;
+        const rowEl = container.querySelector<HTMLElement>(`[data-index="${index}"]`);
+        if (!rowEl) return;
+        const rowRect = rowEl.getBoundingClientRect();
+        // Sticky header (56px mobile + 52px sort bar = 108px; 64px desktop + 44px col header = 108px)
+        const safeTop = isMobile ? 116 : 116;
+        const dockNav = document.querySelector<HTMLElement>('nav[aria-label="Mobile Navigation"]');
+        const dockRect = dockNav ? dockNav.getBoundingClientRect() : null;
+        const safeBottom =
+          dockRect && dockRect.width > 0 && dockRect.top < window.innerHeight
+            ? Math.max(safeTop + 120, dockRect.top - 12)
+            : window.innerHeight - 16;
+        const safeCenterY = (safeTop + safeBottom) / 2;
+        const rowCenterY = rowRect.top + rowRect.height / 2;
+        const delta = rowCenterY - safeCenterY;
+        if (Math.abs(delta) > 8) {
+          window.scrollBy({ top: delta, behavior: "auto" });
+        }
+      });
+    },
+    [isMobile, virtualizer],
+  );
+
   useLayoutEffect(() => {
     if (!pendingJumpToPinnedRef.current || pinnedIndex < 0) return;
     pendingJumpToPinnedRef.current = false;
-    virtualizer.scrollToIndex(pinnedIndex, { align: "center" });
+    scrollToRowInSafeViewport(pinnedIndex);
     flashHighlightedRow(pinnedAthleteSlug);
-  }, [pinnedIndex, pinnedAthleteSlug, virtualizer, flashHighlightedRow]);
+  }, [pinnedIndex, pinnedAthleteSlug, scrollToRowInSafeViewport, flashHighlightedRow]);
 
   const activeFilterCount =
     (mode === "players" && levelFilter ? 1 : 0) +
@@ -788,13 +822,20 @@ export const APWLeaderboardTable: React.FC<APWLeaderboardTableProps> = ({
 
   const handleJumpToPinned = useCallback(() => {
     if (pinnedIndex >= 0) {
-      virtualizer.scrollToIndex(pinnedIndex, { align: "center" });
+      scrollToRowInSafeViewport(pinnedIndex);
       flashHighlightedRow(pinnedAthleteSlug);
     } else if (isPinnedInBaseList) {
       pendingJumpToPinnedRef.current = true;
       resetAllFilters();
     }
-  }, [pinnedIndex, pinnedAthleteSlug, virtualizer, isPinnedInBaseList, resetAllFilters, flashHighlightedRow]);
+  }, [
+    pinnedIndex,
+    pinnedAthleteSlug,
+    scrollToRowInSafeViewport,
+    isPinnedInBaseList,
+    resetAllFilters,
+    flashHighlightedRow,
+  ]);
 
   const renderDesktopStickyLeftCell = (singularLabel: string) => (
     <div className="flex items-center gap-2.5 pl-6 pr-2 h-11 min-w-0">

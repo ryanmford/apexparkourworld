@@ -2,6 +2,8 @@ import { create } from "zustand";
 
 export const SESSION_QUEUE_STORAGE_KEY = "apw_session_queue_v1";
 export const SESSION_CIRCUIT_TITLE_STORAGE_KEY = "apw_session_circuit_title_v1";
+export const SESSION_COMPLETED_STORAGE_KEY = "apw_session_completed_v1";
+export const SESSION_FIELD_MODE_STORAGE_KEY = "apw_session_field_mode_v1";
 export const MAX_SESSION_QUEUE_SPOTS = 25;
 export const MAX_CIRCUIT_TITLE_LENGTH = 48;
 
@@ -62,6 +64,43 @@ function readInitialCircuitTitle(): string {
   }
 }
 
+function pruneCompletedIds(completedIds: ReadonlyArray<string>, validSpotIds: ReadonlyArray<string>): string[] {
+  if (validSpotIds.length === 0 || completedIds.length === 0) return [];
+  const validSet = new Set(validSpotIds);
+  const seen = new Set<string>();
+  const pruned: string[] = [];
+  for (const raw of completedIds) {
+    if (typeof raw !== "string") continue;
+    const trimmed = raw.trim();
+    if (!trimmed || !validSet.has(trimmed) || seen.has(trimmed)) continue;
+    seen.add(trimmed);
+    pruned.push(trimmed);
+  }
+  return pruned;
+}
+
+function readInitialCompletedSpotIds(validSpotIds: ReadonlyArray<string>): string[] {
+  if (typeof window === "undefined" || validSpotIds.length === 0) return [];
+  try {
+    const raw = window.localStorage.getItem(SESSION_COMPLETED_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    return pruneCompletedIds(parsed as string[], validSpotIds);
+  } catch {
+    return [];
+  }
+}
+
+function readInitialFieldMode(validSpotIds: ReadonlyArray<string>): boolean {
+  if (typeof window === "undefined" || validSpotIds.length === 0) return false;
+  try {
+    return window.localStorage.getItem(SESSION_FIELD_MODE_STORAGE_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
 function persistSpotIds(spotIds: string[]): void {
   if (typeof window === "undefined") return;
   try {
@@ -89,15 +128,46 @@ function persistCircuitTitle(title: string): void {
   }
 }
 
+function persistCompletedSpotIds(completedIds: string[]): void {
+  if (typeof window === "undefined") return;
+  try {
+    if (completedIds.length === 0) {
+      window.localStorage.removeItem(SESSION_COMPLETED_STORAGE_KEY);
+    } else {
+      window.localStorage.setItem(SESSION_COMPLETED_STORAGE_KEY, JSON.stringify(completedIds));
+    }
+  } catch {
+    // Ignore storage quota or private mode errors
+  }
+}
+
+function persistFieldMode(enabled: boolean): void {
+  if (typeof window === "undefined") return;
+  try {
+    if (!enabled) {
+      window.localStorage.removeItem(SESSION_FIELD_MODE_STORAGE_KEY);
+    } else {
+      window.localStorage.setItem(SESSION_FIELD_MODE_STORAGE_KEY, "1");
+    }
+  } catch {
+    // Ignore storage quota or private mode errors
+  }
+}
+
 export interface SessionQueueState {
   spotIds: string[];
+  completedSpotIds: string[];
   circuitTitle: string;
   circuitOnly: boolean;
+  fieldMode: boolean;
   isOpen: boolean;
   lastCapRejectedAt: number;
   setIsOpen: (open: boolean) => void;
   setCircuitTitle: (title: string) => void;
   setCircuitOnly: (enabled: boolean) => void;
+  setFieldMode: (enabled: boolean) => void;
+  toggleSpotCompleted: (spotId: string) => boolean;
+  resetCompletedSpots: () => void;
   dismissCapWarning: () => void;
   toggleSpot: (spotId: string) => boolean;
   addSpot: (spotId: string) => void;
@@ -111,8 +181,10 @@ const initialSpotIds = readInitialSpotIds();
 
 export const useSessionQueueStore = create<SessionQueueState>((set, get) => ({
   spotIds: initialSpotIds,
+  completedSpotIds: readInitialCompletedSpotIds(initialSpotIds),
   circuitTitle: initialSpotIds.length > 0 ? readInitialCircuitTitle() : "",
   circuitOnly: false,
+  fieldMode: readInitialFieldMode(initialSpotIds),
   isOpen: false,
   lastCapRejectedAt: 0,
   setIsOpen: (open) => set({ isOpen: open }),
@@ -125,6 +197,30 @@ export const useSessionQueueStore = create<SessionQueueState>((set, get) => ({
     set((state) => ({
       circuitOnly: state.spotIds.length > 0 ? enabled : false,
     })),
+  setFieldMode: (enabled) => {
+    const next = get().spotIds.length > 0 ? enabled : false;
+    persistFieldMode(next);
+    set({ fieldMode: next });
+  },
+  toggleSpotCompleted: (spotId) => {
+    const id = (spotId || "").trim();
+    const { spotIds, completedSpotIds } = get();
+    if (!id || !spotIds.includes(id)) return false;
+    if (completedSpotIds.includes(id)) {
+      const next = completedSpotIds.filter((item) => item !== id);
+      persistCompletedSpotIds(next);
+      set({ completedSpotIds: next });
+      return false;
+    }
+    const next = [...completedSpotIds, id];
+    persistCompletedSpotIds(next);
+    set({ completedSpotIds: next });
+    return true;
+  },
+  resetCompletedSpots: () => {
+    persistCompletedSpotIds([]);
+    set({ completedSpotIds: [] });
+  },
   dismissCapWarning: () => set({ lastCapRejectedAt: 0 }),
   toggleSpot: (spotId) => {
     const id = (spotId || "").trim();
@@ -132,14 +228,20 @@ export const useSessionQueueStore = create<SessionQueueState>((set, get) => ({
     const current = get().spotIds;
     if (current.includes(id)) {
       const next = current.filter((item) => item !== id);
+      const nextCompleted = pruneCompletedIds(get().completedSpotIds, next);
       persistSpotIds(next);
+      persistCompletedSpotIds(nextCompleted);
       if (next.length === 0) {
         persistCircuitTitle("");
+        persistFieldMode(false);
       }
       set({
         spotIds: next,
+        completedSpotIds: nextCompleted,
         lastCapRejectedAt: 0,
-        ...(next.length === 0 ? { isOpen: false, circuitOnly: false, circuitTitle: "" } : {}),
+        ...(next.length === 0
+          ? { isOpen: false, circuitOnly: false, fieldMode: false, circuitTitle: "" }
+          : {}),
       });
       return false;
     }
@@ -169,14 +271,20 @@ export const useSessionQueueStore = create<SessionQueueState>((set, get) => ({
     const current = get().spotIds;
     const next = current.filter((item) => item !== spotId);
     if (next.length === current.length) return;
+    const nextCompleted = pruneCompletedIds(get().completedSpotIds, next);
     persistSpotIds(next);
+    persistCompletedSpotIds(nextCompleted);
     if (next.length === 0) {
       persistCircuitTitle("");
+      persistFieldMode(false);
     }
     set({
       spotIds: next,
+      completedSpotIds: nextCompleted,
       lastCapRejectedAt: 0,
-      ...(next.length === 0 ? { isOpen: false, circuitOnly: false, circuitTitle: "" } : {}),
+      ...(next.length === 0
+        ? { isOpen: false, circuitOnly: false, fieldMode: false, circuitTitle: "" }
+        : {}),
     });
   },
   moveSpot: (spotId, direction) => {
@@ -201,25 +309,73 @@ export const useSessionQueueStore = create<SessionQueueState>((set, get) => ({
       next.push(id);
       if (next.length >= MAX_SESSION_QUEUE_SPOTS) break;
     }
+    const nextCompleted = pruneCompletedIds(get().completedSpotIds, next);
     persistSpotIds(next);
+    persistCompletedSpotIds(nextCompleted);
     if (next.length === 0) {
       persistCircuitTitle("");
+      persistFieldMode(false);
     }
     set({
       spotIds: next,
+      completedSpotIds: nextCompleted,
       ...(next.length < MAX_SESSION_QUEUE_SPOTS ? { lastCapRejectedAt: 0 } : {}),
-      ...(next.length === 0 ? { isOpen: false, circuitOnly: false, circuitTitle: "" } : {}),
+      ...(next.length === 0
+        ? { isOpen: false, circuitOnly: false, fieldMode: false, circuitTitle: "" }
+        : {}),
     });
   },
   clearQueue: () => {
     persistSpotIds([]);
     persistCircuitTitle("");
+    persistCompletedSpotIds([]);
+    persistFieldMode(false);
     set({
       spotIds: [],
+      completedSpotIds: [],
       circuitTitle: "",
       circuitOnly: false,
+      fieldMode: false,
       isOpen: false,
       lastCapRejectedAt: 0,
     });
   },
 }));
+
+// Keep session queue spots, Field Mode checklist, and circuit title synchronized across open tabs
+if (typeof window !== "undefined") {
+  window.addEventListener("storage", (event) => {
+    if (event.key === SESSION_QUEUE_STORAGE_KEY) {
+      const next = readInitialSpotIds();
+      useSessionQueueStore.setState((state) => ({
+        spotIds: next,
+        completedSpotIds: pruneCompletedIds(state.completedSpotIds, next),
+        lastCapRejectedAt: next.length < MAX_SESSION_QUEUE_SPOTS ? 0 : state.lastCapRejectedAt,
+        ...(next.length === 0
+          ? { isOpen: false, circuitOnly: false, fieldMode: false, circuitTitle: "" }
+          : {}),
+      }));
+      return;
+    }
+    if (event.key === SESSION_CIRCUIT_TITLE_STORAGE_KEY) {
+      const currentSpots = useSessionQueueStore.getState().spotIds;
+      useSessionQueueStore.setState({
+        circuitTitle: currentSpots.length > 0 ? readInitialCircuitTitle() : "",
+      });
+      return;
+    }
+    if (event.key === SESSION_COMPLETED_STORAGE_KEY) {
+      const currentSpots = useSessionQueueStore.getState().spotIds;
+      useSessionQueueStore.setState({
+        completedSpotIds: readInitialCompletedSpotIds(currentSpots),
+      });
+      return;
+    }
+    if (event.key === SESSION_FIELD_MODE_STORAGE_KEY) {
+      const currentSpots = useSessionQueueStore.getState().spotIds;
+      useSessionQueueStore.setState({
+        fieldMode: readInitialFieldMode(currentSpots),
+      });
+    }
+  });
+}

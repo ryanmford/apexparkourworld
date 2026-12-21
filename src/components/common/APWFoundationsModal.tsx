@@ -20,6 +20,7 @@ import type { CurriculumAssignment, FoundationsCatalogItem } from "../../types";
 import { APWEmptyState } from "./APWEmptyState";
 import { APWModalShell } from "./APWModalShell";
 import { APWSearchInput } from "./APWSearchInput";
+import { APWSegmentedControl } from "./APWSegmentedControl";
 import { FoundationsMark } from "./LevelMark";
 
 type FoundationsFilterMode = "all" | "remaining" | "verified" | "samples";
@@ -338,51 +339,43 @@ export const APWFoundationsModal: React.FC = () => {
             aria-label="Search Foundations assignments"
           />
 
-          <div
-            className="flex items-center gap-1.5 overflow-x-auto overflow-y-hidden overscroll-x-contain no-scrollbar pb-0.5"
-            role="group"
-            aria-label="Filter Foundations assignments"
-          >
-            {(
-              [
-                { id: "all" as const, label: `All (${rows.length})`, show: true },
-                {
-                  id: "remaining" as const,
-                  label: `Remaining (${remainingCount})`,
-                  show: hasPersonalAssignments,
-                },
-                {
-                  id: "verified" as const,
-                  label: `Verified (${personalVerifiedCount})`,
-                  show: hasPersonalAssignments,
-                },
-                {
-                  id: "samples" as const,
-                  label: `With Proof (${sampleClipCount})`,
-                  show: sampleClipCount > 0,
-                },
-              ] as const
-            )
-              .filter((tab) => tab.show)
-              .map((tab) => {
-                const active = filterMode === tab.id;
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => setFilterMode(tab.id)}
-                    className={cn(
-                      "min-h-[44px] sm:min-h-[34px] px-3 rounded-xl border text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0",
-                      active
-                        ? "border-zinc-900 dark:border-white bg-zinc-950 text-white dark:bg-white dark:text-zinc-950"
-                        : "border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-zinc-900/70 text-zinc-600 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white",
-                    )}
-                  >
-                    {tab.label}
-                  </button>
-                );
-              })}
+          <div className="overflow-x-auto overflow-y-hidden overscroll-x-contain no-scrollbar pb-0.5">
+            <APWSegmentedControl
+              ariaLabel="Filter Foundations assignments"
+              equalWidth={false}
+              size="xs"
+              value={filterMode}
+              onChange={setFilterMode}
+              options={[
+                { value: "all" as const, label: "All", count: rows.length, showCountOnMobile: true },
+                ...(hasPersonalAssignments
+                  ? [
+                      {
+                        value: "remaining" as const,
+                        label: "Remaining",
+                        count: remainingCount,
+                        showCountOnMobile: true,
+                      },
+                      {
+                        value: "verified" as const,
+                        label: "Verified",
+                        count: personalVerifiedCount,
+                        showCountOnMobile: true,
+                      },
+                    ]
+                  : []),
+                ...(sampleClipCount > 0
+                  ? [
+                      {
+                        value: "samples" as const,
+                        label: "With Proof",
+                        count: sampleClipCount,
+                        showCountOnMobile: true,
+                      },
+                    ]
+                  : []),
+              ]}
+            />
           </div>
         </div>
 

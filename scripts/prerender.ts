@@ -12,11 +12,16 @@ import {
 } from "../src/lib/apw-compute.ts";
 import { fetchAPWPayloads } from "../src/lib/apw-sheets.ts";
 import {
+  auditSnapshotIntegrity,
+  formatIntegritySummary,
+} from "../src/lib/snapshot-integrity.ts";
+import {
   OG_IMAGE_CACHE_BUST,
   buildAthleteJsonLd,
   buildRobotsTxt,
   buildSitemapXml,
   buildSpotJsonLd,
+  deriveSnapshotLastmod,
   describeAthlete,
   describeSpot,
   getStaticRouteOgTitle,
@@ -155,6 +160,21 @@ async function fetchLiveState(siteBaseUrl: string): Promise<ComputedAPWState> {
   }
   if (baseline) {
     console.log(`Verified snapshot continuity (<50% drop guard) against ${source}.`);
+  }
+  const audit = auditSnapshotIntegrity(state);
+  console.log(formatIntegritySummary(audit));
+  if (audit.warnings.length > 0) {
+    const preview = audit.warnings.slice(0, 10);
+    for (const w of preview) {
+      console.warn(`  [sheet-warn] ${w}`);
+    }
+    if (audit.warnings.length > preview.length) {
+      console.warn(`  [sheet-warn] ...and ${audit.warnings.length - preview.length} more warnings.`);
+    }
+  }
+  if (!audit.ok) {
+    const details = audit.errors.slice(0, 10).join(" | ");
+    throw new Error(`Aborting static prerender due to snapshot integrity errors: ${details}`);
   }
   return state;
 }
@@ -684,7 +704,11 @@ async function run() {
     ...data.spots.map((spot) => `${siteBaseUrl}/map/${spot.slug}`),
   ];
   await Promise.all([
-    fs.writeFile(path.join(DIST_DIR, "sitemap.xml"), buildSitemapXml(sitemapUrls), "utf-8"),
+    fs.writeFile(
+      path.join(DIST_DIR, "sitemap.xml"),
+      buildSitemapXml(sitemapUrls, deriveSnapshotLastmod(data)),
+      "utf-8",
+    ),
     fs.writeFile(path.join(DIST_DIR, "robots.txt"), buildRobotsTxt(siteBaseUrl), "utf-8"),
     fs.rm(path.join(DIST_DIR, "assets", "aistudio"), { recursive: true, force: true }).catch(() => {}),
   ]);

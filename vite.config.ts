@@ -156,6 +156,18 @@ export default defineConfig(({ mode }) => {
             '**/apw-compute-*.js',
             '**/papaparse-*.js',
             '**/dataWorker-*.js',
+            '**/PlayerPassport-*.js',
+            '**/APWSubmitModal-*.js',
+            '**/APWVideoModal-*.js',
+            '**/APWGlobalSearch-*.js',
+            '**/APWFoundationsModal-*.js',
+            '**/APWOnboarding-*.js',
+            '**/APWCompareDrawer-*.js',
+            '**/StoryCardPreviewModal-*.js',
+            '**/SpotInspectorDrawer-*.js',
+            '**/SessionQueueDrawer-*.js',
+            '**/HOFView-*.js',
+            '**/*latin-ext*.woff2',
             '**/snapshot.json',
             '**/snapshot-directory.json',
           ],
@@ -168,6 +180,36 @@ export default defineConfig(({ mode }) => {
             /\.[a-z0-9]+$/i,
           ],
           runtimeCaching: [
+            {
+              urlPattern: ({ url, sameOrigin }) =>
+                sameOrigin && /\/assets\/.*\.(?:js|css)$/i.test(url.pathname),
+              handler: 'StaleWhileRevalidate',
+              options: {
+                cacheName: 'apw-lazy-assets-cache',
+                expiration: {
+                  maxEntries: 80,
+                  maxAgeSeconds: 60 * 60 * 24 * 30,
+                },
+                cacheableResponse: {
+                  statuses: [0, 200],
+                },
+              },
+            },
+            {
+              urlPattern: ({ url, sameOrigin }) =>
+                sameOrigin && /\/fonts\/.*\.woff2$/i.test(url.pathname),
+              handler: 'StaleWhileRevalidate',
+              options: {
+                cacheName: 'apw-fonts-cache',
+                expiration: {
+                  maxEntries: 16,
+                  maxAgeSeconds: 60 * 60 * 24 * 365,
+                },
+                cacheableResponse: {
+                  statuses: [0, 200],
+                },
+              },
+            },
             {
               urlPattern: ({ url }) =>
                 url.pathname === '/api/snapshot' ||
@@ -240,7 +282,6 @@ export default defineConfig(({ mode }) => {
         'react-router-dom',
         'lucide-react',
         'zustand',
-        'localforage',
         '@tanstack/react-virtual',
         'papaparse',
         'mapbox-gl',
@@ -262,7 +303,7 @@ export default defineConfig(({ mode }) => {
             if (/\/node_modules\/(lucide-react|@tanstack\/react-virtual)\//.test(normalized)) {
               return 'ui-vendor';
             }
-            if (/\/node_modules\/(zustand|localforage)\//.test(normalized)) {
+            if (/\/node_modules\/zustand\//.test(normalized)) {
               return 'state-vendor';
             }
             if (/\/node_modules\/mapbox-gl\//.test(normalized)) {

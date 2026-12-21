@@ -1,5 +1,5 @@
 import React, { useRef } from "react";
-import { cn } from "../../lib/apw-utils";
+import { cn } from "../../lib/cn";
 
 export interface SegmentedOption<T extends string> {
   value: T;
@@ -8,6 +8,8 @@ export interface SegmentedOption<T extends string> {
   count?: number;
   title?: string;
   disabled?: boolean;
+  activeClassName?: string;
+  showCountOnMobile?: boolean;
   onPrefetch?: () => void;
 }
 
@@ -17,9 +19,11 @@ export interface APWSegmentedControlProps<T extends string> {
   onChange: (value: T) => void;
   ariaLabel: string;
   equalWidth?: boolean;
-  size?: "md" | "sm";
+  size?: "md" | "sm" | "xs";
   fullWidthOnMobile?: boolean;
   className?: string;
+  buttonClassName?: string;
+  countClassName?: string;
 }
 
 /**
@@ -35,6 +39,8 @@ export function APWSegmentedControl<T extends string>({
   size = "md",
   fullWidthOnMobile = false,
   className,
+  buttonClassName,
+  countClassName,
 }: APWSegmentedControlProps<T>): React.ReactElement {
   const buttonRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
@@ -60,9 +66,11 @@ export function APWSegmentedControl<T extends string>({
   };
 
   const heightClass =
-    size === "sm"
-      ? "min-h-[44px] sm:min-h-[30px] h-[44px] sm:h-[30px] px-2.5 text-[11px]"
-      : "min-h-[44px] sm:min-h-[36px] h-[44px] sm:h-[36px] px-2.5 sm:px-3.5 text-xs";
+    size === "xs"
+      ? "min-h-[44px] sm:min-h-[34px] h-[44px] sm:h-[34px] px-2.5 text-xs"
+      : size === "sm"
+        ? "min-h-[44px] sm:min-h-[30px] h-[44px] sm:h-[30px] px-2.5 text-[11px]"
+        : "min-h-[44px] sm:min-h-[36px] h-[44px] sm:h-[36px] px-2.5 sm:px-3.5 text-xs";
 
   return (
     <div
@@ -107,18 +115,24 @@ export function APWSegmentedControl<T extends string>({
               isDisabled
                 ? "opacity-40 cursor-not-allowed text-zinc-500 dark:text-zinc-500"
                 : active
-                  ? "bg-white dark:bg-zinc-800 text-zinc-950 dark:text-white shadow-sm cursor-pointer"
+                  ? cn(
+                      "bg-white dark:bg-zinc-800 text-zinc-950 dark:text-white shadow-sm cursor-pointer",
+                      opt.activeClassName,
+                    )
                   : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200 cursor-pointer",
+              buttonClassName,
             )}
           >
-            <span className="inline-flex items-center gap-1.5">{opt.label}</span>
-            {typeof opt.count === "number" && opt.count > 0 && (
+            <span className="inline-flex items-center gap-1 sm:gap-1.5">{opt.label}</span>
+            {typeof opt.count === "number" && (opt.showCountOnMobile || opt.count > 0) && (
               <span
                 className={cn(
-                  "hidden sm:inline font-mono text-[11px] font-medium tabular-nums",
+                  opt.showCountOnMobile ? "inline" : "hidden sm:inline",
+                  "font-mono text-[11px] font-medium tabular-nums",
                   active
                     ? "text-zinc-500 dark:text-zinc-300"
                     : "text-zinc-400 dark:text-zinc-500",
+                  countClassName,
                 )}
               >
                 {opt.count}

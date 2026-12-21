@@ -1,4 +1,14 @@
-import React, { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import React, {
+  Suspense,
+  lazy,
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Crosshair, ListChecks, Plus, X } from "lucide-react";
 import { useDataStore } from "../../store/useDataStore";
@@ -9,6 +19,7 @@ import {
   useSessionQueueStore,
 } from "../../store/useSessionQueueStore";
 import { useOnlineStatus } from "../../hooks/useOnlineStatus";
+import { useMediaQuery } from "../../hooks/useMediaQuery";
 import { useUserLocation } from "../../hooks/useUserLocation";
 import { ensureMapboxPreconnect } from "../../lib/route-preload";
 import {
@@ -27,11 +38,18 @@ import { APWEmptyState } from "../common/APWEmptyState";
 import { LevelMark } from "../common/LevelMark";
 import { MapCanvas, hasLoadedMapInSession, type MapCanvasHandle } from "./map/MapCanvas";
 import { MapTopBar } from "./map/MapTopBar";
-import { MapListView } from "./map/MapListView";
 import { StackedSpotPicker } from "./map/StackedSpotPicker";
 import { SpotPreviewCard } from "./map/SpotPreviewCard";
-import { SpotInspectorDrawer } from "./map/SpotInspectorDrawer";
-import { SessionQueueDrawer } from "./map/SessionQueueDrawer";
+
+const MapListView = lazy(() =>
+  import("./map/MapListView").then((m) => ({ default: m.MapListView })),
+);
+const SpotInspectorDrawer = lazy(() =>
+  import("./map/SpotInspectorDrawer").then((m) => ({ default: m.SpotInspectorDrawer })),
+);
+const SessionQueueDrawer = lazy(() =>
+  import("./map/SessionQueueDrawer").then((m) => ({ default: m.SessionQueueDrawer })),
+);
 import {
   BASEMAP_STORAGE_KEY,
   HAS_VALID_MAPBOX_TOKEN,
@@ -200,23 +218,10 @@ export const MapView: React.FC<MapViewProps> = ({
   const [stackedSpots, setStackedSpots] = useState<SpotRecord[]>([]);
   const [previousStackedSpots, setPreviousStackedSpots] = useState<SpotRecord[]>([]);
   const [circuitElevation, setCircuitElevation] = useState<CircuitElevationStats | null>(null);
-  const [isMobileViewport, setIsMobileViewport] = useState<boolean>(() =>
-    typeof window !== "undefined" && typeof window.matchMedia === "function"
-      ? window.matchMedia("(max-width: 767px)").matches
-      : false,
-  );
+  const isMobileViewport = useMediaQuery("(max-width: 767px)");
   const [isMobileSpotExpanded, setIsMobileSpotExpanded] = useState<boolean>(() =>
     Boolean(decodedSpotSlug || spotParam),
   );
-
-  useEffect(() => {
-    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
-    const mql = window.matchMedia("(max-width: 767px)");
-    const sync = () => setIsMobileViewport(mql.matches);
-    sync();
-    mql.addEventListener("change", sync);
-    return () => mql.removeEventListener("change", sync);
-  }, []);
 
   useEffect(() => {
     if (!lastCapRejectedAt) return;
@@ -245,7 +250,13 @@ export const MapView: React.FC<MapViewProps> = ({
   const topBarRef = useRef<HTMLDivElement>(null);
   const [topBarHeight, setTopBarHeight] = useState<number>(136);
   const mapCanvasRef = useRef<MapCanvasHandle>(null);
-  const pushedSpotInSessionRef = useRef(false);
+  const pushedSpotInSessionRef = useRef(
+    Boolean(
+      (routerLocation.state as { apwColdSeeded?: boolean } | null)?.apwColdSeeded &&
+        typeof window !== "undefined" &&
+        window.history.length > 1,
+    ),
+  );
   const pushedCircuitViewRef = useRef(false);
   const prevCircuitViewParamRef = useRef(circuitViewParam);
 
@@ -623,29 +634,6 @@ export const MapView: React.FC<MapViewProps> = ({
     }
     return map;
   }, [spots]);
-
-  // Available countries contextualized to the active setter and discipline filter
-  const { availableCountries, countryBaseTotal } = useMemo(() => {
-    const countsByCountry = new Map<string, number>();
-    let total = 0;
-    for (const spot of spots) {
-      if (
-        effectiveSetterSlug &&
-        !spot.leadSlugs.includes(effectiveSetterSlug) &&
-        !spot.assistSlugs.includes(effectiveSetterSlug)
-      ) {
-        continue;
-      }
-      if (trackFilter !== "all" && spot.track !== trackFilter) continue;
-      total += 1;
-      const names = spotCountryNamesById.get(spot.id) || [];
-      for (const c of names) {
-        countsByCountry.set(c, (countsByCountry.get(c) || 0) + 1);
-      }
-    }
-    const list = Array.from(countsByCountry.entries()).sort((a, b) => a[0].localeCompare(b[0]));
-    return { availableCountries: list, countryBaseTotal: total };
-  }, [effectiveSetterSlug, spotCountryNamesById, spots, trackFilter]);
 
   // Base spots filtered by circuitOnly + setter + country + city + search (used for track & cleared counts)
   const baseMatchingSpots = useMemo(() => {
@@ -1501,14 +1489,12 @@ export const MapView: React.FC<MapViewProps> = ({
         counts={counts}
         totalSpotsCount={spots.length}
         filteredCount={filteredSpots.length}
+        inViewCount={inViewCount}
         setterParam={setterParam}
         activeSetter={activeSetter}
         onSelectAthlete={onSelectAthlete}
         onClearSetter={handleClearSetter}
-        availableCountries={availableCountries}
-        countryBaseTotal={countryBaseTotal}
         countryFilter={countryFilter}
-        onCountryChange={handleCountryChange}
         onClearCountry={() => handleCountryChange("all")}
         cityFilter={cityFilter}
         onClearCity={handleClearCity}
@@ -1529,31 +1515,33 @@ export const MapView: React.FC<MapViewProps> = ({
       />
 
       {(viewMode === "list" || hasVisitedList) && (
-        <MapListView
-          isHidden={viewMode !== "list"}
-          topBarHeight={topBarHeight}
-          sortedListSpots={sortedListSpots}
-          selectedSpotId={selectedSpot?.id || null}
-          clearedSpotIdSet={clearedSpotIdSet}
-          clearerCountBySpotId={clearerCountBySpotId}
-          pinnedAthlete={pinnedAthlete}
-          distanceBySpotId={distanceBySpotId}
-          listSort={listSort}
-          onListSortChange={setListSort}
-          userCoords={userCoords}
-          isLocating={isLocating}
-          onNearMe={handleNearMe}
-          onClearNearMe={handleClearNearMe}
-          hasActiveFilters={hasActiveFilters}
-          onResetAllFilters={handleResetAllFilters}
-          mapUnavailableReason={mapUnavailableReason}
-          isOnline={isOnline}
-          mapInitError={mapInitError}
-          canUseInteractiveMap={canUseInteractiveMap}
-          onRetryMap={handleRetryMap}
-          onSelectSpot={(spot) => handleSelectSpot(spot, { expandMobile: true })}
-          onFocusPinFromList={handleFocusPinFromList}
-        />
+        <Suspense fallback={null}>
+          <MapListView
+            isHidden={viewMode !== "list"}
+            topBarHeight={topBarHeight}
+            sortedListSpots={sortedListSpots}
+            selectedSpotId={selectedSpot?.id || null}
+            clearedSpotIdSet={clearedSpotIdSet}
+            clearerCountBySpotId={clearerCountBySpotId}
+            pinnedAthlete={pinnedAthlete}
+            distanceBySpotId={distanceBySpotId}
+            listSort={listSort}
+            onListSortChange={setListSort}
+            userCoords={userCoords}
+            isLocating={isLocating}
+            onNearMe={handleNearMe}
+            onClearNearMe={handleClearNearMe}
+            hasActiveFilters={hasActiveFilters}
+            onResetAllFilters={handleResetAllFilters}
+            mapUnavailableReason={mapUnavailableReason}
+            isOnline={isOnline}
+            mapInitError={mapInitError}
+            canUseInteractiveMap={canUseInteractiveMap}
+            onRetryMap={handleRetryMap}
+            onSelectSpot={(spot) => handleSelectSpot(spot, { expandMobile: true })}
+            onFocusPinFromList={handleFocusPinFromList}
+          />
+        </Suspense>
       )}
 
       {/* Non-blocking Session Queue 25-spot Cap Warning Toast */}
@@ -1798,50 +1786,54 @@ export const MapView: React.FC<MapViewProps> = ({
           onClose={() => handleSelectSpot(null)}
         />
       ) : selectedSpot ? (
-        <SpotInspectorDrawer
-          spot={selectedSpot}
-          collidingSpotKeys={collidingSpotKeys}
-          theme={theme}
-          bySlug={bySlug}
-          allAthletes={allAthletes}
-          pinnedAthlete={pinnedAthlete}
-          isCleared={selectedIsCleared}
-          distanceKm={selectedDistanceKm}
-          previousStackedSpots={previousStackedSpots}
-          onBackToStack={() => {
-            const group = previousStackedSpots;
-            setPreviousStackedSpots([]);
-            setStackedSpots(group);
-            clearSelectedSpotInUrl();
-          }}
-          onClose={() => handleSelectSpot(null)}
-          onSelectAthlete={onSelectAthlete}
-          onOpenVideo={openVideo}
-        />
+        <Suspense fallback={null}>
+          <SpotInspectorDrawer
+            spot={selectedSpot}
+            collidingSpotKeys={collidingSpotKeys}
+            theme={theme}
+            bySlug={bySlug}
+            allAthletes={allAthletes}
+            pinnedAthlete={pinnedAthlete}
+            isCleared={selectedIsCleared}
+            distanceKm={selectedDistanceKm}
+            previousStackedSpots={previousStackedSpots}
+            onBackToStack={() => {
+              const group = previousStackedSpots;
+              setPreviousStackedSpots([]);
+              setStackedSpots(group);
+              clearSelectedSpotInUrl();
+            }}
+            onClose={() => handleSelectSpot(null)}
+            onSelectAthlete={onSelectAthlete}
+            onOpenVideo={openVideo}
+          />
+        </Suspense>
       ) : null}
 
       {/* Session Queue Planner Drawer */}
       {!selectedSpot && stackedSpots.length === 0 && showSessionQueueDrawer && (
-        <SessionQueueDrawer
-          queuedSpots={queuedSpots}
-          pinnedAthlete={pinnedAthlete}
-          collidingSpotKeys={collidingSpotKeys}
-          clearedSpotIdSet={clearedSpotIdSet}
-          userCoords={userCoords}
-          circuitElevation={circuitElevation}
-          canUseInteractiveMap={canUseInteractiveMap}
-          onSelectSpot={(spot) => {
-            mapCanvasRef.current?.scheduleFlyToSpot(spot.id);
-            handleSelectSpot(spot, { targetView: "map", expandMobile: true });
-          }}
-          onFitQueue={(targets) => {
-            if (viewMode !== "map" && canUseInteractiveMap) {
-              setViewMode("map");
-            }
-            mapCanvasRef.current?.fitToSpots(targets);
-          }}
-          onClose={closeSessionQueueDrawer}
-        />
+        <Suspense fallback={null}>
+          <SessionQueueDrawer
+            queuedSpots={queuedSpots}
+            pinnedAthlete={pinnedAthlete}
+            collidingSpotKeys={collidingSpotKeys}
+            clearedSpotIdSet={clearedSpotIdSet}
+            userCoords={userCoords}
+            circuitElevation={circuitElevation}
+            canUseInteractiveMap={canUseInteractiveMap}
+            onSelectSpot={(spot) => {
+              mapCanvasRef.current?.scheduleFlyToSpot(spot.id);
+              handleSelectSpot(spot, { targetView: "map", expandMobile: true });
+            }}
+            onFitQueue={(targets) => {
+              if (viewMode !== "map" && canUseInteractiveMap) {
+                setViewMode("map");
+              }
+              mapCanvasRef.current?.fitToSpots(targets);
+            }}
+            onClose={closeSessionQueueDrawer}
+          />
+        </Suspense>
       )}
     </div>
   );

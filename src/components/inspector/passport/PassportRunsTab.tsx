@@ -310,6 +310,7 @@ export const PassportRunsTab: React.FC<PassportRunsTabProps> = ({
                     </span>
                     {clip.videoUrl ? (
                       <ProofButton
+                        videoUrl={clip.videoUrl}
                         onClick={() => {
                           const idx = clipsPlaylist.findIndex(
                             (item) =>

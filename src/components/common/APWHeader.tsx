@@ -10,6 +10,7 @@ import {
   cn,
   getSearchShortcutLabel,
   scrollToTopSmooth,
+  withApwUtmSource,
 } from "../../lib/apw-utils";
 import { preloadRouteChunk, type PreloadableRouteKey } from "../../lib/route-preload";
 import { PWAInstallButton } from "./PWAInstallButton";
@@ -111,22 +112,23 @@ export const APWHeader: React.FC<APWHeaderProps> = React.memo(
         },
         {
           key: "rankings",
-          to: `/${lastRankingsMode === "hof" ? "players" : lastRankingsMode}`,
+          to: `/${lastRankingsMode}`,
           label: "Rankings",
           match: (p: string) =>
-            p.startsWith("/players") || p.startsWith("/setters") || p.startsWith("/coaches"),
-        },
-        {
-          key: "hof",
-          to: "/hof",
-          label: "Hall of Fame",
-          match: (p: string) => p === "/hof" || p.startsWith("/hof/"),
+            p.startsWith("/players") ||
+            p.startsWith("/setters") ||
+            p.startsWith("/coaches") ||
+            p === "/hof" ||
+            p.startsWith("/hof/"),
         },
       ],
       [lastRankingsMode],
     );
 
-    const hqUrl = buildSisterAppUrl(CONFIG.LINKS.HQ, { theme });
+    const hqUrl = withApwUtmSource(
+      buildSisterAppUrl(CONFIG.LINKS.HQ, { theme }),
+      "app_switcher",
+    );
 
     const speedAthleteLink = activeAthleteSlug
       ? buildSisterAthleteUrl("speed", activeAthleteSlug, {
@@ -146,13 +148,19 @@ export const APWHeader: React.FC<APWHeaderProps> = React.memo(
     const speedSpotMatch = Boolean(activeSpotName && activeSpotTrack === "speed");
     const skillSpotMatch = Boolean(activeSpotName && activeSpotTrack === "skill");
 
-    const speedRunUrl = speedSpotMatch
-      ? buildSisterSpotUrl({ name: activeSpotName!, track: "speed" }, theme)
-      : speedAthleteLink?.url || buildSisterAppUrl(CONFIG.LINKS.SPEED_RUN, { theme });
+    const speedRunUrl = withApwUtmSource(
+      speedSpotMatch
+        ? buildSisterSpotUrl({ name: activeSpotName!, track: "speed" }, theme)
+        : speedAthleteLink?.url || buildSisterAppUrl(CONFIG.LINKS.SPEED_RUN, { theme }),
+      "app_switcher",
+    );
 
-    const skillRunUrl = skillSpotMatch
-      ? buildSisterSpotUrl({ name: activeSpotName!, track: "skill" }, theme)
-      : skillAthleteLink?.url || buildSisterAppUrl(CONFIG.LINKS.SKILL_RUN, { theme });
+    const skillRunUrl = withApwUtmSource(
+      skillSpotMatch
+        ? buildSisterSpotUrl({ name: activeSpotName!, track: "skill" }, theme)
+        : skillAthleteLink?.url || buildSisterAppUrl(CONFIG.LINKS.SKILL_RUN, { theme }),
+      "app_switcher",
+    );
 
     const speedContextHint = speedSpotMatch
       ? activeSpotName

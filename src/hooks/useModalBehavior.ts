@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef } from "react";
+import { useEffect, useId, useRef, useSyncExternalStore } from "react";
 
 /**
  * Global LIFO stack so only the top-most open modal responds to Escape
@@ -10,8 +10,15 @@ interface ModalEntry {
 }
 
 const modalStack: ModalEntry[] = [];
+const modalStackListeners = new Set<() => void>();
 let savedBodyOverflow: string | null = null;
 let savedBodyPaddingRight: string | null = null;
+let savedHtmlOverflow: string | null = null;
+let savedHtmlOverscrollY: string | null = null;
+
+function notifyModalStackListeners() {
+  modalStackListeners.forEach((listener) => listener());
+}
 
 /**
  * Tracks a modal history slot released during a React commit so a newly opening
@@ -224,6 +231,8 @@ function pushModal(id: string, allowGlobalSearch: boolean) {
   if (modalStack.length === 0 && typeof document !== "undefined") {
     savedBodyOverflow = document.body.style.overflow;
     savedBodyPaddingRight = document.body.style.paddingRight;
+    savedHtmlOverflow = document.documentElement.style.overflow;
+    savedHtmlOverscrollY = document.documentElement.style.overscrollBehaviorY;
     if (typeof window !== "undefined") {
       const scrollbarWidth = window.innerWidth - document.documentElement.clientWidth;
       if (scrollbarWidth > 0) {
@@ -233,8 +242,11 @@ function pushModal(id: string, allowGlobalSearch: boolean) {
       }
     }
     document.body.style.overflow = "hidden";
+    document.documentElement.style.overflow = "hidden";
+    document.documentElement.style.overscrollBehaviorY = "none";
   }
   modalStack.push({ id, allowGlobalSearch });
+  notifyModalStackListeners();
 }
 
 function popModal(id: string) {
@@ -243,9 +255,14 @@ function popModal(id: string) {
   if (modalStack.length === 0 && typeof document !== "undefined") {
     document.body.style.overflow = savedBodyOverflow ?? "";
     document.body.style.paddingRight = savedBodyPaddingRight ?? "";
+    document.documentElement.style.overflow = savedHtmlOverflow ?? "";
+    document.documentElement.style.overscrollBehaviorY = savedHtmlOverscrollY ?? "";
     savedBodyOverflow = null;
     savedBodyPaddingRight = null;
+    savedHtmlOverflow = null;
+    savedHtmlOverscrollY = null;
   }
+  notifyModalStackListeners();
 }
 
 function isTopModal(id: string): boolean {
@@ -254,6 +271,25 @@ function isTopModal(id: string): boolean {
 
 export function hasOpenModal(): boolean {
   return modalStack.length > 0;
+}
+
+export function subscribeModalStack(listener: () => void): () => void {
+  modalStackListeners.add(listener);
+  return () => {
+    modalStackListeners.delete(listener);
+  };
+}
+
+/**
+ * Reactive boolean indicating whether any blocking modal registered via `useModalBehavior`
+ * is currently mounted (including locally-owned modals like Footer legal dialogs or Story Card preview).
+ */
+export function useHasOpenModal(): boolean {
+  return useSyncExternalStore(
+    subscribeModalStack,
+    () => modalStack.length > 0,
+    () => false,
+  );
 }
 
 export function hasBlockingModalForSearch(): boolean {

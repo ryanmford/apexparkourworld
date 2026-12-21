@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { Home, MapPin, Plus, Search, Trophy } from "lucide-react";
-import { cn } from "../../lib/apw-utils";
+import { cn } from "../../lib/cn";
 import { preloadRouteChunk } from "../../lib/route-preload";
 import { useAppStore } from "../../store/useAppStore";
 

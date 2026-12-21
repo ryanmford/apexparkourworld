@@ -23,16 +23,7 @@ export const HomeHero: React.FC<HomeHeroProps> = ({
       {/* Subtle CSS architectural hairline grid — zero runtime JS or image weight */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 opacity-[0.45] dark:opacity-[0.22]"
-        style={{
-          backgroundImage:
-            "linear-gradient(to right, rgba(161,161,170,0.16) 1px, transparent 1px), linear-gradient(to bottom, rgba(161,161,170,0.16) 1px, transparent 1px)",
-          backgroundSize: "48px 48px",
-          maskImage:
-            "radial-gradient(ellipse 85% 90% at 30% 25%, #000 35%, transparent 100%)",
-          WebkitMaskImage:
-            "radial-gradient(ellipse 85% 90% at 30% 25%, #000 35%, transparent 100%)",
-        }}
+        className="apw-hero-grid pointer-events-none absolute inset-0 opacity-[0.45] dark:opacity-[0.22]"
       />
 
       <div className="relative w-full max-w-6xl mx-auto px-4 sm:px-6 py-5 sm:pt-14 sm:pb-12">
@@ -62,7 +53,7 @@ export const HomeHero: React.FC<HomeHeroProps> = ({
           </div>
 
           <h1 className="font-display text-[1.75rem] min-[390px]:text-3xl sm:text-5xl lg:text-[3.5rem] font-bold tracking-tight text-zinc-950 dark:text-white leading-[1.06] sm:leading-[1.03] text-balance">
-            Track your parkour progression on the public record.
+            Train in public.
           </h1>
 
           <p className="text-[15px] sm:text-[17px] text-zinc-600 dark:text-zinc-400 leading-[1.5] sm:leading-relaxed max-w-2xl">

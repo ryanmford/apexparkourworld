@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
+import React, { Suspense, lazy, useEffect, useMemo, useState } from "react";
 import {
   ArrowLeft,
   ArrowUpRight,
@@ -22,23 +22,21 @@ import {
 } from "lucide-react";
 import {
   buildSisterSpotUrl,
-  cn,
-  copyTextWithFallback,
   doesRunMatchSpot,
   formatEntityFlags,
   getNextLevelTarget,
   hasAthleteClearedSpot,
   isSafeHttpUrl,
   resolveVideoThumbnailUrl,
-  shareOrCopyUrl,
 } from "../../../lib/apw-utils";
+import { cn } from "../../../lib/cn";
 import { resolveAthleteLookup } from "../../../lib/apw-meta";
 import {
   cancelPrefetchAthleteDetail,
   prefetchAthleteDetail,
 } from "../../../hooks/useAPWData";
 import { preloadRouteChunk } from "../../../lib/route-preload";
-import { useSwipeSheet } from "../../../hooks/useSwipeSheet";
+import { useShareAction } from "../../../hooks/useShareAction";
 import {
   useAppStore,
   type OpenVideoOptions,
@@ -47,6 +45,7 @@ import {
 import { MAX_SESSION_QUEUE_SPOTS, useSessionQueueStore } from "../../../store/useSessionQueueStore";
 import { LevelMark } from "../../common/LevelMark";
 import { CompactPromoFooter } from "../../common/CompactPromoFooter";
+import { APWMapSheet } from "./APWMapSheet";
 import type { Athlete, ProfileSection, SpotRecord, ThemeMode } from "../../../types";
 import {
   buildSpotShareUrl,
@@ -100,60 +99,32 @@ export const SpotInspectorDrawer: React.FC<SpotInspectorDrawerProps> = ({
     (s) => !s.spotIds.includes(spot.id) && s.spotIds.length >= MAX_SESSION_QUEUE_SPOTS,
   );
   const toggleQueueSpot = useSessionQueueStore((s) => s.toggleSpot);
-  const [copiedCoords, setCopiedCoords] = useState(false);
-  const [shareFeedback, setShareFeedback] = useState<"idle" | "copied" | "shared">("idle");
+  const {
+    status: coordsCopyStatus,
+    triggerCopy: triggerCopyCoords,
+    reset: resetCoordsCopy,
+  } = useShareAction(1800);
+  const {
+    status: shareFeedback,
+    triggerShare: triggerSpotShare,
+    reset: resetShareFeedback,
+  } = useShareAction(1800);
+  const copiedCoords = coordsCopyStatus === "copied";
   const [showClearers, setShowClearers] = useState(false);
   const [showAllClearers, setShowAllClearers] = useState(false);
   const [activeShowcaseId, setActiveShowcaseId] = useState<string>("rules");
   const [failedPosterUrls, setFailedPosterUrls] = useState<Record<string, boolean>>({});
   const [isStoryModalOpen, setIsStoryModalOpen] = useState(false);
 
-  const panelRef = useRef<HTMLElement>(null);
-  const scrollRef = useRef<HTMLDivElement>(null);
-  const openerRef = useRef<HTMLElement | null>(null);
-  const copyCoordsTimerRef = useRef<number | null>(null);
-  const copyShareTimerRef = useRef<number | null>(null);
-
-  const swipeHandlers = useSwipeSheet({
-    panelRef,
-    scrollRef,
-    enabled: true,
-    maxWidthPx: 768,
-    dismissDistancePx: 90,
-    dismissVelocityPxPerMs: 0.45,
-    onDismiss: onClose,
-  });
-
   useEffect(() => {
-    openerRef.current =
-      document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    return () => {
-      if (openerRef.current && openerRef.current.isConnected) {
-        openerRef.current.focus({ preventScroll: true });
-      }
-    };
-  }, []);
-
-  useEffect(() => {
-    setCopiedCoords(false);
-    setShareFeedback("idle");
+    resetCoordsCopy();
+    resetShareFeedback();
     setShowClearers(false);
     setShowAllClearers(false);
     setActiveShowcaseId("rules");
     setFailedPosterUrls({});
     setIsStoryModalOpen(false);
-    if (scrollRef.current) {
-      scrollRef.current.scrollTop = 0;
-    }
-    panelRef.current?.focus({ preventScroll: true });
-  }, [spot.id]);
-
-  useEffect(() => {
-    return () => {
-      if (copyCoordsTimerRef.current !== null) window.clearTimeout(copyCoordsTimerRef.current);
-      if (copyShareTimerRef.current !== null) window.clearTimeout(copyShareTimerRef.current);
-    };
-  }, []);
+  }, [resetCoordsCopy, resetShareFeedback, spot.id]);
 
   // Resolve players who cleared this spot using O(1) precomputed spot.clearers (with fallback for legacy cached snapshots)
   const clearers = useMemo(() => {
@@ -368,28 +339,18 @@ export const SpotInspectorDrawer: React.FC<SpotInspectorDrawerProps> = ({
       ? rawActivePosterUrl
       : null;
 
-  const handleCopyCoords = async () => {
+  const handleCopyCoords = () => {
     const text = `${spot.lat.toFixed(5)}, ${spot.lng.toFixed(5)}`;
-    const ok = await copyTextWithFallback(text);
-    if (ok) {
-      setCopiedCoords(true);
-      if (copyCoordsTimerRef.current !== null) window.clearTimeout(copyCoordsTimerRef.current);
-      copyCoordsTimerRef.current = window.setTimeout(() => setCopiedCoords(false), 1800);
-    }
+    void triggerCopyCoords(text);
   };
 
-  const handleCopyShareLink = async () => {
+  const handleCopyShareLink = () => {
     const url = buildSpotShareUrl(spot);
-    const outcome = await shareOrCopyUrl({
+    void triggerSpotShare({
       title: `${spot.name} — APEX PARKOUR WORLD`,
       text: spotLocationLabel ? `${spot.name} (${spotLocationLabel})` : spot.name,
       url,
     });
-    if (outcome === "copied" || outcome === "shared") {
-      setShareFeedback(outcome);
-      if (copyShareTimerRef.current !== null) window.clearTimeout(copyShareTimerRef.current);
-      copyShareTimerRef.current = window.setTimeout(() => setShareFeedback("idle"), 1800);
-    }
   };
 
   const openSetterProfile = (slug: string) => {
@@ -404,31 +365,15 @@ export const SpotInspectorDrawer: React.FC<SpotInspectorDrawerProps> = ({
     : clearers.slice(0, DEFAULT_CLEARERS_LIMIT);
 
   return (
-    <aside
-      ref={panelRef}
-      tabIndex={-1}
-      aria-label={`${spot.name} spot details`}
-      {...swipeHandlers}
-      className={cn(
-        "apw-sheet-in fixed md:absolute inset-x-0 bottom-0 md:inset-x-auto md:left-4 md:bottom-4 z-50",
-        "md:w-[392px] max-h-[66dvh] md:max-h-[calc(100%-8.5rem)]",
-        "rounded-t-2xl md:rounded-2xl border-t md:border border-zinc-200 dark:border-white/12",
-        "bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 shadow-2xl shadow-black/25 dark:shadow-black/70",
-        "flex flex-col overflow-hidden focus:outline-none",
-      )}
-    >
-      {/* Mobile sheet drag handle */}
-      <div
-        data-swipe-handle="true"
-        className="md:hidden flex justify-center pt-2.5 pb-1.5 shrink-0 touch-none"
-        aria-hidden="true"
-      >
-        <span className="w-10 h-1 rounded-full bg-zinc-300 dark:bg-zinc-700" />
-      </div>
-
-      <div
-        ref={scrollRef}
-        className="overflow-y-auto overscroll-contain px-4 sm:px-5 pt-2 md:pt-4 pb-[calc(1.25rem+var(--safe-bottom))] md:pb-5 space-y-4"
+    <>
+      <APWMapSheet
+        isOpen
+        onClose={onClose}
+        ariaLabel={`${spot.name} spot details`}
+        desktopWidthClass="md:w-[392px]"
+        panelClassName="max-h-[66dvh] md:max-h-[calc(100dvh-12.5rem-var(--safe-top))]"
+        focusKey={spot.id}
+        bodyClassName="px-4 sm:px-5 pt-2 md:pt-4 pb-[calc(1.25rem+var(--safe-bottom))] md:pb-5 space-y-4"
       >
         {/* Optional Back to Co-Located Group Button */}
         {previousStackedSpots.length > 1 && (
@@ -547,19 +492,25 @@ export const SpotInspectorDrawer: React.FC<SpotInspectorDrawerProps> = ({
                   ? "Link shared"
                   : shareFeedback === "copied"
                     ? "Link copied"
-                    : `Share ${spot.name}`
+                    : shareFeedback === "failed"
+                      ? "Copy failed"
+                      : `Share ${spot.name}`
               }
               title={
                 shareFeedback === "shared"
                   ? "Shared"
                   : shareFeedback === "copied"
                     ? "Copied link"
-                    : "Share spot"
+                    : shareFeedback === "failed"
+                      ? "Copy failed"
+                      : "Share spot"
               }
               className="min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center text-zinc-500 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors cursor-pointer"
             >
-              {shareFeedback !== "idle" ? (
+              {shareFeedback === "copied" || shareFeedback === "shared" ? (
                 <Check className="w-4 h-4 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+              ) : shareFeedback === "failed" ? (
+                <span className="text-[11px] font-semibold text-amber-600 dark:text-amber-400">!</span>
               ) : (
                 <Share className="w-4 h-4" aria-hidden="true" />
               )}
@@ -1120,10 +1071,10 @@ export const SpotInspectorDrawer: React.FC<SpotInspectorDrawerProps> = ({
           entityCountry={spot.country}
           entityState={spot.state}
           entityLocation={spotLocationLabel}
-          spot={{ name: spot.name, track: spot.track }}
+          spot={{ name: spot.name, track: spot.track, clearerCount: clearers.length }}
           className="rounded-xl"
         />
-      </div>
+      </APWMapSheet>
 
       {isStoryModalOpen && (
         <Suspense fallback={null}>
@@ -1143,6 +1094,6 @@ export const SpotInspectorDrawer: React.FC<SpotInspectorDrawerProps> = ({
           />
         </Suspense>
       )}
-    </aside>
+    </>
   );
 };

@@ -8,13 +8,13 @@ import {
   buildSisterAppUrl,
   buildSisterSpotUrl,
   buildSpotSetAuditTemplate,
-  cn,
-  copyTextWithFallback,
   rankSearchMatch,
   withStoredUtmParams,
   type AuditSubmissionCategory,
   type SubmitModalMode,
 } from "../../lib/apw-utils";
+import { cn } from "../../lib/cn";
+import { useShareAction } from "../../hooks/useShareAction";
 import { resolveAthleteLookup } from "../../lib/apw-meta";
 import {
   buildAthletePersonSuggestions,
@@ -53,7 +53,18 @@ export const APWSubmitModal: React.FC = () => {
   const [category, setCategory] = useState<AuditSubmissionCategory>("speed");
   const [pickedSpot, setPickedSpot] = useState<SpotRecord | null>(null);
   const [spotSearch, setSpotSearch] = useState("");
-  const [copiedTemplate, setCopiedTemplate] = useState(false);
+  const {
+    status: copyStatus,
+    triggerCopy: triggerCopyTemplate,
+    reset: resetCopyTemplate,
+  } = useShareAction(2000);
+  const copiedTemplate = copyStatus === "copied";
+  const setCopiedTemplate = useCallback(
+    (next: boolean) => {
+      if (!next) resetCopyTemplate();
+    },
+    [resetCopyTemplate],
+  );
 
   // Set-a-Spot builder fields
   const [setTrack, setSetTrack] = useState<"speed" | "skill">("speed");
@@ -69,7 +80,6 @@ export const APWSubmitModal: React.FC = () => {
   const [coordsGeoError, setCoordsGeoError] = useState<string | null>(null);
 
   const titleId = useId();
-  const copyTimerRef = useRef<number | null>(null);
   const isMountedRef = useRef(true);
   const initialSpotNameRef = useRef("");
   const initialSpotLocationRef = useRef("");
@@ -150,6 +160,7 @@ export const APWSubmitModal: React.FC = () => {
     pinnedAthlete?.homeCountry,
     pinnedAthlete?.hometown,
     pinnedAthlete?.name,
+    setCopiedTemplate,
     submitPrefill,
   ]);
 
@@ -157,9 +168,6 @@ export const APWSubmitModal: React.FC = () => {
     isMountedRef.current = true;
     return () => {
       isMountedRef.current = false;
-      if (copyTimerRef.current !== null) {
-        window.clearTimeout(copyTimerRef.current);
-      }
     };
   }, []);
 
@@ -186,7 +194,7 @@ export const APWSubmitModal: React.FC = () => {
         setNewSpotLocation(geo.formatted);
       }
     }
-  }, []);
+  }, [setCopiedTemplate]);
 
   const handleSelectGeocodedPlace = useCallback((place: PlaceSearchResult) => {
     reverseGeocodeSeqRef.current += 1;
@@ -199,7 +207,7 @@ export const APWSubmitModal: React.FC = () => {
       setNewSpotLocation(place.formattedLocation);
     }
     setNewSpotName((prev) => (prev.trim() ? prev : place.name.trim()));
-  }, []);
+  }, [setCopiedTemplate]);
 
   const handleUseCurrentGps = useCallback(() => {
     if (typeof navigator === "undefined" || !navigator.geolocation) {
@@ -398,14 +406,7 @@ export const APWSubmitModal: React.FC = () => {
   }, [category, mode, pickedSpot, prefillTargetName, setTrack, spots, theme]);
 
   const handleCopyTemplate = async (syncFirst = false) => {
-    const ok = await copyTextWithFallback(activeTemplate, { syncFirst });
-    if (ok) {
-      setCopiedTemplate(true);
-      if (copyTimerRef.current !== null) {
-        window.clearTimeout(copyTimerRef.current);
-      }
-      copyTimerRef.current = window.setTimeout(() => setCopiedTemplate(false), 2000);
-    }
+    await triggerCopyTemplate(activeTemplate, { syncFirst });
   };
 
   return (
@@ -949,6 +950,8 @@ export const APWSubmitModal: React.FC = () => {
                   <Check className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" aria-hidden="true" />
                   <span className="text-emerald-600 dark:text-emerald-400">Template copied</span>
                 </>
+              ) : copyStatus === "failed" ? (
+                <span className="text-amber-600 dark:text-amber-400">Copy failed</span>
               ) : (
                 <>
                   <Copy className="w-4 h-4 shrink-0" aria-hidden="true" />

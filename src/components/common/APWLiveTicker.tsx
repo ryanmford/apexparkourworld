@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useLocation } from "react-router-dom";
 import { MapPin, Play } from "lucide-react";
 import { useDataStore } from "../../store/useDataStore";
 import { useAppStore } from "../../store/useAppStore";
 import { cancelPrefetchAthleteDetail, prefetchAthleteDetail } from "../../hooks/useAPWData";
+import { useHasOpenModal } from "../../hooks/useModalBehavior";
+import { useReducedMotion } from "../../hooks/useMediaQuery";
 import {
   cn,
   formatEntityFlags,
@@ -40,7 +41,6 @@ export const APWLiveTicker: React.FC<APWLiveTickerProps> = ({
   onSelectSlug,
   onSelectSpot,
 }) => {
-  const location = useLocation();
   const recentEvents = useDataStore((s) => s.recentEvents);
   const bySlug = useDataStore((s) => s.bySlug);
   const isLoading = useDataStore((s) => s.isLoading);
@@ -52,9 +52,8 @@ export const APWLiveTicker: React.FC<APWLiveTickerProps> = ({
   const isOnboardingOpen = useAppStore((s) => s.isOnboardingOpen);
   const isFoundationsModalOpen = useAppStore((s) => s.isFoundationsModalOpen);
   const isCompareOpen = useAppStore((s) => s.isCompareOpen);
-  const hasInspectorOverlay = Boolean(
-    (location.state as { backgroundLocation?: unknown } | null)?.backgroundLocation,
-  );
+  const hasRegisteredModalOpen = useHasOpenModal();
+  const reducedMotion = useReducedMotion();
 
   const regionRef = useRef<HTMLDivElement>(null);
   const trackRef = useRef<HTMLDivElement>(null);
@@ -67,10 +66,6 @@ export const APWLiveTicker: React.FC<APWLiveTickerProps> = ({
   const [isPageHidden, setIsPageHidden] = useState<boolean>(
     () => typeof document !== "undefined" && document.visibilityState !== "visible",
   );
-  const [reducedMotion, setReducedMotion] = useState<boolean>(() => {
-    if (typeof window === "undefined" || !window.matchMedia) return false;
-    return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  });
 
   const triggerTouchPause = useCallback(() => {
     setIsTouchPaused(true);
@@ -109,13 +104,6 @@ export const APWLiveTicker: React.FC<APWLiveTickerProps> = ({
   }, [recentEvents]);
 
   useEffect(() => {
-    const mq =
-      typeof window !== "undefined" && window.matchMedia
-        ? window.matchMedia("(prefers-reduced-motion: reduce)")
-        : null;
-    const handleMotion = (e: MediaQueryListEvent) => setReducedMotion(e.matches);
-    mq?.addEventListener?.("change", handleMotion);
-
     const handleVisibility = () => {
       setIsPageHidden(document.visibilityState !== "visible");
     };
@@ -137,7 +125,6 @@ export const APWLiveTicker: React.FC<APWLiveTickerProps> = ({
     }
 
     return () => {
-      mq?.removeEventListener?.("change", handleMotion);
       document.removeEventListener("visibilitychange", handleVisibility);
       io?.disconnect();
     };
@@ -201,7 +188,7 @@ export const APWLiveTicker: React.FC<APWLiveTickerProps> = ({
     isOnboardingOpen ||
     isFoundationsModalOpen ||
     isCompareOpen ||
-    hasInspectorOverlay;
+    hasRegisteredModalOpen;
   const isMarqueePaused =
     reducedMotion || isPageHidden || isOffscreen || isTouchPaused || isOverlayOpen;
 

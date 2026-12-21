@@ -1,4 +1,4 @@
-import { CONFIG } from "./apw-utils.ts";
+import { CONFIG } from "./config.ts";
 import { extractCoachNamesFromCsv, type RawAPWPayloads } from "./apw-compute.ts";
 
 export interface MemberTabCacheEntry {

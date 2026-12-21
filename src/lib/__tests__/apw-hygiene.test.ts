@@ -51,6 +51,11 @@ import {
   rewriteWorkboxIndexRevision,
   shouldIncludeFrameAncestorsForHost,
 } from "../apw-static-csp";
+import { ByteBoundedLru } from "../byte-bounded-lru";
+import { normalizeForSearch as normalizeDirect } from "../text-normalize";
+import { resolveVideoEmbed as resolveVideoEmbedDirect } from "../video-embeds";
+import { resolveCountryEntities as resolveCountryEntitiesDirect } from "../geo-flags";
+import { buildSessionWalkingRouteUrl as buildSessionRouteDirect } from "../session-route";
 import {
   OG_IMAGE_CACHE_BUST,
   getStaticRouteOgTitle,
@@ -1693,8 +1698,13 @@ describe("APW-031 / HQ-015 ecosystem sync guards", () => {
       path.join(SRC_ROOT, "components/views/map/MapCanvas.tsx"),
       "utf-8",
     );
-    expect(mapCanvasSrc).toContain('"#3b82f6"');
+    const mapLayersSrc = fs.readFileSync(
+      path.join(SRC_ROOT, "components/views/map/map-layers.ts"),
+      "utf-8",
+    );
+    expect(mapLayersSrc).toContain('"#3b82f6"');
     expect(mapCanvasSrc).not.toContain('"#a855f7"');
+    expect(mapLayersSrc).not.toContain('"#a855f7"');
 
     const skillSpot: SpotRecord = {
       id: "skill:boulder-rail",
@@ -2271,9 +2281,14 @@ describe("APW-033 ecosystem parity & infrastructure guards", () => {
       path.join(SRC_ROOT, "components/views/map/StackedSpotPicker.tsx"),
       "utf-8",
     );
+    const mapSheetSrc = fs.readFileSync(
+      path.join(SRC_ROOT, "components/views/map/APWMapSheet.tsx"),
+      "utf-8",
+    );
     expect(baseModalSrc).toContain("createPortal(");
     expect(searchSrc).toContain("createPortal(");
-    expect(stackedPickerSrc).toContain("createPortal(");
+    expect(mapSheetSrc).toContain("createPortal(");
+    expect(stackedPickerSrc).toContain("<APWMapSheet");
 
     const appSrc = fs.readFileSync(path.join(SRC_ROOT, "App.tsx"), "utf-8");
     expect(appSrc).toContain('import("./components/common/APWGlobalSearch")');
@@ -2732,15 +2747,26 @@ describe("APW-035 ecosystem parity, broadcast ticker & zero-cost Mapbox scouting
   });
 
   it("wires Mapbox scouting suite, broadcast ticker guards, neutral 404 OG, and Vite artifact pruning", () => {
-    const mapCanvasSrc = fs.readFileSync(
-      path.join(SRC_ROOT, "components/views/map/MapCanvas.tsx"),
+    const mapCanvasBundleSrc = [
+      fs.readFileSync(path.join(SRC_ROOT, "components/views/map/MapCanvas.tsx"), "utf-8"),
+      fs.readFileSync(path.join(SRC_ROOT, "components/views/map/map-layers.ts"), "utf-8"),
+      fs.readFileSync(path.join(SRC_ROOT, "components/views/map/map-hover-popup.ts"), "utf-8"),
+    ].join("\n");
+    expect(mapCanvasBundleSrc).not.toContain("ScaleControl");
+    expect(mapCanvasBundleSrc).not.toContain('aria-label="Zoom in"');
+    expect(mapCanvasBundleSrc).not.toContain('aria-label="Zoom out"');
+    expect(mapCanvasBundleSrc).toContain("mapbox://mapbox.mapbox-terrain-dem-v1");
+    expect(mapCanvasBundleSrc).toContain("styleimagemissing");
+    expect(mapCanvasBundleSrc).toContain("SELECTED_FOOTPRINT_SOURCE_ID");
+    expect(mapCanvasBundleSrc).toContain("apw-map-popup-poster");
+
+    const mapTopBarSrc = fs.readFileSync(
+      path.join(SRC_ROOT, "components/views/map/MapTopBar.tsx"),
       "utf-8",
     );
-    expect(mapCanvasSrc).toContain("ScaleControl");
-    expect(mapCanvasSrc).toContain("mapbox://mapbox.mapbox-terrain-dem-v1");
-    expect(mapCanvasSrc).toContain("styleimagemissing");
-    expect(mapCanvasSrc).toContain("SELECTED_FOOTPRINT_SOURCE_ID");
-    expect(mapCanvasSrc).toContain("apw-map-popup-poster");
+    expect(mapTopBarSrc).not.toContain("All countries");
+    expect(mapTopBarSrc).toContain("activities...");
+    expect(mapTopBarSrc).toContain("displayedSpotCount");
 
     const tickerSrc = fs.readFileSync(
       path.join(SRC_ROOT, "components/common/APWLiveTicker.tsx"),
@@ -3020,6 +3046,193 @@ describe("APW-037 video player reliability, Google Drive adaptive stage & clip p
     expect(previewCardSrc).not.toContain("{posterUrl && previewVideo && onOpenVideo && (");
   });
 });
+
+describe("APW-038 cross-device hardening, unified primitives, modular utilities, and byte-bounded server caches", () => {
+  it("detects iPadOS 13+ Safari and non-Safari browsers via MacIntel + maxTouchPoints", () => {
+    const ipadDesktopUa =
+      "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Safari/605.1.15";
+    const ipadSafari = detectIOSBrowserState(ipadDesktopUa, false, {
+      platform: "MacIntel",
+      maxTouchPoints: 5,
+    });
+    expect(ipadSafari.isIOS).toBe(true);
+    expect(ipadSafari.isIOSNonSafari).toBe(false);
+
+    const ipadChrome = detectIOSBrowserState(
+      "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/125.0.0.0 Mobile/15E148 Safari/604.1",
+      false,
+      { platform: "MacIntel", maxTouchPoints: 5 },
+    );
+    expect(ipadChrome.isIOS).toBe(true);
+    expect(ipadChrome.isIOSNonSafari).toBe(true);
+
+    const macDesktop = detectIOSBrowserState(ipadDesktopUa, false, {
+      platform: "MacIntel",
+      maxTouchPoints: 0,
+    });
+    expect(macDesktop.isIOS).toBe(false);
+  });
+
+  it("enforces entry count, byte budget, LRU promotion, and oversized rejection in ByteBoundedLru", () => {
+    const cache = new ByteBoundedLru<string>(3, 100);
+    expect(cache.set("oversized", "x", 150)).toBe(false);
+    expect(cache.size).toBe(0);
+    expect(cache.bytes).toBe(0);
+
+    expect(cache.set("a", "A", 40)).toBe(true);
+    expect(cache.set("b", "B", 40)).toBe(true);
+    expect(cache.bytes).toBe(80);
+
+    // Promote "a" so "b" becomes least recently used
+    expect(cache.get("a")).toBe("A");
+    // Adding 40 bytes exceeds 100-byte cap -> evicts "b", keeps "a" and "c"
+    expect(cache.set("c", "C", 40)).toBe(true);
+    expect(cache.get("b")).toBeUndefined();
+    expect(cache.get("a")).toBe("A");
+    expect(cache.get("c")).toBe("C");
+    expect(cache.bytes).toBe(80);
+
+    // Entry cap eviction with tiny entries
+    const small = new ByteBoundedLru<number>(2, 1024);
+    small.set("1", 1, 10);
+    small.set("2", 2, 10);
+    small.set("3", 3, 10);
+    expect(small.size).toBe(2);
+    expect(small.get("1")).toBeUndefined();
+    expect(small.get("3")).toBe(3);
+
+    small.clear();
+    expect(small.size).toBe(0);
+    expect(small.bytes).toBe(0);
+  });
+
+  it("exposes modular text, geo-flag, video-embed, and session-route modules cleanly with re-export parity", () => {
+    expect(normalizeDirect("Łukasz Østergaard")).toBe("lukasz ostergaard");
+    expect(resolveCountryEntitiesDirect("USA / France").map((e) => e.name)).toEqual([
+      "USA",
+      "France",
+    ]);
+    expect(resolveVideoEmbedDirect("https://youtu.be/dQw4w9WgXcQ?t=15")?.startSeconds).toBe(15);
+    expect(
+      buildSessionRouteDirect([{ lat: 39.75, lng: -104.99 }]),
+    ).toContain("travelmode=walking");
+  });
+
+  it("enforces reactive modal stack sync, WebGL restore, cross-tab storage sync, and unified 3-link header", () => {
+    const appSrc = fs.readFileSync(path.join(SRC_ROOT, "App.tsx"), "utf-8");
+    expect(appSrc).toContain("useHasOpenModal()");
+    expect(appSrc).toContain("min-h-dvh");
+
+    const tickerSrc = fs.readFileSync(
+      path.join(SRC_ROOT, "components/common/APWLiveTicker.tsx"),
+      "utf-8",
+    );
+    expect(tickerSrc).toContain("useHasOpenModal()");
+    expect(tickerSrc).not.toContain("backgroundLocation");
+
+    const headerSrc = fs.readFileSync(
+      path.join(SRC_ROOT, "components/common/APWHeader.tsx"),
+      "utf-8",
+    );
+    expect(headerSrc).toContain("Home");
+    expect(headerSrc).toContain("Map");
+    expect(headerSrc).toContain("Rankings");
+    expect(headerSrc).not.toContain('label: "Hall of Fame"');
+
+    const searchSrc = fs.readFileSync(
+      path.join(SRC_ROOT, "components/common/APWGlobalSearch.tsx"),
+      "utf-8",
+    );
+    expect(searchSrc).toContain("useModalHistoryEntry");
+    expect(searchSrc).toContain("useVisualViewportMaxHeight");
+
+    const mapCanvasSrc = fs.readFileSync(
+      path.join(SRC_ROOT, "components/views/map/MapCanvas.tsx"),
+      "utf-8",
+    );
+    expect(mapCanvasSrc).toContain("webglcontextrestored");
+    expect(mapCanvasSrc).toContain("any-pointer: fine");
+
+    const appStoreSrc = fs.readFileSync(path.join(SRC_ROOT, "store/useAppStore.ts"), "utf-8");
+    expect(appStoreSrc).toContain("PINNED_ATHLETE_KEY");
+    expect(appStoreSrc).toContain("RECENT_SEARCHES_KEY");
+
+    const queueStoreSrc = fs.readFileSync(
+      path.join(SRC_ROOT, "store/useSessionQueueStore.ts"),
+      "utf-8",
+    );
+    expect(queueStoreSrc).toContain('window.addEventListener("storage"');
+
+    const serverSrc = fs.readFileSync(path.resolve(process.cwd(), "server.ts"), "utf-8");
+    expect(serverSrc).toContain("new ByteBoundedLru");
+    expect(serverSrc).toContain("MAX_HTML_CACHE_BYTES");
+    expect(serverSrc).toContain("MAX_ATHLETE_CACHE_BYTES");
+    expect(serverSrc).toContain("MAX_STATIC_CACHE_BYTES");
+  });
+
+  it("enforces APW-039 CSS split, lazy map drawers, APWMapSheet unification, matchesMediaQuery, and build-time integrity audit", () => {
+    const indexCss = fs.readFileSync(path.join(SRC_ROOT, "index.css"), "utf-8");
+    const mapboxCss = fs.readFileSync(
+      path.join(SRC_ROOT, "components/views/map/map-mapbox.css"),
+      "utf-8",
+    );
+    expect(indexCss).toContain(".apw-hero-grid");
+    expect(indexCss).not.toContain(".mapboxgl-popup");
+    expect(mapboxCss).toContain(".mapboxgl-popup");
+
+    const homeHeroSrc = fs.readFileSync(
+      path.join(SRC_ROOT, "components/views/home/HomeHero.tsx"),
+      "utf-8",
+    );
+    expect(homeHeroSrc).toContain("apw-hero-grid");
+    expect(homeHeroSrc).not.toContain("backgroundImage:");
+
+    const mapViewSrc = fs.readFileSync(path.join(SRC_ROOT, "components/views/MapView.tsx"), "utf-8");
+    expect(mapViewSrc).toContain('import("./map/SpotInspectorDrawer")');
+    expect(mapViewSrc).toContain('import("./map/SessionQueueDrawer")');
+    expect(mapViewSrc).toContain('import("./map/MapListView")');
+
+    const spotDrawerSrc = fs.readFileSync(
+      path.join(SRC_ROOT, "components/views/map/SpotInspectorDrawer.tsx"),
+      "utf-8",
+    );
+    const queueDrawerSrc = fs.readFileSync(
+      path.join(SRC_ROOT, "components/views/map/SessionQueueDrawer.tsx"),
+      "utf-8",
+    );
+    expect(spotDrawerSrc).toContain("<APWMapSheet");
+    expect(queueDrawerSrc).toContain("<APWMapSheet");
+
+    const storyModalSrc = fs.readFileSync(
+      path.join(SRC_ROOT, "components/inspector/passport/StoryCardPreviewModal.tsx"),
+      "utf-8",
+    );
+    const submitModalSrc = fs.readFileSync(
+      path.join(SRC_ROOT, "components/common/APWSubmitModal.tsx"),
+      "utf-8",
+    );
+    expect(storyModalSrc).toContain("useShareAction");
+    expect(submitModalSrc).toContain("useShareAction");
+
+    // No raw window.matchMedia calls anywhere in React UI components (use useMediaQuery / matchesMediaQuery)
+    const componentFiles = collectTsFiles(path.join(SRC_ROOT, "components"));
+    const rawMatchMediaViolations: string[] = [];
+    for (const file of componentFiles) {
+      const content = fs.readFileSync(file, "utf-8");
+      if (/\bwindow\.matchMedia\s*\(/.test(content)) {
+        rawMatchMediaViolations.push(path.relative(process.cwd(), file));
+      }
+    }
+    expect(rawMatchMediaViolations).toEqual([]);
+
+    const prerenderSrc = fs.readFileSync(
+      path.resolve(process.cwd(), "scripts/prerender.ts"),
+      "utf-8",
+    );
+    expect(prerenderSrc).toContain("auditSnapshotIntegrity");
+  });
+});
+
 
 
 

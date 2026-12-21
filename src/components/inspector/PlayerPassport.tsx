@@ -1,5 +1,6 @@
 import React, { Suspense, lazy, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useLocation, useSearchParams } from "react-router-dom";
+import { matchesMediaQuery } from "../../hooks/useMediaQuery";
 import {
   cn,
   getAthleteTotalClips,
@@ -208,10 +209,7 @@ export const PlayerPassport: React.FC<PlayerPassportProps> = ({
     if (Math.abs(container.scrollLeft - clampedLeft) < 1) return;
 
     const reduced =
-      switchedAthlete ||
-      (typeof window !== "undefined" &&
-        typeof window.matchMedia === "function" &&
-        window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+      switchedAthlete || matchesMediaQuery("(prefers-reduced-motion: reduce)");
     container.scrollTo({
       left: clampedLeft,
       behavior: reduced ? "auto" : "smooth",

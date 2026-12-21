@@ -1,12 +1,17 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useMemo } from "react";
 import {
   ArrowDown,
   ArrowUp,
   Check,
   CheckCircle2,
+  Circle,
   Compass,
   Filter,
+  ListChecks,
   Navigation,
+  Play,
+  Plus,
+  RotateCcw,
   Route as RouteIcon,
   Share,
   Trash2,
@@ -16,11 +21,14 @@ import {
 import {
   MAX_WALKING_ROUTE_STOPS,
   buildSessionWalkingRouteUrl,
-  cn,
   computeSessionQueueProjection,
-  shareOrCopyUrl,
+  isSafeHttpUrl,
 } from "../../../lib/apw-utils";
-import { useSwipeSheet } from "../../../hooks/useSwipeSheet";
+import { cn } from "../../../lib/cn";
+import { preloadRouteChunk } from "../../../lib/route-preload";
+import { useShareAction } from "../../../hooks/useShareAction";
+import { useAppStore } from "../../../store/useAppStore";
+import { APWMapSheet } from "./APWMapSheet";
 import {
   MAX_CIRCUIT_TITLE_LENGTH,
   cleanCircuitTitle,
@@ -71,58 +79,59 @@ export const SessionQueueDrawer: React.FC<SessionQueueDrawerProps> = ({
   const setCircuitTitle = useSessionQueueStore((s) => s.setCircuitTitle);
   const circuitOnly = useSessionQueueStore((s) => s.circuitOnly);
   const setCircuitOnly = useSessionQueueStore((s) => s.setCircuitOnly);
+  const fieldMode = useSessionQueueStore((s) => s.fieldMode);
+  const setFieldMode = useSessionQueueStore((s) => s.setFieldMode);
+  const completedSpotIds = useSessionQueueStore((s) => s.completedSpotIds);
+  const toggleSpotCompleted = useSessionQueueStore((s) => s.toggleSpotCompleted);
+  const resetCompletedSpots = useSessionQueueStore((s) => s.resetCompletedSpots);
 
-  const panelRef = useRef<HTMLElement>(null);
-  const scrollRef = useRef<HTMLDivElement>(null);
-  const openerRef = useRef<HTMLElement | null>(null);
-  const [shareState, setShareState] = useState<"idle" | "copied" | "shared">("idle");
-  const shareTimerRef = useRef<number | null>(null);
+  const openSubmitModal = useAppStore((s) => s.openSubmitModal);
+  const openVideo = useAppStore((s) => s.openVideo);
 
-  useEffect(() => {
-    return () => {
-      if (shareTimerRef.current !== null) window.clearTimeout(shareTimerRef.current);
-    };
-  }, []);
+  const { status: shareState, triggerShare } = useShareAction();
 
   const cleanedTitle = useMemo(() => cleanCircuitTitle(circuitTitle), [circuitTitle]);
+
+  const completedSet = useMemo(() => new Set(completedSpotIds), [completedSpotIds]);
+
+  const completedInQueueCount = useMemo(
+    () => queuedSpots.reduce((acc, s) => acc + (completedSet.has(s.id) ? 1 : 0), 0),
+    [completedSet, queuedSpots],
+  );
+
+  const activeFieldStopEntry = useMemo(() => {
+    for (let i = 0; i < queuedSpots.length; i++) {
+      if (!completedSet.has(queuedSpots[i].id)) {
+        return { spot: queuedSpots[i], index: i };
+      }
+    }
+    return null;
+  }, [completedSet, queuedSpots]);
+
+  const handleMarkActiveStopDone = () => {
+    if (!activeFieldStopEntry) return;
+    const currentId = activeFieldStopEntry.spot.id;
+    toggleSpotCompleted(currentId);
+    const nextUncompleted = queuedSpots.find(
+      (s, idx) =>
+        idx > activeFieldStopEntry.index && s.id !== currentId && !completedSet.has(s.id),
+    ) || queuedSpots.find((s) => s.id !== currentId && !completedSet.has(s.id));
+    if (nextUncompleted && canUseInteractiveMap) {
+      onSelectSpot(nextUncompleted);
+    }
+  };
 
   const handleShareSession = async () => {
     const url = buildSessionShareUrl(queuedSpots, undefined, { title: cleanedTitle });
     const countLabel = `${queuedSpots.length} ${queuedSpots.length === 1 ? "spot" : "spots"}`;
-    const outcome = await shareOrCopyUrl({
+    await triggerShare({
       title: cleanedTitle
         ? `${cleanedTitle} (${countLabel}) — APEX PARKOUR WORLD`
         : `Spot Circuit (${countLabel}) — APEX PARKOUR WORLD`,
       text: queuedSpots.map((s, idx) => `${idx + 1}. ${s.name}`).join(" · "),
       url,
     });
-    if (outcome === "copied" || outcome === "shared") {
-      setShareState(outcome);
-      if (shareTimerRef.current !== null) window.clearTimeout(shareTimerRef.current);
-      shareTimerRef.current = window.setTimeout(() => setShareState("idle"), 2000);
-    }
   };
-
-  const swipeHandlers = useSwipeSheet({
-    panelRef,
-    scrollRef,
-    enabled: true,
-    maxWidthPx: 768,
-    dismissDistancePx: 90,
-    dismissVelocityPxPerMs: 0.45,
-    onDismiss: onClose,
-  });
-
-  useEffect(() => {
-    openerRef.current =
-      document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    panelRef.current?.focus({ preventScroll: true });
-    return () => {
-      if (openerRef.current && openerRef.current.isConnected) {
-        openerRef.current.focus({ preventScroll: true });
-      }
-    };
-  }, []);
 
   const projection = useMemo(
     () => computeSessionQueueProjection(queuedSpots, pinnedAthlete, collidingSpotKeys),
@@ -154,91 +163,160 @@ export const SessionQueueDrawer: React.FC<SessionQueueDrawerProps> = ({
 
   if (queuedSpots.length === 0) return null;
 
-  return (
-    <aside
-      ref={panelRef}
-      tabIndex={-1}
-      aria-label="Session queue planner"
-      {...swipeHandlers}
-      className={cn(
-        "apw-sheet-in fixed md:absolute inset-x-0 bottom-0 md:inset-x-auto md:left-4 md:bottom-4 z-50",
-        "md:w-[392px] max-h-[72dvh] md:max-h-[calc(100%-8.5rem)]",
-        "rounded-t-2xl md:rounded-2xl border-t md:border border-zinc-200 dark:border-white/12",
-        "bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 shadow-2xl shadow-black/25 dark:shadow-black/70",
-        "flex flex-col overflow-hidden focus:outline-none",
-      )}
-    >
-      <div data-swipe-handle="true" className="shrink-0 touch-none">
-        <div className="md:hidden flex justify-center pt-2.5 pb-1" aria-hidden="true">
-          <span className="w-10 h-1 rounded-full bg-zinc-300 dark:bg-zinc-700" />
+  const activeFieldSpot = activeFieldStopEntry?.spot ?? null;
+  const activeFieldDistKm =
+    activeFieldSpot && userCoords
+      ? haversineKm(userCoords, { lat: activeFieldSpot.lat, lng: activeFieldSpot.lng })
+      : null;
+  const activeFieldDirectionsUrl = activeFieldSpot
+    ? buildSessionWalkingRouteUrl([activeFieldSpot], userCoords) ||
+      `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
+        `${activeFieldSpot.lat},${activeFieldSpot.lng}`,
+      )}`
+    : null;
+  const activeFieldHasRules = Boolean(
+    activeFieldSpot?.rulesUrl && isSafeHttpUrl(activeFieldSpot.rulesUrl),
+  );
+  const remainingAfterActive = queuedSpots.length - completedInQueueCount - 1;
+
+  const headerNode = (
+    <div className="flex items-center justify-between gap-3 px-4 sm:px-5 pt-2 md:pt-4 pb-2.5 border-b border-zinc-200/80 dark:border-white/10">
+      <div className="min-w-0">
+        <div className="text-[11px] font-semibold uppercase tracking-[0.08em] text-zinc-500 dark:text-zinc-400">
+          Spot Circuit
         </div>
-
-        <div className="flex items-center justify-between gap-3 px-4 sm:px-5 pt-2 md:pt-4 pb-2.5 border-b border-zinc-200/80 dark:border-white/10">
-          <div className="min-w-0">
-            <div className="text-[11px] font-semibold uppercase tracking-[0.08em] text-zinc-500 dark:text-zinc-400">
-              Spot Circuit
-            </div>
-            <h2 className="font-display text-base sm:text-lg font-bold text-zinc-950 dark:text-white truncate">
-              {cleanedTitle || `${queuedSpots.length} ${queuedSpots.length === 1 ? "spot" : "spots"} planned`}
-            </h2>
-            <div className="font-mono text-[11px] tabular-nums text-zinc-500 dark:text-zinc-400 truncate">
-              {cleanedTitle && (
-                <span>
-                  {queuedSpots.length} {queuedSpots.length === 1 ? "spot" : "spots"}
-                  {queuedSpots.length >= 2 && circuitDistanceKm > 0 ? " · " : ""}
-                </span>
-              )}
-              {queuedSpots.length >= 2 && circuitDistanceKm > 0 && (
-                <span>
-                  {formatDistance(circuitDistanceKm)} circuit
-                  {userCoords ? " from you" : " from stop 1"}
-                </span>
-              )}
-              {queuedSpots.length >= 2 &&
-                circuitElevation &&
-                (circuitElevation.gainMeters > 0 || circuitElevation.lossMeters > 0) && (
-                  <span title="Estimated terrain elevation gain and descent across this circuit">
-                    {" · "}↑{circuitElevation.gainMeters}m ↓{circuitElevation.lossMeters}m
-                  </span>
-                )}
-            </div>
-          </div>
-
-          <div className="flex items-center gap-1 shrink-0">
-            {canOptimizeOrder && (
-              <button
-                type="button"
-                onClick={handleOptimizeNearestOrder}
-                title={
-                  userCoords
-                    ? "Sort stops by walking proximity from your location"
-                    : "Find the shortest walking circuit across all stops"
-                }
-                className="inline-flex items-center gap-1.5 min-h-[44px] px-2.5 rounded-xl border border-zinc-200 dark:border-white/12 bg-zinc-50 dark:bg-zinc-900 hover:bg-zinc-100 dark:hover:bg-white/10 text-xs font-medium text-zinc-800 dark:text-zinc-200 transition-colors cursor-pointer whitespace-nowrap"
-              >
-                <RouteIcon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                <span>Nearest order</span>
-              </button>
+        <h2 className="font-display text-base sm:text-lg font-bold text-zinc-950 dark:text-white truncate">
+          {cleanedTitle || `${queuedSpots.length} ${queuedSpots.length === 1 ? "spot" : "spots"} planned`}
+        </h2>
+        <div className="font-mono text-[11px] tabular-nums text-zinc-500 dark:text-zinc-400 truncate">
+          {cleanedTitle && (
+            <span>
+              {queuedSpots.length} {queuedSpots.length === 1 ? "spot" : "spots"}
+              {queuedSpots.length >= 2 && circuitDistanceKm > 0 ? " · " : ""}
+            </span>
+          )}
+          {queuedSpots.length >= 2 && circuitDistanceKm > 0 && (
+            <span>
+              {formatDistance(circuitDistanceKm)} circuit
+              {userCoords ? " from you" : " from stop 1"}
+            </span>
+          )}
+          {queuedSpots.length >= 2 &&
+            circuitElevation &&
+            (circuitElevation.gainMeters > 0 || circuitElevation.lossMeters > 0) && (
+              <span title="Estimated terrain elevation gain and descent across this circuit">
+                {" · "}↑{circuitElevation.gainMeters}m ↓{circuitElevation.lossMeters}m
+              </span>
             )}
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label="Close session queue"
-              className="min-w-[44px] min-h-[44px] -mr-2 rounded-xl flex items-center justify-center text-zinc-500 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors cursor-pointer"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
         </div>
       </div>
 
-      <div
-        ref={scrollRef}
-        className="overflow-y-auto overscroll-contain px-4 sm:px-5 py-3.5 space-y-3.5 flex-1"
-      >
-        {/* Circuit Title & Map Focus Toggle */}
-        <div className="flex items-center gap-2">
-          <div className="relative flex-1 min-w-0">
+      <div className="flex items-center gap-1 shrink-0">
+        {canOptimizeOrder && (
+          <button
+            type="button"
+            onClick={handleOptimizeNearestOrder}
+            title={
+              userCoords
+                ? "Sort stops by walking proximity from your location"
+                : "Find the shortest walking circuit across all stops"
+            }
+            className="inline-flex items-center gap-1.5 min-h-[44px] px-2.5 rounded-xl border border-zinc-200 dark:border-white/12 bg-zinc-50 dark:bg-zinc-900 hover:bg-zinc-100 dark:hover:bg-white/10 text-xs font-medium text-zinc-800 dark:text-zinc-200 transition-colors cursor-pointer whitespace-nowrap"
+          >
+            <RouteIcon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+            <span>Nearest order</span>
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Close session queue"
+          className="min-w-[44px] min-h-[44px] -mr-2 rounded-xl flex items-center justify-center text-zinc-500 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors cursor-pointer"
+        >
+          <X className="w-4 h-4" />
+        </button>
+      </div>
+    </div>
+  );
+
+  const footerNode = (
+    <div className="shrink-0 px-4 sm:px-5 pt-2.5 pb-[calc(1rem+var(--safe-bottom))] md:pb-4 border-t border-zinc-200/80 dark:border-white/10 bg-white dark:bg-zinc-950 space-y-2">
+      <div className="flex items-center gap-1.5">
+        {walkingRouteUrl && (
+          <a
+            href={walkingRouteUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex-1 min-w-0 min-h-[44px] px-3 rounded-xl bg-zinc-950 text-white dark:bg-white dark:text-zinc-950 text-xs font-semibold inline-flex items-center justify-center gap-1.5 hover:opacity-90 transition-opacity"
+          >
+            <Navigation className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+            <span className="truncate">
+              {queuedSpots.length > MAX_WALKING_ROUTE_STOPS
+                ? `Walking route (first ${MAX_WALKING_ROUTE_STOPS})`
+                : "Walking route"}
+            </span>
+          </a>
+        )}
+
+        {canUseInteractiveMap && (
+          <button
+            type="button"
+            onClick={() => onFitQueue(queuedSpots)}
+            title="Fit queued pins on map"
+            aria-label="Fit queued pins on map"
+            className="min-w-[44px] min-h-[44px] px-2.5 rounded-xl border border-zinc-200 dark:border-white/12 bg-zinc-50 dark:bg-zinc-900 hover:bg-zinc-100 dark:hover:bg-white/10 text-xs font-semibold text-zinc-800 dark:text-zinc-200 inline-flex items-center justify-center transition-colors cursor-pointer shrink-0"
+          >
+            <Compass className="w-4 h-4 shrink-0" aria-hidden="true" />
+          </button>
+        )}
+
+        <button
+          type="button"
+          onClick={() => {
+            void handleShareSession();
+          }}
+          title="Share session queue link"
+          aria-label="Share session queue link"
+          className="min-w-[44px] min-h-[44px] px-2.5 rounded-xl border border-zinc-200 dark:border-white/12 bg-zinc-50 dark:bg-zinc-900 hover:bg-zinc-100 dark:hover:bg-white/10 text-xs font-semibold text-zinc-800 dark:text-zinc-200 inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+        >
+          {shareState === "copied" || shareState === "shared" ? (
+            <>
+              <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" aria-hidden="true" />
+              <span className="text-emerald-600 dark:text-emerald-400">
+                {shareState === "shared" ? "Shared" : "Copied"}
+              </span>
+            </>
+          ) : shareState === "failed" ? (
+            <span className="text-amber-600 dark:text-amber-400">Copy failed</span>
+          ) : (
+            <Share className="w-4 h-4 shrink-0" aria-hidden="true" />
+          )}
+        </button>
+
+        <button
+          type="button"
+          onClick={clearQueue}
+          className="min-h-[44px] px-3 rounded-xl border border-zinc-200 dark:border-white/12 bg-zinc-50 dark:bg-zinc-900 hover:bg-zinc-100 dark:hover:bg-white/10 text-xs font-medium text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white inline-flex items-center justify-center transition-colors cursor-pointer whitespace-nowrap shrink-0"
+        >
+          Clear
+        </button>
+      </div>
+    </div>
+  );
+
+  return (
+    <APWMapSheet
+      isOpen={queuedSpots.length > 0}
+      onClose={onClose}
+      ariaLabel="Session queue planner"
+      desktopWidthClass="md:w-[392px]"
+      header={headerNode}
+      footer={footerNode}
+      bodyClassName="px-4 sm:px-5 py-3.5 space-y-3.5"
+    >
+        {/* Circuit Title & Mode Toggles */}
+        <div className="space-y-2">
+          <div className="relative min-w-0">
             <input
               type="text"
               value={circuitTitle}
@@ -247,36 +325,183 @@ export const SessionQueueDrawer: React.FC<SessionQueueDrawerProps> = ({
               onBlur={() => setCircuitTitle(cleanCircuitTitle(circuitTitle))}
               placeholder="Name this spot circuit..."
               aria-label="Spot circuit name"
-              className="w-full min-h-[44px] pl-3 pr-8 rounded-xl border border-zinc-200 dark:border-white/12 bg-zinc-50/90 dark:bg-zinc-900/70 apw-input-text text-zinc-950 dark:text-white placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-zinc-900/20 dark:focus:ring-white/25 transition-shadow"
+              className="w-full min-h-[44px] pl-3 pr-11 rounded-xl border border-zinc-200 dark:border-white/12 bg-zinc-50/90 dark:bg-zinc-900/70 apw-input-text text-zinc-950 dark:text-white placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-zinc-900/20 dark:focus:ring-white/25 transition-shadow"
             />
             {circuitTitle.length > 0 && (
               <button
                 type="button"
                 onClick={() => setCircuitTitle("")}
                 aria-label="Clear circuit name"
-                className="absolute right-0.5 top-1/2 -translate-y-1/2 min-w-[36px] min-h-[36px] rounded-lg inline-flex items-center justify-center text-zinc-400 hover:text-zinc-900 dark:hover:text-white cursor-pointer"
+                className="absolute right-0 top-1/2 -translate-y-1/2 min-w-[44px] min-h-[44px] rounded-xl inline-flex items-center justify-center text-zinc-400 hover:text-zinc-900 dark:hover:text-white cursor-pointer"
               >
                 <X className="w-3.5 h-3.5" aria-hidden="true" />
               </button>
             )}
           </div>
 
-          <button
-            type="button"
-            onClick={() => setCircuitOnly(!circuitOnly)}
-            aria-pressed={circuitOnly}
-            title="Show only these circuit stops on the map and list"
-            className={cn(
-              "inline-flex items-center gap-1.5 min-h-[44px] px-3 rounded-xl border text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0",
-              circuitOnly
-                ? "border-zinc-950 dark:border-white bg-zinc-950 text-white dark:bg-white dark:text-zinc-950"
-                : "border-zinc-200 dark:border-white/12 bg-zinc-50 dark:bg-zinc-900 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/10",
-            )}
-          >
-            <Filter className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-            <span>Circuit only</span>
-          </button>
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => setFieldMode(!fieldMode)}
+              aria-pressed={fieldMode}
+              title="Step-by-step on-location checklist with 1-tap directions, walkthrough, and run verification"
+              className={cn(
+                "inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3 rounded-xl border text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap",
+                fieldMode
+                  ? "border-zinc-950 dark:border-white bg-zinc-950 text-white dark:bg-white dark:text-zinc-950"
+                  : "border-zinc-200 dark:border-white/12 bg-zinc-50 dark:bg-zinc-900 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/10",
+              )}
+            >
+              <ListChecks className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span>Field mode</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setCircuitOnly(!circuitOnly)}
+              aria-pressed={circuitOnly}
+              title="Show only these circuit stops on the map and list"
+              className={cn(
+                "inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3 rounded-xl border text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap",
+                circuitOnly
+                  ? "border-zinc-950 dark:border-white bg-zinc-950 text-white dark:bg-white dark:text-zinc-950"
+                  : "border-zinc-200 dark:border-white/12 bg-zinc-50 dark:bg-zinc-900 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/10",
+              )}
+            >
+              <Filter className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span>Circuit only</span>
+            </button>
+          </div>
         </div>
+
+        {/* Outdoor Field Mode Active Stop Card */}
+        {fieldMode && (
+          <div className="rounded-xl border border-zinc-300 dark:border-white/18 bg-white dark:bg-zinc-900/90 p-3 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="text-[11px] font-mono font-semibold tabular-nums text-zinc-600 dark:text-zinc-300">
+                {activeFieldStopEntry
+                  ? `Stop ${activeFieldStopEntry.index + 1} of ${queuedSpots.length} · ${completedInQueueCount} done`
+                  : `Circuit complete · ${queuedSpots.length}/${queuedSpots.length} done`}
+              </div>
+              {completedInQueueCount > 0 && (
+                <button
+                  type="button"
+                  onClick={resetCompletedSpots}
+                  className="inline-flex items-center gap-1 min-h-[44px] sm:min-h-[32px] px-2 rounded-lg text-xs font-medium text-zinc-500 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  <RotateCcw className="w-3 h-3 shrink-0" aria-hidden="true" />
+                  <span>Reset</span>
+                </button>
+              )}
+            </div>
+
+            {activeFieldSpot ? (
+              <div className="space-y-2.5">
+                <button
+                  type="button"
+                  onClick={() => onSelectSpot(activeFieldSpot)}
+                  className="w-full text-left space-y-0.5 cursor-pointer group"
+                >
+                  <div className="font-display text-sm sm:text-base font-bold text-zinc-950 dark:text-white group-hover:underline truncate">
+                    {activeFieldSpot.name}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-zinc-500 dark:text-zinc-400">
+                    <span
+                      className={cn(
+                        "font-semibold",
+                        activeFieldSpot.track === "speed"
+                          ? "text-orange-600 dark:text-orange-400"
+                          : "text-blue-600 dark:text-blue-400",
+                      )}
+                    >
+                      {activeFieldSpot.track === "speed" ? "Speed" : "Skill"}
+                    </span>
+                    {activeFieldSpot.city && (
+                      <>
+                        <span aria-hidden="true">·</span>
+                        <span>{activeFieldSpot.city}</span>
+                      </>
+                    )}
+                    {activeFieldDistKm !== null && (
+                      <>
+                        <span aria-hidden="true">·</span>
+                        <span className="font-mono tabular-nums">
+                          {formatDistance(activeFieldDistKm)}
+                        </span>
+                      </>
+                    )}
+                  </div>
+                </button>
+
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={handleMarkActiveStopDone}
+                    className="col-span-2 min-h-[44px] px-3 rounded-xl bg-zinc-950 text-white dark:bg-white dark:text-zinc-950 text-xs font-semibold inline-flex items-center justify-center gap-1.5 hover:opacity-90 transition-opacity cursor-pointer whitespace-nowrap"
+                  >
+                    <Check className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    <span>{remainingAfterActive > 0 ? "Mark done · Next stop" : "Mark final stop done"}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onPointerEnter={() => preloadRouteChunk("submit")}
+                    onFocus={() => preloadRouteChunk("submit")}
+                    onClick={() =>
+                      openSubmitModal({
+                        category: activeFieldSpot.track,
+                        athleteName: pinnedAthlete?.name,
+                        targetName: activeFieldSpot.name,
+                        location:
+                          [activeFieldSpot.city, activeFieldSpot.country]
+                            .filter(Boolean)
+                            .join(", ") || undefined,
+                      })
+                    }
+                    className="min-h-[44px] px-2.5 rounded-xl border border-zinc-200 dark:border-white/12 bg-zinc-50 dark:bg-zinc-950 hover:bg-zinc-100 dark:hover:bg-white/10 text-xs font-semibold text-zinc-900 dark:text-zinc-100 inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                  >
+                    <Plus className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    <span>Verify run</span>
+                  </button>
+
+                  {activeFieldDirectionsUrl && (
+                    <a
+                      href={activeFieldDirectionsUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="min-h-[44px] px-2.5 rounded-xl border border-zinc-200 dark:border-white/12 bg-zinc-50 dark:bg-zinc-950 hover:bg-zinc-100 dark:hover:bg-white/10 text-xs font-medium text-zinc-800 dark:text-zinc-200 inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
+                    >
+                      <Navigation className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                      <span>Directions</span>
+                    </a>
+                  )}
+
+                  {activeFieldHasRules && activeFieldSpot.rulesUrl && (
+                    <button
+                      type="button"
+                      onMouseEnter={() => preloadRouteChunk("video")}
+                      onFocus={() => preloadRouteChunk("video")}
+                      onClick={() =>
+                        openVideo(
+                          activeFieldSpot.rulesUrl!,
+                          `${activeFieldSpot.name} — Walkthrough`,
+                        )
+                      }
+                      className="col-span-2 min-h-[44px] px-2.5 rounded-xl border border-zinc-200 dark:border-white/12 bg-zinc-50 dark:bg-zinc-950 hover:bg-zinc-100 dark:hover:bg-white/10 text-xs font-medium text-zinc-800 dark:text-zinc-200 inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                    >
+                      <Play className="w-3.5 h-3.5 fill-current shrink-0" aria-hidden="true" />
+                      <span>Watch walkthrough</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+            ) : (
+              <div className="text-xs text-zinc-600 dark:text-zinc-300 leading-relaxed">
+                All {queuedSpots.length} {queuedSpots.length === 1 ? "stop" : "stops"} checked off. Submit any unlogged clips to level up your public record.
+              </div>
+            )}
+          </div>
+        )}
 
         {/* Level-Up System Session Projection */}
         <div className="rounded-xl border border-zinc-200/90 dark:border-white/12 bg-zinc-50/80 dark:bg-zinc-900/60 p-3 space-y-2.5">
@@ -397,14 +622,34 @@ export const SessionQueueDrawer: React.FC<SessionQueueDrawerProps> = ({
         <div className="divide-y divide-zinc-100 dark:divide-white/[0.06] rounded-xl border border-zinc-200/80 dark:border-white/10 overflow-hidden bg-white dark:bg-[#09090b]">
           {queuedSpots.map((spot, idx) => {
             const isCleared = clearedSpotIdSet.has(spot.id);
+            const isFieldDone = fieldMode && completedSet.has(spot.id);
             const distKm = userCoords
               ? haversineKm(userCoords, { lat: spot.lat, lng: spot.lng })
               : null;
             return (
               <div
                 key={spot.id}
-                className="flex items-center gap-1 pl-3 pr-1.5 py-1.5 hover:bg-zinc-50 dark:hover:bg-white/[0.03] transition-colors"
+                className={cn(
+                  "flex items-center gap-1 pr-1.5 py-1.5 hover:bg-zinc-50 dark:hover:bg-white/[0.03] transition-colors",
+                  fieldMode ? "pl-1.5" : "pl-3",
+                )}
               >
+                {fieldMode && (
+                  <button
+                    type="button"
+                    aria-pressed={isFieldDone}
+                    aria-label={isFieldDone ? `Mark ${spot.name} incomplete` : `Mark ${spot.name} done`}
+                    onClick={() => toggleSpotCompleted(spot.id)}
+                    className="min-w-[44px] min-h-[44px] rounded-xl inline-flex items-center justify-center text-zinc-500 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors shrink-0 cursor-pointer"
+                  >
+                    {isFieldDone ? (
+                      <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+                    ) : (
+                      <Circle className="w-4 h-4" aria-hidden="true" />
+                    )}
+                  </button>
+                )}
+
                 <button
                   type="button"
                   onClick={() => onSelectSpot(spot)}
@@ -422,7 +667,12 @@ export const SessionQueueDrawer: React.FC<SessionQueueDrawerProps> = ({
                         )}
                         aria-hidden="true"
                       />
-                      <span className="font-display text-xs sm:text-sm font-bold text-zinc-950 dark:text-white truncate">
+                      <span
+                        className={cn(
+                          "font-display text-xs sm:text-sm font-bold text-zinc-950 dark:text-white truncate",
+                          isFieldDone && "line-through opacity-60",
+                        )}
+                      >
                         {spot.name}
                       </span>
                       {isCleared && (
@@ -477,69 +727,6 @@ export const SessionQueueDrawer: React.FC<SessionQueueDrawerProps> = ({
             );
           })}
         </div>
-      </div>
-
-      {/* Footer Actions */}
-      <div className="shrink-0 px-4 sm:px-5 pt-2.5 pb-[calc(1rem+var(--safe-bottom))] md:pb-4 border-t border-zinc-200/80 dark:border-white/10 bg-white dark:bg-zinc-950 space-y-2">
-        <div className="flex items-center gap-1.5">
-          {walkingRouteUrl && (
-            <a
-              href={walkingRouteUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex-1 min-w-0 min-h-[44px] px-3 rounded-xl bg-zinc-950 text-white dark:bg-white dark:text-zinc-950 text-xs font-semibold inline-flex items-center justify-center gap-1.5 hover:opacity-90 transition-opacity"
-            >
-              <Navigation className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-              <span className="truncate">
-                {queuedSpots.length > MAX_WALKING_ROUTE_STOPS
-                  ? `Walking route (first ${MAX_WALKING_ROUTE_STOPS})`
-                  : "Walking route"}
-              </span>
-            </a>
-          )}
-
-          {canUseInteractiveMap && (
-            <button
-              type="button"
-              onClick={() => onFitQueue(queuedSpots)}
-              title="Fit queued pins on map"
-              aria-label="Fit queued pins on map"
-              className="min-w-[44px] min-h-[44px] px-2.5 rounded-xl border border-zinc-200 dark:border-white/12 bg-zinc-50 dark:bg-zinc-900 hover:bg-zinc-100 dark:hover:bg-white/10 text-xs font-semibold text-zinc-800 dark:text-zinc-200 inline-flex items-center justify-center transition-colors cursor-pointer shrink-0"
-            >
-              <Compass className="w-4 h-4 shrink-0" aria-hidden="true" />
-            </button>
-          )}
-
-          <button
-            type="button"
-            onClick={() => {
-              void handleShareSession();
-            }}
-            title="Share session queue link"
-            aria-label="Share session queue link"
-            className="min-w-[44px] min-h-[44px] px-2.5 rounded-xl border border-zinc-200 dark:border-white/12 bg-zinc-50 dark:bg-zinc-900 hover:bg-zinc-100 dark:hover:bg-white/10 text-xs font-semibold text-zinc-800 dark:text-zinc-200 inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
-          >
-            {shareState !== "idle" ? (
-              <>
-                <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" aria-hidden="true" />
-                <span className="text-emerald-600 dark:text-emerald-400">
-                  {shareState === "shared" ? "Shared" : "Copied"}
-                </span>
-              </>
-            ) : (
-              <Share className="w-4 h-4 shrink-0" aria-hidden="true" />
-            )}
-          </button>
-
-          <button
-            type="button"
-            onClick={clearQueue}
-            className="min-h-[44px] px-3 rounded-xl border border-zinc-200 dark:border-white/12 bg-zinc-50 dark:bg-zinc-900 hover:bg-zinc-100 dark:hover:bg-white/10 text-xs font-medium text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white inline-flex items-center justify-center transition-colors cursor-pointer whitespace-nowrap shrink-0"
-          >
-            Clear
-          </button>
-        </div>
-      </div>
-    </aside>
+      </APWMapSheet>
   );
 };

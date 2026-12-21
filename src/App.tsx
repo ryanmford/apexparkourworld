@@ -5,16 +5,28 @@ import { useDataStore } from "./store/useDataStore";
 import { fetchAthleteDetail, useAPWData } from "./hooks/useAPWData";
 import {
   captureIncomingUtmParams,
+  formatEntityFlags,
   getAthleteDefaultSection,
   isAthleteDetailsHydrated,
   scrollToTopSmooth,
   type AuditSubmissionCategory,
   type SubmitModalMode,
 } from "./lib/apw-utils";
-import { getStaticRouteTitle, resolveAthleteLookup, resolveSpotLookup } from "./lib/apw-meta";
+import {
+  OG_IMAGE_CACHE_BUST,
+  buildAthleteJsonLd,
+  buildDefaultWebApplicationJsonLd,
+  buildSpotJsonLd,
+  getStaticRouteTitle,
+  isKnownAppRoute,
+  resolveAthleteLookup,
+  resolveSpotLookup,
+  syncClientJsonLd,
+} from "./lib/apw-meta";
 import {
   hasActiveModalHistorySlot,
   hasBlockingModalForSearch,
+  useHasOpenModal,
 } from "./hooks/useModalBehavior";
 import { APWHeader } from "./components/common/APWHeader";
 import { APWNavDock, type APWNavKey } from "./components/common/APWNavDock";
@@ -107,6 +119,7 @@ interface RouteBackgroundState {
   backgroundPath?: string;
   backgroundSearch?: string;
   openedInApp?: boolean;
+  apwColdSeeded?: boolean;
 }
 
 const ViewFallback: React.FC = () => (
@@ -169,14 +182,19 @@ export default function App() {
 
   // Global Cmd/Ctrl+K and "/" shortcut — registered in shell so lazy APWGlobalSearch opens on cold boot
   useEffect(() => {
+    document.documentElement.dataset.apwShortcutsReady = "true";
     const handleGlobalShortcut = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
+      const isVisibleField =
+        Boolean(target) &&
+        !target!.closest("[hidden], [inert]") &&
+        target!.getClientRects().length > 0;
       const isTypingTarget =
-        target &&
-        (target.tagName === "INPUT" ||
-          target.tagName === "TEXTAREA" ||
-          target.tagName === "SELECT" ||
-          target.isContentEditable);
+        isVisibleField &&
+        (target!.tagName === "INPUT" ||
+          target!.tagName === "TEXTAREA" ||
+          target!.tagName === "SELECT" ||
+          target!.isContentEditable);
 
       const isModK = (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k";
       const isSlash = !isTypingTarget && !e.metaKey && !e.ctrlKey && !e.altKey && e.key === "/";
@@ -194,7 +212,10 @@ export default function App() {
       }
     };
     window.addEventListener("keydown", handleGlobalShortcut);
-    return () => window.removeEventListener("keydown", handleGlobalShortcut);
+    return () => {
+      delete document.documentElement.dataset.apwShortcutsReady;
+      window.removeEventListener("keydown", handleGlobalShortcut);
+    };
   }, [isSearchOpen, setIsSearchOpen]);
 
   // Keep <html class="dark">, color-scheme, and <meta name="theme-color"> synced with store
@@ -285,7 +306,14 @@ export default function App() {
     pathname: "/players",
     search: "",
   });
-  const openedInAppRef = useRef(false);
+  const initialRouteState = (location.state as RouteBackgroundState | null) || null;
+  const openedInAppRef = useRef(
+    Boolean(
+      initialRouteState?.apwColdSeeded &&
+        typeof window !== "undefined" &&
+        window.history.length > 1,
+    ),
+  );
 
   const activeAthlete = useDataStore(
     useCallback(
@@ -384,26 +412,94 @@ export default function App() {
     ),
   );
 
-  // Update document title dynamically on route changes (matching server/prerender titles)
+  // Update document title and Schema.org JSON-LD dynamically on SPA route changes
   useEffect(() => {
+    const cleanPath = location.pathname.replace(/\/+$/, "") || "/";
+    const origin = typeof window !== "undefined" ? window.location.origin : "";
+    const isStaticDeploy = import.meta.env.VITE_STATIC_DEPLOY === "true";
+    const basePrefix = (import.meta.env.BASE_URL || "/").replace(/\/+$/, "");
+
     if (activeAthlete) {
       document.title = `${activeAthlete.name} | APEX PARKOUR WORLD`;
+      const sectionSingular: "player" | "setter" | "coach" =
+        profileMatch?.section === "coaches"
+          ? "coach"
+          : profileMatch?.section === "setters"
+            ? "setter"
+            : "player";
+      const sectionPlural =
+        sectionSingular === "coach"
+          ? "coaches"
+          : sectionSingular === "setter"
+            ? "setters"
+            : "players";
+      const canonicalUrl = `${origin}${basePrefix}/${sectionPlural}/${activeAthlete.slug}`;
+      const imageUrl = isStaticDeploy
+        ? `${origin}${basePrefix}/og/${sectionSingular}-${activeAthlete.slug}.png?v=${OG_IMAGE_CACHE_BUST}`
+        : `${origin}/api/og.png?slug=${encodeURIComponent(activeAthlete.slug)}&type=${sectionSingular}&v=${OG_IMAGE_CACHE_BUST}`;
+      syncClientJsonLd(
+        document,
+        buildAthleteJsonLd(activeAthlete, canonicalUrl, imageUrl, sectionSingular),
+      );
+      return;
+    }
+
+    if (profileMatch) {
+      if (!isLoading && !isActiveDetailLoading) {
+        document.title = "Record Not Found | APEX PARKOUR WORLD";
+        syncClientJsonLd(document, null);
+      }
       return;
     }
 
     if (activeMapSpot) {
-      const trackLabel = activeMapSpot.track === "speed" ? "Speed" : "Skill";
+      const trackLabel = activeMapSpot.track === "speed" ? "Speed Course" : "Skill Challenge";
       document.title = `${activeMapSpot.name} (${trackLabel}) | APEX PARKOUR WORLD`;
+      const canonicalUrl = `${origin}${basePrefix}/map/${encodeURIComponent(activeMapSpot.slug)}`;
+      const imageUrl = isStaticDeploy
+        ? `${origin}${basePrefix}/og/spot-${activeMapSpot.slug}.png?v=${OG_IMAGE_CACHE_BUST}`
+        : `${origin}/api/og.png?spot=${encodeURIComponent(activeMapSpot.id)}&v=${OG_IMAGE_CACHE_BUST}`;
+      syncClientJsonLd(document, buildSpotJsonLd(activeMapSpot, canonicalUrl, imageUrl));
       return;
     }
 
-    if (location.pathname === "/map" && matchedMapSetterName) {
+    if (/^\/map\/[^/]+\/?$/i.test(cleanPath)) {
+      if (!isLoading && spots.length > 0) {
+        document.title = "Spot Not Found | APEX PARKOUR WORLD";
+        syncClientJsonLd(document, null);
+      }
+      return;
+    }
+
+    if (cleanPath === "/map" && matchedMapSetterName) {
       document.title = `Spots set by ${matchedMapSetterName} | APEX PARKOUR WORLD`;
+      syncClientJsonLd(
+        document,
+        buildDefaultWebApplicationJsonLd(`${origin}${basePrefix}/map`),
+      );
       return;
     }
 
-    document.title = getStaticRouteTitle(location.pathname);
-  }, [activeAthlete, activeMapSpot, location.pathname, matchedMapSetterName]);
+    document.title = getStaticRouteTitle(cleanPath);
+    if (!isKnownAppRoute(cleanPath)) {
+      syncClientJsonLd(document, null);
+      return;
+    }
+    const canonicalPath =
+      cleanPath === "/" || cleanPath === "/home"
+        ? `${basePrefix}/`
+        : `${basePrefix}${cleanPath === "/stats" ? "/players" : cleanPath}`;
+    syncClientJsonLd(document, buildDefaultWebApplicationJsonLd(`${origin}${canonicalPath}`));
+  }, [
+    activeAthlete,
+    activeMapSpot,
+    isActiveDetailLoading,
+    isLoading,
+    location.pathname,
+    matchedMapSetterName,
+    profileMatch,
+    spots.length,
+  ]);
 
   // Reset compare drawer ONLY when the active athlete slug changes outside an explicit openCompare launch
   const prevProfileSlugRef = useRef<string | null>(profileMatch?.slug ?? null);
@@ -803,8 +899,10 @@ export default function App() {
     ],
   );
 
+  const hasRegisteredModalOpen = useHasOpenModal();
   const hasAnyModalOpen = Boolean(
-    profileMatch ||
+    hasRegisteredModalOpen ||
+      profileMatch ||
       isSearchOpen ||
       isSubmitModalOpen ||
       isOnboardingOpen ||
@@ -831,11 +929,11 @@ export default function App() {
   const shouldMountMapView = isMapView || hasVisitedMap;
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#fafafa] dark:bg-[#030303] text-zinc-900 dark:text-zinc-100 font-sans selection:bg-zinc-900 selection:text-white dark:selection:bg-white dark:selection:text-zinc-950">
+    <div className="min-h-dvh flex flex-col bg-[#fafafa] dark:bg-[#030303] text-zinc-900 dark:text-zinc-100 font-sans selection:bg-zinc-900 selection:text-white dark:selection:bg-white dark:selection:text-zinc-950">
       <div
         inert={hasAnyModalOpen}
         aria-hidden={hasAnyModalOpen || undefined}
-        className="min-h-screen flex flex-col flex-1"
+        className="min-h-dvh flex flex-col flex-1"
       >
         <a
           href="#main-content"
@@ -969,6 +1067,7 @@ export default function App() {
         isOpen={Boolean(profileMatch)}
         onClose={handleCloseModal}
         title={activeAthlete?.name || "Public Record Profile"}
+        titlePrefix={activeAthlete?.flag ? formatEntityFlags(activeAthlete.flag) : undefined}
         canBack={modalNav.index > 0}
         canForward={modalNav.index >= 0 && modalNav.index < modalNav.items.length - 1}
         onBack={handleModalBack}

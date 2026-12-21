@@ -256,5 +256,83 @@ describe("APW promo & commercialization policy", () => {
     });
     expect(playerPromos.find((p) => p.id === "setter-cert")?.icon).toBe("waypoints");
   });
+
+  it("includes Apex Substack & YouTube free promos on commercialized pages/spots while keeping personal profiles strictly on the 3 core free items", () => {
+    const pageIds = getEligiblePromos({
+      scope: "page",
+      pageKind: "home",
+      theme: "dark",
+    }).map((p) => p.id);
+    expect(pageIds).toContain("apex-substack");
+    expect(pageIds).toContain("apex-youtube");
+
+    const spotIds = getEligiblePromos({
+      scope: "spot",
+      theme: "dark",
+      spot: { name: "Civic Center Sprint", track: "speed", clearerCount: 4 },
+    }).map((p) => p.id);
+    expect(spotIds).toContain("apex-substack");
+    expect(spotIds).toContain("apex-youtube");
+
+    const playerIds = getEligiblePromos({
+      scope: "player",
+      theme: "dark",
+      isCertifiedSetter: false,
+    }).map((p) => p.id);
+    expect(playerIds).toEqual(["verify-progress", "parkour-skool", "setter-cert"]);
+  });
+
+  it("boosts grassroots Skool & Setter Certification weight on uncleared (3x) and low-clear <=2 (2x) spots", () => {
+    const unclearedSpot = getEligiblePromos({
+      scope: "spot",
+      theme: "dark",
+      spot: { name: "Fresh Tech Rail", track: "skill", clearerCount: 0 },
+    });
+    const skoolZero = unclearedSpot.find((p) => p.id === "parkour-skool");
+    const setterZero = unclearedSpot.find((p) => p.id === "setter-cert");
+    expect(skoolZero?.weight).toBe(3);
+    expect(skoolZero?.subtitle).toContain("First clear still open");
+    expect(setterZero?.weight).toBe(3);
+
+    const twoClearSpot = getEligiblePromos({
+      scope: "spot",
+      theme: "dark",
+      spot: { name: "Warmup Line", track: "speed", clearerCount: 2 },
+    });
+    expect(twoClearSpot.find((p) => p.id === "parkour-skool")?.weight).toBe(2);
+    expect(twoClearSpot.find((p) => p.id === "setter-cert")?.weight).toBe(2);
+
+    const popularSpot = getEligiblePromos({
+      scope: "spot",
+      theme: "dark",
+      spot: { name: "Popular Line", track: "speed", clearerCount: 5 },
+    });
+    expect(popularSpot.find((p) => p.id === "parkour-skool")?.weight).toBe(1);
+    expect(popularSpot.find((p) => p.id === "setter-cert")?.weight).toBe(1);
+  });
+
+  it("cycles through every eligible promo in a scope via unseen-set rotation before repeating", () => {
+    const ctx: PromoContext = {
+      scope: "page",
+      pageKind: "players",
+      theme: "dark",
+      timeZone: "Europe/London",
+    };
+    const eligible = getEligiblePromos(ctx);
+    expect(eligible.length).toBeGreaterThan(4);
+
+    const seenFirstPass = new Set<string>();
+    for (let i = 0; i < eligible.length; i++) {
+      const picked = pickRandomPromo(ctx, { rng: () => 0 });
+      expect(seenFirstPass.has(picked.id)).toBe(false);
+      seenFirstPass.add(picked.id);
+    }
+    expect(seenFirstPass.size).toBe(eligible.length);
+
+    const lastBeforeWrap = Array.from(seenFirstPass).pop();
+    const firstAfterReset = pickRandomPromo(ctx, { rng: () => 0 });
+    expect(firstAfterReset.id).not.toBe(lastBeforeWrap);
+  });
 });
+
 

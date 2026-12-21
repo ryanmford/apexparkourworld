@@ -12,14 +12,13 @@ import {
   formatEntityFlags,
   getAthleteDefaultSection,
   getAthleteTotalClips,
-  getCollidingSpotNameKeys,
   getEarnedPlayerLevels,
   getNextLevelTarget,
-  hasAthleteClearedSpot,
+  selectRecommendedUnclearedSpot,
 } from "../../../lib/apw-utils";
-import { formatDistance, haversineKm, loadCoarseHomeAnchor } from "../map/map-utils";
+import { formatDistance, loadCoarseHomeAnchor } from "../map/map-utils";
 import { LevelMark, FoundationsMark } from "../../common/LevelMark";
-import type { Athlete, ProfileSection, SpotRecord } from "../../../types";
+import type { Athlete, ProfileSection } from "../../../types";
 
 interface HomePinnedCardProps {
   athlete: Athlete;
@@ -71,36 +70,18 @@ export const HomePinnedCard: React.FC<HomePinnedCardProps> = ({
   const mapSpotTrack: "speed" | "skill" | null =
     nextTrack?.key === "speed" || nextTrack?.key === "skill" ? nextTrack.key : null;
 
-  const nearestUncleared = useMemo<{
-    spot: SpotRecord;
-    distanceKm: number;
-    isApproximate: boolean;
-  } | null>(() => {
+  const recommendedUncleared = useMemo(() => {
     const coarseAnchor = userLocation ? null : loadCoarseHomeAnchor();
     const anchor = userLocation
       ? { lat: userLocation.lat, lng: userLocation.lng }
       : coarseAnchor;
-    if (!anchor || spots.length === 0) return null;
-
-    const collidingKeys = getCollidingSpotNameKeys(spots);
-    let bestPreferred: { spot: SpotRecord; distanceKm: number } | null = null;
-    let bestAny: { spot: SpotRecord; distanceKm: number } | null = null;
-
-    for (const spot of spots) {
-      if (hasAthleteClearedSpot(athlete, spot, collidingKeys)) continue;
-      const dist = haversineKm(anchor, { lat: spot.lat, lng: spot.lng });
-      if (!bestAny || dist < bestAny.distanceKm) {
-        bestAny = { spot, distanceKm: dist };
-      }
-      if (mapSpotTrack && spot.track === mapSpotTrack) {
-        if (!bestPreferred || dist < bestPreferred.distanceKm) {
-          bestPreferred = { spot, distanceKm: dist };
-        }
-      }
-    }
-
-    const best = bestPreferred || bestAny;
-    return best ? { ...best, isApproximate: !userLocation } : null;
+    return selectRecommendedUnclearedSpot({
+      athlete,
+      spots,
+      preferredTrack: mapSpotTrack,
+      anchorCoords: anchor,
+      isApproximateAnchor: !userLocation,
+    });
   }, [athlete, mapSpotTrack, spots, userLocation]);
 
   const earnedLevels = getEarnedPlayerLevels(athlete);
@@ -213,30 +194,67 @@ export const HomePinnedCard: React.FC<HomePinnedCardProps> = ({
         </button>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
-          {nearestUncleared && (
+          {recommendedUncleared ? (
             <button
               type="button"
-              onClick={() => navigate(`/map/${encodeURIComponent(nearestUncleared.spot.slug)}`)}
-              title={`Open nearest uncleared spot: ${nearestUncleared.spot.name}`}
+              onClick={() => navigate(`/map/${encodeURIComponent(recommendedUncleared.spot.slug)}`)}
+              title={`Open recommended uncleared spot: ${recommendedUncleared.spot.name}`}
               className="relative z-10 inline-flex items-center gap-1.5 min-h-[44px] max-w-[240px] px-3.5 rounded-xl border border-zinc-300 dark:border-white/15 bg-white/80 dark:bg-white/[0.04] hover:bg-zinc-100 dark:hover:bg-white/10 active:scale-[0.98] text-xs font-medium text-zinc-800 dark:text-zinc-200 transition-all cursor-pointer"
             >
               <Navigation
                 className={cn(
                   "w-3.5 h-3.5 shrink-0",
-                  nearestUncleared.spot.track === "speed"
+                  recommendedUncleared.spot.track === "speed"
                     ? "text-orange-600 dark:text-orange-400"
                     : "text-blue-600 dark:text-blue-400",
                 )}
                 aria-hidden="true"
               />
-              <span className="truncate">{nearestUncleared.spot.name}</span>
-              <span className="font-mono text-[11px] tabular-nums text-zinc-500 dark:text-zinc-400 shrink-0">
-                {nearestUncleared.isApproximate ? "~" : ""}
-                {formatDistance(nearestUncleared.distanceKm)}
+              <span className="truncate">{recommendedUncleared.spot.name}</span>
+              {recommendedUncleared.distanceKm !== null ? (
+                <span className="font-mono text-[11px] tabular-nums text-zinc-500 dark:text-zinc-400 shrink-0">
+                  {recommendedUncleared.isApproximate ? "~" : ""}
+                  {formatDistance(recommendedUncleared.distanceKm)}
+                </span>
+              ) : (recommendedUncleared.spot.city || recommendedUncleared.spot.country) ? (
+                <span className="text-[11px] text-zinc-500 dark:text-zinc-400 shrink-0 truncate max-w-[84px]">
+                  {recommendedUncleared.spot.city || recommendedUncleared.spot.country}
+                </span>
+              ) : null}
+            </button>
+          ) : !athlete.foundations?.earned &&
+            ((athlete.foundations?.completedCount ?? 0) > 0 || athlete.totalRuns < 10) ? (
+            <button
+              type="button"
+              onMouseEnter={() => preloadRouteChunk("foundations")}
+              onFocus={() => preloadRouteChunk("foundations")}
+              onClick={() => setIsFoundationsModalOpen(true)}
+              title="Open 24-assignment Foundations curriculum"
+              className="relative z-10 inline-flex items-center gap-1.5 min-h-[44px] px-3.5 rounded-xl border border-emerald-500/35 bg-emerald-500/[0.07] hover:bg-emerald-500/[0.14] active:scale-[0.98] text-xs font-medium text-emerald-800 dark:text-emerald-300 transition-all cursor-pointer"
+            >
+              <FoundationsMark size="xs" />
+              <span className="font-mono tabular-nums">
+                {(athlete.foundations?.completedCount ?? 0) > 0
+                  ? `Foundations ${athlete.foundations!.completedCount}/${athlete.foundations!.totalCount || FOUNDATIONS_REQUIRED_CLIPS}`
+                  : `Foundations (${FOUNDATIONS_REQUIRED_CLIPS})`}
               </span>
             </button>
-          )}
-          {!nearestUncleared && onFindSpots && mapSpotTrack && (
+          ) : nextTrack?.key === "free" ? (
+            <button
+              type="button"
+              onClick={() =>
+                openSubmitModal({
+                  category: "free",
+                  athleteName: athlete.name,
+                })
+              }
+              title="Submit a Free Run clip for verification"
+              className="relative z-10 inline-flex items-center gap-1.5 min-h-[44px] px-3.5 rounded-xl border border-purple-500/35 bg-purple-500/[0.08] hover:bg-purple-500/[0.14] active:scale-[0.98] text-xs font-medium text-purple-700 dark:text-purple-300 transition-all cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Verify Free</span>
+            </button>
+          ) : onFindSpots && mapSpotTrack ? (
             <button
               type="button"
               onClick={() => onFindSpots(mapSpotTrack)}
@@ -254,42 +272,7 @@ export const HomePinnedCard: React.FC<HomePinnedCardProps> = ({
               />
               <span>Find spots</span>
             </button>
-          )}
-          {nextTrack?.key === "free" && (
-            <button
-              type="button"
-              onClick={() =>
-                openSubmitModal({
-                  category: "free",
-                  athleteName: athlete.name,
-                })
-              }
-              title="Submit a Free Run clip for verification"
-              className="relative z-10 inline-flex items-center gap-1.5 min-h-[44px] px-3.5 rounded-xl border border-purple-500/35 bg-purple-500/[0.08] hover:bg-purple-500/[0.14] active:scale-[0.98] text-xs font-medium text-purple-700 dark:text-purple-300 transition-all cursor-pointer"
-            >
-              <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>Verify Free</span>
-            </button>
-          )}
-          {!athlete.foundations?.earned &&
-            ((athlete.foundations?.completedCount ?? 0) > 0 || athlete.totalRuns < 10) && (
-              <button
-                type="button"
-                onMouseEnter={() => preloadRouteChunk("foundations")}
-                onFocus={() => preloadRouteChunk("foundations")}
-                onClick={() => setIsFoundationsModalOpen(true)}
-                title="Open 24-assignment Foundations curriculum"
-                className="relative z-10 inline-flex items-center gap-1.5 min-h-[44px] px-3.5 rounded-xl border border-emerald-500/35 bg-emerald-500/[0.07] hover:bg-emerald-500/[0.14] active:scale-[0.98] text-xs font-medium text-emerald-800 dark:text-emerald-300 transition-all cursor-pointer"
-              >
-                <FoundationsMark size="xs" />
-                <span className="font-mono tabular-nums">
-                  {(athlete.foundations?.completedCount ?? 0) > 0
-                    ? `Foundations ${athlete.foundations!.completedCount}/${athlete.foundations!.totalCount || FOUNDATIONS_REQUIRED_CLIPS}`
-                    : `Foundations (${FOUNDATIONS_REQUIRED_CLIPS})`}
-                </span>
-              </button>
-            )}
-          {onCompareAthlete && (
+          ) : onCompareAthlete ? (
             <button
               type="button"
               onClick={() => onCompareAthlete(athlete, defaultSection)}
@@ -298,7 +281,7 @@ export const HomePinnedCard: React.FC<HomePinnedCardProps> = ({
               <ArrowLeftRight className="w-3.5 h-3.5" aria-hidden="true" />
               <span>Compare</span>
             </button>
-          )}
+          ) : null}
           <span
             aria-hidden="true"
             className="pointer-events-none inline-flex items-center gap-1.5 min-h-[44px] px-4 rounded-xl bg-zinc-950 text-white dark:bg-white dark:text-zinc-950 text-xs font-semibold"

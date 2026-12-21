@@ -1,8 +1,9 @@
 import React, { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Info } from "lucide-react";
+import { matchesMediaQuery } from "../../hooks/useMediaQuery";
 import { STAT_DEFINITIONS, type StatDefinitionKey } from "../../lib/stat-definitions";
-import { cn } from "../../lib/apw-utils";
+import { cn } from "../../lib/cn";
 
 interface StatHintPopoutProps {
   statKey: StatDefinitionKey;
@@ -109,10 +110,7 @@ export const StatHintPopout: React.FC<StatHintPopoutProps> = ({ statKey, classNa
     };
   }, [isOpen, updatePosition]);
 
-  const supportsHover = () =>
-    typeof window !== "undefined" &&
-    typeof window.matchMedia === "function" &&
-    window.matchMedia("(hover: hover) and (pointer: fine)").matches;
+  const supportsHover = () => matchesMediaQuery("(any-hover: hover) and (any-pointer: fine)");
 
   return (
     <>

@@ -1,6 +1,6 @@
 import React from "react";
 import { Search, X } from "lucide-react";
-import { cn } from "../../lib/apw-utils";
+import { cn } from "../../lib/cn";
 
 export interface APWSearchInputProps
   extends Omit<React.InputHTMLAttributes<HTMLInputElement>, "value" | "onChange" | "type"> {

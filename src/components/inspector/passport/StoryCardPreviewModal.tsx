@@ -2,18 +2,21 @@ import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 
 import { createPortal } from "react-dom";
 import { Check, Copy, Download, Loader2, Share, X } from "lucide-react";
 import { useModalBehavior, useModalHistoryEntry } from "../../../hooks/useModalBehavior";
-import { useSwipeSheet } from "../../../hooks/useSwipeSheet";
+import { MOBILE_MODAL_SHEET_MAX_PX, useSwipeSheet } from "../../../hooks/useSwipeSheet";
+import { useShareAction } from "../../../hooks/useShareAction";
 import {
   type SpotStoryCardStats,
+  blobToDataUrl,
   canNativeShareStoryCard,
   exportCompareStoryCardBlob,
   exportSpotStoryCardBlob,
   exportStoryCardBlob,
+  isEmbeddedSocialWebView,
   renderAthleteStoryCardBlob,
   renderCompareStoryCardBlob,
   renderSpotStoryCardBlob,
 } from "../../../lib/apw-story-card";
-import { cn, copyTextWithFallback } from "../../../lib/apw-utils";
+import { cn } from "../../../lib/cn";
 import type { Athlete, ProfileSection, SpotRecord } from "../../../types";
 
 interface StoryCardPreviewModalProps {
@@ -84,9 +87,14 @@ export const StoryCardPreviewModal: React.FC<StoryCardPreviewModalProps> = ({
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [isRendering, setIsRendering] = useState(false);
   const [exportStatus, setExportStatus] = useState<"idle" | "downloaded" | "shared">("idle");
-  const [copiedLink, setCopiedLink] = useState(false);
+  const {
+    status: copyLinkStatus,
+    triggerCopy: triggerCopyCanonicalUrl,
+    reset: resetCopyLink,
+  } = useShareAction(1800);
 
   const canShareFiles = useMemo(() => (isOpen ? canNativeShareStoryCard() : false), [isOpen]);
+  const inSocialWebView = useMemo(() => (isOpen ? isEmbeddedSocialWebView() : false), [isOpen]);
 
   useModalBehavior(isOpen, handleClose, dialogRef);
   useModalHistoryEntry(isOpen, modalHistoryId, onClose, { kind: "shell" });
@@ -96,7 +104,8 @@ export const StoryCardPreviewModal: React.FC<StoryCardPreviewModalProps> = ({
     scrollRef,
     backdropRef,
     enabled: isOpen,
-    maxWidthPx: 768,
+    handleOnly: true,
+    maxWidthPx: MOBILE_MODAL_SHEET_MAX_PX,
     dismissDistancePx: 90,
     dismissVelocityPxPerMs: 0.45,
     onDismiss: handleClose,
@@ -111,8 +120,8 @@ export const StoryCardPreviewModal: React.FC<StoryCardPreviewModalProps> = ({
       setActiveSection(valid);
     }
     setExportStatus("idle");
-    setCopiedLink(false);
-  }, [initialSection, isOpen, roleOptions, athlete?.slug, opponent?.slug, spot]);
+    resetCopyLink();
+  }, [initialSection, isOpen, resetCopyLink, roleOptions, athlete?.slug, opponent?.slug, spot]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -129,16 +138,28 @@ export const StoryCardPreviewModal: React.FC<StoryCardPreviewModalProps> = ({
           ? renderAthleteStoryCardBlob(athlete, { section: activeSection })
           : Promise.resolve(null);
 
-    void renderPromise.then((blob) => {
+    void renderPromise.then(async (blob) => {
       if (cancelled) return;
       setRenderedBlob(blob);
       if (blob) {
-        activeObjectUrl = URL.createObjectURL(blob);
-        setPreviewUrl(activeObjectUrl);
+        if (inSocialWebView) {
+          try {
+            const dataUrl = await blobToDataUrl(blob);
+            if (!cancelled) setPreviewUrl(dataUrl);
+          } catch {
+            if (!cancelled) {
+              activeObjectUrl = URL.createObjectURL(blob);
+              setPreviewUrl(activeObjectUrl);
+            }
+          }
+        } else {
+          activeObjectUrl = URL.createObjectURL(blob);
+          setPreviewUrl(activeObjectUrl);
+        }
       } else {
         setPreviewUrl(null);
       }
-      setIsRendering(false);
+      if (!cancelled) setIsRendering(false);
     });
 
     return () => {
@@ -147,19 +168,13 @@ export const StoryCardPreviewModal: React.FC<StoryCardPreviewModalProps> = ({
         URL.revokeObjectURL(activeObjectUrl);
       }
     };
-  }, [activeSection, athlete, isOpen, opponent, spot, spotStats]);
+  }, [activeSection, athlete, inSocialWebView, isOpen, opponent, spot, spotStats]);
 
   useEffect(() => {
     if (exportStatus === "idle") return;
     const t = window.setTimeout(() => setExportStatus("idle"), 2200);
     return () => window.clearTimeout(t);
   }, [exportStatus]);
-
-  useEffect(() => {
-    if (!copiedLink) return;
-    const t = window.setTimeout(() => setCopiedLink(false), 1800);
-    return () => window.clearTimeout(t);
-  }, [copiedLink]);
 
   if (!isOpen || typeof document === "undefined" || (!spot && !athlete)) return null;
 
@@ -199,8 +214,7 @@ export const StoryCardPreviewModal: React.FC<StoryCardPreviewModalProps> = ({
       : opponent && athlete
         ? `${window.location.origin}${base}/${activeSection}/${athlete.slug}?compare=${encodeURIComponent(opponent.slug)}`
         : `${window.location.origin}${base}/${activeSection}/${athlete!.slug}`;
-    const ok = await copyTextWithFallback(url);
-    if (ok) setCopiedLink(true);
+    await triggerCopyCanonicalUrl(url);
   };
 
   return createPortal(
@@ -325,6 +339,14 @@ export const StoryCardPreviewModal: React.FC<StoryCardPreviewModalProps> = ({
               )}
             </div>
           </div>
+
+          {inSocialWebView && (
+            <p className="text-center text-xs text-zinc-500 dark:text-zinc-400">
+              {canShareFiles
+                ? "In-app browser: tap Share Story or long-press the card image to save."
+                : "In-app browser: long-press the card image above to save to Photos."}
+            </p>
+          )}
         </div>
 
         {/* Sticky Action Footer */}
@@ -382,7 +404,7 @@ export const StoryCardPreviewModal: React.FC<StoryCardPreviewModalProps> = ({
             }}
             className="w-full min-h-[44px] px-3 rounded-xl border border-zinc-200 dark:border-white/10 text-xs font-medium text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/[0.06] inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
           >
-            {copiedLink ? (
+            {copyLinkStatus === "copied" ? (
               <>
                 <Check className="w-3.5 h-3.5 text-emerald-500" aria-hidden="true" />
                 <span className="text-emerald-600 dark:text-emerald-400 font-semibold">
@@ -393,6 +415,8 @@ export const StoryCardPreviewModal: React.FC<StoryCardPreviewModalProps> = ({
                       : "Copied profile URL"}
                 </span>
               </>
+            ) : copyLinkStatus === "failed" ? (
+              <span className="text-amber-600 dark:text-amber-400 font-semibold">Copy failed</span>
             ) : (
               <>
                 <Copy className="w-3.5 h-3.5" aria-hidden="true" />

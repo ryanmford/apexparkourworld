@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from "react";
 import {
   ArrowUpRight,
+  BookOpen,
   Building2,
   Compass,
   Dumbbell,
@@ -8,13 +9,14 @@ import {
   Gauge,
   MapPin,
   Network,
+  Play,
   ShoppingBag,
   TrendingUp,
   Upload,
   Waypoints,
   Zap,
 } from "lucide-react";
-import { cn } from "../../lib/apw-utils";
+import { cn } from "../../lib/cn";
 import {
   getEligiblePromos,
   pickRandomPromo,
@@ -23,10 +25,10 @@ import {
   type PromoId,
   type PromoPageKind,
   type PromoScope,
+  type PromoSpotContext,
 } from "../../lib/promo-policy";
 import { loadCoarseHomeAnchor } from "../views/map/map-utils";
 import { useAppStore } from "../../store/useAppStore";
-import type { SpotRecord } from "../../types";
 
 export interface CompactPromoFooterProps {
   scope: PromoScope;
@@ -36,7 +38,7 @@ export interface CompactPromoFooterProps {
   entityCountry?: string;
   entityState?: string;
   entityLocation?: string;
-  spot?: Pick<SpotRecord, "name" | "track">;
+  spot?: PromoSpotContext;
   isCertifiedSetter?: boolean;
   onSubmitClick?: () => void;
   className?: string;
@@ -55,6 +57,8 @@ const PROMO_ICON_MAP: Record<PromoIcon, React.ReactNode> = {
   dumbbell: <Dumbbell className="w-4 h-4" aria-hidden="true" />,
   "shopping-bag": <ShoppingBag className="w-4 h-4" aria-hidden="true" />,
   compass: <Compass className="w-4 h-4" aria-hidden="true" />,
+  "book-open": <BookOpen className="w-4 h-4" aria-hidden="true" />,
+  play: <Play className="w-4 h-4" aria-hidden="true" />,
 };
 
 const PROMO_ACCENT_STYLES: Record<PromoAccent, { badge: string; hover: string }> = {

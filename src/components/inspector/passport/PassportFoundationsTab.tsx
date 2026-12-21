@@ -122,6 +122,7 @@ export const PassportFoundationsTab: React.FC<PassportFoundationsTabProps> = ({
                   <div className={PROOF_SLOT_CLASS}>
                     {hasSafeVideo ? (
                       <ProofButton
+                        videoUrl={item.videoUrl}
                         label={item.completed ? "Proof" : "Clip"}
                         onClick={() => {
                           const title = `${athlete.name} — ${item.title}`;

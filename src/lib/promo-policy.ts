@@ -12,6 +12,8 @@ export type PromoId =
   | "setter-cert"
   | "speed-run"
   | "skill-run"
+  | "apex-substack"
+  | "apex-youtube"
   | "coach-mentorship"
   | "apex-denver"
   | "apex-merch"
@@ -29,9 +31,15 @@ export type PromoIcon =
   | "building"
   | "dumbbell"
   | "shopping-bag"
-  | "compass";
+  | "compass"
+  | "book-open"
+  | "play";
 
 export type PromoAccent = "zinc" | "blue" | "purple" | "orange" | "emerald" | "amber" | "sky";
+
+export type PromoSpotContext = Pick<SpotRecord, "name" | "track"> & {
+  clearerCount?: number;
+};
 
 export interface PromoContext {
   scope: PromoScope;
@@ -41,7 +49,7 @@ export interface PromoContext {
   entityCountry?: string;
   entityState?: string;
   entityLocation?: string;
-  spot?: Pick<SpotRecord, "name" | "track">;
+  spot?: PromoSpotContext;
   userLocation?: { lat: number; lng: number } | [number, number] | null;
   timeZone?: string | null;
   isCertifiedSetter?: boolean;
@@ -59,6 +67,8 @@ export interface ResolvedPromoItem {
   accent: PromoAccent;
   weight: number;
 }
+
+export const PROMO_SEEN_STORAGE_KEY = "apw_seen_promos_v1";
 
 const DENVER_LAT = 39.7392;
 const DENVER_LNG = -104.9903;
@@ -238,6 +248,10 @@ export function getEligiblePromos(ctx: PromoContext): ResolvedPromoItem[] {
   const coloradoBoost = isColoradoOrNearDenver(ctx);
   const denverAllowed = isDenverEligible(ctx);
   const isCoachesSurface = pageKind === "coaches";
+  const spotClearers =
+    scope === "spot" && typeof spot?.clearerCount === "number" ? spot.clearerCount : null;
+  const lowClearGrassrootsWeight =
+    spotClearers === 0 ? 3 : spotClearers !== null && spotClearers <= 2 ? 2 : 1;
 
   const catalog: ResolvedPromoItem[] = [
     // --- FREE / GRASSROOTS POOL ---
@@ -255,11 +269,14 @@ export function getEligiblePromos(ctx: PromoContext): ResolvedPromoItem[] {
       id: "parkour-skool",
       tier: "free",
       title: "Apex Parkour Skool",
-      subtitle: "Free community, training library & verification audits",
+      subtitle:
+        spotClearers === 0
+          ? "First clear still open — join the community & verify runs"
+          : "Free community, training library & verification audits",
       href: appendPromoUtm(CONFIG.LINKS.SKOOL, "parkour-skool", scope),
       icon: "network",
       accent: "zinc",
-      weight: scope === "player" ? 2 : 1,
+      weight: scope === "player" ? 2 : lowClearGrassrootsWeight,
     },
     {
       id: "setter-cert",
@@ -269,7 +286,7 @@ export function getEligiblePromos(ctx: PromoContext): ResolvedPromoItem[] {
       href: appendPromoUtm(CONFIG.LINKS.SKOOL, "setter-cert", scope),
       icon: "waypoints",
       accent: "emerald",
-      weight: 1,
+      weight: scope === "spot" ? lowClearGrassrootsWeight : 1,
     },
     {
       id: "speed-run",
@@ -295,6 +312,26 @@ export function getEligiblePromos(ctx: PromoContext): ResolvedPromoItem[] {
       href: skillHref,
       icon: "zap",
       accent: "blue",
+      weight: 1,
+    },
+    {
+      id: "apex-substack",
+      tier: "free",
+      title: "Apex Movement Substack",
+      subtitle: "Essays on parkour craft, coaching systems & open-world design",
+      href: appendPromoUtm(CONFIG.LINKS.SUBSTACK, "apex-substack", scope),
+      icon: "book-open",
+      accent: "orange",
+      weight: 1,
+    },
+    {
+      id: "apex-youtube",
+      tier: "free",
+      title: "Apex Movement YouTube",
+      subtitle: "Tutorials, course breakdowns & verified movement studies",
+      href: appendPromoUtm(CONFIG.LINKS.YOUTUBE, "apex-youtube", scope),
+      icon: "play",
+      accent: "zinc",
       weight: 1,
     },
 
@@ -351,10 +388,15 @@ export function getEligiblePromos(ctx: PromoContext): ResolvedPromoItem[] {
 
   return catalog.filter((item) => {
     // Hard policy gate: personal athlete/setter/coach profiles are strictly FREE-ONLY
-    // (Apex Speed Run & Apex Skill Run live permanently as identity links in PassportHeader)
+    // (`verify-progress`, `parkour-skool`, and `setter-cert` for non-setters)
     if (scope === "player") {
       if (item.tier !== "free") return false;
-      if (item.id === "speed-run" || item.id === "skill-run") {
+      if (
+        item.id === "speed-run" ||
+        item.id === "skill-run" ||
+        item.id === "apex-substack" ||
+        item.id === "apex-youtube"
+      ) {
         return false;
       }
       if (item.id === "setter-cert" && isCertifiedSetter) return false;
@@ -379,9 +421,56 @@ export function getEligiblePromos(ctx: PromoContext): ResolvedPromoItem[] {
 }
 
 let lastShownPromoId: PromoId | null = null;
+let seenPromoIdsByScope: Record<PromoScope, PromoId[]> = {
+  player: [],
+  spot: [],
+  page: [],
+};
+
+function readSeenPromos(scope: PromoScope): PromoId[] {
+  if (typeof window !== "undefined" && window.sessionStorage) {
+    try {
+      const raw = window.sessionStorage.getItem(PROMO_SEEN_STORAGE_KEY);
+      if (!raw) return [];
+      const parsed = JSON.parse(raw) as Partial<Record<PromoScope, unknown>>;
+      const list = parsed?.[scope];
+      if (!Array.isArray(list)) return [];
+      return list.filter((x): x is PromoId => typeof x === "string");
+    } catch {
+      return seenPromoIdsByScope[scope] || [];
+    }
+  }
+  return seenPromoIdsByScope[scope] || [];
+}
+
+function writeSeenPromos(scope: PromoScope, ids: PromoId[]): void {
+  seenPromoIdsByScope[scope] = [...ids];
+  if (typeof window !== "undefined" && window.sessionStorage) {
+    try {
+      const raw = window.sessionStorage.getItem(PROMO_SEEN_STORAGE_KEY);
+      const parsed = raw ? (JSON.parse(raw) as Record<string, unknown>) : {};
+      const nextObj = parsed && typeof parsed === "object" ? { ...parsed, [scope]: ids } : { [scope]: ids };
+      window.sessionStorage.setItem(PROMO_SEEN_STORAGE_KEY, JSON.stringify(nextObj));
+    } catch {
+      // Ignore sessionStorage quota or private-mode errors
+    }
+  }
+}
 
 export function resetLastShownPromo(): void {
   lastShownPromoId = null;
+  seenPromoIdsByScope = {
+    player: [],
+    spot: [],
+    page: [],
+  };
+  if (typeof window !== "undefined" && window.sessionStorage) {
+    try {
+      window.sessionStorage.removeItem(PROMO_SEEN_STORAGE_KEY);
+    } catch {
+      // Ignore sessionStorage errors
+    }
+  }
 }
 
 export function pickRandomPromo(
@@ -397,12 +486,29 @@ export function pickRandomPromo(
     throw new Error(`No eligible promos configured for scope "${ctx.scope}"`);
   }
 
-  const excludeId =
-    options && "excludeId" in options ? options.excludeId : lastShownPromoId;
-  const pool =
-    eligible.length > 1 && excludeId
-      ? eligible.filter((item) => item.id !== excludeId)
-      : eligible;
+  let pool: ResolvedPromoItem[];
+  let nextSeenBase: PromoId[] | null = null;
+
+  if (options && "excludeId" in options) {
+    pool =
+      eligible.length > 1 && options.excludeId
+        ? eligible.filter((item) => item.id !== options.excludeId)
+        : eligible;
+  } else {
+    const seenList = readSeenPromos(ctx.scope);
+    const seenSet = new Set<PromoId>(seenList);
+    const unseen = eligible.filter((item) => !seenSet.has(item.id));
+    if (unseen.length > 0) {
+      pool = unseen;
+      nextSeenBase = seenList;
+    } else {
+      pool =
+        eligible.length > 1 && lastShownPromoId
+          ? eligible.filter((item) => item.id !== lastShownPromoId)
+          : eligible;
+      nextSeenBase = [];
+    }
+  }
 
   const totalWeight = pool.reduce((sum, item) => sum + Math.max(1, item.weight), 0);
   const rand = options?.rng
@@ -423,6 +529,9 @@ export function pickRandomPromo(
 
   if (options?.rememberSelection !== false) {
     lastShownPromoId = chosen.id;
+    const base = nextSeenBase ?? readSeenPromos(ctx.scope);
+    const updated = base.includes(chosen.id) ? base : [...base, chosen.id];
+    writeSeenPromos(ctx.scope, updated);
   }
 
   return chosen;

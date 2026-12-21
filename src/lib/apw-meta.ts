@@ -1,4 +1,4 @@
-import type { Athlete, SpotRecord } from "../types.ts";
+import type { Athlete, ComputedAPWState, SpotRecord } from "../types.ts";
 import {
   createFoldedSlug,
   formatCoachCredentials,
@@ -354,6 +354,90 @@ export function injectMetaTags(template: string, meta: PageMeta): string {
   }
 
   return html;
+}
+
+export function buildDefaultWebApplicationJsonLd(canonicalUrl?: string): Record<string, unknown> {
+  return {
+    "@context": "https://schema.org",
+    "@type": "WebApplication",
+    name: "APEX PARKOUR WORLD",
+    ...(canonicalUrl ? { url: canonicalUrl } : {}),
+    applicationCategory: "SportsApplication",
+    operatingSystem: "All",
+    description:
+      "Track level-up progressions across Speed, Skill, and Free, Foundations video proofs, and Coaching Certifications on the public record.",
+    offers: {
+      "@type": "Offer",
+      price: "0",
+      priceCurrency: "USD",
+    },
+  };
+}
+
+/**
+ * Synchronizes `<script type="application/ld+json">` inside `document.head` during SPA transitions.
+ * Skips DOM writes when the serialized JSON payload already matches the server/prerendered tag,
+ * and removes structured data cleanly on client-side 404 views (`jsonLd === null`).
+ */
+export function syncClientJsonLd(doc: Document, jsonLd: Record<string, unknown> | null): void {
+  const existing = doc.head?.querySelector<HTMLScriptElement>(
+    'script[type="application/ld+json"]',
+  );
+  if (!jsonLd) {
+    existing?.remove();
+    return;
+  }
+  const serialized = JSON.stringify(jsonLd).replace(/</g, "\\u003c");
+  if (existing) {
+    const currentTrimmed = (existing.textContent || "").trim();
+    if (currentTrimmed === serialized) return;
+    try {
+      if (JSON.stringify(JSON.parse(currentTrimmed)).replace(/</g, "\\u003c") === serialized) {
+        return;
+      }
+    } catch {
+      // Overwrite malformed existing JSON-LD block
+    }
+    existing.textContent = serialized;
+    return;
+  }
+  if (!doc.head) return;
+  const script = doc.createElement("script");
+  script.type = "application/ld+json";
+  script.textContent = serialized;
+  doc.head.appendChild(script);
+}
+
+/**
+ * Derives an accurate `<lastmod>` UTC date (`YYYY-MM-DD`) from the latest verified run or spot
+ * date in the live snapshot, clamping out future date typos and falling back to `generatedAt`.
+ */
+export function deriveSnapshotLastmod(
+  data?: Pick<ComputedAPWState, "allAthletes" | "spots" | "generatedAt"> | null,
+): string {
+  const maxAllowedDate = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
+  let latest = "";
+  const consider = (raw?: string | null) => {
+    if (!raw) return;
+    const trimmed = raw.trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return;
+    if (trimmed > maxAllowedDate) return;
+    if (trimmed > latest) latest = trimmed;
+  };
+
+  if (data) {
+    for (const athlete of data.allAthletes) {
+      consider(athlete.latestActivityDate);
+    }
+    for (const spot of data.spots) {
+      consider(spot.dateSet);
+    }
+    if (!latest && typeof data.generatedAt === "number" && data.generatedAt > 0) {
+      return new Date(data.generatedAt).toISOString().slice(0, 10);
+    }
+  }
+
+  return latest || new Date().toISOString().slice(0, 10);
 }
 
 export function buildSitemapXml(urls: string[], lastmod?: string): string {

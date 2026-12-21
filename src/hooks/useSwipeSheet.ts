@@ -1,4 +1,10 @@
 import { useCallback, useEffect, useRef, type PointerEvent as ReactPointerEvent, type RefObject } from "react";
+import { matchesMediaQuery } from "./useMediaQuery";
+
+/** Breakpoint matching Tailwind `sm:` where centered dialogs switch from mobile bottom sheets. */
+export const MOBILE_MODAL_SHEET_MAX_PX = 640;
+/** Breakpoint matching Tailwind `md:` where floating map drawers switch from mobile bottom sheets. */
+export const MOBILE_DRAWER_SHEET_MAX_PX = 768;
 
 interface UseSwipeSheetOptions {
   /** Ref to the sheet panel element that receives direct GPU translate3d transforms. */
@@ -57,9 +63,7 @@ function isInsideNestedActiveScroller(
 }
 
 const prefersReducedMotion = (): boolean =>
-  typeof window !== "undefined" &&
-  typeof window.matchMedia === "function" &&
-  window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  matchesMediaQuery("(prefers-reduced-motion: reduce)");
 
 /**
  * Unified Pointer-Events swipe-to-dismiss gesture hook for mobile bottom sheets and drawers.
@@ -122,12 +126,22 @@ export function useSwipeSheet({
       dragRef.current = null;
       clearTimers();
       clearInlineStyles();
+      return;
     }
+    const handleResize = () => {
+      if (window.innerWidth >= maxWidthPx && dragRef.current) {
+        dragRef.current = null;
+        clearTimers();
+        clearInlineStyles();
+      }
+    };
+    window.addEventListener("resize", handleResize);
     return () => {
+      window.removeEventListener("resize", handleResize);
       clearTimers();
       clearInlineStyles();
     };
-  }, [clearInlineStyles, clearTimers, enabled]);
+  }, [clearInlineStyles, clearTimers, enabled, maxWidthPx]);
 
   const onPointerDown = useCallback(
     (e: ReactPointerEvent<HTMLElement>) => {
@@ -137,11 +151,11 @@ export function useSwipeSheet({
       if (e.pointerType === "mouse" || !e.isPrimary || e.button > 0) return;
 
       const target = e.target as HTMLElement | null;
+      // Never hijack interactive controls (even when nested inside a [data-swipe-handle] header row)
+      if (target?.closest(INTERACTIVE_SELECTOR)) return;
+
       const startedOnHandle = Boolean(target?.closest("[data-swipe-handle]"));
       if (handleOnly && !startedOnHandle) return;
-
-      // Don't start swipe when pressing interactive controls unless explicitly inside the handle
-      if (!startedOnHandle && target?.closest(INTERACTIVE_SELECTOR)) return;
 
       // If starting inside the scrollable body, only allow pull-to-dismiss from scrollTop === 0
       const scrollEl = scrollRef?.current ?? null;

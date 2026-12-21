@@ -8,6 +8,7 @@ import {
   getNextLevelTarget,
 } from "./apw-utils";
 import type { Athlete, ProfileSection, SpotRecord } from "../types";
+import { matchesMediaQuery } from "../hooks/useMediaQuery";
 
 export type StoryCardOutcome = "shared" | "downloaded" | "cancelled" | "failed";
 
@@ -572,6 +573,74 @@ export async function renderAthleteStoryCardBlob(
   });
 }
 
+export function isEmbeddedSocialWebView(ua?: string): boolean {
+  const agent =
+    typeof ua === "string"
+      ? ua
+      : typeof navigator !== "undefined"
+        ? navigator.userAgent || ""
+        : "";
+  if (!agent) return false;
+  return /Instagram|FBAN|FBAV|FB_IAB|TikTok|BytedanceWebview|Line\/|Snapchat|MicroMessenger|; wv\)/i.test(
+    agent,
+  );
+}
+
+export function blobToDataUrl(blob: Blob): Promise<string> {
+  return new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      if (typeof reader.result === "string") resolve(reader.result);
+      else reject(new Error("Failed to encode Story Card data URL"));
+    };
+    reader.onerror = () => reject(reader.error || new Error("FileReader failed"));
+    reader.readAsDataURL(blob);
+  });
+}
+
+async function tryNativeSharePngFile(
+  blob: Blob,
+  filename: string,
+  title: string,
+): Promise<"shared" | "cancelled" | "unsupported"> {
+  if (
+    typeof navigator === "undefined" ||
+    typeof navigator.share !== "function" ||
+    typeof File !== "function"
+  ) {
+    return "unsupported";
+  }
+  const file = new File([blob], filename, {
+    type: "image/png",
+    lastModified: Date.now(),
+  });
+  const canShareFiles =
+    typeof navigator.canShare === "function" && navigator.canShare({ files: [file] });
+  if (!canShareFiles) return "unsupported";
+
+  try {
+    await navigator.share({
+      title,
+      files: [file],
+    });
+    return "shared";
+  } catch (err) {
+    if (err instanceof DOMException && err.name === "AbortError") {
+      return "cancelled";
+    }
+    // Android Intent targets occasionally reject mixed { title, files } payloads; retry files-only
+    try {
+      await navigator.share({ files: [file] });
+      return "shared";
+    } catch (retryErr) {
+      if (retryErr instanceof DOMException && retryErr.name === "AbortError") {
+        return "cancelled";
+      }
+      return "unsupported";
+    }
+  }
+}
+
 /**
  * Returns true if the current browser supports sharing a PNG File via the native Web Share API.
  */
@@ -587,6 +656,7 @@ export function canNativeShareStoryCard(): boolean {
   try {
     const probe = new File([new Uint8Array([137, 80, 78, 71])], "apw-story.png", {
       type: "image/png",
+      lastModified: Date.now(),
     });
     return navigator.canShare({ files: [probe] });
   } catch {
@@ -606,28 +676,14 @@ export async function exportStoryCardBlob(
 ): Promise<StoryCardOutcome> {
   const filename = `apw-${athlete.slug}-${section}.png`;
 
-  if (
-    mode === "share" &&
-    typeof navigator !== "undefined" &&
-    typeof navigator.share === "function" &&
-    typeof File === "function"
-  ) {
-    try {
-      const file = new File([blob], filename, { type: "image/png" });
-      const canShareFiles =
-        typeof navigator.canShare === "function" && navigator.canShare({ files: [file] });
-      if (canShareFiles) {
-        await navigator.share({
-          title: `${athlete.name} — APEX PARKOUR WORLD`,
-          files: [file],
-        });
-        return "shared";
-      }
-    } catch (err) {
-      if (err instanceof DOMException && err.name === "AbortError") {
-        return "cancelled";
-      }
-      // Fall through to direct file download
+  if (mode === "share") {
+    const shareOutcome = await tryNativeSharePngFile(
+      blob,
+      filename,
+      `${athlete.name} — APEX PARKOUR WORLD`,
+    );
+    if (shareOutcome === "shared" || shareOutcome === "cancelled") {
+      return shareOutcome;
     }
   }
 
@@ -659,10 +715,7 @@ export async function shareOrDownloadStoryCard(
   const blob = await renderAthleteStoryCardBlob(athlete, { section });
   if (!blob) return "failed";
 
-  const isCoarsePointer =
-    typeof window !== "undefined" &&
-    typeof window.matchMedia === "function" &&
-    window.matchMedia("(pointer: coarse)").matches;
+  const isCoarsePointer = matchesMediaQuery("(pointer: coarse)");
 
   return exportStoryCardBlob(blob, athlete, section, isCoarsePointer ? "share" : "download");
 }
@@ -1075,27 +1128,14 @@ export async function exportCompareStoryCardBlob(
 ): Promise<StoryCardOutcome> {
   const filename = `apw-${athleteA.slug}-vs-${athleteB.slug}.png`;
 
-  if (
-    mode === "share" &&
-    typeof navigator !== "undefined" &&
-    typeof navigator.share === "function" &&
-    typeof File === "function"
-  ) {
-    try {
-      const file = new File([blob], filename, { type: "image/png" });
-      const canShareFiles =
-        typeof navigator.canShare === "function" && navigator.canShare({ files: [file] });
-      if (canShareFiles) {
-        await navigator.share({
-          title: `${athleteA.name} vs ${athleteB.name} — APEX PARKOUR WORLD`,
-          files: [file],
-        });
-        return "shared";
-      }
-    } catch (err) {
-      if (err instanceof DOMException && err.name === "AbortError") {
-        return "cancelled";
-      }
+  if (mode === "share") {
+    const shareOutcome = await tryNativeSharePngFile(
+      blob,
+      filename,
+      `${athleteA.name} vs ${athleteB.name} — APEX PARKOUR WORLD`,
+    );
+    if (shareOutcome === "shared" || shareOutcome === "cancelled") {
+      return shareOutcome;
     }
   }
 
@@ -1365,27 +1405,14 @@ export async function exportSpotStoryCardBlob(
 ): Promise<StoryCardOutcome> {
   const filename = `apw-spot-${spot.slug}.png`;
 
-  if (
-    mode === "share" &&
-    typeof navigator !== "undefined" &&
-    typeof navigator.share === "function" &&
-    typeof File === "function"
-  ) {
-    try {
-      const file = new File([blob], filename, { type: "image/png" });
-      const canShareFiles =
-        typeof navigator.canShare === "function" && navigator.canShare({ files: [file] });
-      if (canShareFiles) {
-        await navigator.share({
-          title: `${spot.name} — APEX PARKOUR WORLD`,
-          files: [file],
-        });
-        return "shared";
-      }
-    } catch (err) {
-      if (err instanceof DOMException && err.name === "AbortError") {
-        return "cancelled";
-      }
+  if (mode === "share") {
+    const shareOutcome = await tryNativeSharePngFile(
+      blob,
+      filename,
+      `${spot.name} — APEX PARKOUR WORLD`,
+    );
+    if (shareOutcome === "shared" || shareOutcome === "cancelled") {
+      return shareOutcome;
     }
   }
 

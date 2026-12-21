@@ -40,3 +40,24 @@ export const YoutubeIcon: React.FC<React.SVGProps<SVGSVGElement>> = ({
     <path d="m10 15 5-3-5-3z" />
   </svg>
 );
+
+export const SubstackIcon: React.FC<React.SVGProps<SVGSVGElement>> = ({
+  className,
+  ...props
+}) => (
+  <svg
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth={2}
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+    className={className}
+    {...props}
+  >
+    <line x1="4" x2="20" y1="4" y2="4" />
+    <line x1="4" x2="20" y1="8" y2="8" />
+    <path d="M4 12h16v9l-8-4.5L4 21z" />
+  </svg>
+);

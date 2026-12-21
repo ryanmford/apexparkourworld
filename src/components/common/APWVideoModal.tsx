@@ -6,21 +6,19 @@ import {
   ChevronLeft,
   ChevronRight,
   Copy,
-  Link2,
   Loader2,
   Maximize2,
   Play,
   RotateCcw,
-  SlidersHorizontal,
   X,
 } from "lucide-react";
 import { useAppStore, type VideoPlaylistItem } from "../../store/useAppStore";
 import { useModalBehavior, useModalHistoryEntry } from "../../hooks/useModalBehavior";
-import { useSwipeSheet } from "../../hooks/useSwipeSheet";
+import { useShareAction } from "../../hooks/useShareAction";
+import { MOBILE_MODAL_SHEET_MAX_PX, useSwipeSheet } from "../../hooks/useSwipeSheet";
 import {
   buildTimestampedVideoUrl,
   cn,
-  copyTextWithFallback,
   formatMediaTimestamp,
   isInstagramUrl,
   isSafeHttpUrl,
@@ -28,9 +26,12 @@ import {
   resolveVideoEmbed,
   resolveVideoThumbnailUrl,
 } from "../../lib/apw-utils";
+import {
+  VideoAuditToolbar,
+  type VideoPlaybackRate,
+} from "./VideoAuditToolbar";
 
 const FRAME_STEP_SECONDS = 1 / 30;
-const PLAYBACK_RATES = [0.25, 0.5, 1, 1.5] as const;
 const YT_HANDSHAKE_DELAYS_MS = [0, 180, 500, 1100, 2200] as const;
 const YOUTUBE_POSTMESSAGE_ORIGINS = new Set([
   "https://www.youtube-nocookie.com",
@@ -81,11 +82,19 @@ export const APWVideoModal: React.FC = () => {
   const [replayNonce, setReplayNonce] = useState(0);
   const [currentTime, setCurrentTime] = useState(0);
   const [hasYtTelemetry, setHasYtTelemetry] = useState(false);
-  const [playbackRate, setPlaybackRate] = useState<(typeof PLAYBACK_RATES)[number]>(1);
+  const [playbackRate, setPlaybackRate] = useState<VideoPlaybackRate>(1);
   const [loopA, setLoopA] = useState<number | null>(null);
   const [loopB, setLoopB] = useState<number | null>(null);
-  const [copiedTimestamp, setCopiedTimestamp] = useState(false);
-  const [copiedLink, setCopiedLink] = useState(false);
+  const {
+    status: timestampCopyStatus,
+    triggerCopy: copyTimestampText,
+    reset: resetTimestampCopy,
+  } = useShareAction(1800);
+  const {
+    status: sourceLinkCopyStatus,
+    triggerCopy: copySourceLinkText,
+    reset: resetSourceLinkCopy,
+  } = useShareAction(1800);
   const [posterFailed, setPosterFailed] = useState(false);
   const [aspectOverride, setAspectOverride] = useState<AspectOverride>("auto");
   const [driveOrientation, setDriveOrientation] = useState<DriveOrientation>("unknown");
@@ -199,7 +208,7 @@ export const APWVideoModal: React.FC = () => {
     backdropRef,
     enabled: isOpen,
     handleOnly: true,
-    maxWidthPx: 768,
+    maxWidthPx: MOBILE_MODAL_SHEET_MAX_PX,
     dismissDistancePx: 90,
     dismissVelocityPxPerMs: 0.45,
     onDismiss: handleClose,
@@ -216,8 +225,8 @@ export const APWVideoModal: React.FC = () => {
     setPlaybackRate(1);
     setLoopA(null);
     setLoopB(null);
-    setCopiedTimestamp(false);
-    setCopiedLink(false);
+    resetTimestampCopy();
+    resetSourceLinkCopy();
     setPosterFailed(false);
     setForceInlinePreview(false);
     setAspectOverride("auto");
@@ -225,7 +234,14 @@ export const APWVideoModal: React.FC = () => {
     youtubeDurationRef.current = Number.POSITIVE_INFINITY;
     youtubePlayerStateRef.current = -1;
     clearYoutubeHandshakeTimers();
-  }, [safeUrl, embedSrc, embed?.startSeconds, clearYoutubeHandshakeTimers]);
+  }, [
+    safeUrl,
+    embedSrc,
+    embed?.startSeconds,
+    clearYoutubeHandshakeTimers,
+    resetTimestampCopy,
+    resetSourceLinkCopy,
+  ]);
 
   useEffect(() => {
     return () => {
@@ -348,18 +364,6 @@ export const APWVideoModal: React.FC = () => {
     return () => window.removeEventListener("message", onMessage);
   }, [clearYoutubeHandshakeTimers, isOpen, isYoutubeIframe, loopA, loopB, postYoutubeCommand]);
 
-  useEffect(() => {
-    if (!copiedTimestamp) return;
-    const timer = window.setTimeout(() => setCopiedTimestamp(false), 1800);
-    return () => window.clearTimeout(timer);
-  }, [copiedTimestamp]);
-
-  useEffect(() => {
-    if (!copiedLink) return;
-    const timer = window.setTimeout(() => setCopiedLink(false), 1800);
-    return () => window.clearTimeout(timer);
-  }, [copiedLink]);
-
   const stepVideoFrame = useCallback(
     (direction: -1 | 1) => {
       if (embedKind === "video") {
@@ -397,7 +401,7 @@ export const APWVideoModal: React.FC = () => {
   );
 
   const handleSetPlaybackRate = useCallback(
-    (rate: (typeof PLAYBACK_RATES)[number]) => {
+    (rate: VideoPlaybackRate) => {
       setPlaybackRate(rate);
       if (embedKind === "video" && videoRef.current) {
         videoRef.current.playbackRate = rate;
@@ -471,17 +475,15 @@ export const APWVideoModal: React.FC = () => {
     async (seconds: number) => {
       if (!safeUrl) return;
       const targetUrl = buildTimestampedVideoUrl(safeUrl, seconds);
-      const ok = await copyTextWithFallback(targetUrl);
-      if (ok) setCopiedTimestamp(true);
+      await copyTimestampText(targetUrl);
     },
-    [safeUrl],
+    [copyTimestampText, safeUrl],
   );
 
   const handleCopySourceLink = useCallback(async () => {
     if (!safeUrl) return;
-    const ok = await copyTextWithFallback(safeUrl);
-    if (ok) setCopiedLink(true);
-  }, [safeUrl]);
+    await copySourceLinkText(safeUrl);
+  }, [copySourceLinkText, safeUrl]);
 
   const handleCycleAspectOverride = useCallback(() => {
     setAspectOverride((prev) => {
@@ -627,8 +629,6 @@ export const APWVideoModal: React.FC = () => {
 
   const rawPosterUrl = resolveVideoThumbnailUrl(safeUrl, "lg");
   const posterUrl = rawPosterUrl && !posterFailed ? rawPosterUrl : null;
-  const hasActiveLoop = loopA !== null && loopB !== null && loopB > loopA;
-  const hasAuditModifier = hasActiveLoop || playbackRate !== 1 || loopA !== null;
 
   const aspectToggleLabel =
     aspectOverride === "auto"
@@ -659,182 +659,28 @@ export const APWVideoModal: React.FC = () => {
     ) : null;
 
   const renderAuditControlBar = () => (
-    <div className="border-t border-white/10 bg-zinc-950 text-[11px] text-zinc-300 shrink-0">
-      <div className="flex flex-wrap items-center justify-between gap-2 px-3 sm:px-4 py-1.5">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span
-            className="inline-flex items-center gap-1.5 font-mono text-xs font-bold tabular-nums text-white px-2 py-1 rounded-md bg-white/[0.07]"
-            aria-label="Current video timestamp"
-          >
-            {isYoutubeIframe && !hasYtTelemetry && (
-              <span
-                className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse"
-                title="Syncing YouTube player telemetry"
-              />
-            )}
-            <span>{currentTime.toFixed(2)}s</span>
-          </span>
-          <button
-            type="button"
-            onClick={handleReplayMedia}
-            className="inline-flex items-center gap-1 min-h-[44px] sm:min-h-[32px] px-2.5 rounded-lg font-mono tabular-nums text-zinc-300 hover:text-white hover:bg-white/10 transition-colors cursor-pointer whitespace-nowrap"
-          >
-            <RotateCcw className="w-3 h-3 text-zinc-400 shrink-0" aria-hidden="true" />
-            <span>
-              {hasActiveLoop
-                ? `Loop ${loopA.toFixed(1)}–${loopB.toFixed(1)}s`
-                : embed?.startSeconds !== undefined
-                  ? `Replay ${formatMediaTimestamp(embed.startSeconds)}`
-                  : "Replay"}
-            </span>
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              void handleCopyTimestampLink(currentTime);
-            }}
-            title="Copy video link at current timestamp"
-            className="inline-flex items-center gap-1 min-h-[44px] sm:min-h-[32px] px-2.5 rounded-lg font-mono tabular-nums text-zinc-300 hover:text-white hover:bg-white/10 transition-colors cursor-pointer whitespace-nowrap"
-          >
-            {copiedTimestamp ? (
-              <>
-                <Check className="w-3 h-3 text-emerald-400 shrink-0" aria-hidden="true" />
-                <span className="text-emerald-400 font-semibold">Copied</span>
-              </>
-            ) : (
-              <>
-                <Link2 className="w-3 h-3 text-zinc-400 shrink-0" aria-hidden="true" />
-                <span>Copy @ {formatMediaTimestamp(Math.floor(currentTime))}</span>
-              </>
-            )}
-          </button>
-          {renderOrientationToggleButton()}
-        </div>
-
-        {/* Mobile Audit Bay Toggle (keeps <640px clean while keeping frame-step/loop/speed 1 tap away) */}
-        <button
-          type="button"
-          onClick={() => setIsAuditOpen((prev) => !prev)}
-          aria-expanded={isAuditOpen}
-          aria-label="Toggle frame step, loop, and playback speed tools"
-          className={cn(
-            "sm:hidden inline-flex items-center gap-1.5 min-h-[44px] px-3 rounded-lg border font-medium text-xs transition-colors cursor-pointer whitespace-nowrap ml-auto",
-            isAuditOpen || hasAuditModifier
-              ? "border-white/25 bg-white/15 text-white font-semibold"
-              : "border-white/10 bg-white/[0.04] text-zinc-300 hover:text-white",
-          )}
-        >
-          <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-          <span>Audit{playbackRate !== 1 ? ` · ${playbackRate}×` : ""}</span>
-        </button>
-
-        {/* Desktop inline Audit Bay + Mobile collapsible Audit Bay */}
-        <div
-          className={cn(
-            "w-full sm:w-auto sm:ml-auto flex-wrap items-center justify-between sm:justify-end gap-1.5 pt-1 sm:pt-0 border-t border-white/[0.08] sm:border-t-0",
-            isAuditOpen ? "flex" : "hidden sm:flex",
-          )}
-        >
-          {/* A/B Segment Loop Audit Controls */}
-          <div
-            className="inline-flex items-center rounded-lg border border-white/10 bg-white/[0.04] p-0.5"
-            role="group"
-            aria-label="A/B segment loop controls"
-          >
-            <button
-              type="button"
-              onClick={handleSetLoopA}
-              aria-pressed={loopA !== null}
-              title="Set loop start A ([)"
-              className={cn(
-                "min-w-[44px] min-h-[44px] sm:min-w-[34px] sm:min-h-[32px] px-2 rounded-md font-mono text-[11px] font-semibold tabular-nums transition-colors cursor-pointer whitespace-nowrap",
-                loopA !== null
-                  ? "bg-white/20 text-white"
-                  : "text-zinc-300 hover:text-white hover:bg-white/10",
-              )}
-            >
-              {loopA !== null ? `A ${loopA.toFixed(1)}` : "A"}
-            </button>
-            <button
-              type="button"
-              onClick={handleSetLoopB}
-              aria-pressed={loopB !== null}
-              title="Set loop end B (])"
-              className={cn(
-                "min-w-[44px] min-h-[44px] sm:min-w-[34px] sm:min-h-[32px] px-2 rounded-md font-mono text-[11px] font-semibold tabular-nums transition-colors cursor-pointer whitespace-nowrap",
-                hasActiveLoop
-                  ? "bg-white text-zinc-950 font-bold"
-                  : "text-zinc-300 hover:text-white hover:bg-white/10",
-              )}
-            >
-              {loopB !== null ? `B ${loopB.toFixed(1)}` : "B"}
-            </button>
-            {(loopA !== null || loopB !== null) && (
-              <button
-                type="button"
-                onClick={handleClearLoop}
-                title="Clear A/B loop (\)"
-                aria-label="Clear A/B loop"
-                className="min-w-[44px] min-h-[44px] sm:min-w-[30px] sm:min-h-[32px] px-1.5 rounded-md font-mono text-[11px] text-zinc-400 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
-              >
-                ×
-              </button>
-            )}
-          </div>
-
-          <div
-            className="inline-flex items-center rounded-lg border border-white/10 bg-white/[0.04] p-0.5"
-            role="group"
-            aria-label="Frame step controls"
-          >
-            <button
-              type="button"
-              onClick={() => stepVideoFrame(-1)}
-              title="Step back 1 frame (,)"
-              aria-label="Step back 1 frame"
-              className="min-w-[44px] min-h-[44px] sm:min-w-[38px] sm:min-h-[32px] px-2 rounded-md font-mono text-[11px] font-semibold text-zinc-200 hover:text-white hover:bg-white/10 transition-colors cursor-pointer whitespace-nowrap"
-            >
-              -1F
-            </button>
-            <button
-              type="button"
-              onClick={() => stepVideoFrame(1)}
-              title="Step forward 1 frame (.)"
-              aria-label="Step forward 1 frame"
-              className="min-w-[44px] min-h-[44px] sm:min-w-[38px] sm:min-h-[32px] px-2 rounded-md font-mono text-[11px] font-semibold text-zinc-200 hover:text-white hover:bg-white/10 transition-colors cursor-pointer whitespace-nowrap"
-            >
-              +1F
-            </button>
-          </div>
-
-          <div
-            className="inline-flex items-center rounded-lg border border-white/10 bg-white/[0.04] p-0.5"
-            role="group"
-            aria-label="Playback speed"
-          >
-            {PLAYBACK_RATES.map((rate) => {
-              const active = playbackRate === rate;
-              return (
-                <button
-                  key={rate}
-                  type="button"
-                  onClick={() => handleSetPlaybackRate(rate)}
-                  aria-pressed={active}
-                  className={cn(
-                    "min-h-[44px] sm:min-h-[32px] px-2 rounded-md font-mono text-[11px] tabular-nums transition-colors cursor-pointer whitespace-nowrap",
-                    active
-                      ? "bg-white text-zinc-950 font-bold"
-                      : "text-zinc-300 hover:text-white hover:bg-white/10",
-                  )}
-                >
-                  {rate}×
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      </div>
-    </div>
+    <VideoAuditToolbar
+      currentTime={currentTime}
+      isYoutubeIframe={isYoutubeIframe}
+      hasYtTelemetry={hasYtTelemetry}
+      startSeconds={embed?.startSeconds}
+      loopA={loopA}
+      loopB={loopB}
+      playbackRate={playbackRate}
+      timestampCopyStatus={timestampCopyStatus}
+      isAuditOpen={isAuditOpen}
+      onToggleAuditOpen={() => setIsAuditOpen((prev) => !prev)}
+      onReplay={handleReplayMedia}
+      onCopyTimestamp={() => {
+        void handleCopyTimestampLink(currentTime);
+      }}
+      onSetLoopA={handleSetLoopA}
+      onSetLoopB={handleSetLoopB}
+      onClearLoop={handleClearLoop}
+      onStepFrame={stepVideoFrame}
+      onSetPlaybackRate={handleSetPlaybackRate}
+      orientationToggle={renderOrientationToggleButton()}
+    />
   );
 
   const renderExternalPosterStage = (providerLabel: string, slideIndex?: number) => (
@@ -915,11 +761,13 @@ export const APWVideoModal: React.FC = () => {
           }}
           className="inline-flex items-center justify-center gap-1.5 min-h-[44px] w-full sm:w-auto px-4 py-2.5 rounded-xl border border-white/15 bg-white/[0.06] hover:bg-white/10 text-xs font-medium text-zinc-200 transition-colors cursor-pointer whitespace-nowrap"
         >
-          {copiedLink ? (
+          {sourceLinkCopyStatus === "copied" || sourceLinkCopyStatus === "shared" ? (
             <>
               <Check className="w-3.5 h-3.5 text-emerald-400" />
               <span className="text-emerald-400 font-semibold">Copied</span>
             </>
+          ) : sourceLinkCopyStatus === "failed" ? (
+            <span className="text-red-400 font-semibold">Copy failed</span>
           ) : (
             <>
               <Copy className="w-3.5 h-3.5 text-zinc-400" />
@@ -1022,15 +870,15 @@ export const APWVideoModal: React.FC = () => {
   };
 
   const iframeStageClass = isDriveFolder
-    ? "h-[min(68dvh,520px)] bg-white"
+    ? "h-[min(74dvh,580px)] bg-white"
     : isTikTok
-      ? "h-[min(580px,66dvh)] min-h-[min(380px,54dvh)] bg-black"
+      ? "h-[min(640px,74dvh)] min-h-[min(380px,56dvh)] bg-black"
       : isDriveFile
         ? effectiveIsPortrait
-          ? "h-[min(560px,64dvh)] min-h-[min(340px,54dvh)] bg-black"
-          : "aspect-video min-h-[min(300px,54dvh)] sm:min-h-[min(360px,58dvh)] bg-black"
+          ? "h-[min(640px,74dvh)] min-h-[min(360px,56dvh)] bg-black"
+          : "aspect-video min-h-[min(300px,54dvh)] sm:min-h-[min(380px,62dvh)] bg-black"
         : effectiveIsPortrait
-          ? "aspect-[9/16] max-h-[66dvh] bg-black"
+          ? "aspect-[9/16] max-h-[76dvh] bg-black"
           : "aspect-video bg-black";
 
   const modalWidthClass = isTikTok
@@ -1039,7 +887,7 @@ export const APWVideoModal: React.FC = () => {
       ? "max-w-[420px]"
       : isInstagram || (!embed && !isDriveBlockedInFrame)
         ? "max-w-lg"
-        : "max-w-3xl";
+        : "max-w-4xl";
 
   const externalFallbackHeadline =
     hostMeta.kind === "document"
@@ -1080,15 +928,15 @@ export const APWVideoModal: React.FC = () => {
         onClick={(e) => e.stopPropagation()}
         {...swipeHandlers}
         className={cn(
-          "apw-sheet-in relative w-full rounded-t-2xl sm:rounded-2xl border border-white/15 bg-zinc-950 text-white shadow-2xl overflow-hidden flex flex-col max-h-[92dvh] pb-[var(--safe-bottom)] sm:pb-0 outline-none",
+          "apw-sheet-in relative w-full rounded-t-2xl sm:rounded-2xl border border-white/15 bg-zinc-950 text-white [color-scheme:dark] shadow-2xl overflow-hidden flex flex-col max-h-[94dvh] pb-[var(--safe-bottom)] sm:pb-0 outline-none",
           modalWidthClass,
         )}
       >
         <div data-swipe-handle="true" className="shrink-0 touch-none">
-          <div className="sm:hidden flex justify-center pt-2.5 pb-1" aria-hidden="true">
+          <div className="sm:hidden flex justify-center pt-2 pb-0.5" aria-hidden="true">
             <div className="w-10 h-1 rounded-full bg-zinc-700" />
           </div>
-          <div className="flex items-center justify-between gap-2.5 px-4 sm:px-5 py-2.5 border-b border-white/10">
+          <div className="flex items-center justify-between gap-2.5 px-3.5 sm:px-4 py-2 border-b border-white/10">
             <div className="min-w-0">
               <h2 id={titleId} className="font-display text-sm font-bold truncate">
                 {title || "Video Proof"}
@@ -1113,7 +961,8 @@ export const APWVideoModal: React.FC = () => {
                 )}
               </div>
             </div>
-            <div className="flex items-center gap-1.5 shrink-0">
+            <div className="flex items-center gap-1 shrink-0">
+              {!isYoutubeIframe && renderOrientationToggleButton()}
               <a
                 href={safeUrl}
                 target="_blank"
@@ -1214,7 +1063,7 @@ export const APWVideoModal: React.FC = () => {
                       }
                     }}
                     onError={() => setVideoError(true)}
-                    className="w-full max-h-[68dvh] h-full object-contain bg-black"
+                    className="w-full max-h-[76dvh] h-full object-contain bg-black"
                   />
                 </div>
                 {renderAuditControlBar()}
@@ -1295,9 +1144,12 @@ export const APWVideoModal: React.FC = () => {
                   key={`${activeIframeSrc}#${replayNonce}`}
                   src={activeIframeSrc}
                   title={title || "Video proof player"}
-                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen"
+                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
                   allowFullScreen
                   referrerPolicy="strict-origin-when-cross-origin"
+                  {...(isDriveFile || isDriveFolder
+                    ? ({ credentialless: "" } as Record<string, string>)
+                    : {})}
                   onLoad={() => {
                     setIsFrameLoaded(true);
                     if (isYoutubeIframe) {
@@ -1313,47 +1165,23 @@ export const APWVideoModal: React.FC = () => {
 
               {isYoutubeIframe ? (
                 renderAuditControlBar()
-              ) : (
-                <div className="flex flex-wrap items-center justify-between gap-2 px-3 sm:px-4 py-1.5 border-t border-white/10 bg-zinc-950 text-[11px] text-zinc-400 shrink-0">
-                  <div className="flex items-center gap-1.5">
-                    {embed.startSeconds !== undefined ? (
-                      <button
-                        type="button"
-                        onClick={handleReplayMedia}
-                        aria-label={`Replay clip from ${formatMediaTimestamp(embed.startSeconds)}`}
-                        className="inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-[34px] px-2 -ml-1 font-mono tabular-nums text-zinc-200 hover:text-white transition-colors cursor-pointer whitespace-nowrap"
-                      >
-                        <RotateCcw className="w-3 h-3 text-zinc-400" />
-                        <span>
-                          {embed.endSeconds !== undefined
-                            ? `Clip ${formatMediaTimestamp(embed.startSeconds)}–${formatMediaTimestamp(embed.endSeconds)}`
-                            : `Starts at ${formatMediaTimestamp(embed.startSeconds)}`}
-                        </span>
-                      </button>
-                    ) : (
-                      <span>
-                        {isDriveFile || isDriveFolder
-                          ? "Drive stuck or private?"
-                          : "Blocked or not playing?"}
-                      </span>
-                    )}
-                    {renderOrientationToggleButton()}
-                  </div>
-                  <div className="flex items-center gap-1.5 ml-auto">
-                    <a
-                      href={safeUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-[34px] px-3 rounded-lg bg-white/10 hover:bg-white/15 font-semibold text-zinc-100 hover:text-white transition-colors whitespace-nowrap"
-                    >
-                      <span>
-                        {isDriveFile || isDriveFolder ? "Open in Drive" : "Open in new tab"}
-                      </span>
-                      <ArrowUpRight className="w-3 h-3" />
-                    </a>
-                  </div>
+              ) : embed.startSeconds !== undefined ? (
+                <div className="flex items-center justify-between gap-2 px-3 sm:px-4 py-1 border-t border-white/10 bg-zinc-950 text-[11px] text-zinc-400 shrink-0">
+                  <button
+                    type="button"
+                    onClick={handleReplayMedia}
+                    aria-label={`Replay clip from ${formatMediaTimestamp(embed.startSeconds)}`}
+                    className="inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-[32px] px-2 -ml-1 font-mono tabular-nums text-zinc-200 hover:text-white transition-colors cursor-pointer whitespace-nowrap"
+                  >
+                    <RotateCcw className="w-3 h-3 text-zinc-400" />
+                    <span>
+                      {embed.endSeconds !== undefined
+                        ? `Clip ${formatMediaTimestamp(embed.startSeconds)}–${formatMediaTimestamp(embed.endSeconds)}`
+                        : `Replay from ${formatMediaTimestamp(embed.startSeconds)}`}
+                    </span>
+                  </button>
                 </div>
-              )}
+              ) : null}
             </>
           )
         ) : isInstagram ? (

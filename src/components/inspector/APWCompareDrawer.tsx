@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
+import React, { Suspense, lazy, useEffect, useMemo, useState } from "react";
 import { useLocation, useSearchParams } from "react-router-dom";
 import {
   ArrowLeftRight,
@@ -19,6 +19,7 @@ import {
   useSessionQueueStore,
 } from "../../store/useSessionQueueStore";
 import { fetchAthleteDetail } from "../../hooks/useAPWData";
+import { useShareAction } from "../../hooks/useShareAction";
 import {
   FOUNDATIONS_REQUIRED_CLIPS,
   buildHeadToHeadCourseMatrix,
@@ -37,10 +38,10 @@ import {
   normalizeForSearch,
   normalizeSpotKey,
   rankSearchMatch,
-  shareOrCopyUrl,
 } from "../../lib/apw-utils";
 import { resolveAthleteLookup } from "../../lib/apw-meta";
 import { APWSearchInput } from "../common/APWSearchInput";
+import { APWSegmentedControl } from "../common/APWSegmentedControl";
 import { LevelMark } from "../common/LevelMark";
 import { StatHintPopout } from "../common/StatHintPopout";
 import { getCompareRowHintKey } from "../../lib/stat-definitions";
@@ -95,16 +96,11 @@ export const APWCompareDrawer: React.FC<APWCompareDrawerProps> = ({
   const [matrixTab, setMatrixTab] = useState<"shared" | "onlyA" | "onlyB">("shared");
   const [matrixExpanded, setMatrixExpanded] = useState(false);
   const [isVsStoryOpen, setIsVsStoryOpen] = useState(false);
-  const [copyState, setCopyState] = useState<"idle" | "copied" | "shared" | "failed">("idle");
-  const copyTimerRef = useRef<number | null>(null);
-
-  useEffect(() => {
-    return () => {
-      if (copyTimerRef.current !== null) {
-        window.clearTimeout(copyTimerRef.current);
-      }
-    };
-  }, []);
+  const {
+    status: copyState,
+    triggerShare: triggerCompareShare,
+    reset: resetCopyState,
+  } = useShareAction(2000);
 
   const resolvedOpponent = useMemo(
     () => (opponentSlug ? resolveAthleteLookup(opponentSlug, allAthletes, bySlug) : null),
@@ -129,7 +125,7 @@ export const APWCompareDrawer: React.FC<APWCompareDrawerProps> = ({
 
   const updateCompareParam = (slug: string | null) => {
     setOpponentSlug(slug);
-    setCopyState("idle");
+    resetCopyState();
     setSearchParams(
       (prev) => {
         const next = new URLSearchParams(prev);
@@ -168,23 +164,12 @@ export const APWCompareDrawer: React.FC<APWCompareDrawerProps> = ({
         return window.location.href;
       }
     })();
-    const result = await shareOrCopyUrl({
+    await triggerCompareShare({
       title: opponent
         ? `${athlete.name} vs ${opponent.name} | APEX PARKOUR WORLD`
         : `${athlete.name} | APEX PARKOUR WORLD`,
       url: shareUrl,
     });
-    if (result === "copied" || result === "shared") {
-      setCopyState(result);
-    } else if (result === "failed") {
-      setCopyState("failed");
-    } else {
-      return;
-    }
-    if (copyTimerRef.current !== null) {
-      window.clearTimeout(copyTimerRef.current);
-    }
-    copyTimerRef.current = window.setTimeout(() => setCopyState("idle"), 2000);
   };
 
   const isSetterContext =
@@ -922,32 +907,31 @@ export const APWCompareDrawer: React.FC<APWCompareDrawerProps> = ({
                   <span className="text-[10px] font-semibold uppercase tracking-[0.08em] text-zinc-500 dark:text-zinc-400">
                     {isSetterContext ? "Courses Set Overlap" : "Course Overlap Matrix"}
                   </span>
-                  <div className="inline-flex items-center p-0.5 rounded-xl bg-zinc-200/70 dark:bg-white/[0.06] max-w-full overflow-x-auto overflow-y-hidden overscroll-x-contain no-scrollbar">
-                    {(
-                      [
-                        { id: "shared", label: `Shared (${counts.shared})` },
-                        { id: "onlyA", label: `Only ${firstNameA} (${counts.onlyA})` },
-                        { id: "onlyB", label: `Only ${firstNameB} (${counts.onlyB})` },
-                      ] as const
-                    ).map((tab) => (
-                      <button
-                        key={tab.id}
-                        type="button"
-                        onClick={() => {
-                          setMatrixTab(tab.id);
-                          setMatrixExpanded(false);
-                        }}
-                        className={cn(
-                          "min-h-[44px] sm:min-h-[36px] px-2.5 rounded-lg text-[11px] font-medium whitespace-nowrap transition-colors cursor-pointer",
-                          matrixTab === tab.id
-                            ? "bg-white dark:bg-zinc-900 text-zinc-950 dark:text-white shadow-sm"
-                            : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white",
-                        )}
-                      >
-                        {tab.label}
-                      </button>
-                    ))}
-                  </div>
+                  <APWSegmentedControl
+                    ariaLabel="Overlap matrix filter"
+                    size="xs"
+                    className="max-w-full"
+                    value={matrixTab}
+                    onChange={(nextTab) => {
+                      setMatrixTab(nextTab);
+                      setMatrixExpanded(false);
+                    }}
+                    options={[
+                      { value: "shared", label: "Shared", count: counts.shared, showCountOnMobile: true },
+                      {
+                        value: "onlyA",
+                        label: `Only ${firstNameA}`,
+                        count: counts.onlyA,
+                        showCountOnMobile: true,
+                      },
+                      {
+                        value: "onlyB",
+                        label: `Only ${firstNameB}`,
+                        count: counts.onlyB,
+                        showCountOnMobile: true,
+                      },
+                    ]}
+                  />
                 </div>
 
                 {matrixTab === "onlyB" && visibleItems.length > 0 && onViewOnMap && (() => {

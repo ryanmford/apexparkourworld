@@ -16,100 +16,80 @@ import type {
   TickerEvent,
   Track,
 } from "../types.ts";
+import { foldSpecialLatin, normalizeForSearch } from "./text-normalize.ts";
+import {
+  canonicalizeCountryName,
+  extractFlagTokens,
+  formatEntityFlags,
+  resolveCountryEntities,
+  resolveCountryFlag,
+  resolveCountryFromFlag,
+  type ResolvedCountryEntity,
+} from "./geo-flags.ts";
+import {
+  buildTimestampedVideoUrl,
+  extractGoogleDriveFileId,
+  extractGoogleDriveResourceKey,
+  extractInstagramShortcode,
+  extractInstagramSlideIndex,
+  extractYouTubeId,
+  formatMediaTimestamp,
+  isInstagramUrl,
+  isSafeHttpUrl,
+  parseMediaTimestampSeconds,
+  resolveExternalVideoHostMeta,
+  resolveVideoEmbed,
+  resolveVideoThumbnailUrl,
+  type ExternalVideoHostMeta,
+  type VideoEmbedSpec,
+} from "./video-embeds.ts";
+import {
+  copyTextWithFallback,
+  shareOrCopyUrl,
+  type ShareOrCopyResult,
+} from "./clipboard-share.ts";
+import { cn } from "./cn.ts";
+import { CONFIG, FOUNDATIONS_REQUIRED_CLIPS } from "./config.ts";
+import {
+  MAX_WALKING_ROUTE_STOPS,
+  buildSessionWalkingRouteUrl,
+} from "./session-route.ts";
 
-export const CONFIG = {
-  SNAPSHOT_KEY: "apw_snapshot_vault_v6",
-  ETAG_KEY: "apw_snapshot_etag_v6",
-  LEGACY_CACHE_KEYS: [
-    "apw_snapshot_vault_v2",
-    "apw_snapshot_etag_v2",
-    "apw_snapshot_vault_v3",
-    "apw_snapshot_etag_v3",
-    "apw_snapshot_vault_v4",
-    "apw_snapshot_etag_v4",
-    "apw_snapshot_vault_v5",
-    "apw_snapshot_etag_v5",
-    "apw_athlete_detail_lru_v1",
-    "apw_athlete_detail_lru_v2",
-  ],
-  THEME_KEY: "apw_theme_v1",
-  REFRESH_INTERVAL_MS: 2 * 60 * 1000,
-  SPEED_SHEET_ID: "1DcLZyAO2QZij_176vsC7_rWWTVbxwt8X9Jw7YWM_7j4",
-  SKILL_SHEET_ID: "19qI0mQJc4iW_tz-OycA1atgAM4qMzrS_diChMAbrobo",
-  COACHES_SHEET_ID: "1m7E-gBABELz5qRr6YvhkQXqLAK6QEunLYQ5LVRjZjFY",
-  GIDS: {
-    COURSE_STATS: "1961325686",
-    RANKINGS_M: "595214914",
-    RANKINGS_F: "566627843",
-    LIVE_FEED: "623600169",
-    FREE_LIVE_FEED: "31311793",
-    COACHES_OVERALL: "655032807",
-  },
-  LINKS: {
-    HQ: "https://apexmovement.co",
-    COACH_MENTORSHIP: "https://apexmovement.co/coach",
-    SCALING_SKOOL: "https://apexmovement.co/coach",
-    DENVER: "https://apexdenver.com",
-    SHOP: "https://shop.apexmovement.com/",
-    SPEED_RUN: "https://apexspeedrun.com",
-    SKILL_RUN: "https://apexskillrun.com",
-    SKOOL: "https://www.skool.com/apexmovement",
-    SKOOL_VERIFY: "https://www.skool.com/apexmovement",
-    GOOGLE_DRIVE: "https://drive.google.com/drive/folders/1EPR8ZK09w8PtZ9XrC7N7lW7P8nPJ-anN?usp=sharing",
-    INSTAGRAM: "https://www.instagram.com/apexmovement/",
-    YOUTUBE: "https://www.youtube.com/apexmovement",
-  },
-  MISSION: {
-    COUNTRIES_GOAL: 100,
-    PLAYERS_GOAL: 1000,
-    SPOTS_GOAL: 1000,
-    CLIPS_GOAL: 10000,
-  },
-} as const;
-
-export const FOUNDATIONS_REQUIRED_CLIPS = 24;
-
-export const cn = (...classes: (string | undefined | null | false)[]) =>
-  classes.filter(Boolean).join(" ");
-
-/**
- * Folds special Latin characters that Unicode NFD decomposition does not split into ASCII
- * (e.g. ø -> o, ł -> l, ß -> ss, æ -> ae, œ -> oe, đ/ð -> d, þ -> th).
- */
-export const foldSpecialLatin = (str: string): string => {
-  if (!str) return "";
-  return str
-    .replace(/ø/g, "o")
-    .replace(/Ø/g, "O")
-    .replace(/ł/g, "l")
-    .replace(/Ł/g, "L")
-    .replace(/ß/g, "ss")
-    .replace(/ẞ/g, "Ss")
-    .replace(/æ/g, "ae")
-    .replace(/Æ/g, "Ae")
-    .replace(/œ/g, "oe")
-    .replace(/Œ/g, "Oe")
-    .replace(/[đð]/g, "d")
-    .replace(/[ĐÐ]/g, "D")
-    .replace(/þ/g, "th")
-    .replace(/Þ/g, "Th")
-    .replace(/ı/g, "i")
-    .replace(/İ/g, "I")
-    .replace(/ħ/g, "h")
-    .replace(/Ħ/g, "H")
-    .replace(/ŧ/g, "t")
-    .replace(/Ŧ/g, "T")
-    .replace(/ŀ/g, "l")
-    .replace(/Ŀ/g, "L");
+export {
+  cn,
+  CONFIG,
+  FOUNDATIONS_REQUIRED_CLIPS,
+  foldSpecialLatin,
+  normalizeForSearch,
+  canonicalizeCountryName,
+  extractFlagTokens,
+  formatEntityFlags,
+  resolveCountryEntities,
+  resolveCountryFlag,
+  resolveCountryFromFlag,
+  buildTimestampedVideoUrl,
+  extractGoogleDriveFileId,
+  extractGoogleDriveResourceKey,
+  extractInstagramShortcode,
+  extractInstagramSlideIndex,
+  extractYouTubeId,
+  formatMediaTimestamp,
+  isInstagramUrl,
+  isSafeHttpUrl,
+  parseMediaTimestampSeconds,
+  resolveExternalVideoHostMeta,
+  resolveVideoEmbed,
+  resolveVideoThumbnailUrl,
+  copyTextWithFallback,
+  shareOrCopyUrl,
+  MAX_WALKING_ROUTE_STOPS,
+  buildSessionWalkingRouteUrl,
 };
-
-export const normalizeForSearch = (str: string | null | undefined): string => {
-  if (!str) return "";
-  return foldSpecialLatin(str)
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .trim();
+export type {
+  ResolvedCountryEntity,
+  ExternalVideoHostMeta,
+  VideoEmbedSpec,
+  ShareOrCopyResult,
 };
 
 /**
@@ -160,494 +140,6 @@ export const parseUtcDateTimestamp = (raw?: string | null): number => {
   const hasTz = /([zZ]|[+-]\d{2}:?\d{2}|GMT|UTC)$/.test(trimmed);
   const parsed = Date.parse(hasTz ? trimmed : `${trimmed} UTC`);
   return Number.isFinite(parsed) ? parsed : 0;
-};
-
-const copyTextViaExecCommandSync = (text: string): boolean => {
-  if (typeof document === "undefined" || !text) return false;
-  try {
-    const ta = document.createElement("textarea");
-    ta.value = text;
-    ta.setAttribute("readonly", "");
-    ta.style.position = "fixed";
-    ta.style.left = "-9999px";
-    ta.style.opacity = "0";
-    document.body.appendChild(ta);
-    ta.select();
-    const copied = document.execCommand("copy");
-    document.body.removeChild(ta);
-    return copied;
-  } catch {
-    return false;
-  }
-};
-
-/**
- * Shared clipboard copy helper with off-screen textarea fallback for restricted/iOS contexts.
- * Pass `{ syncFirst: true }` when copying right before opening an external tab (`<a target="_blank">`)
- * so iOS Safari/WebViews execute the synchronous copy while the page still holds user-gesture focus.
- */
-export const copyTextWithFallback = async (
-  text: string,
-  options?: { syncFirst?: boolean },
-): Promise<boolean> => {
-  if (!text) return false;
-  if (options?.syncFirst) {
-    const syncOk = copyTextViaExecCommandSync(text);
-    try {
-      if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(text);
-        return true;
-      }
-    } catch {
-      // Synchronous copy already executed while tab held user-gesture focus
-    }
-    return syncOk;
-  }
-  try {
-    if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(text);
-      return true;
-    }
-  } catch {
-    // Fall through to legacy execCommand copy
-  }
-  return copyTextViaExecCommandSync(text);
-};
-
-const COUNTRY_FLAG_MAP: Record<string, string> = {
-  usa: "🇺🇸",
-  "united states": "🇺🇸",
-  "united states of america": "🇺🇸",
-  us: "🇺🇸",
-  "puerto rico": "🇵🇷",
-  canada: "🇨🇦",
-  mexico: "🇲🇽",
-  "el salvador": "🇸🇻",
-  guatemala: "🇬🇹",
-  "costa rica": "🇨🇷",
-  panama: "🇵🇦",
-  belize: "🇧🇿",
-  honduras: "🇭🇳",
-  nicaragua: "🇳🇮",
-  "dominican republic": "🇩🇴",
-  "republica dominicana": "🇩🇴",
-  jamaica: "🇯🇲",
-  cuba: "🇨🇺",
-  colombia: "🇨🇴",
-  brazil: "🇧🇷",
-  brasil: "🇧🇷",
-  argentina: "🇦🇷",
-  chile: "🇨🇱",
-  peru: "🇵🇪",
-  ecuador: "🇪🇨",
-  uruguay: "🇺🇾",
-  bolivia: "🇧🇴",
-  venezuela: "🇻🇪",
-  paraguay: "🇵🇾",
-  uk: "🇬🇧",
-  "united kingdom": "🇬🇧",
-  "great britain": "🇬🇧",
-  england: "🏴󠁧󠁢󠁥󠁮󠁧󠁿",
-  scotland: "🏴󠁧󠁢󠁳󠁣󠁴󠁿",
-  wales: "🏴󠁧󠁢󠁷󠁬󠁳󠁿",
-  "northern ireland": "🇬🇧",
-  ireland: "🇮🇪",
-  france: "🇫🇷",
-  spain: "🇪🇸",
-  espana: "🇪🇸",
-  portugal: "🇵🇹",
-  italy: "🇮🇹",
-  italia: "🇮🇹",
-  germany: "🇩🇪",
-  deutschland: "🇩🇪",
-  netherlands: "🇳🇱",
-  holland: "🇳🇱",
-  belgium: "🇧🇪",
-  switzerland: "🇨🇭",
-  austria: "🇦🇹",
-  luxembourg: "🇱🇺",
-  norway: "🇳🇴",
-  sweden: "🇸🇪",
-  denmark: "🇩🇰",
-  finland: "🇫🇮",
-  iceland: "🇮🇸",
-  poland: "🇵🇱",
-  "czech republic": "🇨🇿",
-  czechia: "🇨🇿",
-  slovakia: "🇸🇰",
-  hungary: "🇭🇺",
-  romania: "🇷🇴",
-  bulgaria: "🇧🇬",
-  croatia: "🇭🇷",
-  slovenia: "🇸🇮",
-  serbia: "🇷🇸",
-  greece: "🇬🇷",
-  cyprus: "🇨🇾",
-  malta: "🇲🇹",
-  estonia: "🇪🇪",
-  latvia: "🇱🇻",
-  lithuania: "🇱🇹",
-  ukraine: "🇺🇦",
-  russia: "🇷🇺",
-  turkey: "🇹🇷",
-  turkiye: "🇹🇷",
-  israel: "🇮🇱",
-  "united arab emirates": "🇦🇪",
-  uae: "🇦🇪",
-  "saudi arabia": "🇸🇦",
-  qatar: "🇶🇦",
-  jordan: "🇯🇴",
-  morocco: "🇲🇦",
-  egypt: "🇪🇬",
-  "south africa": "🇿🇦",
-  kenya: "🇰🇪",
-  nigeria: "🇳🇬",
-  japan: "🇯🇵",
-  "south korea": "🇰🇷",
-  korea: "🇰🇷",
-  china: "🇨🇳",
-  taiwan: "🇹🇼",
-  "hong kong": "🇭🇰",
-  singapore: "🇸🇬",
-  thailand: "🇹🇭",
-  vietnam: "🇻🇳",
-  indonesia: "🇮🇩",
-  philippines: "🇵🇭",
-  malaysia: "🇲🇾",
-  india: "🇮🇳",
-  nepal: "🇳🇵",
-  australia: "🇦🇺",
-  "new zealand": "🇳🇿",
-  tunisia: "🇹🇳",
-  algeria: "🇩🇿",
-  senegal: "🇸🇳",
-  ghana: "🇬🇭",
-  lebanon: "🇱🇧",
-  iran: "🇮🇷",
-  pakistan: "🇵🇰",
-  "sri lanka": "🇱🇰",
-  bangladesh: "🇧🇩",
-  kazakhstan: "🇰🇿",
-  uzbekistan: "🇺🇿",
-  georgia: "🇬🇪",
-  armenia: "🇦🇲",
-  azerbaijan: "🇦🇿",
-  "trinidad and tobago": "🇹🇹",
-  bahamas: "🇧🇸",
-  barbados: "🇧🇧",
-  macau: "🇲🇴",
-  "bosnia and herzegovina": "🇧🇦",
-  "north macedonia": "🇲🇰",
-  albania: "🇦🇱",
-  montenegro: "🇲🇪",
-  moldova: "🇲🇩",
-  belarus: "🇧🇾",
-};
-
-const FLAG_COUNTRY_CANONICAL: Record<string, string> = {
-  "🇺🇸": "USA",
-  "🇵🇷": "Puerto Rico",
-  "🇨🇦": "Canada",
-  "🇲🇽": "Mexico",
-  "🇸🇻": "El Salvador",
-  "🇬🇹": "Guatemala",
-  "🇨🇷": "Costa Rica",
-  "🇵🇦": "Panama",
-  "🇧🇿": "Belize",
-  "🇭🇳": "Honduras",
-  "🇳🇮": "Nicaragua",
-  "🇩🇴": "Dominican Republic",
-  "🇯🇲": "Jamaica",
-  "🇨🇺": "Cuba",
-  "🇨🇴": "Colombia",
-  "🇧🇷": "Brazil",
-  "🇦🇷": "Argentina",
-  "🇨🇱": "Chile",
-  "🇵🇪": "Peru",
-  "🇪🇨": "Ecuador",
-  "🇺🇾": "Uruguay",
-  "🇧🇴": "Bolivia",
-  "🇻🇪": "Venezuela",
-  "🇵🇾": "Paraguay",
-  "🇬🇧": "United Kingdom",
-  "🏴󠁧󠁢󠁥󠁮󠁧󠁿": "England",
-  "🏴󠁧󠁢󠁳󠁣󠁴󠁿": "Scotland",
-  "🏴󠁧󠁢󠁷󠁬󠁳󠁿": "Wales",
-  "🇮🇪": "Ireland",
-  "🇫🇷": "France",
-  "🇪🇸": "Spain",
-  "🇵🇹": "Portugal",
-  "🇮🇹": "Italy",
-  "🇩🇪": "Germany",
-  "🇳🇱": "Netherlands",
-  "🇧🇪": "Belgium",
-  "🇨🇭": "Switzerland",
-  "🇦🇹": "Austria",
-  "🇱🇺": "Luxembourg",
-  "🇳🇴": "Norway",
-  "🇸🇪": "Sweden",
-  "🇩🇰": "Denmark",
-  "🇫🇮": "Finland",
-  "🇮🇸": "Iceland",
-  "🇵🇱": "Poland",
-  "🇨🇿": "Czech Republic",
-  "🇸🇰": "Slovakia",
-  "🇭🇺": "Hungary",
-  "🇷🇴": "Romania",
-  "🇧🇬": "Bulgaria",
-  "🇭🇷": "Croatia",
-  "🇸🇮": "Slovenia",
-  "🇷🇸": "Serbia",
-  "🇬🇷": "Greece",
-  "🇨🇾": "Cyprus",
-  "🇲🇹": "Malta",
-  "🇪🇪": "Estonia",
-  "🇱🇻": "Latvia",
-  "🇱🇹": "Lithuania",
-  "🇺🇦": "Ukraine",
-  "🇷🇺": "Russia",
-  "🇹🇷": "Turkey",
-  "🇮🇱": "Israel",
-  "🇦🇪": "United Arab Emirates",
-  "🇸🇦": "Saudi Arabia",
-  "🇶🇦": "Qatar",
-  "🇯🇴": "Jordan",
-  "🇲🇦": "Morocco",
-  "🇪🇬": "Egypt",
-  "🇿🇦": "South Africa",
-  "🇰🇪": "Kenya",
-  "🇳🇬": "Nigeria",
-  "🇯🇵": "Japan",
-  "🇰🇷": "South Korea",
-  "🇨🇳": "China",
-  "🇹🇼": "Taiwan",
-  "🇭🇰": "Hong Kong",
-  "🇸🇬": "Singapore",
-  "🇹🇭": "Thailand",
-  "🇻🇳": "Vietnam",
-  "🇮🇩": "Indonesia",
-  "🇵🇭": "Philippines",
-  "🇲🇾": "Malaysia",
-  "🇮🇳": "India",
-  "🇳🇵": "Nepal",
-  "🇦🇺": "Australia",
-  "🇳🇿": "New Zealand",
-  "🇹🇳": "Tunisia",
-  "🇩🇿": "Algeria",
-  "🇸🇳": "Senegal",
-  "🇬🇭": "Ghana",
-  "🇱🇧": "Lebanon",
-  "🇮🇷": "Iran",
-  "🇵🇰": "Pakistan",
-  "🇱🇰": "Sri Lanka",
-  "🇧🇩": "Bangladesh",
-  "🇰🇿": "Kazakhstan",
-  "🇺🇿": "Uzbekistan",
-  "🇬🇪": "Georgia",
-  "🇦🇲": "Armenia",
-  "🇦🇿": "Azerbaijan",
-  "🇹🇹": "Trinidad and Tobago",
-  "🇧🇸": "Bahamas",
-  "🇧🇧": "Barbados",
-  "🇲🇴": "Macau",
-  "🇧🇦": "Bosnia and Herzegovina",
-  "🇲🇰": "North Macedonia",
-  "🇦🇱": "Albania",
-  "🇲🇪": "Montenegro",
-  "🇲🇩": "Moldova",
-  "🇧🇾": "Belarus",
-};
-
-const COUNTRY_ALIAS_MAP: Record<string, string> = {
-  usa: "USA",
-  us: "USA",
-  "u s": "USA",
-  "u s a": "USA",
-  "united states": "USA",
-  "united states of america": "USA",
-  uk: "United Kingdom",
-  "u k": "United Kingdom",
-  "great britain": "United Kingdom",
-  britain: "United Kingdom",
-  "united kingdom": "United Kingdom",
-  england: "England",
-  scotland: "Scotland",
-  wales: "Wales",
-  "northern ireland": "Northern Ireland",
-  uae: "United Arab Emirates",
-  "u a e": "United Arab Emirates",
-  "united arab emirates": "United Arab Emirates",
-  "republica dominicana": "Dominican Republic",
-  "dominican republic": "Dominican Republic",
-  brasil: "Brazil",
-  brazil: "Brazil",
-  espana: "Spain",
-  spain: "Spain",
-  italia: "Italy",
-  italy: "Italy",
-  deutschland: "Germany",
-  germany: "Germany",
-  holland: "Netherlands",
-  "the netherlands": "Netherlands",
-  netherlands: "Netherlands",
-  czechia: "Czech Republic",
-  "czech republic": "Czech Republic",
-  turkiye: "Turkey",
-  turkey: "Turkey",
-  korea: "South Korea",
-  "south korea": "South Korea",
-  "republic of korea": "South Korea",
-  rok: "South Korea",
-  prc: "China",
-  hk: "Hong Kong",
-  "hong kong": "Hong Kong",
-  pr: "Puerto Rico",
-  "puerto rico": "Puerto Rico",
-  nz: "New Zealand",
-  "new zealand": "New Zealand",
-  rsa: "South Africa",
-  "south africa": "South Africa",
-};
-
-const FLAG_EMOJI_TOKEN_RE =
-  /\u{1F3F4}[\u{E0020}-\u{E007E}]+\u{E007F}|[\u{1F1E6}-\u{1F1FF}]{2}/gu;
-
-/**
- * Extracts all deduplicated Unicode flag emojis (both ISO regional-indicator pairs and
- * subdivision tag flags like England/Scotland/Wales) in appearance order.
- */
-export const extractFlagTokens = (rawFlag?: string | null): string[] => {
-  if (!rawFlag) return [];
-  const matches = rawFlag.match(FLAG_EMOJI_TOKEN_RE);
-  if (!matches || matches.length === 0) return [];
-  const out: string[] = [];
-  for (const token of matches) {
-    if (!out.includes(token)) out.push(token);
-  }
-  return out;
-};
-
-/**
- * Formats an entity's flag string preserving multi-country dual/triple flags (e.g. "🇹🇳 🇫🇷")
- * instead of truncating after the first space.
- */
-export const formatEntityFlags = (rawFlag?: string | null, maxFlags = 3): string => {
-  if (!rawFlag) return "";
-  const tokens = extractFlagTokens(rawFlag);
-  if (tokens.length > 0) {
-    return tokens.slice(0, maxFlags).join(" ");
-  }
-  return rawFlag.trim().split(/\s+/)[0] || "";
-};
-
-export const canonicalizeCountryName = (raw?: string | null): string => {
-  if (!raw) return "";
-  const stripped = raw
-    .replace(FLAG_EMOJI_TOKEN_RE, " ")
-    .replace(/[()[\]]/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-  if (!stripped || stripped === "?" || stripped === "-" || stripped === "—" || /^n\/a$/i.test(stripped)) {
-    return "";
-  }
-  const norm = normalizeForSearch(stripped)
-    .replace(/\./g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-  if (!norm) return "";
-  const compactDots = normalizeForSearch(stripped).replace(/\./g, "").trim();
-  const alias = COUNTRY_ALIAS_MAP[norm] || COUNTRY_ALIAS_MAP[compactDots];
-  if (alias) return alias;
-
-  const flag = COUNTRY_FLAG_MAP[norm] || COUNTRY_FLAG_MAP[compactDots];
-  if (flag && stripped.length <= 3 && FLAG_COUNTRY_CANONICAL[flag]) {
-    return FLAG_COUNTRY_CANONICAL[flag];
-  }
-
-  if (stripped.length > 3 && /[A-Z]/.test(stripped) && !/[a-z]/.test(stripped)) {
-    return stripped
-      .toLowerCase()
-      .replace(/(^|[\s\-'])\p{L}/gu, (m) => m.toUpperCase());
-  }
-  return stripped;
-};
-
-export interface ResolvedCountryEntity {
-  key: string;
-  name: string;
-  flag: string;
-}
-
-/**
- * Splits multi-country cells (e.g. "Tunisia, France", "Hong Kong / USA") and multi-flag strings
- * ("🇹🇳 🇫🇷") into deduplicated canonical `{ key, name, flag }` records.
- */
-export const resolveCountryEntities = (
-  rawCountry?: string | null,
-  rawFlag?: string | null,
-): ResolvedCountryEntity[] => {
-  const results: ResolvedCountryEntity[] = [];
-  const seenKeys = new Set<string>();
-  const flagTokens = [
-    ...extractFlagTokens(rawFlag),
-    ...extractFlagTokens(rawCountry),
-  ].filter((f, idx, arr) => arr.indexOf(f) === idx);
-  const usedFlags = new Set<string>();
-
-  const rawParts = (rawCountry || "")
-    .split(/[,/&|;+]+/)
-    .map((part) => part.trim())
-    .filter(Boolean);
-
-  for (let i = 0; i < rawParts.length; i++) {
-    const inlineFlags = extractFlagTokens(rawParts[i]);
-    const name = canonicalizeCountryName(rawParts[i]);
-    if (!name) continue;
-    const key = normalizeForSearch(name);
-    if (!key || seenKeys.has(key)) continue;
-    seenKeys.add(key);
-
-    const mappedFlag = COUNTRY_FLAG_MAP[key] || inlineFlags[0] || flagTokens[i] || "";
-    if (mappedFlag) usedFlags.add(mappedFlag);
-    results.push({ key, name, flag: mappedFlag });
-  }
-
-  for (const flag of flagTokens) {
-    if (usedFlags.has(flag)) continue;
-    const canonicalFromFlag = FLAG_COUNTRY_CANONICAL[flag];
-    if (!canonicalFromFlag) continue;
-    const key = normalizeForSearch(canonicalFromFlag);
-    if (!key || seenKeys.has(key)) continue;
-    seenKeys.add(key);
-    usedFlags.add(flag);
-    results.push({ key, name: canonicalFromFlag, flag });
-  }
-
-  return results;
-};
-
-export const resolveCountryFlag = (country?: string | null, explicitFlag?: string | null): string => {
-  const entities = resolveCountryEntities(country, explicitFlag);
-  if (entities.length > 0) {
-    const joined = entities
-      .map((e) => e.flag)
-      .filter(Boolean)
-      .filter((f, idx, arr) => arr.indexOf(f) === idx)
-      .join(" ");
-    if (joined) return joined;
-  }
-  const cleanExplicit = formatEntityFlags(explicitFlag);
-  if (cleanExplicit) return cleanExplicit;
-  const key = normalizeForSearch(canonicalizeCountryName(country) || country);
-  if (!key) return "";
-  return COUNTRY_FLAG_MAP[key] || "";
-};
-
-export const resolveCountryFromFlag = (flag?: string | null): string => {
-  const tokens = extractFlagTokens(flag);
-  const first = tokens[0] || (flag || "").trim().split(/\s+/)[0];
-  if (!first) return "";
-  return FLAG_COUNTRY_CANONICAL[first] || "";
 };
 
 export const isApplePlatform = (): boolean => {
@@ -808,6 +300,28 @@ export function withStoredUtmParams(rawUrl: string): string {
     return parsed.toString();
   } catch {
     return rawUrl;
+  }
+}
+
+/**
+ * Ensures allowlisted outbound Apex ecosystem links carry `utm_source=apexparkourworld`
+ * (and optional `utm_medium`) when no inbound session `utm_source` attribution is active.
+ */
+export function withApwUtmSource(rawUrl: string, medium?: string): string {
+  if (!rawUrl || !/^https?:\/\//i.test(rawUrl)) return rawUrl;
+  const forwarded = withStoredUtmParams(rawUrl);
+  try {
+    const parsed = new URL(forwarded);
+    if (!isAllowedUtmForwardHost(parsed.hostname, parsed.pathname)) return forwarded;
+    if (!parsed.searchParams.has("utm_source")) {
+      parsed.searchParams.set("utm_source", "apexparkourworld");
+      if (medium && !parsed.searchParams.has("utm_medium")) {
+        parsed.searchParams.set("utm_medium", medium);
+      }
+    }
+    return parsed.toString();
+  } catch {
+    return forwarded;
   }
 }
 
@@ -1784,612 +1298,6 @@ export const getNextLevelTarget = (currentLevel: number) => {
     remaining: Math.max(0, nextThreshold - currentLevel),
     progressPct,
   };
-};
-
-const YOUTUBE_HOSTS = new Set([
-  "youtube.com",
-  "www.youtube.com",
-  "m.youtube.com",
-  "music.youtube.com",
-  "youtube-nocookie.com",
-  "www.youtube-nocookie.com",
-]);
-const YOUTU_BE_HOSTS = new Set(["youtu.be", "www.youtu.be"]);
-const YT_THUMB_HOSTS = new Set([
-  "i.ytimg.com",
-  "i1.ytimg.com",
-  "i2.ytimg.com",
-  "i3.ytimg.com",
-  "i4.ytimg.com",
-  "i9.ytimg.com",
-  "s.ytimg.com",
-  "img.youtube.com",
-]);
-const INSTAGRAM_HOSTS = new Set(["instagram.com", "www.instagram.com", "m.instagram.com"]);
-const VIMEO_HOSTS = new Set(["vimeo.com", "www.vimeo.com", "player.vimeo.com"]);
-const TIKTOK_HOSTS = new Set(["tiktok.com", "www.tiktok.com", "m.tiktok.com"]);
-const TIKTOK_SHORT_HOSTS = new Set(["vm.tiktok.com", "vt.tiktok.com"]);
-const LOOM_HOSTS = new Set(["loom.com", "www.loom.com"]);
-const STREAMABLE_HOSTS = new Set(["streamable.com", "www.streamable.com"]);
-const SKOOL_HOSTS = new Set(["skool.com", "www.skool.com"]);
-const ICLOUD_HOSTS = new Set(["icloud.com", "www.icloud.com", "share.icloud.com"]);
-const DROPBOX_HOSTS = new Set(["dropbox.com", "www.dropbox.com"]);
-const YT_ID_RE = /^[A-Za-z0-9_-]{11}$/;
-const GDRIVE_RESOURCE_KEY_RE = /^[A-Za-z0-9_-]{4,64}$/;
-const LOOM_ID_RE = /^[A-Za-z0-9]{16,40}$/;
-const STREAMABLE_ID_RE = /^[A-Za-z0-9]{4,16}$/;
-const VIMEO_HASH_RE = /^[A-Za-z0-9]{6,32}$/;
-
-const parseSafeHttpUrl = (raw: string | undefined | null): URL | null => {
-  if (!raw) return null;
-  try {
-    const parsed = new URL(raw.trim());
-    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return null;
-    return parsed;
-  } catch {
-    return null;
-  }
-};
-
-export const isSafeHttpUrl = (raw: string | undefined | null): raw is string =>
-  parseSafeHttpUrl(raw) !== null;
-
-export const extractYouTubeId = (url: string | null | undefined): string | null => {
-  const parsed = parseSafeHttpUrl(url);
-  if (!parsed) return null;
-  const host = parsed.hostname.toLowerCase();
-
-  if (YOUTU_BE_HOSTS.has(host)) {
-    const candidate = parsed.pathname.split("/").filter(Boolean)[0] || "";
-    return YT_ID_RE.test(candidate) ? candidate : null;
-  }
-
-  if (YT_THUMB_HOSTS.has(host)) {
-    const segments = parsed.pathname.split("/").filter(Boolean);
-    if (segments.length >= 2 && (segments[0] === "vi" || segments[0] === "vi_webp")) {
-      return YT_ID_RE.test(segments[1]) ? segments[1] : null;
-    }
-  }
-
-  if (YOUTUBE_HOSTS.has(host)) {
-    const vParam = parsed.searchParams.get("v");
-    if (vParam && YT_ID_RE.test(vParam)) return vParam;
-
-    const segments = parsed.pathname.split("/").filter(Boolean);
-    if (
-      segments.length >= 2 &&
-      (segments[0] === "shorts" || segments[0] === "embed" || segments[0] === "v" || segments[0] === "live")
-    ) {
-      return YT_ID_RE.test(segments[1]) ? segments[1] : null;
-    }
-  }
-
-  return null;
-};
-
-const GDRIVE_HOSTS = new Set(["drive.google.com", "www.drive.google.com", "docs.google.com"]);
-const GDRIVE_ID_RE = /^[A-Za-z0-9_-]{10,}$/;
-const IG_SHORTCODE_RE = /^[A-Za-z0-9_-]{5,64}$/;
-
-export const extractGoogleDriveFileId = (url: string | null | undefined): string | null => {
-  const parsed = parseSafeHttpUrl(url);
-  if (!parsed) return null;
-  const host = parsed.hostname.toLowerCase();
-  if (!GDRIVE_HOSTS.has(host)) return null;
-
-  const pathname = parsed.pathname;
-  if (
-    /\/(?:drive\/(?:u\/\d+\/)?)?folders\//i.test(pathname) ||
-    /^\/embeddedfolderview(?:\/|$)/i.test(pathname)
-  ) {
-    return null;
-  }
-
-  const fileMatch =
-    pathname.match(/^\/file\/(?:u\/\d+\/)?d\/([A-Za-z0-9_-]+)(?:\/|$)/i) ||
-    pathname.match(/^\/d\/([A-Za-z0-9_-]+)(?:\/|$)/i);
-  if (fileMatch && fileMatch[1] && GDRIVE_ID_RE.test(fileMatch[1])) {
-    return fileMatch[1];
-  }
-
-  if (/^\/(?:open|uc|thumbnail)\/?$/i.test(pathname)) {
-    const idParam = parsed.searchParams.get("id")?.trim() || "";
-    if (GDRIVE_ID_RE.test(idParam)) {
-      return idParam;
-    }
-  }
-
-  return null;
-};
-
-export const extractGoogleDriveResourceKey = (url: string | null | undefined): string | null => {
-  const parsed = parseSafeHttpUrl(url);
-  if (!parsed) return null;
-  const host = parsed.hostname.toLowerCase();
-  if (!GDRIVE_HOSTS.has(host)) return null;
-  const raw =
-    parsed.searchParams.get("resourcekey") ||
-    parsed.searchParams.get("resourceKey") ||
-    "";
-  const trimmed = raw.trim();
-  return GDRIVE_RESOURCE_KEY_RE.test(trimmed) ? trimmed : null;
-};
-
-export const isInstagramUrl = (url: string | null | undefined): boolean => {
-  const parsed = parseSafeHttpUrl(url);
-  return Boolean(parsed && INSTAGRAM_HOSTS.has(parsed.hostname.toLowerCase()));
-};
-
-export const extractInstagramShortcode = (url: string | null | undefined): string | null => {
-  const parsed = parseSafeHttpUrl(url);
-  if (!parsed) return null;
-  const host = parsed.hostname.toLowerCase();
-  if (!INSTAGRAM_HOSTS.has(host)) return null;
-  // Opaque `/share/p/<token>` and `/share/reel/<token>` URLs are redirect tokens, not direct media shortcodes.
-  if (/^\/share\//i.test(parsed.pathname)) return null;
-  const match = parsed.pathname.match(
-    /^\/(?:[A-Za-z0-9._]+\/)?(?:p|reel|reels|tv)\/([A-Za-z0-9_-]+)(?:\/|$)/i,
-  );
-  if (match && match[1] && IG_SHORTCODE_RE.test(match[1])) {
-    return match[1];
-  }
-  return null;
-};
-
-export const extractInstagramSlideIndex = (url: string | null | undefined): number | null => {
-  const parsed = parseSafeHttpUrl(url);
-  if (!parsed) return null;
-  if (!INSTAGRAM_HOSTS.has(parsed.hostname.toLowerCase())) return null;
-  const raw = parsed.searchParams.get("img_index")?.trim();
-  if (!raw || !/^\d+$/.test(raw)) return null;
-  const idx = Number(raw);
-  return Number.isInteger(idx) && idx >= 1 && idx <= 99 ? idx : null;
-};
-
-export const resolveVideoThumbnailUrl = (
-  url: string | null | undefined,
-  size: "sm" | "lg" = "lg",
-): string | null => {
-  const ytId = extractYouTubeId(url);
-  if (ytId) {
-    return `https://i.ytimg.com/vi/${ytId}/${size === "sm" ? "mqdefault" : "hqdefault"}.jpg`;
-  }
-
-  const gdId = extractGoogleDriveFileId(url);
-  if (gdId) {
-    const resourceKey = extractGoogleDriveResourceKey(url);
-    const width = size === "sm" ? "w400" : "w800";
-    if (resourceKey) {
-      return `https://drive.google.com/thumbnail?id=${gdId}&sz=${width}&resourcekey=${encodeURIComponent(resourceKey)}`;
-    }
-    return `https://lh3.googleusercontent.com/d/${gdId}=${width}`;
-  }
-
-  const igCode = extractInstagramShortcode(url);
-  if (igCode) {
-    return `https://www.instagram.com/p/${igCode}/media/?size=${size === "sm" ? "m" : "l"}`;
-  }
-
-  return null;
-};
-
-const MAX_MEDIA_TIMESTAMP_SECONDS = 7 * 24 * 60 * 60;
-
-export const parseMediaTimestampSeconds = (
-  raw: string | null | undefined,
-): number | null => {
-  if (!raw) return null;
-  const trimmed = raw.trim().toLowerCase();
-  if (!trimmed) return null;
-
-  // 1. Plain seconds or "121s" (supports decimal seconds floored to whole seconds)
-  const plainMatch = trimmed.match(/^(\d+(?:\.\d+)?)s?$/);
-  if (plainMatch) {
-    const secs = Math.floor(Number(plainMatch[1]));
-    return Number.isFinite(secs) && secs > 0 && secs <= MAX_MEDIA_TIMESTAMP_SECONDS
-      ? secs
-      : null;
-  }
-
-  // 2. HMS notation: "1h2m3s", "2m1s", "2m1", "1h30s", "2m"
-  const hmsMatch = trimmed.match(
-    /^(?=.*[hms])(?:(\d+)h)?(?:(\d+)m)?(?:(\d+(?:\.\d+)?)s?)?$/,
-  );
-  if (hmsMatch) {
-    const hours = hmsMatch[1] ? Number(hmsMatch[1]) : 0;
-    const minutes = hmsMatch[2] ? Number(hmsMatch[2]) : 0;
-    const seconds = hmsMatch[3] ? Number(hmsMatch[3]) : 0;
-    const total = Math.floor(hours * 3600 + minutes * 60 + seconds);
-    return Number.isFinite(total) && total > 0 && total <= MAX_MEDIA_TIMESTAMP_SECONDS
-      ? total
-      : null;
-  }
-
-  // 3. Colon clock notation: "2:01" or "1:02:03"
-  const colonMatch = trimmed.match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?$/);
-  if (colonMatch) {
-    const total =
-      colonMatch[3] !== undefined
-        ? Number(colonMatch[1]) * 3600 + Number(colonMatch[2]) * 60 + Number(colonMatch[3])
-        : Number(colonMatch[1]) * 60 + Number(colonMatch[2]);
-    return Number.isFinite(total) && total > 0 && total <= MAX_MEDIA_TIMESTAMP_SECONDS
-      ? total
-      : null;
-  }
-
-  return null;
-};
-
-export const formatMediaTimestamp = (seconds: number): string => {
-  if (!Number.isFinite(seconds) || seconds < 0) return "0:00";
-  const whole = Math.floor(seconds);
-  const h = Math.floor(whole / 3600);
-  const m = Math.floor((whole % 3600) / 60);
-  const s = whole % 60;
-  if (h > 0) {
-    return `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
-  }
-  return `${m}:${String(s).padStart(2, "0")}`;
-};
-
-const extractMediaTimeRange = (
-  parsed: URL,
-): { startSeconds?: number; endSeconds?: number } => {
-  const hashParams = parsed.hash ? new URLSearchParams(parsed.hash.replace(/^#/, "")) : null;
-
-  const startCandidates = [
-    parsed.searchParams.get("start"),
-    parsed.searchParams.get("t"),
-    parsed.searchParams.get("time_continue"),
-    hashParams?.get("start"),
-    hashParams?.get("t"),
-  ];
-
-  let startSeconds: number | undefined;
-  for (const candidate of startCandidates) {
-    const parsedSecs = parseMediaTimestampSeconds(candidate);
-    if (parsedSecs !== null) {
-      startSeconds = parsedSecs;
-      break;
-    }
-  }
-
-  const endCandidates = [parsed.searchParams.get("end"), hashParams?.get("end")];
-  let endSeconds: number | undefined;
-  for (const candidate of endCandidates) {
-    const parsedSecs = parseMediaTimestampSeconds(candidate);
-    if (parsedSecs !== null && (startSeconds === undefined || parsedSecs > startSeconds)) {
-      endSeconds = parsedSecs;
-      break;
-    }
-  }
-
-  return { startSeconds, endSeconds };
-};
-
-export interface ExternalVideoHostMeta {
-  provider:
-    | "youtube"
-    | "instagram"
-    | "gdrive-file"
-    | "gdrive-folder"
-    | "gdocs"
-    | "vimeo"
-    | "tiktok"
-    | "loom"
-    | "streamable"
-    | "skool"
-    | "icloud"
-    | "dropbox"
-    | "direct"
-    | "external";
-  providerLabel: string;
-  kind: "video" | "post" | "document" | "folder";
-  slideIndex?: number;
-}
-
-export const resolveExternalVideoHostMeta = (
-  url: string | null | undefined,
-): ExternalVideoHostMeta => {
-  const parsed = parseSafeHttpUrl(url);
-  if (!parsed) {
-    return { provider: "external", providerLabel: "External Link", kind: "video" };
-  }
-  const host = parsed.hostname.toLowerCase();
-  const pathname = parsed.pathname;
-
-  if (extractYouTubeId(parsed.href) || YOUTUBE_HOSTS.has(host) || YOUTU_BE_HOSTS.has(host)) {
-    const isShort = YOUTUBE_HOSTS.has(host) && /^\/shorts\//i.test(pathname);
-    return {
-      provider: "youtube",
-      providerLabel: isShort ? "YouTube Shorts" : "YouTube",
-      kind: "video",
-    };
-  }
-
-  if (INSTAGRAM_HOSTS.has(host)) {
-    const slideIndex = extractInstagramSlideIndex(parsed.href);
-    return {
-      provider: "instagram",
-      providerLabel: "Instagram",
-      kind: "post",
-      ...(slideIndex !== null ? { slideIndex } : {}),
-    };
-  }
-
-  if (extractGoogleDriveFileId(parsed.href)) {
-    return { provider: "gdrive-file", providerLabel: "Google Drive", kind: "video" };
-  }
-
-  if (
-    (host === "drive.google.com" || host === "www.drive.google.com") &&
-    (/\/(?:drive\/(?:u\/\d+\/)?)?folders\//i.test(pathname) ||
-      /^\/embeddedfolderview(?:\/|$)/i.test(pathname))
-  ) {
-    return { provider: "gdrive-folder", providerLabel: "Google Drive Folder", kind: "folder" };
-  }
-
-  if (host === "docs.google.com") {
-    if (/^\/spreadsheets\//i.test(pathname)) {
-      return { provider: "gdocs", providerLabel: "Google Sheets", kind: "document" };
-    }
-    if (/^\/presentation\//i.test(pathname)) {
-      return { provider: "gdocs", providerLabel: "Google Slides", kind: "document" };
-    }
-    return { provider: "gdocs", providerLabel: "Google Docs", kind: "document" };
-  }
-
-  if (host === "drive.google.com" || host === "www.drive.google.com") {
-    return { provider: "gdrive-file", providerLabel: "Google Drive", kind: "video" };
-  }
-
-  if (VIMEO_HOSTS.has(host)) {
-    return { provider: "vimeo", providerLabel: "Vimeo", kind: "video" };
-  }
-
-  if (TIKTOK_HOSTS.has(host) || TIKTOK_SHORT_HOSTS.has(host)) {
-    return { provider: "tiktok", providerLabel: "TikTok", kind: "video" };
-  }
-
-  if (LOOM_HOSTS.has(host)) {
-    return { provider: "loom", providerLabel: "Loom", kind: "video" };
-  }
-
-  if (STREAMABLE_HOSTS.has(host)) {
-    return { provider: "streamable", providerLabel: "Streamable", kind: "video" };
-  }
-
-  if (SKOOL_HOSTS.has(host)) {
-    return { provider: "skool", providerLabel: "Skool", kind: "post" };
-  }
-
-  if (ICLOUD_HOSTS.has(host)) {
-    return { provider: "icloud", providerLabel: "iCloud Drive", kind: "video" };
-  }
-
-  if (DROPBOX_HOSTS.has(host)) {
-    return { provider: "dropbox", providerLabel: "Dropbox", kind: "video" };
-  }
-
-  if (parsed.protocol === "https:" && /\.(mp4|webm|mov|m4v)$/i.test(pathname)) {
-    return { provider: "direct", providerLabel: "Direct Video", kind: "video" };
-  }
-
-  const cleanHost = host.replace(/^www\./i, "");
-  return {
-    provider: "external",
-    providerLabel: cleanHost || "External Link",
-    kind: "video",
-  };
-};
-
-export interface VideoEmbedSpec {
-  kind: "iframe" | "video";
-  src: string;
-  provider:
-    | "youtube"
-    | "instagram"
-    | "gdrive-file"
-    | "gdrive-folder"
-    | "vimeo"
-    | "tiktok"
-    | "loom"
-    | "streamable"
-    | "direct";
-  layout: "landscape" | "portrait" | "card";
-  startSeconds?: number;
-  endSeconds?: number;
-}
-
-export const resolveVideoEmbed = (url: string | null | undefined): VideoEmbedSpec | null => {
-  const parsed = parseSafeHttpUrl(url);
-  if (!parsed) return null;
-
-  const host = parsed.hostname.toLowerCase();
-  const pathname = parsed.pathname;
-
-  // 1. YouTube (watch, youtu.be, shorts, embed, live — preserves start/end timestamps)
-  const ytId = extractYouTubeId(parsed.href);
-  if (ytId) {
-    const isShort = YOUTUBE_HOSTS.has(host) && /^\/shorts\//i.test(pathname);
-    const { startSeconds, endSeconds } = extractMediaTimeRange(parsed);
-    const params = new URLSearchParams({
-      autoplay: "1",
-      rel: "0",
-      playsinline: "1",
-    });
-    if (startSeconds !== undefined) {
-      params.set("start", String(startSeconds));
-    }
-    if (endSeconds !== undefined) {
-      params.set("end", String(endSeconds));
-    }
-    return {
-      kind: "iframe",
-      src: `https://www.youtube-nocookie.com/embed/${ytId}?${params.toString()}`,
-      provider: "youtube",
-      layout: isShort ? "portrait" : "landscape",
-      ...(startSeconds !== undefined ? { startSeconds } : {}),
-      ...(endSeconds !== undefined ? { endSeconds } : {}),
-    };
-  }
-
-  // 2. Instagram (/p/, /reel/, /reels/, /tv/, with or without username prefix; excludes /share/ tokens)
-  if (INSTAGRAM_HOSTS.has(host) && !/^\/share\//i.test(pathname)) {
-    const igMatch = pathname.match(/^\/(?:[^/]+\/)?(p|reel|reels|tv)\/([A-Za-z0-9_-]+)(?:\/|$)/i);
-    if (igMatch && igMatch[2]) {
-      const rawType = igMatch[1].toLowerCase();
-      const normType = rawType === "reels" ? "reel" : rawType;
-      return {
-        kind: "iframe",
-        src: `https://www.instagram.com/${normType}/${igMatch[2]}/embed/`,
-        provider: "instagram",
-        layout: "card",
-      };
-    }
-  }
-
-  // 3. Google Drive file preview (preserves ?resourcekey= & optional start timestamp) & folder grid
-  const gdFileId = extractGoogleDriveFileId(parsed.href);
-  if (gdFileId) {
-    const resourceKey = extractGoogleDriveResourceKey(parsed.href);
-    const { startSeconds } = extractMediaTimeRange(parsed);
-    const query = resourceKey ? `?resourcekey=${encodeURIComponent(resourceKey)}` : "";
-    return {
-      kind: "iframe",
-      src: `https://drive.google.com/file/d/${gdFileId}/preview${query}`,
-      provider: "gdrive-file",
-      layout: "landscape",
-      ...(startSeconds !== undefined ? { startSeconds } : {}),
-    };
-  }
-  if (host === "drive.google.com" || host === "www.drive.google.com") {
-    const gdFolderMatch = pathname.match(/^\/drive\/(?:u\/\d+\/)?folders\/([A-Za-z0-9_-]+)(?:\/|$)/i);
-    if (gdFolderMatch && gdFolderMatch[1]) {
-      const resourceKey = extractGoogleDriveResourceKey(parsed.href);
-      const rkQuery = resourceKey ? `&resourcekey=${encodeURIComponent(resourceKey)}` : "";
-      return {
-        kind: "iframe",
-        src: `https://drive.google.com/embeddedfolderview?id=${gdFolderMatch[1]}${rkQuery}#grid`,
-        provider: "gdrive-folder",
-        layout: "card",
-      };
-    }
-  }
-
-  // 4. Vimeo (preserves optional unlisted privacy hash & #t / ?t start timestamp)
-  if (VIMEO_HOSTS.has(host)) {
-    const vimeoMatch = pathname.match(/^\/(?:video\/)?(\d+)(?:\/([A-Za-z0-9]+))?(?:\/|$)/i);
-    if (vimeoMatch && vimeoMatch[1]) {
-      const { startSeconds } = extractMediaTimeRange(parsed);
-      const rawHash = vimeoMatch[2] || parsed.searchParams.get("h") || "";
-      const privacyHash = VIMEO_HASH_RE.test(rawHash) ? rawHash : null;
-      const params = new URLSearchParams();
-      if (privacyHash) {
-        params.set("h", privacyHash);
-      }
-      params.set("autoplay", "1");
-      const hashSuffix = startSeconds !== undefined ? `#t=${startSeconds}s` : "";
-      return {
-        kind: "iframe",
-        src: `https://player.vimeo.com/video/${vimeoMatch[1]}?${params.toString()}${hashSuffix}`,
-        provider: "vimeo",
-        layout: "landscape",
-        ...(startSeconds !== undefined ? { startSeconds } : {}),
-      };
-    }
-  }
-
-  // 5. TikTok
-  if (TIKTOK_HOSTS.has(host)) {
-    const tiktokMatch =
-      pathname.match(/^\/@[^/]+\/video\/(\d+)(?:\/|$)/i) ||
-      pathname.match(/^\/(?:embed\/v2|video)\/(\d+)(?:\/|$)/i);
-    if (tiktokMatch && tiktokMatch[1]) {
-      return {
-        kind: "iframe",
-        src: `https://www.tiktok.com/embed/v2/${tiktokMatch[1]}`,
-        provider: "tiktok",
-        layout: "portrait",
-      };
-    }
-  }
-
-  // 6. Loom
-  if (LOOM_HOSTS.has(host)) {
-    const loomMatch = pathname.match(/^\/(?:share|embed)\/([A-Za-z0-9]+)(?:\/|$)/i);
-    if (loomMatch && loomMatch[1] && LOOM_ID_RE.test(loomMatch[1])) {
-      return {
-        kind: "iframe",
-        src: `https://www.loom.com/embed/${loomMatch[1]}`,
-        provider: "loom",
-        layout: "landscape",
-      };
-    }
-  }
-
-  // 7. Streamable
-  if (STREAMABLE_HOSTS.has(host)) {
-    const streamableMatch = pathname.match(/^\/(?:e\/)?([A-Za-z0-9]+)(?:\/|$)/i);
-    if (streamableMatch && streamableMatch[1] && STREAMABLE_ID_RE.test(streamableMatch[1])) {
-      return {
-        kind: "iframe",
-        src: `https://streamable.com/e/${streamableMatch[1]}`,
-        provider: "streamable",
-        layout: "landscape",
-      };
-    }
-  }
-
-  // 8. Direct HTML5 video files (HTTPS only to prevent mixed-content blocking)
-  if (parsed.protocol === "https:" && /\.(mp4|webm|mov|m4v)$/i.test(pathname)) {
-    const { startSeconds } = extractMediaTimeRange(parsed);
-    return {
-      kind: "video",
-      src: parsed.href,
-      provider: "direct",
-      layout: "landscape",
-      ...(startSeconds !== undefined ? { startSeconds } : {}),
-    };
-  }
-
-  return null;
-};
-
-/**
- * Builds a shareable timestamped URL for the current playhead.
- * Rewrites YouTube Shorts (`/shorts/<id>`) to `/watch?v=<id>&t=<sec>s` because YouTube's
- * Shorts player ignores `?t=` query params, uses `#t=<sec>` on direct video files, and
- * `#t=<sec>s` on Vimeo.
- */
-export const buildTimestampedVideoUrl = (rawUrl: string, seconds: number): string => {
-  const whole = Math.max(0, Math.floor(seconds));
-  const parsed = parseSafeHttpUrl(rawUrl);
-  if (!parsed || whole <= 0) return rawUrl;
-
-  const host = parsed.hostname.toLowerCase();
-  const pathname = parsed.pathname;
-
-  const ytId = extractYouTubeId(parsed.href);
-  if (ytId) {
-    if (YOUTUBE_HOSTS.has(host) && /^\/shorts\//i.test(pathname)) {
-      return `https://www.youtube.com/watch?v=${ytId}&t=${whole}s`;
-    }
-    parsed.searchParams.set("t", `${whole}s`);
-    return parsed.toString();
-  }
-
-  if (VIMEO_HOSTS.has(host)) {
-    parsed.hash = `t=${whole}s`;
-    return parsed.toString();
-  }
-
-  if (parsed.protocol === "https:" && /\.(mp4|webm|mov|m4v)$/i.test(pathname)) {
-    parsed.hash = `t=${whole}`;
-    return parsed.toString();
-  }
-
-  return rawUrl;
 };
 
 export const getDenverDateSeed = (): number => {
@@ -3556,48 +2464,6 @@ export function rankSearchMatch(text: string, query: string): number {
   return 3;
 }
 
-export type ShareOrCopyResult = "shared" | "copied" | "cancelled" | "failed";
-
-/**
- * Uses the native Web Share API when available on touch/mobile browsers, falling back
- * to copyTextWithFallback on desktop or when navigator.share is unsupported.
- */
-export async function shareOrCopyUrl(payload: {
-  title: string;
-  text?: string;
-  url: string;
-}): Promise<ShareOrCopyResult> {
-  const isCoarsePointer =
-    typeof window !== "undefined" &&
-    typeof window.matchMedia === "function" &&
-    window.matchMedia("(pointer: coarse)").matches;
-
-  if (
-    isCoarsePointer &&
-    typeof navigator !== "undefined" &&
-    typeof navigator.share === "function"
-  ) {
-    try {
-      await navigator.share({
-        title: payload.title,
-        text: payload.text,
-        url: payload.url,
-      });
-      return "shared";
-    } catch (err) {
-      if (err instanceof DOMException && err.name === "AbortError") {
-        return "cancelled";
-      }
-      // Fall through to clipboard copy if native share fails for non-cancellation reasons
-    }
-  }
-
-  const copied = await copyTextWithFallback(payload.url);
-  return copied ? "copied" : "failed";
-}
-
-export const MAX_WALKING_ROUTE_STOPS = 10;
-
 export interface SessionQueueProjection {
   totalSpots: number;
   unclearedCount: number;
@@ -3692,51 +2558,282 @@ export function computeSessionQueueProjection(
   };
 }
 
-/**
- * Builds a multi-stop Google Maps walking route URL for up to 10 queued spots.
- */
-export function buildSessionWalkingRouteUrl(
-  spots: Array<Pick<SpotRecord, "lat" | "lng">>,
-  origin?: { lat: number; lng: number } | null,
-): string | null {
-  const valid = spots
-    .filter((s) => Number.isFinite(s.lat) && Number.isFinite(s.lng))
-    .slice(0, MAX_WALKING_ROUTE_STOPS);
-  if (valid.length === 0) return null;
-
-  const fmt = (pt: { lat: number; lng: number }) =>
-    `${Number(pt.lat.toFixed(6))},${Number(pt.lng.toFixed(6))}`;
-  const hasOrigin = Boolean(
-    origin && Number.isFinite(origin.lat) && Number.isFinite(origin.lng),
-  );
-
-  const params = new URLSearchParams({ api: "1", travelmode: "walking" });
-
-  if (valid.length === 1) {
-    if (hasOrigin && origin) {
-      params.set("origin", fmt(origin));
-    }
-    params.set("destination", fmt(valid[0]));
-    return `https://www.google.com/maps/dir/?${params.toString()}`;
-  }
-
-  if (hasOrigin && origin) {
-    params.set("origin", fmt(origin));
-    params.set("destination", fmt(valid[valid.length - 1]));
-    const waypoints = valid.slice(0, -1).map(fmt);
-    if (waypoints.length > 0) {
-      params.set("waypoints", waypoints.join("|"));
-    }
-    return `https://www.google.com/maps/dir/?${params.toString()}`;
-  }
-
-  params.set("origin", fmt(valid[0]));
-  params.set("destination", fmt(valid[valid.length - 1]));
-  const middle = valid.slice(1, -1).map(fmt);
-  if (middle.length > 0) {
-    params.set("waypoints", middle.join("|"));
-  }
-  return `https://www.google.com/maps/dir/?${params.toString()}`;
+export interface InferredHomeTurf {
+  city: string | null;
+  country: string | null;
 }
+
+/**
+ * Infers an athlete's primary home city and country from their verified runs,
+ * cleared/set course IDs matched against spots, and recorded profile location fields.
+ */
+export function inferAthleteHomeTurf(
+  athlete: Athlete,
+  spots: ReadonlyArray<SpotRecord> = [],
+): InferredHomeTurf {
+  const cityCounts = new Map<string, { label: string; count: number; countryKey?: string }>();
+  const countryCounts = new Map<string, { label: string; count: number }>();
+
+  const bumpCountry = (rawCountry?: string | null, weight = 1): string | undefined => {
+    const trimmed = (rawCountry || "").trim();
+    if (!trimmed) return undefined;
+    const entities = resolveCountryEntities(trimmed);
+    const label = entities[0]?.name || canonicalizeCountryName(trimmed);
+    const key = normalizeForSearch(label);
+    if (!key) return undefined;
+    const existing = countryCounts.get(key);
+    if (existing) {
+      existing.count += weight;
+    } else {
+      countryCounts.set(key, { label, count: weight });
+    }
+    return key;
+  };
+
+  const bumpCity = (rawCity?: string | null, rawCountry?: string | null, weight = 1) => {
+    const countryKey = bumpCountry(rawCountry, weight);
+    const rawTrimmed = (rawCity || "").trim();
+    if (!rawTrimmed) return;
+    // Strip state/country suffix when hometown is "Denver, CO"
+    const cityOnly = rawTrimmed.split(",")[0]?.trim() || "";
+    const key = normalizeForSearch(cityOnly);
+    if (!key) return;
+    const existing = cityCounts.get(key);
+    if (existing) {
+      existing.count += weight;
+      if (!existing.countryKey && countryKey) {
+        existing.countryKey = countryKey;
+      }
+    } else {
+      cityCounts.set(key, { label: cityOnly, count: weight, countryKey });
+    }
+  };
+
+  for (const run of athlete.runs || []) {
+    bumpCity(run.city, run.country, 2);
+  }
+
+  if (spots.length > 0 && ((athlete.courseIds?.length ?? 0) > 0 || (athlete.setterCourseIds?.length ?? 0) > 0)) {
+    const spotByCourseId = new Map<number, SpotRecord>();
+    for (const s of spots) {
+      if (typeof s.courseId === "number") {
+        spotByCourseId.set(s.courseId, s);
+      }
+    }
+    for (const cid of athlete.courseIds || []) {
+      const s = spotByCourseId.get(cid);
+      if (s) bumpCity(s.city, s.country, 2);
+    }
+    for (const cid of athlete.setterCourseIds || []) {
+      const s = spotByCourseId.get(cid);
+      if (s) bumpCity(s.city, s.country, 2);
+    }
+  }
+
+  for (const sc of athlete.setterCourses || []) {
+    bumpCity(sc.city, sc.country, 2);
+  }
+
+  if (athlete.hometown) {
+    bumpCity(athlete.hometown, athlete.homeCountry, 3);
+  }
+  if (athlete.homeCountry) {
+    bumpCountry(athlete.homeCountry, 2);
+  }
+  if (athlete.cities?.[0]) {
+    bumpCity(athlete.cities[0], athlete.countries?.[0], 1);
+  } else if (athlete.countries?.[0]) {
+    bumpCountry(athlete.countries[0], 1);
+  }
+
+  let topCity: { label: string; count: number; countryKey?: string } | null = null;
+  for (const entry of cityCounts.values()) {
+    if (!topCity || entry.count > topCity.count) {
+      topCity = entry;
+    }
+  }
+
+  let topCountry: { label: string; count: number } | null = null;
+  if (topCity?.countryKey && countryCounts.has(topCity.countryKey)) {
+    topCountry = countryCounts.get(topCity.countryKey)!;
+  }
+  for (const entry of countryCounts.values()) {
+    if (!topCountry || entry.count > topCountry.count) {
+      topCountry = entry;
+    }
+  }
+
+  return {
+    city: topCity?.label ?? null,
+    country: topCountry?.label ?? null,
+  };
+}
+
+export interface UnclearedSpotRecommendation {
+  spot: SpotRecord;
+  distanceKm: number | null;
+  isApproximate: boolean;
+  matchKind: "nearby" | "city" | "country" | "popular";
+}
+
+function greatCircleDistanceKm(
+  a: { lat: number; lng: number },
+  b: { lat: number; lng: number },
+): number {
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+  const dLat = toRad(b.lat - a.lat);
+  const dLng = toRad(b.lng - a.lng);
+  const sinHalfLat = Math.sin(dLat / 2);
+  const sinHalfLng = Math.sin(dLng / 2);
+  const h =
+    sinHalfLat * sinHalfLat +
+    Math.cos(toRad(a.lat)) * Math.cos(toRad(b.lat)) * sinHalfLng * sinHalfLng;
+  return 6371 * 2 * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
+}
+
+/**
+ * Recommends the best next uncleared spot for a pinned athlete:
+ * 1. Live GPS proximity (or coarse anchor within 250 km)
+ * 2. Inferred home-turf city spots
+ * 3. Inferred home-turf country spots
+ * 4. Coarse anchor fallback (> 250 km) or highest-cleared popular spot (for active runners)
+ */
+export function selectRecommendedUnclearedSpot(params: {
+  athlete: Athlete;
+  spots: ReadonlyArray<SpotRecord>;
+  preferredTrack?: "speed" | "skill" | null;
+  anchorCoords?: { lat: number; lng: number } | null;
+  isApproximateAnchor?: boolean;
+  maxCoarseDistanceKm?: number;
+}): UnclearedSpotRecommendation | null {
+  const {
+    athlete,
+    spots,
+    preferredTrack = null,
+    anchorCoords = null,
+    isApproximateAnchor = false,
+    maxCoarseDistanceKm = 250,
+  } = params;
+
+  if (spots.length === 0) return null;
+  const collidingKeys = getCollidingSpotNameKeys(spots as SpotRecord[]);
+  const uncleared = spots.filter((spot) => !hasAthleteClearedSpot(athlete, spot, collidingKeys));
+  if (uncleared.length === 0) return null;
+
+  const pickBestByDistance = (
+    pool: ReadonlyArray<SpotRecord>,
+    origin: { lat: number; lng: number },
+  ): { spot: SpotRecord; distanceKm: number } | null => {
+    let bestPref: { spot: SpotRecord; distanceKm: number } | null = null;
+    let bestAny: { spot: SpotRecord; distanceKm: number } | null = null;
+    for (const spot of pool) {
+      const dist = greatCircleDistanceKm(origin, { lat: spot.lat, lng: spot.lng });
+      if (!bestAny || dist < bestAny.distanceKm) {
+        bestAny = { spot, distanceKm: dist };
+      }
+      if (preferredTrack && spot.track === preferredTrack) {
+        if (!bestPref || dist < bestPref.distanceKm) {
+          bestPref = { spot, distanceKm: dist };
+        }
+      }
+    }
+    return bestPref || bestAny;
+  };
+
+  const pickBestByPopularity = (pool: ReadonlyArray<SpotRecord>): SpotRecord | null => {
+    if (pool.length === 0) return null;
+    const compare = (a: SpotRecord, b: SpotRecord): number => {
+      const aPref = preferredTrack && a.track === preferredTrack ? 1 : 0;
+      const bPref = preferredTrack && b.track === preferredTrack ? 1 : 0;
+      if (bPref !== aPref) return bPref - aPref;
+      const clearDiff = (b.clearerCount ?? 0) - (a.clearerCount ?? 0);
+      if (clearDiff !== 0) return clearDiff;
+      return a.name.localeCompare(b.name);
+    };
+    let best = pool[0];
+    for (let i = 1; i < pool.length; i++) {
+      if (compare(pool[i], best) < 0) {
+        best = pool[i];
+      }
+    }
+    return best;
+  };
+
+  const anchorChoice = anchorCoords ? pickBestByDistance(uncleared, anchorCoords) : null;
+  if (
+    anchorChoice &&
+    (!isApproximateAnchor || anchorChoice.distanceKm <= maxCoarseDistanceKm)
+  ) {
+    return {
+      spot: anchorChoice.spot,
+      distanceKm: anchorChoice.distanceKm,
+      isApproximate: isApproximateAnchor,
+      matchKind: "nearby",
+    };
+  }
+
+  const homeTurf = inferAthleteHomeTurf(athlete, spots);
+  if (homeTurf.city) {
+    const cityKey = normalizeForSearch(homeTurf.city);
+    const cityMatches = uncleared.filter((s) => normalizeForSearch(s.city) === cityKey);
+    const picked = pickBestByPopularity(cityMatches);
+    if (picked) {
+      return {
+        spot: picked,
+        distanceKm: anchorCoords
+          ? greatCircleDistanceKm(anchorCoords, { lat: picked.lat, lng: picked.lng })
+          : null,
+        isApproximate: true,
+        matchKind: "city",
+      };
+    }
+  }
+
+  if (homeTurf.country) {
+    const countryKey = normalizeForSearch(canonicalizeCountryName(homeTurf.country));
+    const countryMatches = uncleared.filter((s) => {
+      const spotEntities = resolveCountryEntities(s.country, s.flag);
+      const spotCountry = spotEntities[0]?.name || canonicalizeCountryName(s.country);
+      return normalizeForSearch(spotCountry) === countryKey;
+    });
+    const picked = pickBestByPopularity(countryMatches);
+    if (picked) {
+      return {
+        spot: picked,
+        distanceKm: anchorCoords
+          ? greatCircleDistanceKm(anchorCoords, { lat: picked.lat, lng: picked.lng })
+          : null,
+        isApproximate: true,
+        matchKind: "country",
+      };
+    }
+  }
+
+  if (anchorChoice) {
+    return {
+      spot: anchorChoice.spot,
+      distanceKm: anchorChoice.distanceKm,
+      isApproximate: isApproximateAnchor,
+      matchKind: "nearby",
+    };
+  }
+
+  // Only fall back to global popularity when the athlete already has verified runs
+  // (keeps Foundations 0/24 primary for brand-new 0-run beginners without GPS or home turf).
+  if (athlete.totalRuns > 0) {
+    const popular = pickBestByPopularity(uncleared);
+    if (popular) {
+      return {
+        spot: popular,
+        distanceKm: null,
+        isApproximate: true,
+        matchKind: "popular",
+      };
+    }
+  }
+
+  return null;
+}
+
 
 

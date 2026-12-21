@@ -1,13 +1,19 @@
-import React, { useCallback, useState } from "react";
+import React, { useCallback, useId, useState } from "react";
 import { ArrowUpRight, X } from "lucide-react";
-import { CONFIG, buildSisterAppUrl, withStoredUtmParams } from "../../lib/apw-utils";
+import {
+  CONFIG,
+  buildSisterAppUrl,
+  withApwUtmSource,
+  withStoredUtmParams,
+} from "../../lib/apw-utils";
 import { useAppStore } from "../../store/useAppStore";
 import { APWModalShell } from "./APWModalShell";
-import { InstagramIcon, YoutubeIcon } from "./SocialIcons";
+import { InstagramIcon, SubstackIcon, YoutubeIcon } from "./SocialIcons";
 
 type LegalModalType = "about" | "privacy" | "terms" | null;
 
 export const APWFooter: React.FC = () => {
+  const titleId = useId();
   const [activeModal, setActiveModal] = useState<LegalModalType>(null);
   const theme = useAppStore((s) => s.theme);
 
@@ -81,7 +87,7 @@ export const APWFooter: React.FC = () => {
               </div>
               <div className="flex flex-wrap items-center gap-x-4 gap-y-0.5 text-xs">
                 <a
-                  href={buildSisterAppUrl(CONFIG.LINKS.HQ, { theme })}
+                  href={withApwUtmSource(buildSisterAppUrl(CONFIG.LINKS.HQ, { theme }), "footer")}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="inline-flex items-center gap-1 min-h-[44px] hover:text-zinc-950 dark:hover:text-white transition-colors"
@@ -90,7 +96,10 @@ export const APWFooter: React.FC = () => {
                   <ArrowUpRight className="w-3 h-3 opacity-60" aria-hidden="true" />
                 </a>
                 <a
-                  href={buildSisterAppUrl(CONFIG.LINKS.SPEED_RUN, { theme })}
+                  href={withApwUtmSource(
+                    buildSisterAppUrl(CONFIG.LINKS.SPEED_RUN, { theme }),
+                    "footer",
+                  )}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="inline-flex items-center gap-1 min-h-[44px] hover:text-zinc-950 dark:hover:text-white transition-colors"
@@ -99,7 +108,10 @@ export const APWFooter: React.FC = () => {
                   <ArrowUpRight className="w-3 h-3 opacity-60" aria-hidden="true" />
                 </a>
                 <a
-                  href={buildSisterAppUrl(CONFIG.LINKS.SKILL_RUN, { theme })}
+                  href={withApwUtmSource(
+                    buildSisterAppUrl(CONFIG.LINKS.SKILL_RUN, { theme }),
+                    "footer",
+                  )}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="inline-flex items-center gap-1 min-h-[44px] hover:text-zinc-950 dark:hover:text-white transition-colors"
@@ -108,12 +120,30 @@ export const APWFooter: React.FC = () => {
                   <ArrowUpRight className="w-3 h-3 opacity-60" aria-hidden="true" />
                 </a>
                 <a
-                  href={withStoredUtmParams(CONFIG.LINKS.SKOOL)}
+                  href={withApwUtmSource(withStoredUtmParams(CONFIG.LINKS.SKOOL), "footer")}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="inline-flex items-center gap-1 min-h-[44px] hover:text-zinc-950 dark:hover:text-white transition-colors"
                 >
                   <span>Apex Parkour Skool</span>
+                  <ArrowUpRight className="w-3 h-3 opacity-60" aria-hidden="true" />
+                </a>
+                <a
+                  href={withApwUtmSource(CONFIG.LINKS.SHOP, "footer")}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 min-h-[44px] hover:text-zinc-950 dark:hover:text-white transition-colors"
+                >
+                  <span>Apex Shop</span>
+                  <ArrowUpRight className="w-3 h-3 opacity-60" aria-hidden="true" />
+                </a>
+                <a
+                  href={withApwUtmSource(CONFIG.LINKS.SUBSTACK, "footer")}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 min-h-[44px] hover:text-zinc-950 dark:hover:text-white transition-colors"
+                >
+                  <span>Apex Substack</span>
                   <ArrowUpRight className="w-3 h-3 opacity-60" aria-hidden="true" />
                 </a>
               </div>
@@ -167,6 +197,15 @@ export const APWFooter: React.FC = () => {
               >
                 <YoutubeIcon className="w-4 h-4" />
               </a>
+              <a
+                href={withApwUtmSource(CONFIG.LINKS.SUBSTACK, "footer_social")}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="Apex Movement CO on Substack"
+                className="min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center text-zinc-500 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-200/60 dark:hover:bg-white/[0.06] transition-colors"
+              >
+                <SubstackIcon className="w-4 h-4" />
+              </a>
             </div>
           </div>
         </div>
@@ -176,6 +215,7 @@ export const APWFooter: React.FC = () => {
         isOpen={Boolean(activeModal)}
         onClose={handleClose}
         ariaLabel={activeModal ? modalContent[activeModal].title : "Information"}
+        ariaLabelledBy={activeModal ? titleId : undefined}
         zLayer="overlay"
         maxWidthClass="max-w-lg"
         panelClassName="max-h-[85dvh]"
@@ -183,7 +223,7 @@ export const APWFooter: React.FC = () => {
         {activeModal && (
           <>
             <div className="sticky top-0 z-10 flex items-center justify-between gap-3 px-5 py-3.5 border-b border-zinc-200 dark:border-white/10 bg-white dark:bg-zinc-950">
-              <h2 className="font-display text-base font-bold">
+              <h2 id={titleId} className="font-display text-base font-bold">
                 {modalContent[activeModal].title}
               </h2>
               <button

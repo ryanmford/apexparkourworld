@@ -1,14 +1,16 @@
-import React, { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import React, { useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Check, CornerUpLeft, CornerUpRight, Share, X } from "lucide-react";
 import { useModalBehavior } from "../../hooks/useModalBehavior";
-import { useSwipeSheet } from "../../hooks/useSwipeSheet";
-import { shareOrCopyUrl } from "../../lib/apw-utils";
+import { MOBILE_MODAL_SHEET_MAX_PX, useSwipeSheet } from "../../hooks/useSwipeSheet";
+import { useShareAction } from "../../hooks/useShareAction";
+import { useVisualViewportMaxHeight } from "../../hooks/useVisualViewportMaxHeight";
 
 interface APWBaseModalProps {
   isOpen: boolean;
   onClose: () => void;
   title: string;
+  titlePrefix?: React.ReactNode;
   canBack?: boolean;
   canForward?: boolean;
   onBack?: () => void;
@@ -22,6 +24,7 @@ export const APWBaseModal: React.FC<APWBaseModalProps> = ({
   isOpen,
   onClose,
   title,
+  titlePrefix,
   canBack = false,
   canForward = false,
   onBack,
@@ -34,27 +37,27 @@ export const APWBaseModal: React.FC<APWBaseModalProps> = ({
   const scrollRef = useRef<HTMLDivElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
   const backdropRef = useRef<HTMLDivElement>(null);
-  const [shareState, setShareState] = useState<"idle" | "copied" | "shared" | "failed">("idle");
+  const { status: shareState, triggerShare } = useShareAction();
   const [isScrolled, setIsScrolled] = useState(false);
 
   useModalBehavior(isOpen, onClose, dialogRef, { allowGlobalSearch: true });
+  useVisualViewportMaxHeight(isOpen, dialogRef, "--apw-base-vvh", {
+    bottomGapPx: 16,
+    minHeightPx: 240,
+    edgeToEdge: true,
+  });
 
   const swipeHandlers = useSwipeSheet({
     panelRef: dialogRef,
     scrollRef,
     backdropRef,
     enabled: isOpen,
-    maxWidthPx: 768,
+    handleOnly: true,
+    maxWidthPx: MOBILE_MODAL_SHEET_MAX_PX,
     dismissDistancePx: 95,
     dismissVelocityPxPerMs: 0.45,
     onDismiss: onClose,
   });
-
-  useEffect(() => {
-    if (shareState === "idle") return;
-    const t = window.setTimeout(() => setShareState("idle"), 2000);
-    return () => window.clearTimeout(t);
-  }, [shareState]);
 
   useLayoutEffect(() => {
     if (isOpen && scrollRef.current) {
@@ -65,14 +68,11 @@ export const APWBaseModal: React.FC<APWBaseModalProps> = ({
 
   if (!isOpen || typeof document === "undefined") return null;
 
-  const handleShare = async () => {
-    const result = await shareOrCopyUrl({
+  const handleShare = () => {
+    void triggerShare({
       title: `${title} | APEX PARKOUR WORLD`,
       url: window.location.href,
     });
-    if (result === "copied") setShareState("copied");
-    else if (result === "shared") setShareState("shared");
-    else if (result === "failed") setShareState("failed");
   };
 
   return createPortal(
@@ -92,7 +92,7 @@ export const APWBaseModal: React.FC<APWBaseModalProps> = ({
         tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
         {...swipeHandlers}
-        className="apw-sheet-in relative w-full sm:max-w-3xl max-h-[92dvh] sm:max-h-[88dvh] rounded-t-2xl sm:rounded-2xl border border-zinc-200 dark:border-white/[0.08] bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 shadow-2xl flex flex-col overflow-hidden outline-none"
+        className="apw-sheet-in relative w-full sm:max-w-3xl mb-[var(--apw-base-vvh-bottom,0px)] sm:mb-0 max-h-[min(92dvh,var(--apw-base-vvh,92dvh))] sm:max-h-[min(88dvh,var(--apw-base-vvh,88dvh))] rounded-t-2xl sm:rounded-2xl border border-zinc-200 dark:border-white/[0.08] bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 shadow-2xl flex flex-col overflow-hidden outline-none"
       >
         {/* Mobile Bottom Sheet Swipe-to-Dismiss Handle + Header */}
         <div data-swipe-handle="true" className="shrink-0 touch-none">
@@ -128,14 +128,26 @@ export const APWBaseModal: React.FC<APWBaseModalProps> = ({
                   </button>
                 </div>
               )}
-              <span
-                id={titleId}
-                className={`font-display text-sm font-bold tracking-tight text-zinc-900 dark:text-zinc-100 truncate transition-opacity duration-150 ${
+              <div
+                className={`flex items-center gap-1.5 min-w-0 transition-opacity duration-150 ${
                   isScrolled ? "opacity-100" : "opacity-0 pointer-events-none"
                 }`}
               >
-                {title}
-              </span>
+                {titlePrefix && (
+                  <span
+                    aria-hidden="true"
+                    className="emoji-font text-base leading-none tracking-normal shrink-0"
+                  >
+                    {titlePrefix}
+                  </span>
+                )}
+                <span
+                  id={titleId}
+                  className="font-display text-sm font-bold tracking-tight text-zinc-900 dark:text-zinc-100 truncate"
+                >
+                  {title}
+                </span>
+              </div>
             </div>
 
             <div className="flex items-center gap-1.5 shrink-0">

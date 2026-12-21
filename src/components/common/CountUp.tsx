@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
+import { matchesMediaQuery } from "../../hooks/useMediaQuery";
 
 interface CountUpProps {
   value: number;
@@ -10,9 +11,7 @@ interface CountUpProps {
 
 const lastValuesByKey = new Map<string, number>();
 
-const prefersReducedMotion = () =>
-  typeof window !== "undefined" &&
-  Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
+const prefersReducedMotion = () => matchesMediaQuery("(prefers-reduced-motion: reduce)");
 
 export const CountUp: React.FC<CountUpProps> = ({
   value,

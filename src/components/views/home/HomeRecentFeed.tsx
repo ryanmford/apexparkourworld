@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from "react";
-import { ArrowRight, MapPin, Play } from "lucide-react";
+import { ArrowRight, MapPin } from "lucide-react";
 import { cancelPrefetchAthleteDetail, prefetchAthleteDetail } from "../../../hooks/useAPWData";
 import {
   cn,
@@ -9,8 +9,8 @@ import {
   getTrackLevelBadge,
   isSafeHttpUrl,
 } from "../../../lib/apw-utils";
-import { preloadRouteChunk } from "../../../lib/route-preload";
 import { useAppStore, type VideoPlaylistItem } from "../../../store/useAppStore";
+import { APWVideoThumb } from "../../common/APWVideoThumb";
 import { LevelMark, FoundationsMark } from "../../common/LevelMark";
 import type { Athlete, ProfileSection, TickerEvent } from "../../../types";
 
@@ -245,10 +245,8 @@ export const HomeRecentFeed: React.FC<HomeRecentFeedProps> = ({
               </button>
 
               {hasSafeVideo && ev.videoUrl && (
-                <button
-                  type="button"
-                  onMouseEnter={() => preloadRouteChunk("video")}
-                  onFocus={() => preloadRouteChunk("video")}
+                <APWVideoThumb
+                  videoUrl={ev.videoUrl}
                   onClick={() => {
                     const idx = feedPlaylist.findIndex((item) => item.url === ev.videoUrl);
                     openVideo(
@@ -259,12 +257,9 @@ export const HomeRecentFeed: React.FC<HomeRecentFeedProps> = ({
                         : undefined,
                     );
                   }}
-                  title="Watch verified video proof"
-                  aria-label={`Watch verified video proof for ${ev.athleteName} — ${ev.title}`}
-                  className="min-w-[44px] min-h-[44px] -mr-2 rounded-xl inline-flex items-center justify-center text-zinc-500 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors shrink-0 cursor-pointer"
-                >
-                  <Play className="w-3.5 h-3.5 fill-current" aria-hidden="true" />
-                </button>
+                  ariaLabel={`Watch verified video proof for ${ev.athleteName} — ${ev.title}`}
+                  className="-mr-1.5"
+                />
               )}
             </div>
           );

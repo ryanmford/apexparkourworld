@@ -5,11 +5,13 @@ import fs from "fs/promises";
 import crypto from "crypto";
 import zlib from "zlib";
 import { promisify } from "util";
+import { pathToFileURL } from "url";
 import {
   createFoldedSlug,
   serializeDirectorySnapshot,
   serializeSnapshot,
 } from "./src/lib/apw-utils.ts";
+import { ByteBoundedLru } from "./src/lib/byte-bounded-lru.ts";
 import { computeAPWState, validateMinimumFeedIntegrity } from "./src/lib/apw-compute.ts";
 import { fetchAPWPayloads, type MemberTabCacheEntry } from "./src/lib/apw-sheets.ts";
 import {
@@ -18,6 +20,7 @@ import {
   buildRobotsTxt,
   buildSitemapXml,
   buildSpotJsonLd,
+  deriveSnapshotLastmod,
   describeAthlete,
   describeSpot,
   getStaticRouteOgTitle,
@@ -198,9 +201,17 @@ const COMPRESSIBLE_STATIC_TYPES: Record<string, string> = {
   ".txt": "text/plain; charset=utf-8",
 };
 
+function compressedPayloadBytes(payload: CompressedPayload): number {
+  return payload.raw.length + payload.gzip.length + payload.brotli.length;
+}
+
 function createCompressedStaticMiddleware(distPath: string) {
-  const assetCache = new Map<string, CompressedPayload>();
   const MAX_STATIC_CACHE = 80;
+  const MAX_STATIC_CACHE_BYTES = 16 * 1024 * 1024;
+  const assetCache = new ByteBoundedLru<CompressedPayload>(
+    MAX_STATIC_CACHE,
+    MAX_STATIC_CACHE_BYTES,
+  );
   const resolvedRoot = path.resolve(distPath);
 
   return async (req: express.Request, res: express.Response, next: express.NextFunction) => {
@@ -226,11 +237,7 @@ function createCompressedStaticMiddleware(distPath: string) {
         }
         const raw = await fs.readFile(fullPath);
         cached = await compressBuffer(raw, "st-");
-        if (assetCache.size >= MAX_STATIC_CACHE) {
-          const oldest = assetCache.keys().next().value;
-          if (oldest) assetCache.delete(oldest);
-        }
-        assetCache.set(fullPath, cached);
+        assetCache.set(fullPath, cached, compressedPayloadBytes(cached));
       }
 
       const normalized = fullPath.replace(/\\/g, "/");
@@ -308,8 +315,12 @@ function createRateLimiter(maxRequests: number, windowMs: number) {
   };
 }
 
-const ogRateLimit = createRateLimiter(60, 60 * 1000);
-const refreshRateLimit = createRateLimiter(6, 60 * 1000);
+function createRateLimiters() {
+  return {
+    ogRateLimit: createRateLimiter(60, 60 * 1000),
+    refreshRateLimit: createRateLimiter(6, 60 * 1000),
+  };
+}
 
 function hasValidAdminRefreshToken(req: express.Request): boolean {
   const expected = process.env.APW_ADMIN_REFRESH_TOKEN?.trim();
@@ -372,6 +383,47 @@ function applyLastGoodCoreFallbacks(
     }
   }
   return unresolvedFailed;
+}
+
+async function buildSnapshotCacheEntryFromState(
+  data: ComputedAPWState,
+  rawPayloadHash = "seeded",
+): Promise<SnapshotCacheEntry> {
+  const bySlug = new Map<string, Athlete>();
+  const courseClearerCounts = new Map<number, number>();
+  for (const athlete of data.allAthletes) {
+    bySlug.set(athlete.slug, athlete);
+    if (athlete.courseIds) {
+      for (const cid of athlete.courseIds) {
+        courseClearerCounts.set(cid, (courseClearerCounts.get(cid) || 0) + 1);
+      }
+    }
+  }
+  const bySpotId = new Map<string, SpotRecord>();
+  const spotClearerCounts = new Map<string, number>();
+  for (const spot of data.spots) {
+    bySpotId.set(spot.id, spot);
+    const count =
+      typeof spot.clearerCount === "number"
+        ? spot.clearerCount
+        : typeof spot.courseId === "number"
+          ? courseClearerCounts.get(spot.courseId) || 0
+          : 0;
+    if (count > 0) spotClearerCounts.set(spot.id, count);
+  }
+
+  // Only compress the lean directory payload eagerly; full payload compresses lazily on `?full=1`
+  const directory = await compressPayload(JSON.stringify(serializeDirectorySnapshot(data)), "dir-");
+
+  return {
+    data,
+    bySlug,
+    bySpotId,
+    spotClearerCounts,
+    directory,
+    rawPayloadHash,
+    fetchedAt: Date.now(),
+  };
 }
 
 async function buildFreshSnapshot(forceMemberRefresh = false): Promise<SnapshotCacheEntry> {
@@ -511,41 +563,7 @@ async function buildFreshSnapshot(forceMemberRefresh = false): Promise<SnapshotC
     }
   }
 
-  const bySlug = new Map<string, Athlete>();
-  const courseClearerCounts = new Map<number, number>();
-  for (const athlete of data.allAthletes) {
-    bySlug.set(athlete.slug, athlete);
-    if (athlete.courseIds) {
-      for (const cid of athlete.courseIds) {
-        courseClearerCounts.set(cid, (courseClearerCounts.get(cid) || 0) + 1);
-      }
-    }
-  }
-  const bySpotId = new Map<string, SpotRecord>();
-  const spotClearerCounts = new Map<string, number>();
-  for (const spot of data.spots) {
-    bySpotId.set(spot.id, spot);
-    const count =
-      typeof spot.clearerCount === "number"
-        ? spot.clearerCount
-        : typeof spot.courseId === "number"
-          ? courseClearerCounts.get(spot.courseId) || 0
-          : 0;
-    if (count > 0) spotClearerCounts.set(spot.id, count);
-  }
-
-  // Only compress the lean directory payload eagerly; full payload compresses lazily on `?full=1`
-  const directory = await compressPayload(JSON.stringify(serializeDirectorySnapshot(data)), "dir-");
-
-  const entry: SnapshotCacheEntry = {
-    data,
-    bySlug,
-    bySpotId,
-    spotClearerCounts,
-    directory,
-    rawPayloadHash,
-    fetchedAt: Date.now(),
-  };
+  const entry = await buildSnapshotCacheEntryFromState(data, rawPayloadHash);
   snapshotCache = entry;
 
   // Pre-warm the default Home OG PNG on the next tick so social crawlers hit warm cache
@@ -609,8 +627,7 @@ async function getSnapshot(
 const MAX_OG_CACHE = 400;
 const MAX_OG_CACHE_BYTES = 25 * 1024 * 1024;
 let ogCacheEtag = "";
-let ogCacheBytes = 0;
-const ogPngCache = new Map<string, Buffer>();
+const ogPngCache = new ByteBoundedLru<Buffer>(MAX_OG_CACHE, MAX_OG_CACHE_BYTES);
 const inflightOgPng = new Map<string, Promise<Buffer>>();
 
 async function getCachedOgPngAsync(
@@ -621,14 +638,10 @@ async function getCachedOgPngAsync(
   if (currentEtag && currentEtag !== ogCacheEtag) {
     ogPngCache.clear();
     inflightOgPng.clear();
-    ogCacheBytes = 0;
     ogCacheEtag = currentEtag;
   }
   const hit = ogPngCache.get(key);
   if (hit) {
-    // True LRU promotion on cache hit
-    ogPngCache.delete(key);
-    ogPngCache.set(key, hit);
     return hit;
   }
 
@@ -638,18 +651,7 @@ async function getCachedOgPngAsync(
   const task = build()
     .then((png) => {
       if (currentEtag && currentEtag !== ogCacheEtag) return png;
-      while (
-        ogPngCache.size > 0 &&
-        (ogPngCache.size >= MAX_OG_CACHE || ogCacheBytes + png.length > MAX_OG_CACHE_BYTES)
-      ) {
-        const oldestKey = ogPngCache.keys().next().value;
-        if (!oldestKey) break;
-        const evicted = ogPngCache.get(oldestKey);
-        if (evicted) ogCacheBytes = Math.max(0, ogCacheBytes - evicted.length);
-        ogPngCache.delete(oldestKey);
-      }
-      ogPngCache.set(key, png);
-      ogCacheBytes += png.length;
+      ogPngCache.set(key, png, png.length);
       return png;
     })
     .finally(() => {
@@ -662,8 +664,12 @@ async function getCachedOgPngAsync(
 
 // Per-athlete compressed response LRU cache (invalidated when snapshot ETag changes)
 const MAX_ATHLETE_CACHE = 250;
+const MAX_ATHLETE_CACHE_BYTES = 24 * 1024 * 1024;
 let athleteCacheEtag = "";
-const athletePayloadCache = new Map<string, CompressedPayload>();
+const athletePayloadCache = new ByteBoundedLru<CompressedPayload>(
+  MAX_ATHLETE_CACHE,
+  MAX_ATHLETE_CACHE_BYTES,
+);
 
 async function getCachedAthletePayload(
   athlete: Athlete,
@@ -676,19 +682,13 @@ async function getCachedAthletePayload(
   }
   const hit = athletePayloadCache.get(athlete.slug);
   if (hit) {
-    athletePayloadCache.delete(athlete.slug);
-    athletePayloadCache.set(athlete.slug, hit);
     return hit;
   }
   const payload = await compressPayload(
     JSON.stringify({ athlete, generatedAt }),
     `ath-${athlete.slug}-`,
   );
-  if (athletePayloadCache.size >= MAX_ATHLETE_CACHE) {
-    const oldest = athletePayloadCache.keys().next().value;
-    if (oldest) athletePayloadCache.delete(oldest);
-  }
-  athletePayloadCache.set(athlete.slug, payload);
+  athletePayloadCache.set(athlete.slug, payload, compressedPayloadBytes(payload));
   return payload;
 }
 
@@ -1026,13 +1026,58 @@ async function getSnapshotWithShortWait(timeoutMs = 2000): Promise<SnapshotCache
   }
 }
 
-async function startServer() {
+export interface CreateAppOptions {
+  /** Override NODE_ENV === "production" behavior (e.g., in HTTP integration tests). */
+  isProd?: boolean;
+  /** Disable Vite dev middleware when testing Express routes directly. Defaults to !isProd. */
+  enableVite?: boolean;
+  /** Override dist directory path for static serving / index.html lookup. */
+  distPath?: string;
+  /** Provide an explicit HTML template string (bypasses reading dist/index.html from disk). */
+  htmlTemplate?: string;
+  /** Seed an in-memory snapshot immediately without hitting upstream Google Sheets. */
+  initialState?: ComputedAPWState | null;
+}
+
+export function resetServerCachesForTests(): void {
+  snapshotCache = null;
+  inflightSnapshot = null;
+  inflightSnapshotForcesMembers = false;
+  inflightFullPayload = null;
+  ogCacheEtag = "";
+  ogPngCache.clear();
+  inflightOgPng.clear();
+  athleteCacheEtag = "";
+  athletePayloadCache.clear();
+  memberTabCacheMap.clear();
+  lastGoodCoreCsvs.clear();
+  degradedSnapshotFallbacks = 0;
+  lastDegradedReason = null;
+  lastDegradedAt = null;
+}
+
+export async function createApp(options: CreateAppOptions = {}) {
   const app = express();
   const httpServer = http.createServer(app);
-  const isProd = process.env.NODE_ENV === "production";
+  // Outlive 60s Cloud Run / Google Frontend / ALB idle proxy timeouts to prevent 502 socket races
+  httpServer.keepAliveTimeout = 65_000;
+  httpServer.headersTimeout = 66_000;
+  const isProd = options.isProd ?? process.env.NODE_ENV === "production";
+  const enableVite = options.enableVite ?? !isProd;
+  const { ogRateLimit, refreshRateLimit } = createRateLimiters();
 
-  let prodIndexTemplate = "";
-  let prodScriptHashes: string[] = [];
+  if (options.initialState !== undefined) {
+    if (options.initialState === null) {
+      snapshotCache = null;
+    } else {
+      snapshotCache = await buildSnapshotCacheEntryFromState(options.initialState, "seeded");
+    }
+  }
+
+  let prodIndexTemplate = options.htmlTemplate ?? "";
+  let prodScriptHashes: string[] = prodIndexTemplate
+    ? extractInlineScriptHashes(prodIndexTemplate)
+    : [];
   let cspHeader = buildCspPolicy({
     isProd,
     inlineScriptHashes: prodScriptHashes,
@@ -1043,7 +1088,7 @@ async function startServer() {
     inlineScriptHashes: prodScriptHashes,
     includeFrameAncestors: true,
   });
-  const distPath = path.resolve(process.cwd(), "dist");
+  const distPath = options.distPath ?? path.resolve(process.cwd(), "dist");
   const prodIndexPath = path.join(distPath, "index.html");
   let inflightProdIndexRead: Promise<string | null> | null = null;
 
@@ -1077,7 +1122,7 @@ async function startServer() {
     return inflightProdIndexRead;
   }
 
-  if (isProd) {
+  if (isProd && !prodIndexTemplate) {
     // Non-blocking warm read: never crash server boot before httpServer.listen if dist/ is still building
     void ensureProductionIndexHtml();
   }
@@ -1135,7 +1180,7 @@ async function startServer() {
       const forceRefresh = req.query.refresh === "1" || req.query.refresh === "true";
       const isAdminForce = forceRefresh && hasValidAdminRefreshToken(req);
       const wantFull = req.query.full === "1" || req.query.full === "true";
-      const entry = await getSnapshot(forceRefresh, forceRefresh, isAdminForce);
+      const entry = await getSnapshot(forceRefresh, isAdminForce, isAdminForce);
       const bundle = wantFull ? await getFullSnapshotPayload(entry) : entry.directory;
       res.setHeader("ETag", bundle.etag);
       res.setHeader("Cache-Control", forceRefresh ? "no-store" : "no-cache");
@@ -1180,7 +1225,7 @@ async function startServer() {
       }
       const forceRefresh = req.query.refresh === "1" || req.query.refresh === "true";
       const isAdminForce = forceRefresh && hasValidAdminRefreshToken(req);
-      const entry = await getSnapshot(forceRefresh, forceRefresh, isAdminForce);
+      const entry = await getSnapshot(forceRefresh, isAdminForce, isAdminForce);
       const athlete = resolveAthleteLookup(decodedSlug, entry.data.allAthletes, entry.bySlug);
       if (!athlete) {
         return res.status(404).json({ error: "Athlete not found" });
@@ -1387,10 +1432,11 @@ async function startServer() {
       lastDegradedAt,
       ogCache: {
         entries: ogPngCache.size,
-        bytes: ogCacheBytes,
+        bytes: ogPngCache.bytes,
       },
       athleteCache: {
         entries: athletePayloadCache.size,
+        bytes: athletePayloadCache.bytes,
       },
     });
   });
@@ -1456,7 +1502,7 @@ async function startServer() {
         urls.push(`${origin}/map/${spot.slug}`);
       }
     }
-    const xml = buildSitemapXml(urls);
+    const xml = buildSitemapXml(urls, deriveSnapshotLastmod(cache?.data));
     res.setHeader("Cache-Control", "public, max-age=300, stale-while-revalidate=3600");
     return await sendCompressedBody(
       req,
@@ -1466,7 +1512,7 @@ async function startServer() {
     );
   });
 
-  if (!isProd) {
+  if (enableVite) {
     const disableHmr = process.env.DISABLE_HMR === "true";
     const vitePromise = import("vite").then(({ createServer: createViteServer }) =>
       createViteServer({
@@ -1533,7 +1579,11 @@ async function startServer() {
     );
 
     const MAX_HTML_CACHE = 256;
-    const htmlCache = new Map<string, { status: number; payload: CompressedPayload }>();
+    const MAX_HTML_CACHE_BYTES = 16 * 1024 * 1024;
+    const htmlCache = new ByteBoundedLru<{ status: number; payload: CompressedPayload }>(
+      MAX_HTML_CACHE,
+      MAX_HTML_CACHE_BYTES,
+    );
     let htmlCacheEtag = "";
 
     app.get("*", async (req, res, next) => {
@@ -1564,22 +1614,14 @@ async function startServer() {
         const origin = resolveTrustedRequestOrigin(req);
         const htmlKey = `${origin}|${req.path}|${spotQuery || ""}|${setterQuery || ""}`;
         let cachedHtml = htmlCache.get(htmlKey);
-        if (cachedHtml) {
-          // Refresh LRU position
-          htmlCache.delete(htmlKey);
-          htmlCache.set(htmlKey, cachedHtml);
-        } else {
+        if (!cachedHtml) {
           const meta = getDynamicMeta(req.path, cache, { spot: spotQuery, setter: setterQuery });
           const html = renderHtmlWithMeta(activeTemplate, meta, origin);
           const status = meta.notFound ? 404 : 200;
           const payload = await compressPayload(html, "html-");
           cachedHtml = { status, payload };
           if (status === 200 && activeEtag !== "cold") {
-            if (htmlCache.size >= MAX_HTML_CACHE) {
-              const oldest = htmlCache.keys().next().value;
-              if (oldest) htmlCache.delete(oldest);
-            }
-            htmlCache.set(htmlKey, cachedHtml);
+            htmlCache.set(htmlKey, cachedHtml, compressedPayloadBytes(payload));
           }
         }
 
@@ -1608,6 +1650,20 @@ async function startServer() {
     });
   }
 
+  const seedSnapshot = async (state: ComputedAPWState | null) => {
+    if (state === null) {
+      snapshotCache = null;
+      return;
+    }
+    snapshotCache = await buildSnapshotCacheEntryFromState(state, `seeded-${state.generatedAt}`);
+  };
+
+  return { app, httpServer, seedSnapshot };
+}
+
+export async function startServer() {
+  const { httpServer } = await createApp();
+
   httpServer.listen(PORT, "0.0.0.0", () => {
     console.log(`APEX PARKOUR WORLD server listening on http://localhost:${PORT}`);
     // Pre-warm cache in background on boot
@@ -1626,6 +1682,20 @@ async function startServer() {
   };
   process.on("SIGTERM", () => shutdown("SIGTERM"));
   process.on("SIGINT", () => shutdown("SIGINT"));
+  return httpServer;
 }
 
-startServer();
+const isDirectServerExecution = (() => {
+  if (process.env.VITEST) return false;
+  const entry = process.argv[1];
+  if (!entry) return false;
+  try {
+    return pathToFileURL(path.resolve(entry)).href === import.meta.url;
+  } catch {
+    return false;
+  }
+})();
+
+if (isDirectServerExecution) {
+  void startServer();
+}
