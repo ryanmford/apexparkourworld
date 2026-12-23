@@ -36,7 +36,7 @@ interface SwipeHandlers {
 
 const SLOP_PX = 6;
 const INTERACTIVE_SELECTOR =
-  "a, button, input, select, textarea, summary, pre, video, iframe, [data-no-swipe], [role='button'], [role='link'], [contenteditable='true']";
+  "a, button, input, select, textarea, summary, pre, video, iframe, canvas, .mapboxgl-map, .mapboxgl-canvas, .mapboxgl-marker, .apw-mapbox-map, [data-no-swipe], [role='button'], [role='link'], [contenteditable='true']";
 
 function isInsideNestedActiveScroller(
   target: HTMLElement | null,

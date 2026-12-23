@@ -86,6 +86,9 @@ export interface MapCanvasHandle {
 
 let sessionHasLoadedMap = false;
 
+/** Street-level zoom threshold (`z >= 14`) at which the metric distance caliper appears. */
+export const STREET_SCALE_MIN_ZOOM = 14;
+
 export function hasLoadedMapInSession(): boolean {
   return sessionHasLoadedMap;
 }
@@ -202,10 +205,40 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
     const contextLostCleanupRef = useRef<(() => void) | null>(null);
     const clusterClickSeqRef = useRef(0);
     const programmaticCameraRef = useRef(false);
+    const isSubmitModalOpen = useAppStore((s) => s.isSubmitModalOpen);
+    const playingVideoUrl = useAppStore((s) => s.playingVideoUrl);
+    const isMapOccluded = !isActive || isSubmitModalOpen || Boolean(playingVideoUrl);
+    const isOccludedRef = useRef(isMapOccluded);
+    isOccludedRef.current = isMapOccluded;
+    const wasEvictedWhileOccludedRef = useRef(false);
+    const [silentRecoveryEpoch, setSilentRecoveryEpoch] = useState(0);
+    const [showStreetScale, setShowStreetScale] = useState(false);
     const [cameraPose, setCameraPose] = useState<{ bearing: number; pitch: number }>({
       bearing: 0,
       pitch: 0,
     });
+
+    // Seamlessly remount Mapbox at the saved viewport after a silent background/occluded WebGL eviction
+    useEffect(() => {
+      const attemptSilentRemount = () => {
+        if (
+          !wasEvictedWhileOccludedRef.current ||
+          isOccludedRef.current ||
+          viewMode !== "map" ||
+          (typeof document !== "undefined" && document.visibilityState !== "visible")
+        ) {
+          return;
+        }
+        wasEvictedWhileOccludedRef.current = false;
+        setSilentRecoveryEpoch((n) => n + 1);
+      };
+      attemptSilentRemount();
+      if (typeof document === "undefined") return;
+      document.addEventListener("visibilitychange", attemptSilentRemount);
+      return () => {
+        document.removeEventListener("visibilitychange", attemptSilentRemount);
+      };
+    }, [isMapOccluded, viewMode]);
 
     const getFlyToPadding = useCallback(
       (withInspector: boolean): PaddingOptions => {
@@ -583,6 +616,10 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
             new mapboxgl.AttributionControl({ compact: true }),
             "bottom-left",
           );
+          mapInstance.addControl(
+            new mapboxgl.ScaleControl({ maxWidth: 76, unit: "metric" }),
+            "bottom-right",
+          );
           mapInstance.on("styleimagemissing", (e: { id: string }) => {
             const id = e?.id;
             if (!id || !mapInstance || mapInstance.hasImage(id)) return;
@@ -599,11 +636,18 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
           return;
         }
 
-        // Handle WebGL context loss gracefully so users can recover or switch to List view
+        // Handle WebGL context loss: recover silently when backgrounded/occluded by a modal or off-tab
         const canvasEl = mapInstance.getCanvas();
         const handleContextLost = (event: Event) => {
           event.preventDefault();
+          const evictedInBackground =
+            isOccludedRef.current ||
+            (typeof document !== "undefined" && document.visibilityState !== "visible");
           teardownMap();
+          if (evictedInBackground) {
+            wasEvictedWhileOccludedRef.current = true;
+            return;
+          }
           onMapInitError(
             "WebGL map context was interrupted. Tap Retry map or browse spots in List view.",
           );
@@ -673,6 +717,12 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
           });
         };
 
+        const syncStreetScaleGate = () => {
+          if (!mapInstance) return;
+          const nextShow = mapInstance.getZoom() >= STREET_SCALE_MIN_ZOOM;
+          setShowStreetScale((prev) => (prev === nextShow ? prev : nextShow));
+        };
+
         const emitViewportBounds = () => {
           if (!mapInstance) return;
           if (moveBoundsRafRef.current !== null) {
@@ -688,6 +738,7 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
               zoom: z,
             });
           }
+          syncStreetScaleGate();
           publishBoundsOnly();
         };
 
@@ -700,6 +751,7 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
             sessionHasLoadedMap = true;
             syncMapLayers(mapInstance);
             onMapReadyChange(true);
+            syncStreetScaleGate();
             emitViewportBounds();
           }
         });
@@ -1022,6 +1074,7 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
         mapInstance.on("rotate", syncCameraCompass);
         mapInstance.on("pitch", syncCameraCompass);
         mapInstance.on("zoomstart", hideHoverPopup);
+        mapInstance.on("zoom", syncStreetScaleGate);
         mapInstance.on("move", scheduleLiveBounds);
         mapInstance.on("moveend", emitViewportBounds);
         mapInstance.on("zoomend", emitViewportBounds);
@@ -1040,6 +1093,7 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
       onMapInitError,
       onMapReadyChange,
       retryEpoch,
+      silentRecoveryEpoch,
       syncMapLayers,
       syncPovConeTransform,
       teardownMap,
@@ -1453,6 +1507,12 @@ export const MapCanvas = React.forwardRef<MapCanvasHandle, MapCanvasProps>(
             hasMobileRadarBar && "apw-map-radar-open",
             hasMobileStackSheet && "apw-map-stack-open",
             hasMobileQueueSheet && "apw-map-queue-open",
+            showStreetScale && "apw-map-street-scale",
+            (isAnyDrawerOpen ||
+              hasMobilePreviewCard ||
+              hasMobileStackSheet ||
+              hasMobileQueueSheet) &&
+              "apw-map-br-occluded",
             basemap === "satellite" && "apw-map-satellite",
             viewMode === "list" && "invisible pointer-events-none",
           )}

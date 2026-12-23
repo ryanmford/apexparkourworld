@@ -35,13 +35,23 @@ import { APWFooter } from "./components/common/APWFooter";
 import { APWEmptyState } from "./components/common/APWEmptyState";
 import { OfflineIndicator } from "./components/common/OfflineIndicator";
 import { ErrorBoundary } from "./components/common/ErrorBoundary";
+import { ModalChunkErrorBoundary } from "./components/common/ModalChunkBoundary";
 import { LeaderboardSkeleton } from "./components/common/Skeletons";
+import {
+  flushPendingSwUpdateReload,
+  getLazyRetryEpoch,
+  registerAutoReloadBusyCheck,
+} from "./lib/pwa-reload-guard";
+import { scheduleIdleCoreChunkWarmup } from "./lib/route-preload";
 import type { Athlete, ProfileSection } from "./types";
 
 async function retryImport<T>(factory: () => Promise<T>): Promise<T> {
   try {
     return await factory();
   } catch (firstErr) {
+    if (typeof navigator !== "undefined" && navigator.onLine === false) {
+      throw firstErr;
+    }
     await new Promise((resolve) => window.setTimeout(resolve, 350));
     try {
       return await factory();
@@ -51,58 +61,65 @@ async function retryImport<T>(factory: () => Promise<T>): Promise<T> {
   }
 }
 
-const HomeView = lazy(() =>
-  retryImport(() => import("./components/views/HomeView").then((m) => ({ default: m.HomeView }))),
+/**
+ * Re-creates `React.lazy` whenever `bumpLazyRetryEpoch()` increments so tapping Retry
+ * after an offline or dropped-signal chunk miss discards React's cached rejected promise.
+ */
+function createResettableLazy<T>(
+  factory: () => Promise<{ default: T }>,
+): T {
+  const typedFactory = factory as unknown as () => Promise<{
+    default: React.ComponentType<Record<string, unknown>>;
+  }>;
+  let cachedEpoch = -1;
+  let LazyComp = lazy(() => retryImport(typedFactory));
+  const ResettableLazy = (props: Record<string, unknown>) => {
+    const epoch = getLazyRetryEpoch();
+    if (epoch !== cachedEpoch) {
+      cachedEpoch = epoch;
+      LazyComp = lazy(() => retryImport(typedFactory));
+    }
+    return <LazyComp {...props} />;
+  };
+  return ResettableLazy as unknown as T;
+}
+
+const HomeView = createResettableLazy(() =>
+  import("./components/views/HomeView").then((m) => ({ default: m.HomeView })),
 );
-const MapView = lazy(() =>
-  retryImport(() => import("./components/views/MapView").then((m) => ({ default: m.MapView }))),
+const MapView = createResettableLazy(() =>
+  import("./components/views/MapView").then((m) => ({ default: m.MapView })),
 );
-const RankingsView = lazy(() =>
-  retryImport(() =>
-    import("./components/views/RankingsView").then((m) => ({ default: m.RankingsView })),
-  ),
+const RankingsView = createResettableLazy(() =>
+  import("./components/views/RankingsView").then((m) => ({ default: m.RankingsView })),
 );
-const HOFView = lazy(() =>
-  retryImport(() => import("./components/views/HOFView").then((m) => ({ default: m.HOFView }))),
+const HOFView = createResettableLazy(() =>
+  import("./components/views/HOFView").then((m) => ({ default: m.HOFView })),
 );
-const NotFoundView = lazy(() =>
-  retryImport(() =>
-    import("./components/views/NotFoundView").then((m) => ({ default: m.NotFoundView })),
-  ),
+const NotFoundView = createResettableLazy(() =>
+  import("./components/views/NotFoundView").then((m) => ({ default: m.NotFoundView })),
 );
-const PlayerPassport = lazy(() =>
-  retryImport(() =>
-    import("./components/inspector/PlayerPassport").then((m) => ({ default: m.PlayerPassport })),
-  ),
+const PlayerPassport = createResettableLazy(() =>
+  import("./components/inspector/PlayerPassport").then((m) => ({ default: m.PlayerPassport })),
 );
-const APWVideoModal = lazy(() =>
-  retryImport(() =>
-    import("./components/common/APWVideoModal").then((m) => ({ default: m.APWVideoModal })),
-  ),
+const APWVideoModal = createResettableLazy(() =>
+  import("./components/common/APWVideoModal").then((m) => ({ default: m.APWVideoModal })),
 );
-const APWSubmitModal = lazy(() =>
-  retryImport(() =>
-    import("./components/common/APWSubmitModal").then((m) => ({ default: m.APWSubmitModal })),
-  ),
+const APWSubmitModal = createResettableLazy(() =>
+  import("./components/common/APWSubmitModal").then((m) => ({ default: m.APWSubmitModal })),
 );
-const APWOnboarding = lazy(() =>
-  retryImport(() =>
-    import("./components/common/APWOnboarding").then((m) => ({ default: m.APWOnboarding })),
-  ),
+const APWOnboarding = createResettableLazy(() =>
+  import("./components/common/APWOnboarding").then((m) => ({ default: m.APWOnboarding })),
 );
-const APWFoundationsModal = lazy(() =>
-  retryImport(() =>
-    import("./components/common/APWFoundationsModal").then((m) => ({
-      default: m.APWFoundationsModal,
-    })),
-  ),
+const APWFoundationsModal = createResettableLazy(() =>
+  import("./components/common/APWFoundationsModal").then((m) => ({
+    default: m.APWFoundationsModal,
+  })),
 );
-const APWGlobalSearch = lazy(() =>
-  retryImport(() =>
-    import("./components/common/APWGlobalSearch").then((m) => ({
-      default: m.APWGlobalSearch,
-    })),
-  ),
+const APWGlobalSearch = createResettableLazy(() =>
+  import("./components/common/APWGlobalSearch").then((m) => ({
+    default: m.APWGlobalSearch,
+  })),
 );
 
 interface ProfileHistoryItem {
@@ -168,6 +185,10 @@ export default function App() {
   const isFoundationsModalOpen = useAppStore((s) => s.isFoundationsModalOpen);
   const isSearchOpen = useAppStore((s) => s.isSearchOpen);
   const setIsSearchOpen = useAppStore((s) => s.setIsSearchOpen);
+  const setIsSubmitModalOpen = useAppStore((s) => s.setIsSubmitModalOpen);
+  const setIsOnboardingOpen = useAppStore((s) => s.setIsOnboardingOpen);
+  const setIsFoundationsModalOpen = useAppStore((s) => s.setIsFoundationsModalOpen);
+  const closeVideo = useAppStore((s) => s.closeVideo);
   const playingVideoUrl = useAppStore((s) => s.playingVideoUrl);
   const spots = useDataStore((s) => s.spots);
   const clearDetailError = useDataStore((s) => s.clearDetailError);
@@ -224,10 +245,12 @@ export default function App() {
   }, [theme]);
 
   // Prevent browser heuristic scroll restoration from dropping SPA route changes mid-page
+  // and schedule low-priority idle warmup for core modal chunks (`passport`, `search`, `submit`, `video`)
   useEffect(() => {
     if (typeof window !== "undefined" && "scrollRestoration" in window.history) {
       window.history.scrollRestoration = "manual";
     }
+    return scheduleIdleCoreChunkWarmup();
   }, []);
 
   // Handle shareable /submit deep links (/submit?spot=...&category=...&mode=set-spot)
@@ -440,6 +463,7 @@ export default function App() {
       syncClientJsonLd(
         document,
         buildAthleteJsonLd(activeAthlete, canonicalUrl, imageUrl, sectionSingular),
+        { preservePrerendered: !isAthleteDetailsHydrated(activeAthlete) },
       );
       return;
     }
@@ -909,13 +933,52 @@ export default function App() {
       isFoundationsModalOpen ||
       playingVideoUrl,
   );
+  const hasAnyModalOpenRef = useRef(hasAnyModalOpen);
+  hasAnyModalOpenRef.current = hasAnyModalOpen;
+
+  useEffect(() => {
+    return registerAutoReloadBusyCheck(() => hasAnyModalOpenRef.current);
+  }, []);
+
+  useEffect(() => {
+    if (!hasAnyModalOpen) {
+      flushPendingSwUpdateReload();
+    }
+  }, [hasAnyModalOpen]);
+
   const isMapView = activeNavKey === "map";
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    if (isMapView) {
+      document.documentElement.dataset.apwMapActive = "true";
+    } else {
+      delete document.documentElement.dataset.apwMapActive;
+    }
+    return () => {
+      delete document.documentElement.dataset.apwMapActive;
+    };
+  }, [isMapView]);
+
   const [hasVisitedMap, setHasVisitedMap] = useState(() => isMapView);
   useEffect(() => {
     if (isMapView && !hasVisitedMap) {
       setHasVisitedMap(true);
     }
   }, [hasVisitedMap, isMapView]);
+
+  // Immediately release off-route kept-alive MapView on mobile when Submit Modal opens so
+  // SpotPinPicker's satellite WebGL2 canvas never collides with iOS Safari's GPU context cap
+  useEffect(() => {
+    if (
+      !isMapView &&
+      hasVisitedMap &&
+      isSubmitModalOpen &&
+      typeof window !== "undefined" &&
+      window.innerWidth < 768
+    ) {
+      setHasVisitedMap(false);
+    }
+  }, [hasVisitedMap, isMapView, isSubmitModalOpen]);
 
   // Reclaim ~150-300MB Mapbox WebGL GPU context after 5 minutes away from /map
   useEffect(() => {
@@ -1053,14 +1116,23 @@ export default function App() {
       </div>
 
       {/* Global Command Palette Search Modal (Cmd+K / /) */}
-      <Suspense fallback={null}>
-        {(isSearchOpen || hasOpenedSearch) && (
-          <APWGlobalSearch
-            onSelectAthlete={handleSelectAthlete}
-            onCompareAthlete={handleCompareAthlete}
-          />
-        )}
-      </Suspense>
+      <ModalChunkErrorBoundary
+        modalKey="global-search"
+        isOpen={Boolean(isSearchOpen || hasOpenedSearch)}
+        onDismiss={() => {
+          setIsSearchOpen(false);
+          setHasOpenedSearch(false);
+        }}
+      >
+        <Suspense fallback={null}>
+          {(isSearchOpen || hasOpenedSearch) && (
+            <APWGlobalSearch
+              onSelectAthlete={handleSelectAthlete}
+              onCompareAthlete={handleCompareAthlete}
+            />
+          )}
+        </Suspense>
+      </ModalChunkErrorBoundary>
 
       {/* Deep-linkable Profile Passport Modal */}
       <APWBaseModal
@@ -1135,10 +1207,37 @@ export default function App() {
         </ErrorBoundary>
       </APWBaseModal>
 
-      <Suspense fallback={null}>{isOnboardingOpen && <APWOnboarding />}</Suspense>
-      <Suspense fallback={null}>{isFoundationsModalOpen && <APWFoundationsModal />}</Suspense>
-      <Suspense fallback={null}>{isSubmitModalOpen && <APWSubmitModal />}</Suspense>
-      <Suspense fallback={null}>{playingVideoUrl && <APWVideoModal />}</Suspense>
+      <ModalChunkErrorBoundary
+        modalKey="onboarding"
+        isOpen={isOnboardingOpen}
+        onDismiss={() => setIsOnboardingOpen(false)}
+      >
+        <Suspense fallback={null}>{isOnboardingOpen && <APWOnboarding />}</Suspense>
+      </ModalChunkErrorBoundary>
+
+      <ModalChunkErrorBoundary
+        modalKey="foundations"
+        isOpen={isFoundationsModalOpen}
+        onDismiss={() => setIsFoundationsModalOpen(false)}
+      >
+        <Suspense fallback={null}>{isFoundationsModalOpen && <APWFoundationsModal />}</Suspense>
+      </ModalChunkErrorBoundary>
+
+      <ModalChunkErrorBoundary
+        modalKey="submit"
+        isOpen={isSubmitModalOpen}
+        onDismiss={() => setIsSubmitModalOpen(false)}
+      >
+        <Suspense fallback={null}>{isSubmitModalOpen && <APWSubmitModal />}</Suspense>
+      </ModalChunkErrorBoundary>
+
+      <ModalChunkErrorBoundary
+        modalKey="video"
+        isOpen={Boolean(playingVideoUrl)}
+        onDismiss={closeVideo}
+      >
+        <Suspense fallback={null}>{playingVideoUrl && <APWVideoModal />}</Suspense>
+      </ModalChunkErrorBoundary>
       <OfflineIndicator />
     </div>
   );

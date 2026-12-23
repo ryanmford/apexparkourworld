@@ -177,6 +177,7 @@ export const PersonAutocompleteInput: React.FC<PersonAutocompleteInputProps> = (
       <div className={cn("relative", className)}>
         <div className="w-full min-h-[44px] pl-3 pr-1 rounded-xl border border-zinc-300 dark:border-white/15 bg-zinc-50 dark:bg-zinc-900 flex items-center justify-between gap-2">
           <button
+            id={id}
             type="button"
             onClick={() => {
               setIsSingleEditing(true);
@@ -208,7 +209,6 @@ export const PersonAutocompleteInput: React.FC<PersonAutocompleteInputProps> = (
 
           {showClear && (
             <button
-              id={id}
               type="button"
               onClick={() => {
                 onChange("");

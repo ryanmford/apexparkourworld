@@ -10,6 +10,7 @@
  * - `/nonexistent-route-404` renders `noindex` robots meta and zero `application/ld+json` blocks
  */
 
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
@@ -44,6 +45,31 @@ async function loadPlaywright() {
     }
   }
   return null;
+}
+
+function isRunnableBrowserBinary(binPath) {
+  if (!binPath || !fs.existsSync(binPath)) return false;
+  try {
+    execFileSync(binPath, ["--version"], { stdio: "ignore", timeout: 3000 });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function resolveChromeExecutable() {
+  const envPath = (process.env.PLAYWRIGHT_CHROME_PATH || "").trim();
+  if (envPath && isRunnableBrowserBinary(envPath)) return envPath;
+  const candidates = [
+    "/usr/bin/google-chrome-stable",
+    "/usr/bin/google-chrome",
+    "/opt/google/chrome/chrome",
+    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+  ];
+  for (const candidate of candidates) {
+    if (isRunnableBrowserBinary(candidate)) return candidate;
+  }
+  return undefined;
 }
 
 function resolveDistFile(urlPathname) {
@@ -127,8 +153,12 @@ async function run() {
   }
 
   let browser;
+  const executablePath = resolveChromeExecutable();
   try {
-    browser = await pw.chromium.launch({ headless: true });
+    browser = await pw.chromium.launch({
+      headless: true,
+      ...(executablePath ? { executablePath } : {}),
+    });
   } catch (err) {
     await staticServer?.close();
     console.log(
@@ -146,7 +176,8 @@ async function run() {
       page.on("pageerror", (err) => errors.push(err.message));
       page.on("console", (msg) => {
         if (msg.type() === "error" && !/WebSocket|mapbox/i.test(msg.text())) {
-          errors.push(msg.text());
+          const locUrl = msg.location()?.url;
+          errors.push(locUrl ? `${msg.text()} (${locUrl})` : msg.text());
         }
       });
 

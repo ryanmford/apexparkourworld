@@ -5,12 +5,14 @@ export type PreloadableRouteKey =
   | "hof"
   | "passport"
   | "submit"
+  | "search"
   | "onboarding"
   | "foundations"
   | "video";
 
 const preloaded = new Set<PreloadableRouteKey>();
 let mapboxPreconnected = false;
+let idleWarmupScheduled = false;
 
 interface NetworkInformationLike {
   saveData?: boolean;
@@ -83,6 +85,9 @@ export function preloadRouteChunk(
     case "submit":
       promise = import("../components/common/APWSubmitModal");
       break;
+    case "search":
+      promise = import("../components/common/APWGlobalSearch");
+      break;
     case "onboarding":
       promise = import("../components/common/APWOnboarding");
       break;
@@ -98,6 +103,59 @@ export function preloadRouteChunk(
     // Allow retry if a transient offline/network error interrupted preload
     preloaded.delete(key);
   });
+}
+
+/**
+ * Low-priority background warmup for core interactive modals (`passport`, `search`, `submit`, `video`)
+ * after initial hydration settles so Workbox's `apw-lazy-assets-cache` stores them before an athlete
+ * walks into an offline park or subway tunnel. Skips offline and `Save-Data` / `2g` sessions.
+ */
+export function scheduleIdleCoreChunkWarmup(): () => void {
+  if (idleWarmupScheduled || typeof window === "undefined") {
+    return () => {};
+  }
+  if (typeof navigator !== "undefined" && navigator.onLine === false) {
+    return () => {};
+  }
+  if (isSlowOrSaveDataConnection()) {
+    return () => {};
+  }
+  idleWarmupScheduled = true;
+
+  let cancelled = false;
+  let stepTimer: number | null = null;
+  let idleHandle: number | null = null;
+  const win = window as Window & {
+    requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+    cancelIdleCallback?: (id: number) => void;
+  };
+
+  const queueKeys: PreloadableRouteKey[] = ["passport", "search", "submit", "video"];
+  const runNext = (idx: number) => {
+    if (cancelled || idx >= queueKeys.length) return;
+    if (typeof navigator !== "undefined" && navigator.onLine === false) return;
+    if (isSlowOrSaveDataConnection()) return;
+    preloadRouteChunk(queueKeys[idx]);
+    stepTimer = window.setTimeout(() => runNext(idx + 1), 450);
+  };
+
+  const startTimer = window.setTimeout(() => {
+    if (cancelled) return;
+    if (typeof win.requestIdleCallback === "function") {
+      idleHandle = win.requestIdleCallback(() => runNext(0), { timeout: 3000 });
+    } else {
+      runNext(0);
+    }
+  }, 2800);
+
+  return () => {
+    cancelled = true;
+    window.clearTimeout(startTimer);
+    if (stepTimer !== null) window.clearTimeout(stepTimer);
+    if (idleHandle !== null && typeof win.cancelIdleCallback === "function") {
+      win.cancelIdleCallback(idleHandle);
+    }
+  };
 }
 
 function stripBasename(pathname: string, basename = "/"): string {

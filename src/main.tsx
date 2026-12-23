@@ -1,6 +1,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
+import { registerSW } from "virtual:pwa-register";
 import App from "./App.tsx";
 import { ErrorBoundary } from "./components/common/ErrorBoundary.tsx";
 import {
@@ -9,34 +10,57 @@ import {
 } from "./hooks/useAPWData.ts";
 import { preloadInitialRouteAssets } from "./lib/route-preload.ts";
 import { seedColdDeepLinkParentHistory } from "./lib/apw-history.ts";
+import {
+  canAttemptChunkErrorReload,
+  flushPendingSwUpdateReload,
+  requestSafeSwUpdateReload,
+} from "./lib/pwa-reload-guard.ts";
 import "./index.css";
 
 const routerBasename = import.meta.env.BASE_URL.replace(/\/+$/, "") || "/";
 
-// In dev mode, unregister any stale production Service Worker so local assets stay fresh
-if (typeof window !== "undefined" && !import.meta.env.PROD && "serviceWorker" in navigator) {
-  void navigator.serviceWorker
-    .getRegistrations()
-    .then((registrations) => {
-      for (const reg of registrations) {
-        void reg.unregister();
-      }
-    })
-    .catch(() => {
-      // ignore SW teardown errors in restricted contexts
-    });
+// Register Service Worker in production (deferring auto-reload while forms, video, or modals are active);
+// in dev mode, unregister any stale production Service Worker so local assets stay fresh.
+if (typeof window !== "undefined" && "serviceWorker" in navigator) {
+  try {
+    if (import.meta.env.PROD) {
+      registerSW({
+        immediate: true,
+        onNeedReload() {
+          requestSafeSwUpdateReload();
+        },
+      });
+    } else {
+      void navigator.serviceWorker
+        .getRegistrations()
+        .then((registrations) => {
+          for (const reg of registrations) {
+            void reg.unregister();
+          }
+        })
+        .catch(() => {
+          // ignore SW teardown errors in restricted contexts
+        });
+    }
+  } catch {
+    // ignore SW registration errors in restricted contexts
+  }
 }
 
-// Recover cleanly from stale dynamic-chunk preload failures after a deploy
+// Recover cleanly from stale dynamic-chunk preload failures after a deploy without reloading offline or mid-modal
 if (typeof window !== "undefined") {
+  window.addEventListener("online", () => {
+    flushPendingSwUpdateReload();
+  });
+
   window.addEventListener("vite:preloadError", (event) => {
     try {
-      const key = "apw_chunk_reload_ts";
-      const last = Number(sessionStorage.getItem(key) || "0");
-      const now = Date.now();
-      if (!last || now - last > 15000) {
+      if (navigator.onLine === false) {
         event.preventDefault();
-        sessionStorage.setItem(key, String(now));
+        return;
+      }
+      if (canAttemptChunkErrorReload()) {
+        event.preventDefault();
         window.location.reload();
       }
     } catch {

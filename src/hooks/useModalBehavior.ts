@@ -27,6 +27,7 @@ function notifyModalStackListeners() {
  */
 let pendingReleasedModalHistoryId: string | null = null;
 let pendingReleasedVideoHistoryId: string | null = null;
+let pendingReleasedLightboxHistoryId: string | null = null;
 
 function stripRouterKeyFromState(raw: unknown): Record<string, unknown> {
   if (!raw || typeof raw !== "object") return {};
@@ -38,21 +39,24 @@ function stripRouterKeyFromState(raw: unknown): Record<string, unknown> {
 export function hasActiveModalHistorySlot(): boolean {
   if (typeof window === "undefined") return false;
   return Boolean(
-    window.history.state?.apwModalShell || window.history.state?.apwVideoModal === true,
+    window.history.state?.apwModalShell ||
+      window.history.state?.apwVideoModal === true ||
+      window.history.state?.apwLightboxModal === true,
   );
 }
 
 /**
  * Synchronously syncs an overlay modal with browser/hardware Back history,
- * supporting nested stacks, same-tick modal-to-modal handoffs, React StrictMode
- * effect remounts, and dirty-form `preventDismiss` guards.
+ * supporting nested stacks, isolated top-slot lightboxes (`kind: "lightbox"`),
+ * same-tick modal-to-modal handoffs, React StrictMode effect remounts, and
+ * dirty-form `preventDismiss` guards.
  */
 export function useModalHistoryEntry(
   isOpen: boolean,
   modalHistoryId: string,
   onPopClose: () => void,
   options?: {
-    kind?: "shell" | "video";
+    kind?: "shell" | "video" | "lightbox";
     preventDismiss?: boolean;
     onPreventedDismiss?: () => void;
   },
@@ -79,6 +83,12 @@ export function useModalHistoryEntry(
       if (pendingReleasedVideoHistoryId && rawPrev.apwVideoModal === true) {
         pendingReleasedVideoHistoryId = null;
         window.history.replaceState({ ...safePrev, apwVideoModal: true }, "");
+      } else if (pendingReleasedLightboxHistoryId && rawPrev.apwLightboxModal === true) {
+        pendingReleasedLightboxHistoryId = null;
+        window.history.replaceState(
+          { ...safePrev, apwLightboxModal: undefined, apwVideoModal: true },
+          "",
+        );
       } else if (
         pendingReleasedModalHistoryId &&
         rawPrev.apwModalShell === pendingReleasedModalHistoryId
@@ -102,6 +112,39 @@ export function useModalHistoryEntry(
       } else {
         window.history.pushState({ ...safePrev, apwVideoModal: true }, "");
       }
+    } else if (kind === "lightbox") {
+      if (pendingReleasedLightboxHistoryId && rawPrev.apwLightboxModal === true) {
+        pendingReleasedLightboxHistoryId = null;
+        window.history.replaceState({ ...safePrev, apwLightboxModal: true }, "");
+      } else if (pendingReleasedVideoHistoryId && rawPrev.apwVideoModal === true) {
+        pendingReleasedVideoHistoryId = null;
+        window.history.replaceState(
+          { ...safePrev, apwVideoModal: undefined, apwLightboxModal: true },
+          "",
+        );
+      } else if (
+        pendingReleasedModalHistoryId &&
+        rawPrev.apwModalShell === pendingReleasedModalHistoryId
+      ) {
+        const releasedId = pendingReleasedModalHistoryId;
+        pendingReleasedModalHistoryId = null;
+        const prevStack = Array.isArray(rawPrev.apwModalStack)
+          ? (rawPrev.apwModalStack as unknown[]).filter(
+              (id): id is string => typeof id === "string" && id !== releasedId,
+            )
+          : [];
+        window.history.replaceState(
+          {
+            ...safePrev,
+            apwModalShell: prevStack[prevStack.length - 1] ?? undefined,
+            apwModalStack: prevStack,
+            apwLightboxModal: true,
+          },
+          "",
+        );
+      } else {
+        window.history.pushState({ ...safePrev, apwLightboxModal: true }, "");
+      }
     } else {
       const prevStack: string[] = Array.isArray(rawPrev.apwModalStack)
         ? (rawPrev.apwModalStack as unknown[]).filter(
@@ -116,6 +159,18 @@ export function useModalHistoryEntry(
           {
             ...safePrev,
             apwVideoModal: undefined,
+            apwModalShell: modalHistoryId,
+            apwModalStack: nextStack,
+          },
+          "",
+        );
+      } else if (pendingReleasedLightboxHistoryId && rawPrev.apwLightboxModal === true) {
+        pendingReleasedLightboxHistoryId = null;
+        const nextStack = [...prevStack.filter((id) => id !== modalHistoryId), modalHistoryId];
+        window.history.replaceState(
+          {
+            ...safePrev,
+            apwLightboxModal: undefined,
             apwModalShell: modalHistoryId,
             apwModalStack: nextStack,
           },
@@ -151,6 +206,8 @@ export function useModalHistoryEntry(
 
       if (kind === "video") {
         if (window.history.state?.apwVideoModal === true) return;
+      } else if (kind === "lightbox") {
+        if (window.history.state?.apwLightboxModal === true) return;
       } else {
         const activeStack = Array.isArray(window.history.state?.apwModalStack)
           ? window.history.state.apwModalStack
@@ -162,6 +219,8 @@ export function useModalHistoryEntry(
         const currentSafe = stripRouterKeyFromState(window.history.state);
         if (kind === "video") {
           window.history.pushState({ ...currentSafe, apwVideoModal: true }, "");
+        } else if (kind === "lightbox") {
+          window.history.pushState({ ...currentSafe, apwLightboxModal: true }, "");
         } else {
           const baseStack = Array.isArray(currentSafe.apwModalStack)
             ? (currentSafe.apwModalStack as unknown[]).filter(
@@ -205,9 +264,24 @@ export function useModalHistoryEntry(
         return;
       }
 
+      if (kind === "lightbox") {
+        if (window.history.state?.apwLightboxModal === true) {
+          pendingReleasedLightboxHistoryId = modalHistoryId;
+          queueMicrotask(() => {
+            if (pendingReleasedLightboxHistoryId !== modalHistoryId) return;
+            pendingReleasedLightboxHistoryId = null;
+            if (window.history.state?.apwLightboxModal === true) {
+              window.history.back();
+            }
+          });
+        }
+        return;
+      }
+
       if (
         window.history.state?.apwModalShell === modalHistoryId &&
-        window.history.state?.apwVideoModal !== true
+        window.history.state?.apwVideoModal !== true &&
+        window.history.state?.apwLightboxModal !== true
       ) {
         pendingReleasedModalHistoryId = modalHistoryId;
         queueMicrotask(() => {
@@ -215,7 +289,8 @@ export function useModalHistoryEntry(
           pendingReleasedModalHistoryId = null;
           if (
             window.history.state?.apwModalShell === modalHistoryId &&
-            window.history.state?.apwVideoModal !== true
+            window.history.state?.apwVideoModal !== true &&
+            window.history.state?.apwLightboxModal !== true
           ) {
             window.history.back();
           }
@@ -239,6 +314,7 @@ function pushModal(id: string, allowGlobalSearch: boolean) {
         const computedPadding =
           Number.parseFloat(window.getComputedStyle(document.body).paddingRight) || 0;
         document.body.style.paddingRight = `${computedPadding + scrollbarWidth}px`;
+        document.documentElement.style.setProperty("--apw-scrollbar-comp", `${scrollbarWidth}px`);
       }
     }
     document.body.style.overflow = "hidden";
@@ -257,6 +333,7 @@ function popModal(id: string) {
     document.body.style.paddingRight = savedBodyPaddingRight ?? "";
     document.documentElement.style.overflow = savedHtmlOverflow ?? "";
     document.documentElement.style.overscrollBehaviorY = savedHtmlOverscrollY ?? "";
+    document.documentElement.style.removeProperty("--apw-scrollbar-comp");
     savedBodyOverflow = null;
     savedBodyPaddingRight = null;
     savedHtmlOverflow = null;

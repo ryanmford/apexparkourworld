@@ -97,7 +97,7 @@ export const StoryCardPreviewModal: React.FC<StoryCardPreviewModalProps> = ({
   const inSocialWebView = useMemo(() => (isOpen ? isEmbeddedSocialWebView() : false), [isOpen]);
 
   useModalBehavior(isOpen, handleClose, dialogRef);
-  useModalHistoryEntry(isOpen, modalHistoryId, onClose, { kind: "shell" });
+  useModalHistoryEntry(isOpen, modalHistoryId, onClose, { kind: "lightbox" });
 
   const swipeHandlers = useSwipeSheet({
     panelRef: dialogRef,

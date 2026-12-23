@@ -53,7 +53,7 @@ export const HomeHero: React.FC<HomeHeroProps> = ({
           </div>
 
           <h1 className="font-display text-[1.75rem] min-[390px]:text-3xl sm:text-5xl lg:text-[3.5rem] font-bold tracking-tight text-zinc-950 dark:text-white leading-[1.06] sm:leading-[1.03] text-balance">
-            Train in public.
+            Train parkour in public.
           </h1>
 
           <p className="text-[15px] sm:text-[17px] text-zinc-600 dark:text-zinc-400 leading-[1.5] sm:leading-relaxed max-w-2xl">

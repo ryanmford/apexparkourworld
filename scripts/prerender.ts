@@ -225,6 +225,45 @@ async function run() {
   const rawBaseHtml = await fs.readFile(indexPath, "utf-8");
   const baseHtml = injectStaticCspMeta(rawBaseHtml);
 
+  // Discover hashed lazy route/modal JS chunks in dist/assets so prerendered deep links
+  // preload their exact view bundle in parallel with the entry bundle.
+  const routePreloadTags: Record<
+    "home" | "map" | "rankings" | "hof" | "passport" | "submit",
+    string[]
+  > = {
+    home: [],
+    map: [],
+    rankings: [],
+    hof: [],
+    passport: [],
+    submit: [],
+  };
+  try {
+    const assetFiles = await fs.readdir(path.join(DIST_DIR, "assets"));
+    const findChunkTag = (prefix: string): string | null => {
+      const match = assetFiles.find((f) => f.startsWith(`${prefix}-`) && f.endsWith(".js"));
+      return match
+        ? `<link rel="modulepreload" crossorigin href="${basePrefix}/assets/${match}" />`
+        : null;
+    };
+    const homeTag = findChunkTag("HomeView");
+    const mapTag = findChunkTag("MapView");
+    const rankingsTag = findChunkTag("RankingsView");
+    const hofTag = findChunkTag("HOFView");
+    const passportTag = findChunkTag("PlayerPassport");
+    const submitTag = findChunkTag("APWSubmitModal");
+    if (homeTag) routePreloadTags.home.push(homeTag);
+    if (mapTag) routePreloadTags.map.push(mapTag);
+    if (rankingsTag) routePreloadTags.rankings.push(rankingsTag);
+    if (hofTag) routePreloadTags.hof.push(hofTag);
+    if (rankingsTag) routePreloadTags.passport.push(rankingsTag);
+    if (passportTag) routePreloadTags.passport.push(passportTag);
+    if (homeTag) routePreloadTags.submit.push(homeTag);
+    if (submitTag) routePreloadTags.submit.push(submitTag);
+  } catch {
+    // Gracefully skip modulepreload hints if dist/assets is unavailable
+  }
+
   const data = await fetchLiveState(siteBaseUrl);
   const directorySerializedJson = JSON.stringify(serializeDirectorySnapshot(data));
 
@@ -354,6 +393,14 @@ async function run() {
     const canonicalUrl =
       view.key === "home" ? `${siteBaseUrl}/` : `${siteBaseUrl}/${view.routeDir}`;
     const imageUrl = `${siteBaseUrl}/og/${ogFile}?v=${OG_IMAGE_CACHE_BUST}`;
+    const viewPreloads =
+      view.key === "home"
+        ? routePreloadTags.home
+        : view.key === "map"
+          ? routePreloadTags.map
+          : view.key === "hof"
+            ? routePreloadTags.hof
+            : routePreloadTags.rankings;
     const html = injectMetaTags(baseHtml, {
       title: view.title,
       ogTitle: view.ogTitle,
@@ -361,6 +408,7 @@ async function run() {
       imageUrl,
       imageAlt: view.alt,
       canonicalUrl,
+      extraHeadTags: viewPreloads,
     });
 
     if (view.key === "home") {
@@ -439,6 +487,7 @@ async function run() {
         imageUrl: `${siteBaseUrl}/og/${submitOgFile}?v=${OG_IMAGE_CACHE_BUST}`,
         imageAlt: "Verify Your Progress — APEX PARKOUR WORLD",
         canonicalUrl: `${siteBaseUrl}/submit`,
+        extraHeadTags: routePreloadTags.submit,
       });
       const submitDir = path.join(DIST_DIR, "submit");
       await fs.mkdir(submitDir, { recursive: true });
@@ -566,6 +615,7 @@ async function run() {
       imageAlt: `${spot.name} — APEX PARKOUR WORLD Spot Map`,
       canonicalUrl,
       jsonLd: buildSpotJsonLd(spot, canonicalUrl, imageUrl),
+      extraHeadTags: routePreloadTags.map,
     });
 
     const routeDir = path.join(DIST_DIR, "map", spot.slug);
@@ -624,6 +674,7 @@ async function run() {
       imageAlt: `${athlete.name} — APEX PARKOUR WORLD Public Record`,
       canonicalUrl,
       jsonLd: buildAthleteJsonLd(athlete, canonicalUrl, imageUrl, ogType),
+      extraHeadTags: routePreloadTags.passport,
     });
 
     const routeDir = path.join(DIST_DIR, section, athlete.slug);

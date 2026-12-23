@@ -75,6 +75,7 @@ export default defineConfig(({ mode }) => {
       tailwindcss(),
       VitePWA({
         registerType: 'autoUpdate',
+        injectRegister: 'auto',
         // Icons are matched by globPatterns below; keep includeAssets empty to avoid duplicate precache entries
         includeAssets: [],
         manifest: {
@@ -245,7 +246,8 @@ export default defineConfig(({ mode }) => {
               },
             },
             {
-              urlPattern: /^https:\/\/api\.mapbox\.com\/.*/i,
+              urlPattern: ({ url }) =>
+                url.hostname === 'api.mapbox.com' && !url.pathname.includes('/geocoding/'),
               handler: 'CacheFirst',
               options: {
                 cacheName: 'apw-map-tiles-cache',
@@ -254,7 +256,7 @@ export default defineConfig(({ mode }) => {
                   maxAgeSeconds: 60 * 60 * 24 * 7,
                 },
                 cacheableResponse: {
-                  statuses: [0, 200],
+                  statuses: [200],
                 },
               },
             },

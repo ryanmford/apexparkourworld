@@ -1,12 +1,15 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   ClipboardPaste,
+  Crosshair,
   Layers,
   Loader2,
   LocateFixed,
   Map as MapIcon,
   MapPin,
+  Minus,
+  Plus,
   Search,
   X,
 } from "lucide-react";
@@ -40,6 +43,8 @@ interface SpotPinPickerProps {
   onApplyCoordsAndGeocode: (lat: number, lng: number) => Promise<void>;
   onSelectGeocodedPlace: (place: PlaceSearchResult) => void;
   userCoords: GeoCoords | null;
+  /** Optional plaza anchor carried over from the previous spot set in this modal session (`zoom: 17.5`). */
+  sessionAnchorCoords?: GeoCoords | null;
   onUseCurrentGps: () => void;
   isLocatingCoords: boolean;
   isReverseGeocoding: boolean;
@@ -58,6 +63,7 @@ export const SpotPinPicker: React.FC<SpotPinPickerProps> = ({
   onApplyCoordsAndGeocode,
   onSelectGeocodedPlace,
   userCoords,
+  sessionAnchorCoords = null,
   onUseCurrentGps,
   isLocatingCoords,
   isReverseGeocoding,
@@ -71,12 +77,18 @@ export const SpotPinPicker: React.FC<SpotPinPickerProps> = ({
   const [showInteractiveMap, setShowInteractiveMap] = useState(false);
   const [basemapMode, setBasemapMode] = useState<"satellite" | "street">("satellite");
   const [mapReady, setMapReady] = useState(false);
+  const [contextRecoveryEpoch, setContextRecoveryEpoch] = useState(0);
 
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const mapInstanceRef = useRef<{
     remove: () => void;
+    resize: () => void;
     flyTo: (opts: { center: [number, number]; zoom?: number }) => void;
+    zoomIn: (opts?: { duration?: number }) => void;
+    zoomOut: (opts?: { duration?: number }) => void;
+    getCenter: () => { lng: number; lat: number };
     getZoom: () => number;
+    getCanvas: () => HTMLCanvasElement;
     setStyle: (style: string) => void;
   } | null>(null);
   const mapboxglModuleRef = useRef<typeof import("mapbox-gl").default | null>(null);
@@ -108,7 +120,9 @@ export const SpotPinPicker: React.FC<SpotPinPickerProps> = ({
 
   const nearbyContextSpots = useMemo(() => {
     const anchor: GeoCoords | null =
-      parsedCoords ?? (softAnchor.source !== "region" ? softAnchor.coords : null);
+      parsedCoords ??
+      sessionAnchorCoords ??
+      (softAnchor.source !== "region" ? softAnchor.coords : null);
     if (!anchor || spots.length === 0) return [];
     const within: Array<{ spot: SpotRecord; km: number }> = [];
     for (const s of spots) {
@@ -120,7 +134,7 @@ export const SpotPinPicker: React.FC<SpotPinPickerProps> = ({
     }
     within.sort((a, b) => a.km - b.km);
     return within.slice(0, 24).map((w) => w.spot);
-  }, [parsedCoords, softAnchor, spots]);
+  }, [parsedCoords, sessionAnchorCoords, softAnchor, spots]);
 
   // Debounced Mapbox place search with AbortController + sequence guard
   useEffect(() => {
@@ -158,7 +172,7 @@ export const SpotPinPicker: React.FC<SpotPinPickerProps> = ({
       geocodeAbortRef.current = controller;
       const results = await forwardGeocodeMapbox(
         q,
-        parsedCoords ?? softAnchor.coords,
+        parsedCoords ?? sessionAnchorCoords ?? softAnchor.coords,
         controller?.signal,
       );
       if (reqSeq !== geocodeSeqRef.current) return;
@@ -175,7 +189,7 @@ export const SpotPinPicker: React.FC<SpotPinPickerProps> = ({
         geocodeAbortRef.current = null;
       }
     };
-  }, [parsedCoords, placeQuery, softAnchor]);
+  }, [parsedCoords, placeQuery, sessionAnchorCoords, softAnchor]);
 
   const desiredStyleUrl =
     basemapMode === "satellite"
@@ -187,6 +201,8 @@ export const SpotPinPicker: React.FC<SpotPinPickerProps> = ({
   desiredStyleRef.current = desiredStyleUrl;
   const latestCoordsRef = useRef(parsedCoords);
   latestCoordsRef.current = parsedCoords;
+  const sessionAnchorRef = useRef(sessionAnchorCoords);
+  sessionAnchorRef.current = sessionAnchorCoords;
   const pinColorRef = useRef(pinColor);
   pinColorRef.current = pinColor;
 
@@ -195,18 +211,25 @@ export const SpotPinPicker: React.FC<SpotPinPickerProps> = ({
     if (!showInteractiveMap || !HAS_VALID_MAPBOX_TOKEN || !mapContainerRef.current) return;
     ensureMapboxPreconnect();
     let cancelled = false;
+    let resizeObserver: ResizeObserver | null = null;
+    let resizeTimers: number[] = [];
+    let removeContextListener: (() => void) | null = null;
+    let recoveryTimer: number | null = null;
 
     const current = latestCoordsRef.current;
+    const plazaAnchor = sessionAnchorRef.current;
     const regional = resolveRegionalWorldView({ userLocation: userCoords });
-    const startLng = current?.lng ?? softAnchor.coords.lng;
-    const startLat = current?.lat ?? softAnchor.coords.lat;
+    const startLng = current?.lng ?? plazaAnchor?.lng ?? softAnchor.coords.lng;
+    const startLat = current?.lat ?? plazaAnchor?.lat ?? softAnchor.coords.lat;
     const startZoom = current
       ? 18
-      : softAnchor.source === "gps"
-        ? 15.5
-        : softAnchor.source === "anchor"
-          ? 11.5
-          : Math.max(2.6, regional.zoom);
+      : plazaAnchor
+        ? 17.5
+        : softAnchor.source === "gps"
+          ? 15.5
+          : softAnchor.source === "anchor"
+            ? 11.5
+            : Math.max(2.6, regional.zoom);
     const initialStyle = desiredStyleRef.current;
 
     (async () => {
@@ -215,13 +238,14 @@ export const SpotPinPicker: React.FC<SpotPinPickerProps> = ({
           import("mapbox-gl"),
           import("mapbox-gl/dist/mapbox-gl.css"),
         ]);
-        if (cancelled || !mapContainerRef.current) return;
+        const containerEl = mapContainerRef.current;
+        if (cancelled || !containerEl) return;
         const mapboxgl = mapboxMod.default;
         mapboxgl.accessToken = MAPBOX_TOKEN;
         mapboxglModuleRef.current = mapboxgl;
 
         const map = new mapboxgl.Map({
-          container: mapContainerRef.current,
+          container: containerEl,
           style: initialStyle,
           center: [startLng, startLat],
           zoom: startZoom,
@@ -247,6 +271,45 @@ export const SpotPinPicker: React.FC<SpotPinPickerProps> = ({
           void onApplyRef.current(evt.lngLat.lat, evt.lngLat.lng);
         });
 
+        // Re-measure canvas across modal entrance animations & mobile keyboard layout shifts
+        if (typeof ResizeObserver !== "undefined") {
+          resizeObserver = new ResizeObserver(() => {
+            try {
+              map.resize();
+            } catch {
+              // ignore resize during teardown
+            }
+          });
+          resizeObserver.observe(containerEl);
+        }
+        resizeTimers = [60, 220].map((ms) =>
+          window.setTimeout(() => {
+            if (!cancelled) {
+              try {
+                map.resize();
+              } catch {
+                // ignore
+              }
+            }
+          }, ms),
+        );
+
+        // Auto-recover if iOS Safari briefly evicts the WebGL context while backgrounding
+        const canvasEl = map.getCanvas();
+        const handleContextLost = (evt: Event) => {
+          evt.preventDefault();
+          if (cancelled) return;
+          recoveryTimer = window.setTimeout(() => {
+            if (!cancelled && document.visibilityState === "visible") {
+              setContextRecoveryEpoch((n) => n + 1);
+            }
+          }, 350);
+        };
+        canvasEl.addEventListener("webglcontextlost", handleContextLost, false);
+        removeContextListener = () => {
+          canvasEl.removeEventListener("webglcontextlost", handleContextLost, false);
+        };
+
         mapInstanceRef.current = map;
         markerRef.current = marker;
         setMapReady(true);
@@ -258,15 +321,23 @@ export const SpotPinPicker: React.FC<SpotPinPickerProps> = ({
     return () => {
       cancelled = true;
       setMapReady(false);
+      resizeObserver?.disconnect();
+      for (const t of resizeTimers) window.clearTimeout(t);
+      if (recoveryTimer !== null) window.clearTimeout(recoveryTimer);
+      removeContextListener?.();
       for (const m of nearbyMarkersRef.current) m.remove();
       nearbyMarkersRef.current = [];
       markerRef.current?.remove();
       markerRef.current = null;
-      mapInstanceRef.current?.remove();
+      try {
+        mapInstanceRef.current?.remove();
+      } catch {
+        // ignore broken WebGL teardown
+      }
       mapInstanceRef.current = null;
       currentStyleRef.current = "";
     };
-  }, [showInteractiveMap, softAnchor, userCoords]);
+  }, [contextRecoveryEpoch, showInteractiveMap, softAnchor, userCoords]);
 
   // Rebuild draggable marker color when switching Speed Course <-> Skill Challenge
   useEffect(() => {
@@ -276,8 +347,9 @@ export const SpotPinPicker: React.FC<SpotPinPickerProps> = ({
     const mapboxgl = mapboxglModuleRef.current;
     const map = mapInstanceRef.current;
     const current = latestCoordsRef.current;
-    const lng = current?.lng ?? softAnchor.coords.lng;
-    const lat = current?.lat ?? softAnchor.coords.lat;
+    const plazaAnchor = sessionAnchorRef.current;
+    const lng = current?.lng ?? plazaAnchor?.lng ?? softAnchor.coords.lng;
+    const lat = current?.lat ?? plazaAnchor?.lat ?? softAnchor.coords.lat;
     markerRef.current?.remove();
     const nextMarker = new mapboxgl.Marker({ color: pinColor, draggable: true })
       .setLngLat([lng, lat])
@@ -333,9 +405,19 @@ export const SpotPinPicker: React.FC<SpotPinPickerProps> = ({
     };
   }, [mapReady, nearbyContextSpots, showInteractiveMap]);
 
-  // Sync pin position when coordinates update from GPS, search, or Google Maps URL paste
+  // Sync pin position when coordinates update from GPS, search, Google Maps URL paste, or plaza reset
   useEffect(() => {
-    if (!parsedCoords || !markerRef.current || !mapInstanceRef.current) return;
+    if (!markerRef.current || !mapInstanceRef.current) return;
+    if (!parsedCoords) {
+      if (sessionAnchorCoords) {
+        markerRef.current.setLngLat([sessionAnchorCoords.lng, sessionAnchorCoords.lat]);
+        mapInstanceRef.current.flyTo({
+          center: [sessionAnchorCoords.lng, sessionAnchorCoords.lat],
+          zoom: Math.max(mapInstanceRef.current.getZoom(), 17.5),
+        });
+      }
+      return;
+    }
     markerRef.current.setLngLat([parsedCoords.lng, parsedCoords.lat]);
     if (skipNextFlyToRef.current) {
       skipNextFlyToRef.current = false;
@@ -346,7 +428,16 @@ export const SpotPinPicker: React.FC<SpotPinPickerProps> = ({
       center: [parsedCoords.lng, parsedCoords.lat],
       zoom: nextZoom,
     });
-  }, [parsedCoords]);
+  }, [parsedCoords, sessionAnchorCoords]);
+
+  const handlePinMapCenter = useCallback(() => {
+    const map = mapInstanceRef.current;
+    if (!map) return;
+    const center = map.getCenter();
+    markerRef.current?.setLngLat([center.lng, center.lat]);
+    skipNextFlyToRef.current = true;
+    void onApplyRef.current(center.lat, center.lng);
+  }, []);
 
   const handleTryExtractMapsLink = async (rawValue: string): Promise<boolean> => {
     const trimmed = rawValue.trim();
@@ -531,8 +622,29 @@ export const SpotPinPicker: React.FC<SpotPinPickerProps> = ({
           data-no-swipe="true"
           className="rounded-xl border border-zinc-200 dark:border-white/12 overflow-hidden bg-zinc-950"
         >
-          <div className="relative h-52 sm:h-60 w-full">
-            <div ref={mapContainerRef} className="h-full w-full" />
+          <div className="relative h-52 sm:h-60 w-full touch-none">
+            <div ref={mapContainerRef} className="h-full w-full touch-none" />
+            {/* Subtle center crosshair target for 1-tap Pin center accuracy */}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 flex items-center justify-center z-[5]"
+            >
+              <div className="w-5 h-5 rounded-full border border-white/55 shadow-[0_0_0_1px_rgba(0,0,0,0.45)] flex items-center justify-center">
+                <div className="w-1 h-1 rounded-full bg-white/90" />
+              </div>
+            </div>
+            <div className="absolute top-2 left-2 z-10 flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={handlePinMapCenter}
+                aria-label="Move pin to map center"
+                title="Snap pin to map center"
+                className="min-h-[44px] px-2.5 rounded-xl border border-white/20 bg-zinc-950/90 text-white text-[11px] font-semibold inline-flex items-center gap-1.5 hover:bg-zinc-900 transition-colors cursor-pointer"
+              >
+                <Crosshair className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span>Pin center</span>
+              </button>
+            </div>
             <div className="absolute top-2 right-2 z-10 flex items-center gap-1.5">
               <button
                 type="button"
@@ -544,6 +656,26 @@ export const SpotPinPicker: React.FC<SpotPinPickerProps> = ({
               >
                 <Layers className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                 <span>{basemapMode === "satellite" ? "Street" : "Satellite"}</span>
+              </button>
+            </div>
+            <div className="absolute bottom-2 right-2 z-10 flex flex-col gap-1">
+              <button
+                type="button"
+                onClick={() => mapInstanceRef.current?.zoomIn({ duration: 180 })}
+                aria-label="Zoom in pin map"
+                title="Zoom in"
+                className="w-11 h-11 rounded-xl border border-white/20 bg-zinc-950/90 text-white flex items-center justify-center hover:bg-zinc-900 transition-colors cursor-pointer"
+              >
+                <Plus className="w-4 h-4" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                onClick={() => mapInstanceRef.current?.zoomOut({ duration: 180 })}
+                aria-label="Zoom out pin map"
+                title="Zoom out"
+                className="w-11 h-11 rounded-xl border border-white/20 bg-zinc-950/90 text-white flex items-center justify-center hover:bg-zinc-900 transition-colors cursor-pointer"
+              >
+                <Minus className="w-4 h-4" aria-hidden="true" />
               </button>
             </div>
           </div>

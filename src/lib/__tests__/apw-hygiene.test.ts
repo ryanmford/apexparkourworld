@@ -2752,7 +2752,8 @@ describe("APW-035 ecosystem parity, broadcast ticker & zero-cost Mapbox scouting
       fs.readFileSync(path.join(SRC_ROOT, "components/views/map/map-layers.ts"), "utf-8"),
       fs.readFileSync(path.join(SRC_ROOT, "components/views/map/map-hover-popup.ts"), "utf-8"),
     ].join("\n");
-    expect(mapCanvasBundleSrc).not.toContain("ScaleControl");
+    expect(mapCanvasBundleSrc).toContain("ScaleControl");
+    expect(mapCanvasBundleSrc).toContain("STREET_SCALE_MIN_ZOOM = 14");
     expect(mapCanvasBundleSrc).not.toContain('aria-label="Zoom in"');
     expect(mapCanvasBundleSrc).not.toContain('aria-label="Zoom out"');
     expect(mapCanvasBundleSrc).toContain("mapbox://mapbox.mapbox-terrain-dem-v1");

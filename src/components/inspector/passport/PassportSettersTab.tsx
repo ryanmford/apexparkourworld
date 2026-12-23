@@ -1,11 +1,12 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { ListChecks, ListPlus, MapPin } from "lucide-react";
+import { ListChecks, ListPlus, MapPin, Play } from "lucide-react";
 import {
   cn,
   formatEntityFlags,
   isSafeHttpUrl,
   normalizeForSearch,
   parseUtcDateTimestamp,
+  resolveVideoThumbnailUrl,
 } from "../../../lib/apw-utils";
 import { useDataStore } from "../../../store/useDataStore";
 import {
@@ -15,7 +16,7 @@ import {
 import type { OpenVideoOptions, VideoPlaylistItem } from "../../../store/useAppStore";
 import { APWSearchInput } from "../../common/APWSearchInput";
 import { ProofButton } from "./ProofButton";
-import type { Athlete, SetterCourseLog } from "../../../types";
+import type { Athlete, SetterCourseLog, SpotRecord } from "../../../types";
 
 export const SETS_PAGE_SIZE = 20;
 
@@ -51,20 +52,26 @@ export const PassportSettersTab: React.FC<PassportSettersTabProps> = ({
   const [roleFilter, setRoleFilter] = useState<"all" | "lead" | "assist">("all");
   const [query, setQuery] = useState(initialQuery);
   const [visibleCount, setVisibleCount] = useState(SETS_PAGE_SIZE);
+  const [featuredThumbFailed, setFeaturedThumbFailed] = useState(false);
 
   useEffect(() => {
     setTrackFilter("all");
     setRoleFilter("all");
     setQuery(initialQuery);
     setVisibleCount(SETS_PAGE_SIZE);
+    setFeaturedThumbFailed(false);
   }, [athlete.slug, initialQuery]);
 
   const stats = athlete.setterStats;
 
-  const mappedSpotIds = useMemo(() => {
+  const { mappedSpotIds, spotById } = useMemo(() => {
     const ids = new Set<string>();
-    for (const s of spots) ids.add(s.id);
-    return ids;
+    const map = new Map<string, SpotRecord>();
+    for (const s of spots) {
+      ids.add(s.id);
+      map.set(s.id, s);
+    }
+    return { mappedSpotIds: ids, spotById: map };
   }, [spots]);
 
   // Use hydrated setterCourses when available, or derive instantly from the directory spots array
@@ -131,6 +138,95 @@ export const PassportSettersTab: React.FC<PassportSettersTabProps> = ({
       return true;
     });
   }, [courses, query, trackFilter, roleFilter]);
+
+  const { featuredSet, setterVideoPlaylist } = useMemo(() => {
+    interface SetVideoCandidate {
+      course: SetterCourseLog;
+      spot: SpotRecord | undefined;
+      videoUrl: string;
+      videoKind: "clear" | "rules";
+      clearerCount: number;
+      posterUrl: string | null;
+      title: string;
+      subtitle: string | undefined;
+    }
+
+    const candidates: SetVideoCandidate[] = [];
+    for (const course of courses) {
+      const spot = spotById.get(course.spotId);
+      const firstClearUrl =
+        spot?.firstClear?.videoUrl && isSafeHttpUrl(spot.firstClear.videoUrl)
+          ? spot.firstClear.videoUrl
+          : null;
+      const rulesUrl =
+        course.rulesUrl && isSafeHttpUrl(course.rulesUrl)
+          ? course.rulesUrl
+          : spot?.rulesUrl && isSafeHttpUrl(spot.rulesUrl)
+            ? spot.rulesUrl
+            : null;
+      const clearerClipUrl =
+        spot?.clearers?.find((c) => Boolean(c.videoUrl && isSafeHttpUrl(c.videoUrl)))?.videoUrl ??
+        null;
+
+      // Prefer a video URL with a resolvable thumbnail poster when available
+      const orderedUrls: Array<{ url: string; kind: "clear" | "rules" }> = [];
+      if (firstClearUrl) orderedUrls.push({ url: firstClearUrl, kind: "clear" });
+      if (rulesUrl) orderedUrls.push({ url: rulesUrl, kind: "rules" });
+      if (clearerClipUrl) orderedUrls.push({ url: clearerClipUrl, kind: "clear" });
+      if (orderedUrls.length === 0) continue;
+
+      const withPoster = orderedUrls.find((u) => Boolean(resolveVideoThumbnailUrl(u.url, "lg")));
+      const chosen = withPoster ?? orderedUrls[0];
+      const clearerCount = spot?.clearerCount ?? 0;
+      const loc = [course.city, course.country].filter(Boolean).join(", ");
+      const titleSuffix = chosen.kind === "rules" ? "Walkthrough & Rules" : "Verified Clear";
+
+      candidates.push({
+        course,
+        spot,
+        videoUrl: chosen.url,
+        videoKind: chosen.kind,
+        clearerCount,
+        posterUrl: resolveVideoThumbnailUrl(chosen.url, "lg"),
+        title: `${course.name} — ${titleSuffix}`,
+        subtitle: loc || course.dateSet || undefined,
+      });
+    }
+
+    if (candidates.length === 0) {
+      return { featuredSet: null, setterVideoPlaylist: [] as VideoPlaylistItem[] };
+    }
+
+    candidates.sort((a, b) => {
+      if (b.clearerCount !== a.clearerCount) return b.clearerCount - a.clearerCount;
+      const aLead = a.course.role === "lead" ? 1 : 0;
+      const bLead = b.course.role === "lead" ? 1 : 0;
+      if (bLead !== aLead) return bLead - aLead;
+      const aPoster = a.posterUrl ? 1 : 0;
+      const bPoster = b.posterUrl ? 1 : 0;
+      if (bPoster !== aPoster) return bPoster - aPoster;
+      return (b.course.timestamp || 0) - (a.course.timestamp || 0);
+    });
+
+    const seenUrls = new Set<string>();
+    const playlist: VideoPlaylistItem[] = [];
+    for (const item of candidates) {
+      if (seenUrls.has(item.videoUrl)) continue;
+      seenUrls.add(item.videoUrl);
+      playlist.push({
+        url: item.videoUrl,
+        title: item.title,
+        subtitle: item.subtitle,
+        badge: item.course.track === "speed" ? "Speed" : "Skill",
+      });
+    }
+
+    return { featuredSet: candidates[0], setterVideoPlaylist: playlist };
+  }, [courses, spotById]);
+
+  useEffect(() => {
+    setFeaturedThumbFailed(false);
+  }, [featuredSet?.videoUrl]);
 
   if (!stats || stats.totalSets <= 0) return null;
 
@@ -219,6 +315,109 @@ export const PassportSettersTab: React.FC<PassportSettersTabProps> = ({
           </div>
         </div>
       </div>
+
+      {/* 16:9 Featured / Most-Cleared Set Video Stage */}
+      {featuredSet && (
+        <div className="rounded-2xl border border-zinc-200 dark:border-white/10 overflow-hidden bg-zinc-950 text-white">
+          <div className="relative aspect-video w-full overflow-hidden bg-[#070709]">
+            {featuredSet.posterUrl && !featuredThumbFailed ? (
+              <img
+                src={featuredSet.posterUrl}
+                alt={`${featuredSet.course.name} set showcase`}
+                loading="lazy"
+                decoding="async"
+                onError={() => setFeaturedThumbFailed(true)}
+                className="w-full h-full object-cover opacity-85"
+              />
+            ) : (
+              <div aria-hidden="true" className="w-full h-full apw-hero-grid opacity-50" />
+            )}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/90 via-black/35 to-black/25"
+            />
+
+            <button
+              type="button"
+              onClick={() => {
+                const startIdx = setterVideoPlaylist.findIndex(
+                  (p) => p.url === featuredSet.videoUrl,
+                );
+                onOpenVideo(featuredSet.videoUrl, featuredSet.title, {
+                  playlist: setterVideoPlaylist.length > 1 ? setterVideoPlaylist : undefined,
+                  initialIndex: startIdx >= 0 ? startIdx : 0,
+                });
+              }}
+              aria-label={`Play ${featuredSet.title}`}
+              className="absolute inset-0 z-10 flex flex-col justify-between p-3.5 sm:p-4 text-left group cursor-pointer"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div className="inline-flex items-center gap-1.5 flex-wrap">
+                  <span className="px-2 py-0.5 rounded-md bg-black/75 border border-white/15 text-[10px] font-mono font-bold uppercase tracking-[0.08em] text-zinc-200">
+                    {featuredSet.clearerCount > 0 ? "Most-Cleared Set" : "Featured Set"}
+                  </span>
+                  <span
+                    className={cn(
+                      "px-2 py-0.5 rounded-md border text-[10px] font-mono font-bold uppercase tracking-[0.06em]",
+                      featuredSet.course.track === "speed"
+                        ? "bg-[#f4792f]/20 border-[#f4792f]/45 text-orange-300"
+                        : "bg-blue-500/20 border-blue-400/45 text-blue-300",
+                    )}
+                  >
+                    {featuredSet.course.track === "speed" ? "Speed Course" : "Skill Challenge"}
+                  </span>
+                </div>
+
+                {setterVideoPlaylist.length > 1 && (
+                  <span className="px-2 py-0.5 rounded-md bg-black/75 border border-white/15 font-mono text-[10px] tabular-nums text-zinc-300 shrink-0">
+                    1 / {setterVideoPlaylist.length} clips
+                  </span>
+                )}
+              </div>
+
+              <div className="flex items-end justify-between gap-3">
+                <div className="min-w-0 space-y-1">
+                  <div className="font-display text-base sm:text-lg font-bold tracking-tight text-white truncate flex items-center gap-2">
+                    {featuredSet.course.flag && (
+                      <span className="emoji-font text-base leading-none shrink-0">
+                        {formatEntityFlags(featuredSet.course.flag)}
+                      </span>
+                    )}
+                    <span className="truncate">{featuredSet.course.name}</span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs font-mono tabular-nums text-zinc-300">
+                    <span>{featuredSet.course.role === "lead" ? "Lead Setter" : "Assist Setter"}</span>
+                    {featuredSet.clearerCount > 0 && (
+                      <>
+                        <span aria-hidden="true">·</span>
+                        <span className="text-white font-semibold">
+                          {featuredSet.clearerCount}{" "}
+                          {featuredSet.clearerCount === 1 ? "athlete clear" : "athlete clears"}
+                        </span>
+                      </>
+                    )}
+                    {[featuredSet.course.city, featuredSet.course.country].filter(Boolean).length >
+                      0 && (
+                      <>
+                        <span aria-hidden="true">·</span>
+                        <span className="font-sans truncate">
+                          {[featuredSet.course.city, featuredSet.course.country]
+                            .filter(Boolean)
+                            .join(", ")}
+                        </span>
+                      </>
+                    )}
+                  </div>
+                </div>
+
+                <span className="w-11 h-11 rounded-full bg-white text-zinc-950 flex items-center justify-center shadow-lg shrink-0 group-hover:scale-105 group-active:scale-95 transition-transform">
+                  <Play className="w-4 h-4 fill-current ml-0.5" aria-hidden="true" />
+                </span>
+              </div>
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Hydration Notice for unmapped sets */}
       {hasUnmappedMissing && detailsPending && !detailError && (

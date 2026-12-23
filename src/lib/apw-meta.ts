@@ -18,6 +18,7 @@ export interface PageMeta {
   canonicalUrl?: string;
   jsonLd?: Record<string, unknown>;
   stripJsonLd?: boolean;
+  extraHeadTags?: string[];
 }
 
 /**
@@ -353,6 +354,16 @@ export function injectMetaTags(template: string, meta: PageMeta): string {
     }
   }
 
+  if (Array.isArray(meta.extraHeadTags) && meta.extraHeadTags.length > 0) {
+    const uniqueTags = Array.from(
+      new Set(meta.extraHeadTags.map((t) => t.trim()).filter(Boolean)),
+    ).filter((tag) => !html.includes(tag));
+    if (uniqueTags.length > 0) {
+      const block = uniqueTags.map((t) => `    ${t}`).join("\n");
+      html = html.replace("</head>", () => `${block}\n  </head>`);
+    }
+  }
+
   return html;
 }
 
@@ -377,14 +388,28 @@ export function buildDefaultWebApplicationJsonLd(canonicalUrl?: string): Record<
 /**
  * Synchronizes `<script type="application/ld+json">` inside `document.head` during SPA transitions.
  * Skips DOM writes when the serialized JSON payload already matches the server/prerendered tag,
- * and removes structured data cleanly on client-side 404 views (`jsonLd === null`).
+ * preserves rich prerendered athlete JSON-LD until full profile details hydrate, and removes
+ * structured data cleanly on client-side 404 views (`jsonLd === null`).
  */
-export function syncClientJsonLd(doc: Document, jsonLd: Record<string, unknown> | null): void {
+export function syncClientJsonLd(
+  doc: Document,
+  jsonLd: Record<string, unknown> | null,
+  options?: { preservePrerendered?: boolean },
+): void {
   const existing = doc.head?.querySelector<HTMLScriptElement>(
     'script[type="application/ld+json"]',
   );
   if (!jsonLd) {
     existing?.remove();
+    return;
+  }
+  if (
+    options?.preservePrerendered &&
+    existing &&
+    existing.getAttribute?.("data-apw-jsonld-client") !== "true" &&
+    existing.dataset?.apwJsonldClient !== "true" &&
+    (existing.textContent || "").trim().length > 0
+  ) {
     return;
   }
   const serialized = JSON.stringify(jsonLd).replace(/</g, "\\u003c");
@@ -399,11 +424,15 @@ export function syncClientJsonLd(doc: Document, jsonLd: Record<string, unknown> 
       // Overwrite malformed existing JSON-LD block
     }
     existing.textContent = serialized;
+    existing.setAttribute?.("data-apw-jsonld-client", "true");
+    if (existing.dataset) existing.dataset.apwJsonldClient = "true";
     return;
   }
   if (!doc.head) return;
   const script = doc.createElement("script");
   script.type = "application/ld+json";
+  script.setAttribute?.("data-apw-jsonld-client", "true");
+  if (script.dataset) script.dataset.apwJsonldClient = "true";
   script.textContent = serialized;
   doc.head.appendChild(script);
 }
