@@ -219,6 +219,7 @@ export const StoryCardPreviewModal: React.FC<StoryCardPreviewModalProps> = ({
 
   return createPortal(
     <div
+      data-apw-no-page-zoom="true"
       className="fixed inset-0 z-[125] flex items-end sm:items-center justify-center sm:p-6 overflow-hidden"
       role="dialog"
       aria-modal="true"

@@ -64,7 +64,8 @@ export const APWModalShell: React.FC<APWModalShellProps> = ({
     panelRef: dialogRef,
     scrollRef,
     backdropRef,
-    enabled: isOpen && !preventDismiss,
+    enabled: isOpen,
+    preventDismiss,
     handleOnly: true,
     maxWidthPx: MOBILE_MODAL_SHEET_MAX_PX,
     dismissDistancePx: 90,
@@ -87,6 +88,7 @@ export const APWModalShell: React.FC<APWModalShellProps> = ({
     >
       <div
         ref={backdropRef}
+        data-apw-no-page-zoom="true"
         onClick={requestDismiss}
         className="apw-backdrop-in absolute inset-0 touch-none bg-black/75 sm:bg-black/65 sm:backdrop-blur-sm"
       />
@@ -103,6 +105,7 @@ export const APWModalShell: React.FC<APWModalShellProps> = ({
       >
         <div
           data-swipe-handle="true"
+          data-apw-no-page-zoom="true"
           className="sm:hidden flex justify-center pt-3 pb-2 shrink-0 touch-none"
           aria-hidden="true"
         >

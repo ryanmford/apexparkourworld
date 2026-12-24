@@ -377,7 +377,7 @@ export const PassportSettersTab: React.FC<PassportSettersTabProps> = ({
 
               <div className="flex items-end justify-between gap-3">
                 <div className="min-w-0 space-y-1">
-                  <div className="font-display text-base sm:text-lg font-bold tracking-tight text-white truncate flex items-center gap-2">
+                  <div className="font-display text-base sm:text-lg font-bold tracking-tight text-white flex items-center gap-2 min-w-0 overflow-hidden">
                     {featuredSet.course.flag && (
                       <span className="emoji-font text-base leading-none shrink-0">
                         {formatEntityFlags(featuredSet.course.flag)}

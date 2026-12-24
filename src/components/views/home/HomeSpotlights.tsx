@@ -103,7 +103,7 @@ const SpotlightClipPreviewStage: React.FC<{
       )}
 
       <div className="pointer-events-none absolute inset-x-2.5 bottom-2 flex items-center justify-between gap-2 text-[11px] text-white">
-        <span className="inline-flex items-center gap-1.5 min-w-0 font-medium truncate">
+        <span className="inline-flex items-center gap-1.5 min-w-0 overflow-hidden font-medium">
           <span className={cn("w-1.5 h-1.5 rounded-full shrink-0", trackDotClass)} />
           <span className="truncate">{clip.course}</span>
         </span>

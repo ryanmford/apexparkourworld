@@ -105,6 +105,7 @@ export const APWMapSheet: React.FC<APWMapSheetProps> = ({
     >
       <div
         data-swipe-handle="true"
+        data-apw-no-page-zoom="true"
         className={cn("shrink-0 touch-none", !header && "md:hidden")}
       >
         <div className="md:hidden flex justify-center pt-2.5 pb-1.5" aria-hidden="true">
@@ -115,6 +116,7 @@ export const APWMapSheet: React.FC<APWMapSheetProps> = ({
 
       <div
         ref={scrollRef}
+        data-apw-allow-page-zoom="true"
         className={cn(
           "flex-1 overflow-y-auto overscroll-contain",
           bodyClassName,

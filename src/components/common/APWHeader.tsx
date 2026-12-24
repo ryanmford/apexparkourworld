@@ -191,7 +191,10 @@ export const APWHeader: React.FC<APWHeaderProps> = React.memo(
         : null;
 
     return (
-      <header className="sticky top-0 z-[60] w-full border-b border-zinc-200/80 dark:border-white/[0.07] bg-white/95 dark:bg-zinc-950/95 sm:bg-white/90 sm:dark:bg-zinc-950/85 sm:backdrop-blur-xl pt-[var(--safe-top)]">
+      <header
+        data-apw-no-page-zoom="true"
+        className="sticky top-0 z-[60] w-full border-b border-zinc-200/80 dark:border-white/[0.07] bg-white/95 dark:bg-zinc-950/95 sm:bg-white/90 sm:dark:bg-zinc-950/85 sm:backdrop-blur-xl pt-[var(--safe-top)]"
+      >
         <div className="max-w-6xl mx-auto px-4 sm:px-6 h-[calc(3.5rem-1px)] sm:h-[calc(4rem-1px)] flex items-center justify-between gap-2 sm:gap-6">
           {/* Zone 1: Brand Wordmark + Ecosystem Switcher */}
           <div ref={switcherRef} className="relative flex items-center gap-1 shrink-0 min-w-0">
@@ -411,7 +414,7 @@ export const APWHeader: React.FC<APWHeaderProps> = React.memo(
               aria-label={`Search APEX PARKOUR WORLD (${shortcutLabel})`}
               className="hidden md:inline-flex items-center justify-between gap-2.5 w-40 lg:w-64 min-h-[44px] px-3.5 rounded-xl bg-zinc-50 dark:bg-zinc-900/80 border border-zinc-200 dark:border-white/10 text-zinc-500 dark:text-zinc-400 hover:border-zinc-300 dark:hover:border-white/20 hover:text-zinc-900 dark:hover:text-zinc-200 transition-colors cursor-pointer"
             >
-              <span className="inline-flex items-center gap-2 text-xs font-medium truncate">
+              <span className="inline-flex items-center gap-2 text-xs font-medium min-w-0 overflow-hidden">
                 <Search className="w-4 h-4 shrink-0" />
                 <span className="truncate lg:hidden">search...</span>
                 <span className="hidden lg:inline truncate">search Apex Parkour World...</span>

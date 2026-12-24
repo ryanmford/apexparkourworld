@@ -17,11 +17,31 @@ export interface SnapshotIntegrityReport {
   stats: SnapshotIntegrityStats;
 }
 
+/**
+ * Detects integer `(-MM, -DD)` coordinate pairs (`lat ∈ [-12, -1]`, `lng ∈ [-31, -1]`)
+ * produced when naive regexes parse QuickTime `com.apple.quicktime.creationdate` ISO-8601
+ * `YYYY-MM-DD` strings (e.g. `2025-12-23` -> `-12, -23`) as open South Atlantic Ocean GPS coordinates.
+ */
+export function isIsoDateArtifactOceanCoords(lat: number, lng: number): boolean {
+  return (
+    Number.isFinite(lat) &&
+    Number.isFinite(lng) &&
+    Number.isInteger(lat) &&
+    Number.isInteger(lng) &&
+    lat <= -1 &&
+    lat >= -12 &&
+    lng <= -1 &&
+    lng >= -31
+  );
+}
+
 function isValidSpotCoord(lat: number, lng: number): boolean {
   if (!Number.isFinite(lat) || !Number.isFinite(lng)) return false;
   if (lat < -90 || lat > 90 || lng < -180 || lng > 180) return false;
   // Reject Null Island (0, 0) placeholder coordinates
   if (Math.abs(lat) < 1e-6 && Math.abs(lng) < 1e-6) return false;
+  // Reject QuickTime ISO-8601 (-MM, -DD) South Atlantic Ocean false positives
+  if (isIsoDateArtifactOceanCoords(lat, lng)) return false;
   return true;
 }
 
@@ -134,7 +154,11 @@ export function auditSnapshotIntegrity(state: ComputedAPWState): SnapshotIntegri
       }
     }
 
-    if (!isValidSpotCoord(spot.lat, spot.lng)) {
+    if (isIsoDateArtifactOceanCoords(spot.lat, spot.lng)) {
+      errors.push(
+        `Spot "${spot.name}" (${slug || id}) has QuickTime ISO-date ocean artifact coordinates (${String(spot.lat)}, ${String(spot.lng)}).`,
+      );
+    } else if (!isValidSpotCoord(spot.lat, spot.lng)) {
       errors.push(
         `Spot "${spot.name}" (${slug || id}) has invalid GPS coordinates (${String(spot.lat)}, ${String(spot.lng)}).`,
       );

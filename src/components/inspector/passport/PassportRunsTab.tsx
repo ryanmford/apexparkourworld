@@ -1,5 +1,5 @@
-import React, { useMemo } from "react";
-import { MapPin, Video, X } from "lucide-react";
+import React, { useMemo, useState } from "react";
+import { MapPin, Play, Video, X } from "lucide-react";
 import {
   cn,
   formatEntityFlags,
@@ -7,6 +7,7 @@ import {
   isSafeHttpUrl,
   normalizeForSearch,
   parseUtcDateTimestamp,
+  resolveVideoThumbnailUrl,
 } from "../../../lib/apw-utils";
 import { APWSearchInput } from "../../common/APWSearchInput";
 import { APWSegmentedControl } from "../../common/APWSegmentedControl";
@@ -59,6 +60,13 @@ const TRACK_LABELS: Record<ClipTrackFilter, string> = {
   skill: "Skill",
   free: "Free",
   foundations: "Foundations",
+};
+
+const STAGE_TRACK_PILL_CLASSES: Record<ClipTrack, string> = {
+  speed: "bg-[#f4792f]/20 border-[#f4792f]/45 text-orange-300",
+  skill: "bg-blue-500/20 border-blue-400/45 text-blue-300",
+  free: "bg-purple-500/20 border-purple-400/45 text-purple-300",
+  foundations: "bg-emerald-500/20 border-emerald-400/45 text-emerald-300",
 };
 
 export const PassportRunsTab: React.FC<PassportRunsTabProps> = ({
@@ -162,10 +170,14 @@ export const PassportRunsTab: React.FC<PassportRunsTabProps> = ({
     [filteredClips, visibleRunsCount],
   );
 
+  const [failedPosterUrl, setFailedPosterUrl] = useState<string | null>(null);
+
   const clipsPlaylist = useMemo<VideoPlaylistItem[]>(() => {
     const list: VideoPlaylistItem[] = [];
+    const seenUrls = new Set<string>();
     for (const c of filteredClips) {
-      if (!c.videoUrl) continue;
+      if (!c.videoUrl || seenUrls.has(c.videoUrl)) continue;
+      seenUrls.add(c.videoUrl);
       list.push({
         url: c.videoUrl,
         title: `${athlete.name} — ${c.course}`,
@@ -180,6 +192,47 @@ export const PassportRunsTab: React.FC<PassportRunsTabProps> = ({
     ? [locationFilter.city, locationFilter.country].filter(Boolean).join(", ")
     : "";
 
+  const featuredClip = useMemo(() => {
+    if (runQuery.trim().length > 0 || Boolean(locationLabel)) return null;
+    const verified = filteredClips.filter((c): c is ClipEntry & { videoUrl: string } =>
+      Boolean(c.videoUrl),
+    );
+    if (verified.length === 0) return null;
+
+    const milestoneByUrl = new Map<string, number>();
+    for (const audit of athlete.audits) {
+      const clinchingCourse = audit.courses[audit.courses.length - 1];
+      if (clinchingCourse?.videoUrl && isSafeHttpUrl(clinchingCourse.videoUrl)) {
+        const prev = milestoneByUrl.get(clinchingCourse.videoUrl) ?? 0;
+        if (audit.level > prev) {
+          milestoneByUrl.set(clinchingCourse.videoUrl, audit.level);
+        }
+      }
+    }
+
+    const withPosters = verified.map((clip) => ({
+      clip,
+      posterUrl: resolveVideoThumbnailUrl(clip.videoUrl, "lg"),
+      milestoneLevel: milestoneByUrl.get(clip.videoUrl) ?? null,
+    }));
+
+    const selected =
+      withPosters.find((entry) => Boolean(entry.posterUrl) && entry.milestoneLevel !== null) ||
+      withPosters.find((entry) => Boolean(entry.posterUrl)) ||
+      withPosters.find((entry) => entry.milestoneLevel !== null) ||
+      withPosters[0];
+
+    if (!selected) return null;
+    return {
+      ...selected,
+      title: `${athlete.name} — ${selected.clip.course}`,
+      stageLabel:
+        selected.milestoneLevel !== null
+          ? `Level ${selected.milestoneLevel} Milestone`
+          : "Latest Verified Clip",
+    };
+  }, [athlete.audits, athlete.name, filteredClips, locationLabel, runQuery]);
+
   return (
     <div className="space-y-3">
       {detailsPending && allClips.length === 0 ? (
@@ -193,6 +246,105 @@ export const PassportRunsTab: React.FC<PassportRunsTabProps> = ({
         />
       ) : (
         <>
+          {featuredClip && (
+            <div className="rounded-2xl border border-zinc-200 dark:border-white/10 overflow-hidden bg-zinc-950 text-white">
+              <div className="relative aspect-video w-full overflow-hidden bg-[#070709]">
+                {featuredClip.posterUrl && failedPosterUrl !== featuredClip.posterUrl ? (
+                  <img
+                    src={featuredClip.posterUrl}
+                    alt={`${featuredClip.clip.course} clip preview`}
+                    loading="lazy"
+                    decoding="async"
+                    referrerPolicy="no-referrer"
+                    onError={() => setFailedPosterUrl(featuredClip.posterUrl)}
+                    className="w-full h-full object-cover opacity-85"
+                  />
+                ) : (
+                  <div aria-hidden="true" className="w-full h-full apw-hero-grid opacity-50" />
+                )}
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/90 via-black/35 to-black/25"
+                />
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    const startIdx = clipsPlaylist.findIndex(
+                      (item) => item.url === featuredClip.clip.videoUrl,
+                    );
+                    onOpenVideo(
+                      featuredClip.clip.videoUrl,
+                      featuredClip.title,
+                      clipsPlaylist.length > 1
+                        ? {
+                            playlist: clipsPlaylist,
+                            initialIndex: startIdx >= 0 ? startIdx : 0,
+                          }
+                        : undefined,
+                    );
+                  }}
+                  aria-label={`Play ${featuredClip.title}`}
+                  className="absolute inset-0 z-10 flex flex-col justify-between p-3.5 sm:p-4 text-left group cursor-pointer"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="inline-flex items-center gap-1.5 flex-wrap">
+                      <span className="px-2 py-0.5 rounded-md bg-black/75 border border-white/15 text-[10px] font-mono font-bold uppercase tracking-[0.08em] text-zinc-200">
+                        {featuredClip.stageLabel}
+                      </span>
+                      <span
+                        className={cn(
+                          "px-2 py-0.5 rounded-md border text-[10px] font-mono font-bold uppercase tracking-[0.06em]",
+                          STAGE_TRACK_PILL_CLASSES[featuredClip.clip.track],
+                        )}
+                      >
+                        {TRACK_LABELS[featuredClip.clip.track]}
+                      </span>
+                    </div>
+
+                    {clipsPlaylist.length > 1 && (
+                      <span className="px-2 py-0.5 rounded-md bg-black/75 border border-white/15 font-mono text-[10px] tabular-nums text-zinc-300 shrink-0">
+                        {Math.max(
+                          1,
+                          clipsPlaylist.findIndex((p) => p.url === featuredClip.clip.videoUrl) + 1,
+                        )}{" "}
+                        / {clipsPlaylist.length} clips
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="flex items-end justify-between gap-3">
+                    <div className="min-w-0 space-y-1">
+                      <div className="font-display text-base sm:text-lg font-bold tracking-tight text-white flex items-center gap-2 min-w-0 overflow-hidden">
+                        {featuredClip.clip.flag && (
+                          <span className="emoji-font text-base leading-none shrink-0">
+                            {formatEntityFlags(featuredClip.clip.flag)}
+                          </span>
+                        )}
+                        <span className="truncate">{featuredClip.clip.course}</span>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs font-mono tabular-nums text-zinc-300">
+                        <span>{featuredClip.clip.date}</span>
+                        {featuredClip.clip.location &&
+                          featuredClip.clip.location !== "Unknown Location" && (
+                            <>
+                              <span aria-hidden="true">·</span>
+                              <span className="font-sans truncate">
+                                {featuredClip.clip.location}
+                              </span>
+                            </>
+                          )}
+                      </div>
+                    </div>
+
+                    <span className="w-11 h-11 rounded-full bg-white text-zinc-950 flex items-center justify-center shadow-lg shrink-0 group-hover:scale-105 group-active:scale-95 transition-transform">
+                      <Play className="w-4 h-4 fill-current ml-0.5" aria-hidden="true" />
+                    </span>
+                  </div>
+                </button>
+              </div>
+            </div>
+          )}
           <div className="flex flex-wrap items-center justify-between gap-2">
             {activeClipTracks.length > 1 ? (
               <APWSegmentedControl
@@ -313,9 +465,7 @@ export const PassportRunsTab: React.FC<PassportRunsTabProps> = ({
                         videoUrl={clip.videoUrl}
                         onClick={() => {
                           const idx = clipsPlaylist.findIndex(
-                            (item) =>
-                              item.url === clip.videoUrl &&
-                              item.title === `${athlete.name} — ${clip.course}`,
+                            (item) => item.url === clip.videoUrl,
                           );
                           onOpenVideo(
                             clip.videoUrl!,

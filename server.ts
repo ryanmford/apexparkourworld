@@ -764,7 +764,7 @@ interface DynamicMeta {
   spot?: SpotRecord;
 }
 
-function getDynamicMeta(
+export function getDynamicMeta(
   pathname: string,
   cache: SnapshotCacheEntry | null,
   query?: { spot?: string; setter?: string },
@@ -787,6 +787,53 @@ function getDynamicMeta(
     return notFoundMeta;
   }
 
+  const coldRouteOg = (() => {
+    if (cleanPath === "/submit") {
+      return {
+        imagePath: `/api/og.png?view=submit&v=${OG_IMAGE_CACHE_BUST}`,
+        imageAlt: "Verify Your Progress — APEX PARKOUR WORLD",
+      };
+    }
+    if (cleanPath === "/map" || /^\/map\/[^/?#]+$/i.test(cleanPath)) {
+      return {
+        imagePath: `/api/og.png?view=map&v=${OG_IMAGE_CACHE_BUST}`,
+        imageAlt: "APEX PARKOUR WORLD Global Spot Map",
+      };
+    }
+    if (cleanPath === "/setters" || /^\/setters\/[^/?#]+$/i.test(cleanPath)) {
+      return {
+        imagePath: `/api/og.png?view=setters&v=${OG_IMAGE_CACHE_BUST}`,
+        imageAlt: "APEX PARKOUR WORLD Setters Leaderboard",
+      };
+    }
+    if (cleanPath === "/coaches" || /^\/coaches\/[^/?#]+$/i.test(cleanPath)) {
+      return {
+        imagePath: `/api/og.png?view=coaches&v=${OG_IMAGE_CACHE_BUST}`,
+        imageAlt: "APEX PARKOUR WORLD Coaches Leaderboard",
+      };
+    }
+    if (cleanPath === "/hof") {
+      return {
+        imagePath: `/api/og.png?view=hof&v=${OG_IMAGE_CACHE_BUST}`,
+        imageAlt: "APEX PARKOUR WORLD Hall of Fame",
+      };
+    }
+    if (
+      cleanPath === "/players" ||
+      cleanPath === "/stats" ||
+      /^\/players\/[^/?#]+$/i.test(cleanPath)
+    ) {
+      return {
+        imagePath: `/api/og.png?view=players&v=${OG_IMAGE_CACHE_BUST}`,
+        imageAlt: "APEX PARKOUR WORLD Players Leaderboard",
+      };
+    }
+    return {
+      imagePath: `/api/og.png?v=${OG_IMAGE_CACHE_BUST}`,
+      imageAlt: "APEX PARKOUR WORLD public progression record",
+    };
+  })();
+
   const defaultMeta: DynamicMeta = {
     title: getStaticRouteTitle(cleanPath),
     ogTitle: getStaticRouteOgTitle(cleanPath),
@@ -794,14 +841,8 @@ function getDynamicMeta(
       cleanPath === "/submit"
         ? "Submit public video proof for Speed, Skill, Free, Foundations, and Coaching verification, or set a verified parkour spot on APEX PARKOUR WORLD."
         : "Track level-up progressions across Speed, Skill, and Free, Foundations video proofs, and Coaching Certifications on the public record.",
-    imagePath:
-      cleanPath === "/submit"
-        ? `/api/og.png?view=submit&v=${OG_IMAGE_CACHE_BUST}`
-        : `/api/og.png?v=${OG_IMAGE_CACHE_BUST}`,
-    imageAlt:
-      cleanPath === "/submit"
-        ? "Verify Your Progress — APEX PARKOUR WORLD"
-        : "APEX PARKOUR WORLD public progression record",
+    imagePath: coldRouteOg.imagePath,
+    imageAlt: coldRouteOg.imageAlt,
     canonicalPath:
       cleanPath === "/home" ? "/" : cleanPath === "/stats" ? "/players" : cleanPath,
   };

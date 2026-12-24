@@ -620,6 +620,7 @@ export const SpotPinPicker: React.FC<SpotPinPickerProps> = ({
       {showInteractiveMap && HAS_VALID_MAPBOX_TOKEN && (
         <div
           data-no-swipe="true"
+          data-apw-no-page-zoom="true"
           className="rounded-xl border border-zinc-200 dark:border-white/12 overflow-hidden bg-zinc-950"
         >
           <div className="relative h-52 sm:h-60 w-full touch-none">

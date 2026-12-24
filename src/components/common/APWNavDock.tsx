@@ -121,6 +121,7 @@ export const APWNavDock = React.memo<APWNavDockProps>(({ activeKey, onSelect }) 
 
   return (
     <div
+      data-apw-no-page-zoom="true"
       aria-hidden={hideDock}
       className={cn(
         "md:hidden fixed left-1/2 -translate-x-1/2 z-[75] px-4 w-full max-w-[392px] pointer-events-none flex justify-center items-center transition-[transform,opacity] duration-200 ease-out",

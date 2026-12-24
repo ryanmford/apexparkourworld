@@ -298,6 +298,7 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({
 
   return createPortal(
     <div
+      data-apw-no-page-zoom="true"
       className="fixed inset-0 z-[130] flex items-start justify-center pt-[max(12px,calc(var(--safe-top)+8px))] sm:pt-[12vh] px-3 sm:px-4"
       role="dialog"
       aria-modal="true"
@@ -455,7 +456,7 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({
                                     </span>
                                   )}
                                 </div>
-                                <div className="text-xs text-zinc-500 dark:text-zinc-400 truncate flex items-center gap-1.5">
+                                <div className="text-xs text-zinc-500 dark:text-zinc-400 flex items-center gap-1.5 min-w-0 overflow-hidden">
                                   {item.matchedCourse ? (
                                     <span className="text-zinc-700 dark:text-zinc-300 font-medium truncate">
                                       Course: {item.matchedCourse}
@@ -465,7 +466,7 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({
                                       Set: {item.matchedSetCourse}
                                     </span>
                                   ) : (
-                                    <>
+                                    <span className="truncate">
                                       {athlete.totalRuns > 0 && (
                                         <span>
                                           {athlete.totalRuns} {athlete.totalRuns === 1 ? "run" : "runs"}
@@ -474,7 +475,7 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({
                                       )}
                                       {setterTotal > 0 && (
                                         <span>
-                                          {athlete.totalRuns > 0 ? "· " : ""}
+                                          {athlete.totalRuns > 0 ? " · " : ""}
                                           {setterTotal} {setterTotal === 1 ? "set" : "sets"}
                                         </span>
                                       )}
@@ -484,7 +485,7 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({
                                             coachCertCount > 0 && "font-medium text-sky-600 dark:text-sky-400",
                                           )}
                                         >
-                                          {athlete.totalRuns > 0 || setterTotal > 0 ? "· " : ""}
+                                          {athlete.totalRuns > 0 || setterTotal > 0 ? " · " : ""}
                                           {formatCoachCredentials(athlete.coaching, { compact: true })}
                                         </span>
                                       )}
@@ -499,13 +500,13 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({
                                         return (
                                           <span>
                                             {athlete.totalRuns > 0 || setterTotal > 0 || athlete.coaching
-                                              ? "· "
+                                              ? " · "
                                               : ""}
                                             {displayCountry}
                                           </span>
                                         );
                                       })()}
-                                    </>
+                                    </span>
                                   )}
                                 </div>
                               </div>

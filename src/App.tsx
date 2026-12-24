@@ -28,6 +28,7 @@ import {
   hasBlockingModalForSearch,
   useHasOpenModal,
 } from "./hooks/useModalBehavior";
+import { useTouchZoomPolicy } from "./hooks/useTouchZoomPolicy";
 import { APWHeader } from "./components/common/APWHeader";
 import { APWNavDock, type APWNavKey } from "./components/common/APWNavDock";
 import { APWBaseModal } from "./components/common/APWBaseModal";
@@ -146,6 +147,7 @@ const ViewFallback: React.FC = () => (
 );
 
 export default function App() {
+  useTouchZoomPolicy();
   const location = useLocation();
   const navigate = useNavigate();
   const navigationType = useNavigationType();

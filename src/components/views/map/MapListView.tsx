@@ -88,6 +88,7 @@ export const MapListView: React.FC<MapListViewProps> = ({
   return (
     <div
       ref={listScrollRef}
+      data-apw-allow-page-zoom="true"
       aria-hidden={isHidden || undefined}
       onScroll={() => {
         if (!isHidden && listScrollRef.current) {

@@ -17,6 +17,7 @@ import type {
   Track,
   TrendPoint,
 } from "../types.ts";
+import { isIsoDateArtifactOceanCoords } from "./snapshot-integrity.ts";
 import {
   buildCoachSearchKey,
   buildSetterSearchKey,
@@ -309,7 +310,8 @@ const isValidLatLng = (lat: number, lng: number): boolean =>
   lat <= 90 &&
   lng >= -180 &&
   lng <= 180 &&
-  !(lat === 0 && lng === 0);
+  !(lat === 0 && lng === 0) &&
+  !isIsoDateArtifactOceanCoords(lat, lng);
 
 const parseDmsComponent = (
   deg: string,

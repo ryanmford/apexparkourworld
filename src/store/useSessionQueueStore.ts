@@ -160,12 +160,14 @@ export interface SessionQueueState {
   circuitTitle: string;
   circuitOnly: boolean;
   fieldMode: boolean;
+  activeFieldStopId: string | null;
   isOpen: boolean;
   lastCapRejectedAt: number;
   setIsOpen: (open: boolean) => void;
   setCircuitTitle: (title: string) => void;
   setCircuitOnly: (enabled: boolean) => void;
   setFieldMode: (enabled: boolean) => void;
+  setActiveFieldStopId: (spotId: string | null) => void;
   toggleSpotCompleted: (spotId: string) => boolean;
   resetCompletedSpots: () => void;
   dismissCapWarning: () => void;
@@ -185,6 +187,7 @@ export const useSessionQueueStore = create<SessionQueueState>((set, get) => ({
   circuitTitle: initialSpotIds.length > 0 ? readInitialCircuitTitle() : "",
   circuitOnly: false,
   fieldMode: readInitialFieldMode(initialSpotIds),
+  activeFieldStopId: null,
   isOpen: false,
   lastCapRejectedAt: 0,
   setIsOpen: (open) => set({ isOpen: open }),
@@ -200,7 +203,15 @@ export const useSessionQueueStore = create<SessionQueueState>((set, get) => ({
   setFieldMode: (enabled) => {
     const next = get().spotIds.length > 0 ? enabled : false;
     persistFieldMode(next);
-    set({ fieldMode: next });
+    set({ fieldMode: next, ...(next ? {} : { activeFieldStopId: null }) });
+  },
+  setActiveFieldStopId: (spotId) => {
+    const id = (spotId || "").trim();
+    if (!id || !get().spotIds.includes(id)) {
+      set({ activeFieldStopId: null });
+      return;
+    }
+    set({ activeFieldStopId: id });
   },
   toggleSpotCompleted: (spotId) => {
     const id = (spotId || "").trim();
@@ -219,7 +230,7 @@ export const useSessionQueueStore = create<SessionQueueState>((set, get) => ({
   },
   resetCompletedSpots: () => {
     persistCompletedSpotIds([]);
-    set({ completedSpotIds: [] });
+    set({ completedSpotIds: [], activeFieldStopId: null });
   },
   dismissCapWarning: () => set({ lastCapRejectedAt: 0 }),
   toggleSpot: (spotId) => {
@@ -238,6 +249,10 @@ export const useSessionQueueStore = create<SessionQueueState>((set, get) => ({
       set({
         spotIds: next,
         completedSpotIds: nextCompleted,
+        activeFieldStopId:
+          get().activeFieldStopId && next.includes(get().activeFieldStopId!)
+            ? get().activeFieldStopId
+            : null,
         lastCapRejectedAt: 0,
         ...(next.length === 0
           ? { isOpen: false, circuitOnly: false, fieldMode: false, circuitTitle: "" }
@@ -281,6 +296,10 @@ export const useSessionQueueStore = create<SessionQueueState>((set, get) => ({
     set({
       spotIds: next,
       completedSpotIds: nextCompleted,
+      activeFieldStopId:
+        get().activeFieldStopId && next.includes(get().activeFieldStopId!)
+          ? get().activeFieldStopId
+          : null,
       lastCapRejectedAt: 0,
       ...(next.length === 0
         ? { isOpen: false, circuitOnly: false, fieldMode: false, circuitTitle: "" }
@@ -319,6 +338,10 @@ export const useSessionQueueStore = create<SessionQueueState>((set, get) => ({
     set({
       spotIds: next,
       completedSpotIds: nextCompleted,
+      activeFieldStopId:
+        get().activeFieldStopId && next.includes(get().activeFieldStopId!)
+          ? get().activeFieldStopId
+          : null,
       ...(next.length < MAX_SESSION_QUEUE_SPOTS ? { lastCapRejectedAt: 0 } : {}),
       ...(next.length === 0
         ? { isOpen: false, circuitOnly: false, fieldMode: false, circuitTitle: "" }
@@ -336,6 +359,7 @@ export const useSessionQueueStore = create<SessionQueueState>((set, get) => ({
       circuitTitle: "",
       circuitOnly: false,
       fieldMode: false,
+      activeFieldStopId: null,
       isOpen: false,
       lastCapRejectedAt: 0,
     });

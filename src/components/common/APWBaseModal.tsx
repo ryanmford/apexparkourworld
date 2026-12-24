@@ -84,6 +84,7 @@ export const APWBaseModal: React.FC<APWBaseModalProps> = ({
     >
       <div
         ref={backdropRef}
+        data-apw-no-page-zoom="true"
         className="apw-backdrop-in absolute inset-0 touch-none bg-black/75 sm:bg-black/65 sm:backdrop-blur-sm"
         onClick={onClose}
       />
@@ -95,7 +96,7 @@ export const APWBaseModal: React.FC<APWBaseModalProps> = ({
         className="apw-sheet-in relative w-full sm:max-w-3xl mb-[var(--apw-base-vvh-bottom,0px)] sm:mb-0 max-h-[min(92dvh,var(--apw-base-vvh,92dvh))] sm:max-h-[min(88dvh,var(--apw-base-vvh,88dvh))] rounded-t-2xl sm:rounded-2xl border border-zinc-200 dark:border-white/[0.08] bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 shadow-2xl flex flex-col overflow-hidden outline-none"
       >
         {/* Mobile Bottom Sheet Swipe-to-Dismiss Handle + Header */}
-        <div data-swipe-handle="true" className="shrink-0 touch-none">
+        <div data-swipe-handle="true" data-apw-no-page-zoom="true" className="shrink-0 touch-none">
           <div className="sm:hidden flex justify-center pt-2.5 pb-1" aria-hidden="true">
             <div className="w-10 h-1 rounded-full bg-zinc-300 dark:bg-zinc-700" />
           </div>

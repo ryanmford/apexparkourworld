@@ -204,7 +204,7 @@ export const HomeRecentFeed: React.FC<HomeRecentFeedProps> = ({
                   {milestoneCfg && milestoneLevel ? (
                     <span
                       className={cn(
-                        "inline-flex items-center gap-1.5 font-semibold truncate",
+                        "inline-flex items-center gap-1.5 font-semibold min-w-0 overflow-hidden",
                         milestoneCfg.textColor,
                       )}
                     >
@@ -212,14 +212,14 @@ export const HomeRecentFeed: React.FC<HomeRecentFeedProps> = ({
                       <span className="truncate">{ev.title}</span>
                     </span>
                   ) : ev.type === "foundations" ? (
-                    <span className="inline-flex items-center gap-1.5 font-semibold text-emerald-600 dark:text-emerald-400 truncate">
+                    <span className="inline-flex items-center gap-1.5 font-semibold text-emerald-600 dark:text-emerald-400 min-w-0 overflow-hidden">
                       <FoundationsMark size="xs" />
                       <span className="truncate">{ev.title}</span>
                     </span>
                   ) : isSpotEvent ? (
                     <span
                       className={cn(
-                        "inline-flex items-center gap-1.5 font-semibold truncate",
+                        "inline-flex items-center gap-1.5 font-semibold min-w-0 overflow-hidden",
                         ev.track === "skill"
                           ? "text-blue-600 dark:text-blue-400"
                           : "text-orange-600 dark:text-orange-400",

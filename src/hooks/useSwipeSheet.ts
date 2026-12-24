@@ -21,8 +21,10 @@ interface UseSwipeSheetOptions {
   dismissDistancePx?: number;
   /** Minimum downward velocity in px/ms to commit flick dismiss (default: 0.55). */
   dismissVelocityPxPerMs?: number;
-  /** Callback fired once the sheet commits dismissal. */
+  /** Callback fired once the sheet commits dismissal (or requests guarded dismissal when preventDismiss is true). */
   onDismiss: () => void;
+  /** When true, crossing the dismiss threshold snaps the sheet back to rest instead of sliding off-screen, then invokes `onDismiss` so dirty-form confirmation UI can fire. */
+  preventDismiss?: boolean;
   /** When true, swipe-to-dismiss only engages when starting on `[data-swipe-handle]`. */
   handleOnly?: boolean;
 }
@@ -79,6 +81,7 @@ export function useSwipeSheet({
   dismissDistancePx = 100,
   dismissVelocityPxPerMs = 0.55,
   onDismiss,
+  preventDismiss = false,
   handleOnly = false,
 }: UseSwipeSheetOptions): SwipeHandlers {
   const dragRef = useRef<{
@@ -274,7 +277,7 @@ export function useSwipeSheet({
       const backdrop = backdropRef?.current;
       const reduced = prefersReducedMotion();
 
-      if (shouldDismiss) {
+      if (shouldDismiss && !preventDismiss) {
         if (!panel || reduced) {
           clearInlineStyles();
           onDismiss();
@@ -295,7 +298,7 @@ export function useSwipeSheet({
         return;
       }
 
-      // Snap cleanly back into place
+      // Snap cleanly back into place (including guarded `preventDismiss` drags)
       if (snapTimerRef.current !== null) {
         window.clearTimeout(snapTimerRef.current);
         snapTimerRef.current = null;
@@ -324,8 +327,19 @@ export function useSwipeSheet({
         backdrop.style.transition = reduced ? "none" : "opacity 200ms ease";
         backdrop.style.opacity = "";
       }
+      if (shouldDismiss && preventDismiss) {
+        onDismiss();
+      }
     },
-    [backdropRef, clearInlineStyles, dismissDistancePx, dismissVelocityPxPerMs, onDismiss, panelRef],
+    [
+      backdropRef,
+      clearInlineStyles,
+      dismissDistancePx,
+      dismissVelocityPxPerMs,
+      onDismiss,
+      panelRef,
+      preventDismiss,
+    ],
   );
 
   const onPointerUp = useCallback(

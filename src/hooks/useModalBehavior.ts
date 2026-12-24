@@ -320,6 +320,7 @@ function pushModal(id: string, allowGlobalSearch: boolean) {
     document.body.style.overflow = "hidden";
     document.documentElement.style.overflow = "hidden";
     document.documentElement.style.overscrollBehaviorY = "none";
+    document.documentElement.dataset.apwModalLock = "true";
   }
   modalStack.push({ id, allowGlobalSearch });
   notifyModalStackListeners();
@@ -334,6 +335,7 @@ function popModal(id: string) {
     document.documentElement.style.overflow = savedHtmlOverflow ?? "";
     document.documentElement.style.overscrollBehaviorY = savedHtmlOverscrollY ?? "";
     document.documentElement.style.removeProperty("--apw-scrollbar-comp");
+    delete document.documentElement.dataset.apwModalLock;
     savedBodyOverflow = null;
     savedBodyPaddingRight = null;
     savedHtmlOverflow = null;

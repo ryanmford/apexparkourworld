@@ -30,6 +30,7 @@ import {
   VideoAuditToolbar,
   type VideoPlaybackRate,
 } from "./VideoAuditToolbar";
+import { VideoPinchZoomStage } from "./VideoPinchZoomStage";
 
 const FRAME_STEP_SECONDS = 1 / 30;
 const YT_HANDSHAKE_DELAYS_MS = [0, 180, 500, 1100, 2200] as const;
@@ -912,6 +913,7 @@ export const APWVideoModal: React.FC = () => {
 
   const modalNode = (
     <div
+      data-apw-no-page-zoom="true"
       className="fixed inset-0 z-[260] flex items-end sm:items-center justify-center p-0 sm:p-4 overflow-hidden"
       role="dialog"
       aria-modal="true"
@@ -941,7 +943,7 @@ export const APWVideoModal: React.FC = () => {
               <h2 id={titleId} className="font-display text-sm font-bold truncate">
                 {title || "Video Proof"}
               </h2>
-              <div className="flex items-center gap-1.5 mt-0.5 text-[10px] font-mono uppercase tracking-[0.12em] text-zinc-400 truncate">
+              <div className="flex items-center gap-1.5 mt-0.5 text-[10px] font-mono uppercase tracking-[0.12em] text-zinc-400 min-w-0 overflow-hidden">
                 <span className="truncate">{hostMeta.providerLabel}</span>
                 {hostMeta.slideIndex && (
                   <>
@@ -1021,7 +1023,10 @@ export const APWVideoModal: React.FC = () => {
               </div>
             ) : (
               <>
-                <div className="flex-initial min-h-0 w-full bg-black flex items-center justify-center overflow-hidden">
+                <VideoPinchZoomStage
+                  resetKey={`${embed.src}#${replayNonce}`}
+                  className="flex-initial min-h-0 w-full bg-black flex items-center justify-center overflow-hidden"
+                >
                   <video
                     ref={videoRef}
                     key={`${embed.src}#${replayNonce}`}
@@ -1065,7 +1070,7 @@ export const APWVideoModal: React.FC = () => {
                     onError={() => setVideoError(true)}
                     className="w-full max-h-[76dvh] h-full object-contain bg-black"
                   />
-                </div>
+                </VideoPinchZoomStage>
                 {renderAuditControlBar()}
               </>
             )

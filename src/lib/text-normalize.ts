@@ -37,3 +37,18 @@ export const normalizeForSearch = (str: string | null | undefined): string => {
     .toLowerCase()
     .trim();
 };
+
+export const PERSON_LIST_DELIMITER_REGEX = /[,\n&/;+|]+|\s+\band\b\s+/i;
+
+/**
+ * Splits a multi-person credit list on commas, newlines, `&`, `/`, `;`, `+`, `|`, or ` and `,
+ * collapsing internal whitespace and discarding empty tokens.
+ */
+export const splitPersonList = (raw: string | null | undefined): string[] => {
+  if (!raw) return [];
+  return raw
+    .split(PERSON_LIST_DELIMITER_REGEX)
+    .map((segment) => segment.replace(/\s+/g, " ").trim())
+    .filter(Boolean);
+};
+

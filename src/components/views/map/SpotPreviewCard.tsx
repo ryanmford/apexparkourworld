@@ -90,6 +90,7 @@ export const SpotPreviewCard: React.FC<SpotPreviewCardProps> = ({
   return (
     <aside
       ref={panelRef}
+      data-apw-no-page-zoom="true"
       aria-label={`${spot.name} spot preview`}
       {...swipeHandlers}
       className={cn(

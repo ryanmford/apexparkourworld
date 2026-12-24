@@ -81,6 +81,8 @@ export const SessionQueueDrawer: React.FC<SessionQueueDrawerProps> = ({
   const setCircuitOnly = useSessionQueueStore((s) => s.setCircuitOnly);
   const fieldMode = useSessionQueueStore((s) => s.fieldMode);
   const setFieldMode = useSessionQueueStore((s) => s.setFieldMode);
+  const activeFieldStopId = useSessionQueueStore((s) => s.activeFieldStopId);
+  const setActiveFieldStopId = useSessionQueueStore((s) => s.setActiveFieldStopId);
   const completedSpotIds = useSessionQueueStore((s) => s.completedSpotIds);
   const toggleSpotCompleted = useSessionQueueStore((s) => s.toggleSpotCompleted);
   const resetCompletedSpots = useSessionQueueStore((s) => s.resetCompletedSpots);
@@ -100,22 +102,35 @@ export const SessionQueueDrawer: React.FC<SessionQueueDrawerProps> = ({
   );
 
   const activeFieldStopEntry = useMemo(() => {
+    if (activeFieldStopId) {
+      const explicitIdx = queuedSpots.findIndex((s) => s.id === activeFieldStopId);
+      if (explicitIdx !== -1) {
+        return { spot: queuedSpots[explicitIdx], index: explicitIdx };
+      }
+    }
     for (let i = 0; i < queuedSpots.length; i++) {
       if (!completedSet.has(queuedSpots[i].id)) {
         return { spot: queuedSpots[i], index: i };
       }
     }
     return null;
-  }, [completedSet, queuedSpots]);
+  }, [activeFieldStopId, completedSet, queuedSpots]);
 
-  const handleMarkActiveStopDone = () => {
+  const handleToggleActiveStopDone = () => {
     if (!activeFieldStopEntry) return;
     const currentId = activeFieldStopEntry.spot.id;
+    const wasCompleted = completedSet.has(currentId);
     toggleSpotCompleted(currentId);
-    const nextUncompleted = queuedSpots.find(
-      (s, idx) =>
-        idx > activeFieldStopEntry.index && s.id !== currentId && !completedSet.has(s.id),
-    ) || queuedSpots.find((s) => s.id !== currentId && !completedSet.has(s.id));
+    if (wasCompleted) {
+      setActiveFieldStopId(currentId);
+      return;
+    }
+    const nextUncompleted =
+      queuedSpots.find(
+        (s, idx) =>
+          idx > activeFieldStopEntry.index && s.id !== currentId && !completedSet.has(s.id),
+      ) || queuedSpots.find((s) => s.id !== currentId && !completedSet.has(s.id));
+    setActiveFieldStopId(nextUncompleted?.id ?? null);
     if (nextUncompleted && canUseInteractiveMap) {
       onSelectSpot(nextUncompleted);
     }
@@ -164,6 +179,7 @@ export const SessionQueueDrawer: React.FC<SessionQueueDrawerProps> = ({
   if (queuedSpots.length === 0) return null;
 
   const activeFieldSpot = activeFieldStopEntry?.spot ?? null;
+  const isActiveFieldSpotDone = Boolean(activeFieldSpot && completedSet.has(activeFieldSpot.id));
   const activeFieldDistKm =
     activeFieldSpot && userCoords
       ? haversineKm(userCoords, { lat: activeFieldSpot.lat, lng: activeFieldSpot.lng })
@@ -177,7 +193,7 @@ export const SessionQueueDrawer: React.FC<SessionQueueDrawerProps> = ({
   const activeFieldHasRules = Boolean(
     activeFieldSpot?.rulesUrl && isSafeHttpUrl(activeFieldSpot.rulesUrl),
   );
-  const remainingAfterActive = queuedSpots.length - completedInQueueCount - 1;
+  const remainingAfterActive = queuedSpots.length - completedInQueueCount - (isActiveFieldSpotDone ? 0 : 1);
 
   const headerNode = (
     <div className="flex items-center justify-between gap-3 px-4 sm:px-5 pt-2 md:pt-4 pb-2.5 border-b border-zinc-200/80 dark:border-white/10">
@@ -379,9 +395,11 @@ export const SessionQueueDrawer: React.FC<SessionQueueDrawerProps> = ({
           <div className="rounded-xl border border-zinc-300 dark:border-white/18 bg-white dark:bg-zinc-900/90 p-3 space-y-2.5">
             <div className="flex items-center justify-between gap-2">
               <div className="text-[11px] font-mono font-semibold tabular-nums text-zinc-600 dark:text-zinc-300">
-                {activeFieldStopEntry
-                  ? `Stop ${activeFieldStopEntry.index + 1} of ${queuedSpots.length} · ${completedInQueueCount} done`
-                  : `Circuit complete · ${queuedSpots.length}/${queuedSpots.length} done`}
+                {completedInQueueCount === queuedSpots.length && !activeFieldStopEntry
+                  ? `Circuit complete · ${queuedSpots.length}/${queuedSpots.length} done`
+                  : activeFieldStopEntry
+                    ? `Stop ${activeFieldStopEntry.index + 1} of ${queuedSpots.length} · ${completedInQueueCount} done`
+                    : `Circuit complete · ${queuedSpots.length}/${queuedSpots.length} done`}
               </div>
               {completedInQueueCount > 0 && (
                 <button
@@ -394,6 +412,45 @@ export const SessionQueueDrawer: React.FC<SessionQueueDrawerProps> = ({
                 </button>
               )}
             </div>
+
+            {queuedSpots.length > 1 && (
+              <div
+                role="group"
+                aria-label="Jump to circuit stop"
+                className="flex flex-wrap items-center gap-1"
+              >
+                {queuedSpots.map((spot, idx) => {
+                  const isCurrent = activeFieldStopEntry?.spot.id === spot.id;
+                  const isDone = completedSet.has(spot.id);
+                  return (
+                    <button
+                      key={spot.id}
+                      type="button"
+                      onClick={() => {
+                        setActiveFieldStopId(spot.id);
+                        if (canUseInteractiveMap) {
+                          onSelectSpot(spot);
+                        }
+                      }}
+                      aria-current={isCurrent ? "step" : undefined}
+                      aria-label={`Jump to stop ${idx + 1}: ${spot.name}${isDone ? " (completed)" : ""}`}
+                      title={`${idx + 1}. ${spot.name}`}
+                      className={cn(
+                        "min-w-[36px] min-h-[36px] px-2 rounded-lg border font-mono text-[11px] font-bold tabular-nums inline-flex items-center justify-center gap-1 transition-colors cursor-pointer",
+                        isCurrent
+                          ? "border-zinc-950 dark:border-white bg-zinc-950 text-white dark:bg-white dark:text-zinc-950"
+                          : isDone
+                            ? "border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20"
+                            : "border-zinc-200 dark:border-white/12 bg-zinc-50 dark:bg-zinc-950 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/10",
+                      )}
+                    >
+                      {isDone && <Check className="w-3 h-3 shrink-0" aria-hidden="true" />}
+                      <span>{idx + 1}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
 
             {activeFieldSpot ? (
               <div className="space-y-2.5">
@@ -436,11 +493,22 @@ export const SessionQueueDrawer: React.FC<SessionQueueDrawerProps> = ({
                 <div className="grid grid-cols-2 gap-1.5">
                   <button
                     type="button"
-                    onClick={handleMarkActiveStopDone}
-                    className="col-span-2 min-h-[44px] px-3 rounded-xl bg-zinc-950 text-white dark:bg-white dark:text-zinc-950 text-xs font-semibold inline-flex items-center justify-center gap-1.5 hover:opacity-90 transition-opacity cursor-pointer whitespace-nowrap"
+                    onClick={handleToggleActiveStopDone}
+                    className={cn(
+                      "col-span-2 min-h-[44px] px-3 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-opacity cursor-pointer whitespace-nowrap",
+                      isActiveFieldSpotDone
+                        ? "border border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 hover:opacity-90"
+                        : "bg-zinc-950 text-white dark:bg-white dark:text-zinc-950 hover:opacity-90",
+                    )}
                   >
                     <Check className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                    <span>{remainingAfterActive > 0 ? "Mark done · Next stop" : "Mark final stop done"}</span>
+                    <span>
+                      {isActiveFieldSpotDone
+                        ? "Completed · Tap to mark incomplete"
+                        : remainingAfterActive > 0
+                          ? "Mark done · Next stop"
+                          : "Mark final stop done"}
+                    </span>
                   </button>
 
                   <button
@@ -682,11 +750,11 @@ export const SessionQueueDrawer: React.FC<SessionQueueDrawerProps> = ({
                         />
                       )}
                     </div>
-                    <div className="flex items-center gap-1.5 text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
-                      <span>{spot.track === "speed" ? "Speed" : "Skill"}</span>
-                      {spot.city && <span>· {spot.city}</span>}
+                    <div className="flex items-center gap-1.5 text-[11px] text-zinc-500 dark:text-zinc-400 min-w-0 overflow-hidden">
+                      <span className="shrink-0">{spot.track === "speed" ? "Speed" : "Skill"}</span>
+                      {spot.city && <span className="truncate">· {spot.city}</span>}
                       {distKm !== null && (
-                        <span className="font-mono tabular-nums">· {formatDistance(distKm)}</span>
+                        <span className="font-mono tabular-nums shrink-0">· {formatDistance(distKm)}</span>
                       )}
                     </div>
                   </div>

@@ -590,7 +590,7 @@ export const APWCompareDrawer: React.FC<APWCompareDrawerProps> = ({
                   className="flex items-center justify-between gap-2 min-h-[44px] px-3 py-2.5 rounded-xl border border-zinc-200 dark:border-white/[0.09] bg-white dark:bg-[#09090b] hover:border-zinc-400 dark:hover:border-white/25 text-left transition-colors cursor-pointer"
                 >
                   <div className="min-w-0">
-                    <span className="inline-flex items-center gap-[0.35em] text-xs sm:text-sm font-medium text-zinc-900 dark:text-zinc-100 truncate max-w-full">
+                    <span className="inline-flex items-center gap-[0.35em] text-xs sm:text-sm font-medium text-zinc-900 dark:text-zinc-100 min-w-0 overflow-hidden max-w-full">
                       {cand.flag && (
                         <span className="emoji-font leading-none shrink-0">
                           {formatEntityFlags(cand.flag)}
@@ -634,7 +634,7 @@ export const APWCompareDrawer: React.FC<APWCompareDrawerProps> = ({
       ) : (
         <div className="space-y-4">
           <div className="flex items-center justify-between gap-2 text-xs sm:text-sm">
-            <span className="inline-flex items-center gap-[0.35em] font-bold text-zinc-950 dark:text-white truncate min-w-0">
+            <span className="inline-flex items-center gap-[0.35em] font-bold text-zinc-950 dark:text-white min-w-0 overflow-hidden">
               {athlete.flag && (
                 <span className="emoji-font leading-none shrink-0">
                   {formatEntityFlags(athlete.flag)}
@@ -674,7 +674,7 @@ export const APWCompareDrawer: React.FC<APWCompareDrawerProps> = ({
               <button
                 type="button"
                 onClick={() => onSelectOpponentProfile(opponent)}
-                className="min-h-[44px] px-1.5 font-bold text-zinc-950 dark:text-white hover:underline truncate inline-flex items-center gap-[0.35em] cursor-pointer"
+                className="min-h-[44px] px-1.5 font-bold text-zinc-950 dark:text-white hover:underline min-w-0 overflow-hidden inline-flex items-center gap-[0.35em] cursor-pointer"
               >
                 {opponent.flag && (
                   <span className="emoji-font leading-none shrink-0">

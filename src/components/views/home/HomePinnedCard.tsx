@@ -114,7 +114,7 @@ export const HomePinnedCard: React.FC<HomePinnedCardProps> = ({
     (athlete.currentMonthStreak ?? 0) > 0 || (athlete.clips30d ?? 0) > 0 || Boolean(nextTrack);
 
   return (
-    <section aria-label="Your pinned record">
+    <section aria-label="Your pinned profile">
       <div className="relative rounded-2xl border border-zinc-900/25 dark:border-white/25 bg-zinc-900/[0.03] dark:bg-white/[0.04] hover:border-zinc-900/45 dark:hover:border-white/45 hover:bg-zinc-900/[0.05] dark:hover:bg-white/[0.06] transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 sm:p-5">
         <button
           type="button"
@@ -130,7 +130,7 @@ export const HomePinnedCard: React.FC<HomePinnedCardProps> = ({
               fill="currentColor"
               aria-hidden="true"
             />
-            <span>Your Pinned Record</span>
+            <span>Your Pinned Profile</span>
           </div>
           <div className="flex items-center gap-[0.35em] flex-wrap pr-11 sm:pr-0 text-lg sm:text-xl">
             {athlete.flag && (

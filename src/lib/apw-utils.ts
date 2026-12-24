@@ -16,7 +16,12 @@ import type {
   TickerEvent,
   Track,
 } from "../types.ts";
-import { foldSpecialLatin, normalizeForSearch } from "./text-normalize.ts";
+import {
+  PERSON_LIST_DELIMITER_REGEX,
+  foldSpecialLatin,
+  normalizeForSearch,
+  splitPersonList,
+} from "./text-normalize.ts";
 import {
   canonicalizeCountryName,
   extractFlagTokens,
@@ -59,8 +64,10 @@ export {
   cn,
   CONFIG,
   FOUNDATIONS_REQUIRED_CLIPS,
+  PERSON_LIST_DELIMITER_REGEX,
   foldSpecialLatin,
   normalizeForSearch,
+  splitPersonList,
   canonicalizeCountryName,
   extractFlagTokens,
   formatEntityFlags,

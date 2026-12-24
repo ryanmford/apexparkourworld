@@ -1,6 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Plus, User, X } from "lucide-react";
-import { cn, normalizeForSearch } from "../../../lib/apw-utils";
+import {
+  PERSON_LIST_DELIMITER_REGEX,
+  cn,
+  normalizeForSearch,
+  splitPersonList,
+} from "../../../lib/apw-utils";
 import {
   filterPersonSuggestions,
   type PersonSuggestion,
@@ -73,17 +78,15 @@ export const PersonAutocompleteInput: React.FC<PersonAutocompleteInputProps> = (
     if (!multi) {
       return { committedMultiNames: [] as string[], multiDraftValue: "" };
     }
-    const rawSegments = value ? value.split(",") : [];
-    if (isMultiFocused && hasMultiDraft && rawSegments.length > 0) {
+    if (isMultiFocused && hasMultiDraft && value) {
+      const rawSegments = value.split(",");
       const committed = rawSegments
         .slice(0, -1)
-        .map((s) => s.trim())
-        .filter(Boolean);
+        .flatMap((s) => splitPersonList(s));
       const draft = rawSegments[rawSegments.length - 1]?.replace(/^\s+/, "") ?? "";
       return { committedMultiNames: committed, multiDraftValue: draft };
     }
-    const committed = rawSegments.map((s) => s.trim()).filter(Boolean);
-    return { committedMultiNames: committed, multiDraftValue: "" };
+    return { committedMultiNames: splitPersonList(value), multiDraftValue: "" };
   }, [hasMultiDraft, isMultiFocused, multi, value]);
 
   const activeToken = multi ? multiDraftValue.trim() : value.trim();
@@ -112,16 +115,26 @@ export const PersonAutocompleteInput: React.FC<PersonAutocompleteInputProps> = (
   }, [totalOptionsCount, activeToken]);
 
   const commitMultiToken = (rawName: string, matchedPerson?: PersonSuggestion) => {
-    const clean = rawName.replace(/,/g, " ").replace(/\s+/g, " ").trim();
-    if (!clean) {
+    const tokens = matchedPerson ? [matchedPerson.name] : splitPersonList(rawName);
+    if (tokens.length === 0) {
       setHasMultiDraft(false);
       onChange(committedMultiNames.join(", "));
       return;
     }
-    const norm = normalizeForSearch(clean);
-    const deduped = committedMultiNames.filter((n) => normalizeForSearch(n) !== norm);
-    const canonical = matchedPerson?.name || resolvePersonMeta(clean)?.name || clean;
-    const next = [...deduped, canonical];
+    const next = [...committedMultiNames];
+    for (const token of tokens) {
+      const norm = normalizeForSearch(token);
+      if (!norm) continue;
+      const existingIdx = next.findIndex((n) => normalizeForSearch(n) === norm);
+      if (existingIdx !== -1) {
+        next.splice(existingIdx, 1);
+      }
+      const canonical =
+        (matchedPerson && tokens.length === 1 ? matchedPerson.name : undefined) ||
+        resolvePersonMeta(token)?.name ||
+        token;
+      next.push(canonical);
+    }
     setHasMultiDraft(false);
     onChange(next.join(", "));
     if (matchedPerson) {
@@ -308,12 +321,33 @@ export const PersonAutocompleteInput: React.FC<PersonAutocompleteInputProps> = (
               }
             }, 160);
           }}
+          onPaste={(e) => {
+            if (!multi) return;
+            const pasted = e.clipboardData?.getData("text") ?? "";
+            if (!PERSON_LIST_DELIMITER_REGEX.test(pasted)) return;
+            const tokens = splitPersonList(`${inputValue} ${pasted}`);
+            if (tokens.length === 0) return;
+            e.preventDefault();
+            const merged = [...committedMultiNames];
+            for (const tok of tokens) {
+              const norm = normalizeForSearch(tok);
+              if (!norm || merged.some((m) => normalizeForSearch(m) === norm)) continue;
+              merged.push(resolvePersonMeta(tok)?.name || tok);
+            }
+            setHasMultiDraft(false);
+            onChange(merged.join(", "));
+            setOpen(false);
+            setActiveIndex(-1);
+          }}
           onChange={(e) => {
             const raw = e.target.value;
             if (multi) {
-              if (raw.includes(",")) {
-                const parts = raw.split(",");
-                const toCommit = parts.slice(0, -1).map((s) => s.trim()).filter(Boolean);
+              if (PERSON_LIST_DELIMITER_REGEX.test(raw)) {
+                const parts = raw.split(PERSON_LIST_DELIMITER_REGEX);
+                const toCommit = parts
+                  .slice(0, -1)
+                  .map((s) => s.replace(/\s+/g, " ").trim())
+                  .filter(Boolean);
                 const remainder = parts[parts.length - 1]?.replace(/^\s+/, "") ?? "";
                 const merged = [...committedMultiNames];
                 for (const tok of toCommit) {
@@ -444,7 +478,7 @@ export const PersonAutocompleteInput: React.FC<PersonAutocompleteInputProps> = (
                   : "text-zinc-800 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-white/[0.05]",
               )}
             >
-              <span className="font-medium text-xs sm:text-sm truncate inline-flex items-center gap-1.5 min-w-0">
+              <span className="font-medium text-xs sm:text-sm inline-flex items-center gap-1.5 min-w-0 overflow-hidden">
                 {person.flag && (
                   <span className="emoji-font shrink-0" aria-hidden="true">
                     {person.flag}
@@ -481,7 +515,7 @@ export const PersonAutocompleteInput: React.FC<PersonAutocompleteInputProps> = (
                   : "text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-white/[0.05]",
               )}
             >
-              <span className="font-medium text-xs sm:text-sm truncate inline-flex items-center gap-1.5 min-w-0">
+              <span className="font-medium text-xs sm:text-sm inline-flex items-center gap-1.5 min-w-0 overflow-hidden">
                 <Plus className="w-3.5 h-3.5 shrink-0 text-zinc-500" aria-hidden="true" />
                 <span className="truncate">Use &ldquo;{activeToken}&rdquo;</span>
               </span>

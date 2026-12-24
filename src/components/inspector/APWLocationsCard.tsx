@@ -246,7 +246,7 @@ export const APWLocationsCard: React.FC<APWLocationsCardProps> = ({
       {/* Country Passport Stamps (multi-country athletes / setters) */}
       {hasMultipleCountries && (
         <div
-          className="flex flex-wrap gap-1.5"
+          className="grid grid-cols-2 gap-1.5"
           role="group"
           aria-label={
             summary.isFallback
@@ -263,14 +263,16 @@ export const APWLocationsCard: React.FC<APWLocationsCardProps> = ({
               return (
                 <span
                   key={entry.country}
-                  className="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 rounded-xl border border-zinc-200 dark:border-white/10 bg-white/75 dark:bg-white/[0.03] text-xs text-zinc-700 dark:text-zinc-300 whitespace-nowrap"
+                  className="w-full min-w-0 inline-flex items-center justify-between gap-2 min-h-[36px] px-3 py-1.5 rounded-xl border border-zinc-200 dark:border-white/10 bg-white/75 dark:bg-white/[0.03] text-xs text-zinc-700 dark:text-zinc-300"
                 >
-                  {entry.flag && (
-                    <span className="emoji-font text-sm leading-none shrink-0" aria-hidden="true">
-                      {entry.flag}
-                    </span>
-                  )}
-                  <span>{entry.country}</span>
+                  <span className="inline-flex items-center gap-1.5 min-w-0 overflow-hidden">
+                    {entry.flag && (
+                      <span className="emoji-font text-sm leading-none shrink-0" aria-hidden="true">
+                        {entry.flag}
+                      </span>
+                    )}
+                    <span className="truncate">{entry.country}</span>
+                  </span>
                 </span>
               );
             }
@@ -283,14 +285,16 @@ export const APWLocationsCard: React.FC<APWLocationsCardProps> = ({
                   onClick={() =>
                     onInspectLocation({ country: entry.country, source: "sets" })
                   }
-                  className="inline-flex items-center gap-1.5 min-h-[44px] px-3 py-1.5 rounded-xl border border-zinc-200 dark:border-white/10 bg-white/75 dark:bg-white/[0.03] text-xs text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/[0.08] transition-colors whitespace-nowrap cursor-pointer"
+                  className="w-full min-w-0 inline-flex items-center justify-between gap-2 min-h-[44px] px-3 py-1.5 rounded-xl border border-zinc-200 dark:border-white/10 bg-white/75 dark:bg-white/[0.03] text-xs text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/[0.08] transition-colors cursor-pointer"
                 >
-                  {entry.flag && (
-                    <span className="emoji-font text-sm leading-none shrink-0" aria-hidden="true">
-                      {entry.flag}
-                    </span>
-                  )}
-                  <span>{entry.country}</span>
+                  <span className="inline-flex items-center gap-1.5 min-w-0 overflow-hidden">
+                    {entry.flag && (
+                      <span className="emoji-font text-sm leading-none shrink-0" aria-hidden="true">
+                        {entry.flag}
+                      </span>
+                    )}
+                    <span className="truncate">{entry.country}</span>
+                  </span>
                 </button>
               );
             }
@@ -303,22 +307,24 @@ export const APWLocationsCard: React.FC<APWLocationsCardProps> = ({
                 aria-pressed={isSelected}
                 onClick={() => handleToggleCountry(entry.country)}
                 className={cn(
-                  "inline-flex items-center gap-1.5 min-h-[44px] px-3 py-1.5 rounded-xl border text-xs transition-colors whitespace-nowrap cursor-pointer",
+                  "w-full min-w-0 inline-flex items-center justify-between gap-2 min-h-[44px] px-3 py-1.5 rounded-xl border text-xs transition-colors cursor-pointer",
                   isSelected
                     ? "border-zinc-900 dark:border-white bg-zinc-900 text-white dark:bg-white dark:text-zinc-950 font-semibold"
                     : "border-zinc-200 dark:border-white/10 bg-white/75 dark:bg-white/[0.03] text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/[0.08]",
                 )}
               >
-                {entry.flag && (
-                  <span className="emoji-font text-sm leading-none shrink-0" aria-hidden="true">
-                    {entry.flag}
-                  </span>
-                )}
-                <span>{entry.country}</span>
+                <span className="inline-flex items-center gap-1.5 min-w-0 overflow-hidden">
+                  {entry.flag && (
+                    <span className="emoji-font text-sm leading-none shrink-0" aria-hidden="true">
+                      {entry.flag}
+                    </span>
+                  )}
+                  <span className="truncate">{entry.country}</span>
+                </span>
                 {entry.runCount > 0 && (
                   <span
                     className={cn(
-                      "font-mono text-[11px] tabular-nums",
+                      "font-mono text-[11px] tabular-nums shrink-0",
                       isSelected
                         ? "text-white/75 dark:text-zinc-950/70"
                         : "text-zinc-500 dark:text-zinc-400",

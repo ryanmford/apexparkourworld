@@ -105,6 +105,20 @@ body {
   -webkit-tap-highlight-color: transparent;
 }
 
+@layer base {
+  a,
+  button,
+  input,
+  select,
+  textarea,
+  summary,
+  [role="button"],
+  [role="tab"],
+  [role="menuitem"] {
+    touch-action: manipulation;
+  }
+}
+
 /* Lock vertical overscroll strictly while the full-viewport Mapbox globe route is active,
    preserving native mobile pull-to-refresh on Home, Rankings, and Hall of Fame. */
 html[data-apw-map-active="true"],
