@@ -385,7 +385,7 @@ export const StoryCardPreviewModal: React.FC<StoryCardPreviewModalProps> = ({
               >
                 {exportStatus === "shared" ? (
                   <>
-                    <Check className="w-3.5 h-3.5 text-emerald-500" aria-hidden="true" />
+                    <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
                     <span>Shared</span>
                   </>
                 ) : (
@@ -407,7 +407,7 @@ export const StoryCardPreviewModal: React.FC<StoryCardPreviewModalProps> = ({
           >
             {copyLinkStatus === "copied" ? (
               <>
-                <Check className="w-3.5 h-3.5 text-emerald-500" aria-hidden="true" />
+                <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
                 <span className="text-emerald-600 dark:text-emerald-400 font-semibold">
                   {spot
                     ? "Copied spot URL"

@@ -287,7 +287,7 @@ export const PassportOverviewTab: React.FC<PassportOverviewTabProps> = ({
                   >
                     <div className="flex items-center justify-between text-xs gap-2">
                       <span className="inline-flex items-center gap-1.5 font-medium text-zinc-800 dark:text-zinc-200 group-hover:text-zinc-950 dark:group-hover:text-white transition-colors">
-                        <Medal className="w-3.5 h-3.5 text-sky-500 dark:text-sky-400" aria-hidden="true" />
+                        <Medal className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" aria-hidden="true" />
                         <span>Coaching</span>
                       </span>
                       <span className="inline-flex items-center gap-1 text-xs font-medium text-zinc-500 dark:text-zinc-400 group-hover:text-zinc-900 dark:group-hover:text-white transition-colors">

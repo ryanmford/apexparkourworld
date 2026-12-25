@@ -112,7 +112,7 @@ export const SpotPreviewCard: React.FC<SpotPreviewCardProps> = ({
       aria-label={`${spot.name} spot preview`}
       {...swipeHandlers}
       className={cn(
-        "apw-sheet-in md:hidden fixed inset-x-3 bottom-[calc(5.25rem+var(--safe-bottom))] z-50",
+        "apw-sheet-in transform-gpu backface-hidden md:hidden fixed inset-x-3 bottom-[calc(5.25rem+var(--safe-bottom))] z-50",
         "rounded-2xl border border-zinc-200 dark:border-white/12",
         "bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 shadow-2xl shadow-black/25 dark:shadow-black/75",
         "px-3.5 pt-2 pb-3.5 space-y-3",
@@ -275,7 +275,7 @@ export const SpotPreviewCard: React.FC<SpotPreviewCardProps> = ({
         <button
           type="button"
           onClick={onExpand}
-          className="min-h-[44px] px-3 rounded-xl bg-zinc-950 text-white dark:bg-white dark:text-zinc-950 text-xs font-semibold inline-flex items-center justify-center hover:opacity-90 active:scale-[0.98] transition-all cursor-pointer whitespace-nowrap"
+          className="min-h-[44px] px-3 rounded-xl bg-zinc-950 text-white dark:bg-white dark:text-zinc-950 text-xs font-semibold inline-flex items-center justify-center hover:opacity-90 active:scale-[0.98] transition-[opacity,transform] duration-150 cursor-pointer whitespace-nowrap"
         >
           Inspect
         </button>

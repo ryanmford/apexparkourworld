@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useEffect, useState } from "react";
+import React, { Suspense, useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import {
   ArrowLeftRight,
@@ -28,9 +28,10 @@ import { LevelMark, FoundationsMark } from "../../common/LevelMark";
 import { InstagramIcon } from "../../common/SocialIcons";
 import { StatHintPopout } from "../../common/StatHintPopout";
 import type { StatDefinitionKey } from "../../../lib/stat-definitions";
+import { createResettableLazy } from "../../../lib/lazy-with-retry";
 import type { Athlete, ProfileSection, SetterStats, Track } from "../../../types";
 
-const StoryCardPreviewModal = lazy(() =>
+const StoryCardPreviewModal = createResettableLazy(() =>
   import("./StoryCardPreviewModal").then((m) => ({ default: m.StoryCardPreviewModal })),
 );
 

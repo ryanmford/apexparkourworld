@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useEffect, useMemo, useState } from "react";
+import React, { Suspense, useEffect, useMemo, useState } from "react";
 import {
   ArrowLeft,
   ArrowUpRight,
@@ -54,8 +54,9 @@ import {
   formatCourseLength,
   formatDistance,
 } from "./map-utils";
+import { createResettableLazy } from "../../../lib/lazy-with-retry";
 
-const StoryCardPreviewModal = lazy(() =>
+const StoryCardPreviewModal = createResettableLazy(() =>
   import("../../inspector/passport/StoryCardPreviewModal").then((m) => ({
     default: m.StoryCardPreviewModal,
   })),

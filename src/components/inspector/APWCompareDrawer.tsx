@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useEffect, useMemo, useState } from "react";
+import React, { Suspense, useEffect, useMemo, useState } from "react";
 import { useLocation, useSearchParams } from "react-router-dom";
 import {
   ArrowLeftRight,
@@ -45,9 +45,10 @@ import { APWSegmentedControl } from "../common/APWSegmentedControl";
 import { LevelMark } from "../common/LevelMark";
 import { StatHintPopout } from "../common/StatHintPopout";
 import { getCompareRowHintKey } from "../../lib/stat-definitions";
+import { createResettableLazy } from "../../lib/lazy-with-retry";
 import type { Athlete, ProfileSection, SpotRecord } from "../../types";
 
-const StoryCardPreviewModal = lazy(() =>
+const StoryCardPreviewModal = createResettableLazy(() =>
   import("./passport/StoryCardPreviewModal").then((m) => ({
     default: m.StoryCardPreviewModal,
   })),

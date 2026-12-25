@@ -197,9 +197,9 @@ export const APWHeader: React.FC<APWHeaderProps> = React.memo(
         data-apw-no-page-zoom="true"
         className="sticky top-0 z-[60] w-full border-b border-zinc-200/80 dark:border-white/[0.07] bg-white/95 dark:bg-zinc-950/95 sm:bg-white/90 sm:dark:bg-zinc-950/85 sm:backdrop-blur-xl pt-[var(--safe-top)]"
       >
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-[calc(3.5rem-1px)] sm:h-[calc(4rem-1px)] flex items-center justify-between gap-2 md:gap-3 lg:gap-6">
+        <div className="max-w-6xl mx-auto px-3 sm:px-6 h-[calc(3.5rem-1px)] sm:h-[calc(4rem-1px)] flex items-center justify-between gap-1.5 sm:gap-2 md:gap-3 lg:gap-6">
           {/* Zone 1: Brand Wordmark + Ecosystem Switcher */}
-          <div ref={switcherRef} className="relative flex items-center gap-1 sm:gap-1.5 shrink-0 min-w-0">
+          <div ref={switcherRef} className="relative flex items-center gap-0.5 sm:gap-1.5 min-w-0">
             <Link
               to="/"
               onPointerEnter={() => preloadRouteChunk("home")}
@@ -217,10 +217,10 @@ export const APWHeader: React.FC<APWHeaderProps> = React.memo(
                 }
               }}
               aria-label="APEX PARKOUR WORLD Home"
-              className="min-h-[44px] pr-1 inline-flex items-center gap-2 sm:gap-2.5 text-zinc-950 dark:text-white whitespace-nowrap shrink-0 hover:opacity-80 transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950 dark:focus-visible:ring-white rounded-lg"
+              className="min-h-[44px] min-w-0 inline-flex items-center gap-1.5 min-[390px]:gap-2 sm:gap-2.5 text-zinc-950 dark:text-white hover:opacity-80 transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950 dark:focus-visible:ring-white rounded-lg"
             >
-              <ApexLogoMark className="h-5 sm:h-6 w-auto shrink-0 pointer-events-none" />
-              <span className="font-display font-bold tracking-tight text-sm sm:text-base uppercase whitespace-nowrap">
+              <ApexLogoMark className="h-[18px] min-[390px]:h-5 sm:h-6 w-auto shrink-0 pointer-events-none" />
+              <span className="font-display font-bold tracking-tight text-[12.5px] min-[390px]:text-[13.5px] sm:text-base uppercase truncate">
                 APEX PARKOUR WORLD
               </span>
             </Link>
@@ -428,7 +428,7 @@ export const APWHeader: React.FC<APWHeaderProps> = React.memo(
           </nav>
 
           {/* Zone 3: Search Trigger + Verify CTA + Install + Theme Toggle */}
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 justify-end">
+          <div className="flex items-center gap-1 sm:gap-2 shrink-0 justify-end">
             <button
               type="button"
               onClick={() => setSearchOpen(true)}

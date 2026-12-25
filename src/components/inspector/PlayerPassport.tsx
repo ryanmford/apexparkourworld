@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useEffect, useMemo, useRef, useState, useTransition } from "react";
+import React, { Suspense, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useLocation, useSearchParams } from "react-router-dom";
 import { matchesMediaQuery } from "../../hooks/useMediaQuery";
 import {
@@ -11,8 +11,9 @@ import {
 import { useAppStore } from "../../store/useAppStore";
 import { useDataStore } from "../../store/useDataStore";
 import { CompactPromoFooter } from "../common/CompactPromoFooter";
+import { createResettableLazy } from "../../lib/lazy-with-retry";
 
-const APWCompareDrawer = lazy(() =>
+const APWCompareDrawer = createResettableLazy(() =>
   import("./APWCompareDrawer").then((m) => ({ default: m.APWCompareDrawer })),
 );
 import { PassportHeader } from "./passport/PassportHeader";

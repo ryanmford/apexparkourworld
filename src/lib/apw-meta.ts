@@ -309,6 +309,21 @@ export function describeAthlete(athlete: Athlete): string {
   );
 }
 
+export function resolveCanonicalAppLogoUrl(canonicalUrl?: string): string {
+  if (canonicalUrl) {
+    try {
+      const parsed = new URL(canonicalUrl);
+      const isGhPagesSubpath =
+        parsed.pathname === "/apexparkourworld" ||
+        parsed.pathname.startsWith("/apexparkourworld/");
+      return `${parsed.origin}${isGhPagesSubpath ? "/apexparkourworld" : ""}/pwa-512x512.png`;
+    } catch {
+      // Fall back to root-relative icon path when canonicalUrl is relative
+    }
+  }
+  return "/pwa-512x512.png";
+}
+
 export function buildAthleteJsonLd(
   athlete: Athlete,
   canonicalUrl: string,
@@ -327,6 +342,7 @@ export function buildAthleteJsonLd(
         : "Parkour Athlete";
   const verifiedNationality =
     athlete.homeCountry || (athlete.flag ? resolveCountryFromFlag(athlete.flag) : "");
+  const orgLogoUrl = resolveCanonicalAppLogoUrl(canonicalUrl);
   return {
     "@context": "https://schema.org",
     "@type": "Person",
@@ -338,6 +354,7 @@ export function buildAthleteJsonLd(
     memberOf: {
       "@type": "SportsOrganization",
       name: "APEX PARKOUR WORLD",
+      logo: orgLogoUrl,
     },
     ...(verifiedNationality ? { nationality: verifiedNationality } : {}),
   };
@@ -420,14 +437,21 @@ export function buildDefaultWebApplicationJsonLd(
   const description = hasLiveKpis
     ? `Track level-up progressions across Speed, Skill, and Free, Foundations video proofs, and Coaching Certifications across ${(kpiStats!.totalPlayers || 0).toLocaleString("en-US")} players, ${(kpiStats!.totalCountries || 0).toLocaleString("en-US")} countries, ${spotsCount.toLocaleString("en-US")} spots, and ${clipsCount.toLocaleString("en-US")} verified clips on the public record.`
     : "Track level-up progressions across Speed, Skill, and Free, Foundations video proofs, and Coaching Certifications on the public record.";
+  const logoUrl = resolveCanonicalAppLogoUrl(canonicalUrl);
   return {
     "@context": "https://schema.org",
     "@type": "WebApplication",
     name: "APEX PARKOUR WORLD",
     ...(canonicalUrl ? { url: canonicalUrl } : {}),
+    image: logoUrl,
     applicationCategory: "SportsApplication",
     operatingSystem: "All",
     description,
+    publisher: {
+      "@type": "SportsOrganization",
+      name: "APEX PARKOUR WORLD",
+      logo: logoUrl,
+    },
     offers: {
       "@type": "Offer",
       price: "0",

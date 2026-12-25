@@ -1,6 +1,5 @@
 import React, {
   Suspense,
-  lazy,
   useCallback,
   useDeferredValue,
   useEffect,
@@ -40,14 +39,15 @@ import { MapCanvas, hasLoadedMapInSession, type MapCanvasHandle } from "./map/Ma
 import { MapTopBar } from "./map/MapTopBar";
 import { StackedSpotPicker } from "./map/StackedSpotPicker";
 import { SpotPreviewCard } from "./map/SpotPreviewCard";
+import { createResettableLazy } from "../../lib/lazy-with-retry";
 
-const MapListView = lazy(() =>
+const MapListView = createResettableLazy(() =>
   import("./map/MapListView").then((m) => ({ default: m.MapListView })),
 );
-const SpotInspectorDrawer = lazy(() =>
+const SpotInspectorDrawer = createResettableLazy(() =>
   import("./map/SpotInspectorDrawer").then((m) => ({ default: m.SpotInspectorDrawer })),
 );
-const SessionQueueDrawer = lazy(() =>
+const SessionQueueDrawer = createResettableLazy(() =>
   import("./map/SessionQueueDrawer").then((m) => ({ default: m.SessionQueueDrawer })),
 );
 import {

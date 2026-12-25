@@ -143,7 +143,7 @@ export const MapTopBar: React.FC<MapTopBarProps> = ({
       className="pointer-events-none absolute top-0 inset-x-0 z-30 p-3 sm:p-4"
     >
       <div className="max-w-5xl mx-auto space-y-2">
-        <div className="pointer-events-auto flex flex-col sm:flex-row items-stretch sm:items-center gap-2 rounded-2xl border border-zinc-200/90 dark:border-white/12 bg-white/95 dark:bg-zinc-950/95 p-2 shadow-lg shadow-black/5 dark:shadow-black/40">
+        <div className="pointer-events-auto transform-gpu backface-hidden flex flex-col sm:flex-row items-stretch sm:items-center gap-2 rounded-2xl border border-zinc-200/90 dark:border-white/12 bg-white/95 dark:bg-zinc-950/95 p-2 shadow-lg shadow-black/5 dark:shadow-black/40">
           <APWSearchInput
             value={searchQuery}
             onValueChange={onSearchChange}

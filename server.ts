@@ -1,6 +1,7 @@
 import express from "express";
 import http from "http";
 import path from "path";
+import fsSync from "fs";
 import fs from "fs/promises";
 import crypto from "crypto";
 import zlib from "zlib";
@@ -280,33 +281,47 @@ function createCompressedStaticMiddleware(distPath: string) {
   };
 }
 
-// Lightweight per-IP sliding-window rate limiter using Express's trusted `req.ip`
-function createRateLimiter(maxRequests: number, windowMs: number) {
-  const MAX_BUCKETS = 10_000;
+// Lightweight per-IP sliding-window true-LRU rate limiter using Express's trusted `req.ip`
+export function createRateLimiter(maxRequests: number, windowMs: number, maxBuckets = 10_000) {
   const SWEEP_INTERVAL_MS = 5_000;
   const buckets = new Map<string, { count: number; resetAt: number }>();
   let lastSweepAt = 0;
 
+  const sweepExpired = (now: number) => {
+    lastSweepAt = now;
+    for (const [k, v] of buckets) {
+      if (v.resetAt <= now) buckets.delete(k);
+    }
+  };
+
   return (req: express.Request, res: express.Response, next: express.NextFunction) => {
     const now = Date.now();
-    const clientIp = req.ip || req.socket.remoteAddress || "unknown";
+    const clientIp = req.ip || req.socket?.remoteAddress || "unknown";
 
-    if (buckets.size > 2_500 && now - lastSweepAt >= SWEEP_INTERVAL_MS) {
-      lastSweepAt = now;
-      for (const [k, v] of buckets) {
-        if (v.resetAt <= now) buckets.delete(k);
-      }
+    if (buckets.size > Math.min(2_500, Math.floor(maxBuckets / 4)) && now - lastSweepAt >= SWEEP_INTERVAL_MS) {
+      sweepExpired(now);
     }
 
     const bucket = buckets.get(clientIp);
     if (!bucket || bucket.resetAt <= now) {
-      if (!bucket && buckets.size >= MAX_BUCKETS) {
-        const oldestKey = buckets.keys().next().value;
-        if (oldestKey !== undefined) buckets.delete(oldestKey);
+      if (bucket) {
+        buckets.delete(clientIp);
+      } else if (buckets.size >= maxBuckets) {
+        // Sweep any expired keys first before evicting the least-recently-used active IP
+        sweepExpired(now);
+        if (buckets.size >= maxBuckets) {
+          const lruKey = buckets.keys().next().value;
+          if (lruKey !== undefined) buckets.delete(lruKey);
+        }
       }
       buckets.set(clientIp, { count: 1, resetAt: now + windowMs });
       return next();
     }
+
+    // Refresh insertion order on hit so active callers stay MRU and stale IPs evict first
+    buckets.delete(clientIp);
+    buckets.set(clientIp, bucket);
+
     if (bucket.count >= maxRequests) {
       const retryAfterSec = Math.max(1, Math.ceil((bucket.resetAt - now) / 1000));
       res.setHeader("Retry-After", String(retryAfterSec));
@@ -1122,7 +1137,18 @@ export async function createApp(options: CreateAppOptions = {}) {
     }
   }
 
+  const distPath = options.distPath ?? path.resolve(process.cwd(), "dist");
+  const prodIndexPath = path.join(distPath, "index.html");
   let prodIndexTemplate = options.htmlTemplate ?? "";
+  if (isProd && !prodIndexTemplate) {
+    // Synchronously prime dist/index.html when already built on disk so cold request #1
+    // always receives inline script SHA-256 CSP hashes, falling back cleanly if dist/ is still building.
+    try {
+      prodIndexTemplate = fsSync.readFileSync(prodIndexPath, "utf-8");
+    } catch {
+      prodIndexTemplate = "";
+    }
+  }
   let prodScriptHashes: string[] = prodIndexTemplate
     ? extractInlineScriptHashes(prodIndexTemplate)
     : [];
@@ -1136,8 +1162,6 @@ export async function createApp(options: CreateAppOptions = {}) {
     inlineScriptHashes: prodScriptHashes,
     includeFrameAncestors: true,
   });
-  const distPath = options.distPath ?? path.resolve(process.cwd(), "dist");
-  const prodIndexPath = path.join(distPath, "index.html");
   let inflightProdIndexRead: Promise<string | null> | null = null;
 
   async function ensureProductionIndexHtml(): Promise<string | null> {
@@ -1466,8 +1490,9 @@ export async function createApp(options: CreateAppOptions = {}) {
     }
   });
 
-  app.get("/api/health", (_req, res) => {
+  app.get("/api/health", (req, res) => {
     res.setHeader("Cache-Control", "no-store");
+    const isAdminCaller = hasValidAdminRefreshToken(req);
     return res.status(200).json({
       ok: true,
       warmed: Boolean(snapshotCache),
@@ -1482,16 +1507,21 @@ export async function createApp(options: CreateAppOptions = {}) {
       spots: snapshotCache?.data.spots.length ?? 0,
       runs: snapshotCache?.data.kpiStats.totalRuns ?? 0,
       clips: snapshotCache?.data.kpiStats.totalClips ?? 0,
+      degraded: Boolean(lastDegradedReason),
       degradedFallbacks: degradedSnapshotFallbacks,
-      lastDegradedReason,
+      ...(isAdminCaller ? { lastDegradedReason } : {}),
       lastDegradedAt,
       ogCache: {
         entries: ogPngCache.size,
         bytes: ogPngCache.bytes,
+        hits: ogPngCache.hits,
+        misses: ogPngCache.misses,
       },
       athleteCache: {
         entries: athletePayloadCache.size,
         bytes: athletePayloadCache.bytes,
+        hits: athletePayloadCache.hits,
+        misses: athletePayloadCache.misses,
       },
     });
   });

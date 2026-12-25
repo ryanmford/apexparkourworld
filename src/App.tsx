@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, startTransition, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import React, { Suspense, startTransition, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Navigate, Route, Routes, useLocation, useNavigate, useNavigationType } from "react-router-dom";
 import { syncThemeDom, useAppStore } from "./store/useAppStore";
 import { useDataStore } from "./store/useDataStore";
@@ -40,53 +40,14 @@ import { ModalChunkErrorBoundary } from "./components/common/ModalChunkBoundary"
 import { LeaderboardSkeleton } from "./components/common/Skeletons";
 import {
   flushPendingSwUpdateReload,
-  getLazyRetryEpoch,
   registerAutoReloadBusyCheck,
 } from "./lib/pwa-reload-guard";
+import { createResettableLazy } from "./lib/lazy-with-retry";
 import {
   preloadRouteChunk,
   scheduleIdleCoreChunkWarmup,
 } from "./lib/route-preload";
 import type { Athlete, ProfileSection } from "./types";
-
-async function retryImport<T>(factory: () => Promise<T>): Promise<T> {
-  try {
-    return await factory();
-  } catch (firstErr) {
-    if (typeof navigator !== "undefined" && navigator.onLine === false) {
-      throw firstErr;
-    }
-    await new Promise((resolve) => window.setTimeout(resolve, 350));
-    try {
-      return await factory();
-    } catch {
-      throw firstErr;
-    }
-  }
-}
-
-/**
- * Re-creates `React.lazy` whenever `bumpLazyRetryEpoch()` increments so tapping Retry
- * after an offline or dropped-signal chunk miss discards React's cached rejected promise.
- */
-function createResettableLazy<T>(
-  factory: () => Promise<{ default: T }>,
-): T {
-  const typedFactory = factory as unknown as () => Promise<{
-    default: React.ComponentType<Record<string, unknown>>;
-  }>;
-  let cachedEpoch = -1;
-  let LazyComp = lazy(() => retryImport(typedFactory));
-  const ResettableLazy = (props: Record<string, unknown>) => {
-    const epoch = getLazyRetryEpoch();
-    if (epoch !== cachedEpoch) {
-      cachedEpoch = epoch;
-      LazyComp = lazy(() => retryImport(typedFactory));
-    }
-    return <LazyComp {...props} />;
-  };
-  return ResettableLazy as unknown as T;
-}
 
 const HomeView = createResettableLazy(() =>
   import("./components/views/HomeView").then((m) => ({ default: m.HomeView })),
@@ -245,10 +206,10 @@ export default function App() {
     };
   }, [isSearchOpen, setIsSearchOpen]);
 
-  // Keep <html class="dark">, color-scheme, and <meta name="theme-color"> synced with store
-  useEffect(() => {
-    syncThemeDom(theme);
-  }, [theme]);
+  // Keep <html class="dark">, color-scheme, and <meta name="theme-color"> synced pre-paint (forcing #030303 over dark-locked APWVideoModal)
+  useLayoutEffect(() => {
+    syncThemeDom(theme, { forceDarkThemeColor: Boolean(playingVideoUrl) });
+  }, [theme, playingVideoUrl]);
 
   // Prevent browser heuristic scroll restoration from dropping SPA route changes mid-page
   // and schedule low-priority idle warmup for core modal chunks (`passport`, `search`, `submit`, `video`)

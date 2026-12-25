@@ -32,16 +32,53 @@ export interface OpenVideoOptions {
   initialIndex?: number;
 }
 
-export function syncThemeDom(theme: ThemeMode) {
+let themeCutoverRaf = 0;
+let themeCutoverTimer: ReturnType<typeof setTimeout> | null = null;
+
+export function syncThemeDom(
+  theme: ThemeMode,
+  options?: { forceDarkThemeColor?: boolean; atomicCutover?: boolean },
+) {
   if (typeof document === "undefined") return;
+  const root = document.documentElement;
   const isDark = theme === "dark";
-  document.documentElement.classList.toggle("dark", isDark);
+  const wasDark = root.classList.contains("dark");
+  const shouldCutover = options?.atomicCutover !== false && wasDark !== isDark;
+
+  if (shouldCutover) {
+    root.dataset.themeSwitching = "true";
+  }
+
+  root.classList.toggle("dark", isDark);
   document.documentElement.style.colorScheme = theme;
-  document.documentElement.style.backgroundColor = isDark ? "#030303" : "#fafafa";
-  document.documentElement.style.color = isDark ? "#f4f4f5" : "#18181b";
+  root.style.backgroundColor = isDark ? "#030303" : "#fafafa";
+  root.style.color = isDark ? "#f4f4f5" : "#18181b";
+
   const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
   if (meta) {
-    meta.content = isDark ? "#030303" : "#fafafa";
+    meta.content = options?.forceDarkThemeColor || isDark ? "#030303" : "#fafafa";
+  }
+
+  if (shouldCutover && typeof window !== "undefined") {
+    if (themeCutoverRaf && typeof window.cancelAnimationFrame === "function") {
+      window.cancelAnimationFrame(themeCutoverRaf);
+    }
+    if (themeCutoverTimer !== null) {
+      clearTimeout(themeCutoverTimer);
+      themeCutoverTimer = null;
+    }
+    const clearCutover = () => {
+      delete root.dataset.themeSwitching;
+      themeCutoverRaf = 0;
+      themeCutoverTimer = null;
+    };
+    if (typeof window.requestAnimationFrame === "function") {
+      themeCutoverRaf = window.requestAnimationFrame(() => {
+        themeCutoverRaf = window.requestAnimationFrame(clearCutover);
+      });
+    } else {
+      themeCutoverTimer = setTimeout(clearCutover, 32);
+    }
   }
 }
 

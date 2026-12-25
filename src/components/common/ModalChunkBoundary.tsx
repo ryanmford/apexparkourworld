@@ -74,7 +74,7 @@ export class ModalChunkErrorBoundary extends React.Component<
         aria-modal="true"
         aria-label={isOffline ? "Offline — panel not cached yet" : "Connection interrupted"}
         onClick={this.props.onDismiss}
-        className="apw-backdrop-in touch-none fixed inset-0 z-[270] flex items-center justify-center p-4 bg-black/75 sm:backdrop-blur-xs"
+        className="apw-backdrop-in touch-none fixed inset-0 z-[270] flex items-center justify-center p-4 bg-black/45 dark:bg-black/75 sm:backdrop-blur-xs"
       >
         <div
           onClick={(e) => e.stopPropagation()}
@@ -85,7 +85,7 @@ export class ModalChunkErrorBoundary extends React.Component<
               <WifiOff
                 className={
                   isOffline
-                    ? "w-4 h-4 shrink-0 text-amber-500"
+                    ? "w-4 h-4 shrink-0 text-amber-600 dark:text-amber-400"
                     : "w-4 h-4 shrink-0 text-zinc-500 dark:text-zinc-400"
                 }
                 aria-hidden="true"

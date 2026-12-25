@@ -467,11 +467,33 @@ export function useModalBehavior(
       }
     };
 
+    const handleFocusIn = (e: FocusEvent) => {
+      if (!isTopModal(id)) return;
+      const container = containerRef?.current;
+      if (!container) return;
+      const target = e.target;
+      if (!(target instanceof Node) || container.contains(target)) return;
+      if (
+        target instanceof Element &&
+        target.closest('[role="tooltip"], [data-apw-focus-exempt="true"]')
+      ) {
+        return;
+      }
+      const firstFocusable = getVisibleFocusables(container)[0];
+      if (firstFocusable) {
+        firstFocusable.focus({ preventScroll: true });
+      } else {
+        container.focus({ preventScroll: true });
+      }
+    };
+
     window.addEventListener("keydown", handleKeyDown);
+    document.addEventListener("focusin", handleFocusIn);
 
     return () => {
       window.clearTimeout(focusTimer);
       window.removeEventListener("keydown", handleKeyDown);
+      document.removeEventListener("focusin", handleFocusIn);
       popModal(id);
       if (previouslyFocused && typeof previouslyFocused.focus === "function") {
         // Restore focus only if element is still connected in DOM

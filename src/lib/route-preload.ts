@@ -33,6 +33,28 @@ export function isSlowOrSaveDataConnection(): boolean {
 }
 
 /**
+ * Skips unforced speculative/idle module trees strictly in unbundled Vite dev mode (`DEV && MODE !== "test"`)
+ * so background warmups do not fire 200+ individual `.tsx` HTTP requests against rate-limited preview proxies,
+ * while keeping 100% of production bundled chunk preloading and Vitest unit tests active.
+ */
+export function isUnbundledViteDevRuntime(): boolean {
+  return Boolean(
+    typeof import.meta !== "undefined" &&
+      import.meta.env?.DEV === true &&
+      import.meta.env?.MODE !== "test",
+  );
+}
+
+function warmChunk(key: PreloadableRouteKey, loader: () => Promise<unknown>): void {
+  if (preloaded.has(key)) return;
+  preloaded.add(key);
+  loader().catch(() => {
+    // Allow retry if a transient offline/network error interrupted preload
+    preloaded.delete(key);
+  });
+}
+
+/**
  * Lazily injects `<link rel="preconnect" href="https://api.mapbox.com" crossorigin>` only when
  * the user lands on or hovers/focuses the Map route, avoiding wasted TLS handshakes on Home/Rankings/HOF.
  */
@@ -57,65 +79,57 @@ export function preloadRouteChunk(
   key: PreloadableRouteKey,
   options?: { essential?: boolean },
 ): void {
-  if (!options?.essential && isSlowOrSaveDataConnection()) {
+  if (!options?.essential && (isSlowOrSaveDataConnection() || isUnbundledViteDevRuntime())) {
     return;
   }
   if (key === "map") {
     ensureMapboxPreconnect();
   }
-  if (preloaded.has(key)) return;
-  preloaded.add(key);
 
-  let promise: Promise<unknown>;
   switch (key) {
     case "home":
-      promise = import("../components/views/HomeView");
+      warmChunk(key, () => import("../components/views/HomeView"));
       break;
     case "map":
-      promise = import("../components/views/MapView");
+      warmChunk(key, () => import("../components/views/MapView"));
       break;
     case "rankings":
-      promise = import("../components/views/RankingsView");
+      warmChunk(key, () => import("../components/views/RankingsView"));
       break;
     case "hof":
-      promise = import("../components/views/HOFView");
+      warmChunk(key, () => import("../components/views/HOFView"));
       break;
     case "passport":
-      promise = import("../components/inspector/PlayerPassport");
+      warmChunk(key, () => import("../components/inspector/PlayerPassport"));
       break;
     case "submit":
-      promise = import("../components/common/APWSubmitModal");
+      warmChunk(key, () => import("../components/common/APWSubmitModal"));
       break;
     case "search":
-      promise = import("../components/common/APWGlobalSearch");
+      warmChunk(key, () => import("../components/common/APWGlobalSearch"));
       break;
     case "onboarding":
-      promise = import("../components/common/APWOnboarding");
+      warmChunk(key, () => import("../components/common/APWOnboarding"));
       break;
     case "foundations":
-      promise = import("../components/common/APWFoundationsModal");
+      warmChunk(key, () => import("../components/common/APWFoundationsModal"));
       break;
     case "video":
-      promise = import("../components/common/APWVideoModal");
+      warmChunk(key, () => import("../components/common/APWVideoModal"));
       break;
     case "compare":
-      promise = import("../components/inspector/APWCompareDrawer");
+      warmChunk(key, () => import("../components/inspector/APWCompareDrawer"));
       break;
   }
-
-  promise.catch(() => {
-    // Allow retry if a transient offline/network error interrupted preload
-    preloaded.delete(key);
-  });
 }
 
 /**
  * Low-priority background warmup for core interactive modals (`passport`, `search`, `submit`, `video`)
  * after initial hydration settles so Workbox's `apw-lazy-assets-cache` stores them before an athlete
- * walks into an offline park or subway tunnel. Skips offline and `Save-Data` / `2g` sessions.
+ * walks into an offline park or subway tunnel. Skips offline, unbundled dev, and `Save-Data` / `2g` sessions.
  */
 export function scheduleIdleCoreChunkWarmup(): () => void {
-  if (idleWarmupScheduled || typeof window === "undefined") {
+  if (idleWarmupScheduled || typeof window === "undefined" || isUnbundledViteDevRuntime()) {
     return () => {};
   }
   if (typeof navigator !== "undefined" && navigator.onLine === false) {

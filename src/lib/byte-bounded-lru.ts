@@ -5,6 +5,8 @@
 export class ByteBoundedLru<V> {
   private readonly map = new Map<string, { value: V; bytes: number }>();
   private totalBytes = 0;
+  private hitCount = 0;
+  private missCount = 0;
   private readonly maxEntries: number;
   private readonly maxBytes: number;
 
@@ -21,9 +23,21 @@ export class ByteBoundedLru<V> {
     return this.totalBytes;
   }
 
+  get hits(): number {
+    return this.hitCount;
+  }
+
+  get misses(): number {
+    return this.missCount;
+  }
+
   get(key: string): V | undefined {
     const entry = this.map.get(key);
-    if (!entry) return undefined;
+    if (!entry) {
+      this.missCount += 1;
+      return undefined;
+    }
+    this.hitCount += 1;
     this.map.delete(key);
     this.map.set(key, entry);
     return entry.value;
@@ -69,5 +83,7 @@ export class ByteBoundedLru<V> {
   clear(): void {
     this.map.clear();
     this.totalBytes = 0;
+    this.hitCount = 0;
+    this.missCount = 0;
   }
 }
