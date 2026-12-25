@@ -57,8 +57,8 @@ export const HomeHero: React.FC<HomeHeroProps> = ({
           </h1>
 
           <p className="text-[15px] sm:text-[17px] text-zinc-600 dark:text-zinc-400 leading-[1.5] sm:leading-relaxed max-w-2xl">
-            1 verified run = +1 level, no matter how fast you run or how big you jump. Earn your
-            record through reps, consistency, and showing up across Speed, Skill, Free, Foundations,
+            Film real-world challenges to build your permanent parkour record. Every verified run
+            in Speed, Skill, and Free earns +1 level—alongside verified credentials for Foundations,
             Course Setting, and Coaching.
           </p>
 
