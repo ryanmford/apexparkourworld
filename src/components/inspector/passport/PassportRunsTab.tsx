@@ -7,6 +7,7 @@ import {
   isSafeHttpUrl,
   normalizeForSearch,
   parseUtcDateTimestamp,
+  recordDriveVideoAspect,
   resolveVideoThumbnailUrl,
 } from "../../../lib/apw-utils";
 import { APWSearchInput } from "../../common/APWSearchInput";
@@ -256,6 +257,13 @@ export const PassportRunsTab: React.FC<PassportRunsTabProps> = ({
                     loading="lazy"
                     decoding="async"
                     referrerPolicy="no-referrer"
+                    onLoad={(e) => {
+                      recordDriveVideoAspect(
+                        featuredClip.clip.videoUrl,
+                        e.currentTarget.naturalWidth,
+                        e.currentTarget.naturalHeight,
+                      );
+                    }}
                     onError={() => setFailedPosterUrl(featuredClip.posterUrl)}
                     className="w-full h-full object-cover opacity-85"
                   />

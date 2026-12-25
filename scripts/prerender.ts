@@ -18,6 +18,7 @@ import {
 import {
   OG_IMAGE_CACHE_BUST,
   buildAthleteJsonLd,
+  buildDefaultWebApplicationJsonLd,
   buildRobotsTxt,
   buildSitemapXml,
   buildSpotJsonLd,
@@ -408,6 +409,7 @@ async function run() {
       imageUrl,
       imageAlt: view.alt,
       canonicalUrl,
+      jsonLd: buildDefaultWebApplicationJsonLd(canonicalUrl, data.kpiStats),
       extraHeadTags: viewPreloads,
     });
 
@@ -487,6 +489,7 @@ async function run() {
         imageUrl: `${siteBaseUrl}/og/${submitOgFile}?v=${OG_IMAGE_CACHE_BUST}`,
         imageAlt: "Verify Your Progress — APEX PARKOUR WORLD",
         canonicalUrl: `${siteBaseUrl}/submit`,
+        jsonLd: buildDefaultWebApplicationJsonLd(`${siteBaseUrl}/submit`, data.kpiStats),
         extraHeadTags: routePreloadTags.submit,
       });
       const submitDir = path.join(DIST_DIR, "submit");

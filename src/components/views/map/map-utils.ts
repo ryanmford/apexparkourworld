@@ -1,10 +1,11 @@
 import type { ExpressionSpecification, FogSpecification } from "mapbox-gl";
 import { isSafeHttpUrl } from "../../../lib/apw-utils";
+import type { VideoPlaylistItem } from "../../../store/useAppStore";
 import {
   MAX_SESSION_QUEUE_SPOTS,
   cleanCircuitTitle,
 } from "../../../store/useSessionQueueStore";
-import type { SpotRecord, ThemeMode } from "../../../types";
+import type { Athlete, SpotRecord, ThemeMode } from "../../../types";
 
 export type TrackFilter = "all" | "speed" | "skill";
 export type ClearedFilter = "all" | "cleared" | "uncleared";
@@ -1314,6 +1315,72 @@ export const resolveSpotPreviewVideo = (
     }
   }
   return null;
+};
+
+/**
+ * Builds a deduplicated multi-clip video playlist for a spot (Walkthrough -> First clear -> Verified clears).
+ */
+export const buildSpotVideoPlaylist = (
+  spot: SpotRecord,
+  bySlug?: Record<string, Athlete>,
+): VideoPlaylistItem[] => {
+  const items: VideoPlaylistItem[] = [];
+  const seenUrls = new Set<string>();
+  const pushItem = (item: VideoPlaylistItem) => {
+    const key = item.url.trim();
+    if (!key || seenUrls.has(key)) return;
+    seenUrls.add(key);
+    items.push(item);
+  };
+
+  if (spot.rulesUrl && isSafeHttpUrl(spot.rulesUrl)) {
+    pushItem({
+      url: spot.rulesUrl,
+      title: `${spot.name} — Walkthrough`,
+      subtitle:
+        spot.track === "speed"
+          ? "Course rules & start/stop touches"
+          : "Challenge rules & demonstration",
+      badge: "Walkthrough",
+    });
+  }
+
+  if (spot.firstClear?.videoUrl && isSafeHttpUrl(spot.firstClear.videoUrl)) {
+    const pioneerName =
+      (bySlug && spot.firstClear.athleteSlug
+        ? bySlug[spot.firstClear.athleteSlug]?.name
+        : undefined) ||
+      spot.firstClear.athleteName ||
+      spot.firstClear.athleteSlug;
+    const dateStr =
+      spot.firstClear.date && spot.firstClear.date !== "?"
+        ? ` · ${spot.firstClear.date}`
+        : "";
+    pushItem({
+      url: spot.firstClear.videoUrl,
+      title: `${pioneerName} — ${spot.name} (First Clear)`,
+      subtitle: `${pioneerName}${dateStr}`,
+      badge: "First clear",
+    });
+  }
+
+  if (Array.isArray(spot.clearers)) {
+    for (const entry of spot.clearers) {
+      if (!entry.videoUrl || !isSafeHttpUrl(entry.videoUrl)) continue;
+      const athleteName =
+        (bySlug && entry.slug ? bySlug[entry.slug]?.name : undefined) ||
+        entry.slug;
+      const dateStr = entry.date && entry.date !== "?" ? ` · ${entry.date}` : "";
+      pushItem({
+        url: entry.videoUrl,
+        title: `${athleteName} — ${spot.name}`,
+        subtitle: `${athleteName}${dateStr}`,
+        badge: "Verified clear",
+      });
+    }
+  }
+
+  return items;
 };
 
 export interface SpotFootprintGeoJson {

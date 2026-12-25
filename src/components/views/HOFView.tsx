@@ -16,7 +16,8 @@ import { useOnlineStatus } from "../../hooks/useOnlineStatus";
 import {
   FOUNDATIONS_REQUIRED_CLIPS,
   cn,
-  compareCoachesByCredentials,
+  compareAthletesChronologicalTiebreak,
+  compareCoachesByRecord,
   compareSettersByRecord,
   formatCoachCredentials,
   formatEntityFlags,
@@ -121,7 +122,8 @@ export const HOFView: React.FC<HOFViewProps> = ({ onSelectAthlete }) => {
         (a, b) =>
           b.windowCount - a.windowCount ||
           (b.athlete.currentMonthStreak || 0) - (a.athlete.currentMonthStreak || 0) ||
-          getAthleteTotalClips(b.athlete) - getAthleteTotalClips(a.athlete),
+          getAthleteTotalClips(b.athlete) - getAthleteTotalClips(a.athlete) ||
+          compareAthletesChronologicalTiebreak(a.athlete, b.athlete),
       )
       .slice(0, EXPANDED_BOARD_LIMIT)
       .map(({ athlete, windowCount }) => {
@@ -148,7 +150,8 @@ export const HOFView: React.FC<HOFViewProps> = ({ onSelectAthlete }) => {
           (b.bestMonthStreak || 0) - (a.bestMonthStreak || 0) ||
           (b.currentMonthStreak || 0) - (a.currentMonthStreak || 0) ||
           (b.activeMonths || 0) - (a.activeMonths || 0) ||
-          getAthleteTotalClips(b) - getAthleteTotalClips(a),
+          getAthleteTotalClips(b) - getAthleteTotalClips(a) ||
+          compareAthletesChronologicalTiebreak(a, b),
       )
       .slice(0, EXPANDED_BOARD_LIMIT)
       .map((athlete) => {
@@ -166,7 +169,12 @@ export const HOFView: React.FC<HOFViewProps> = ({ onSelectAthlete }) => {
       });
     const mostTotal = [...allAthletes]
       .filter((a) => getAthleteTotalClips(a) > 0)
-      .sort((a, b) => getAthleteTotalClips(b) - getAthleteTotalClips(a) || b.totalRuns - a.totalRuns)
+      .sort(
+        (a, b) =>
+          getAthleteTotalClips(b) - getAthleteTotalClips(a) ||
+          b.totalRuns - a.totalRuns ||
+          compareAthletesChronologicalTiebreak(a, b),
+      )
       .slice(0, EXPANDED_BOARD_LIMIT)
       .map((athlete) => {
         const totalClips = getAthleteTotalClips(athlete);
@@ -189,7 +197,7 @@ export const HOFView: React.FC<HOFViewProps> = ({ onSelectAthlete }) => {
           Math.min(b.speedLevel, b.skillLevel, b.freeLevel) -
           Math.min(a.speedLevel, a.skillLevel, a.freeLevel);
         if (thirdDiff !== 0) return thirdDiff;
-        return b.totalRuns - a.totalRuns;
+        return b.totalRuns - a.totalRuns || compareAthletesChronologicalTiebreak(a, b);
       })
       .slice(0, EXPANDED_BOARD_LIMIT)
       .map((athlete) => {
@@ -217,7 +225,8 @@ export const HOFView: React.FC<HOFViewProps> = ({ onSelectAthlete }) => {
           getExplorerScore(b) - getExplorerScore(a) ||
           b.uniqueCountries - a.uniqueCountries ||
           b.uniqueCities - a.uniqueCities ||
-          b.totalRuns - a.totalRuns,
+          b.totalRuns - a.totalRuns ||
+          compareAthletesChronologicalTiebreak(a, b),
       )
       .slice(0, EXPANDED_BOARD_LIMIT)
       .map((athlete) => {
@@ -248,7 +257,7 @@ export const HOFView: React.FC<HOFViewProps> = ({ onSelectAthlete }) => {
 
     const topCoaches = [...coaches]
       .filter((c) => Boolean(c.coaching && c.coaching.total > 0))
-      .sort((a, b) => compareCoachesByCredentials(a.coaching!, b.coaching!))
+      .sort(compareCoachesByRecord)
       .slice(0, EXPANDED_BOARD_LIMIT)
       .map((athlete) => {
         const summary = getCoachCertSummary(athlete.coaching);
@@ -288,7 +297,12 @@ export const HOFView: React.FC<HOFViewProps> = ({ onSelectAthlete }) => {
         };
       })
       .filter((item) => item.totalProofs > 0)
-      .sort((a, b) => b.totalProofs - a.totalProofs || b.athlete.totalRuns - a.athlete.totalRuns)
+      .sort(
+        (a, b) =>
+          b.totalProofs - a.totalProofs ||
+          b.athlete.totalRuns - a.athlete.totalRuns ||
+          compareAthletesChronologicalTiebreak(a.athlete, b.athlete),
+      )
       .slice(0, EXPANDED_BOARD_LIMIT)
       .map(({ athlete, runProofs, foundationsProofs, totalProofs }) => ({
         athlete,
@@ -310,7 +324,8 @@ export const HOFView: React.FC<HOFViewProps> = ({ onSelectAthlete }) => {
           getAthleteTotalClips(b) - getAthleteTotalClips(a) ||
           b.totalRuns - a.totalRuns ||
           Math.max(b.speedLevel, b.skillLevel, b.freeLevel) -
-            Math.max(a.speedLevel, a.skillLevel, a.freeLevel),
+            Math.max(a.speedLevel, a.skillLevel, a.freeLevel) ||
+          compareAthletesChronologicalTiebreak(a, b),
       )
       .map((athlete) => {
         const totalClips = getAthleteTotalClips(athlete);
@@ -338,7 +353,7 @@ export const HOFView: React.FC<HOFViewProps> = ({ onSelectAthlete }) => {
         (a, b) =>
           getAthleteTotalClips(b) - getAthleteTotalClips(a) ||
           b.totalRuns - a.totalRuns ||
-          a.name.localeCompare(b.name),
+          compareAthletesChronologicalTiebreak(a, b),
       )
       .map((athlete) => ({
         athlete,

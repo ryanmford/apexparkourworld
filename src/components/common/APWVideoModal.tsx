@@ -20,8 +20,11 @@ import {
   buildTimestampedVideoUrl,
   cn,
   formatMediaTimestamp,
+  getCachedDriveVideoAspect,
   isInstagramUrl,
   isSafeHttpUrl,
+  prefetchDriveVideoAspect,
+  recordDriveVideoAspect,
   resolveExternalVideoHostMeta,
   resolveVideoEmbed,
   resolveVideoThumbnailUrl,
@@ -99,6 +102,7 @@ export const APWVideoModal: React.FC = () => {
   const [posterFailed, setPosterFailed] = useState(false);
   const [aspectOverride, setAspectOverride] = useState<AspectOverride>("auto");
   const [driveOrientation, setDriveOrientation] = useState<DriveOrientation>("unknown");
+  const [isVideoZoomed, setIsVideoZoomed] = useState(false);
   const [isAuditOpen, setIsAuditOpen] = useState<boolean>(() =>
     typeof window !== "undefined" ? window.innerWidth >= 640 : true,
   );
@@ -116,6 +120,12 @@ export const APWVideoModal: React.FC = () => {
   const youtubePlayerStateRef = useRef<number>(-1);
   const ytHandshakeTimersRef = useRef<number[]>([]);
   const activePlaylistChipRef = useRef<HTMLButtonElement>(null);
+  const playlistTouchRef = useRef<{
+    x: number;
+    y: number;
+    t: number;
+    blocked: boolean;
+  } | null>(null);
 
   const safeUrl = isSafeHttpUrl(url) ? url : null;
   const isOpen = Boolean(safeUrl);
@@ -128,6 +138,8 @@ export const APWVideoModal: React.FC = () => {
   const isDriveFolder = embed?.provider === "gdrive-folder";
   const isTikTok = embed?.provider === "tiktok";
   const isInstagram = embed?.provider === "instagram" || isInstagramUrl(safeUrl);
+  const cachedDriveOrientation = safeUrl && isDriveFile ? getCachedDriveVideoAspect(safeUrl) : null;
+  const resolvedDriveOrientation: DriveOrientation = cachedDriveOrientation ?? driveOrientation;
 
   const hasPlaylist = playlist.length > 1;
   const activePlaylistItem = hasPlaylist ? playlist[playlistIndex] ?? null : null;
@@ -231,12 +243,16 @@ export const APWVideoModal: React.FC = () => {
     setPosterFailed(false);
     setForceInlinePreview(false);
     setAspectOverride("auto");
-    setDriveOrientation("unknown");
+    setIsVideoZoomed(false);
+    setDriveOrientation(
+      safeUrl && isDriveFile ? (getCachedDriveVideoAspect(safeUrl) ?? "unknown") : "unknown",
+    );
     youtubeDurationRef.current = Number.POSITIVE_INFINITY;
     youtubePlayerStateRef.current = -1;
     clearYoutubeHandshakeTimers();
   }, [
     safeUrl,
+    isDriveFile,
     embedSrc,
     embed?.startSeconds,
     clearYoutubeHandshakeTimers,
@@ -250,9 +266,18 @@ export const APWVideoModal: React.FC = () => {
     };
   }, [clearYoutubeHandshakeTimers]);
 
-  // Probe Google Drive thumbnail dimensions to auto-detect 9:16 portrait vs 16:9 landscape videos
+  // Probe Google Drive thumbnail dimensions when not already cached to auto-detect 9:16 vs 16:9
   useEffect(() => {
-    if (!isOpen || !isDriveFile || !safeUrl || typeof Image === "undefined") {
+    if (!isOpen || !isDriveFile || !safeUrl) {
+      setDriveOrientation("unknown");
+      return;
+    }
+    const preCached = getCachedDriveVideoAspect(safeUrl);
+    if (preCached) {
+      setDriveOrientation(preCached);
+      return;
+    }
+    if (typeof Image === "undefined") {
       setDriveOrientation("unknown");
       return;
     }
@@ -266,10 +291,9 @@ export const APWVideoModal: React.FC = () => {
     img.referrerPolicy = "no-referrer";
     img.onload = () => {
       if (cancelled) return;
-      if (img.naturalWidth > 0 && img.naturalHeight > 0) {
-        setDriveOrientation(
-          img.naturalHeight > img.naturalWidth * 1.05 ? "portrait" : "landscape",
-        );
+      const learned = recordDriveVideoAspect(safeUrl, img.naturalWidth, img.naturalHeight);
+      if (learned) {
+        setDriveOrientation(learned);
       }
     };
     img.onerror = () => {
@@ -284,6 +308,15 @@ export const APWVideoModal: React.FC = () => {
       img.onerror = null;
     };
   }, [isOpen, isDriveFile, safeUrl]);
+
+  // Speculatively warm Frame-0 aspect cache for adjacent clips in multi-clip playlists
+  useEffect(() => {
+    if (!isOpen || !hasPlaylist) return;
+    const prevItem = playlist[playlistIndex - 1];
+    const nextItem = playlist[playlistIndex + 1];
+    if (prevItem?.url) prefetchDriveVideoAspect(prevItem.url);
+    if (nextItem?.url) prefetchDriveVideoAspect(nextItem.url);
+  }, [hasPlaylist, isOpen, playlist, playlistIndex]);
 
   // Keep active playlist chip scrolled into view when stepping through clips
   useEffect(() => {
@@ -486,23 +519,103 @@ export const APWVideoModal: React.FC = () => {
     await copySourceLinkText(safeUrl);
   }, [copySourceLinkText, safeUrl]);
 
+  const handleTogglePlayPause = useCallback((): boolean => {
+    if (embedKind === "video") {
+      const video = videoRef.current;
+      if (!video) return false;
+      if (video.paused) {
+        void video.play().catch(() => {});
+      } else {
+        video.pause();
+      }
+      return true;
+    }
+    if (isYoutubeIframe) {
+      if (youtubePlayerStateRef.current === 1) {
+        postYoutubeCommand("pauseVideo");
+      } else {
+        postYoutubeCommand("playVideo");
+      }
+      return true;
+    }
+    return false;
+  }, [embedKind, isYoutubeIframe, postYoutubeCommand]);
+
   const handleCycleAspectOverride = useCallback(() => {
     setAspectOverride((prev) => {
       if (prev === "auto") {
         // Flip directly to the opposite orientation of auto so 1 tap has immediate visual effect
         const autoIsPortrait =
-          isDriveFile ? driveOrientation === "portrait" : embed?.layout === "portrait";
+          isDriveFile ? resolvedDriveOrientation === "portrait" : embed?.layout === "portrait";
         return autoIsPortrait ? "landscape" : "portrait";
       }
       if (prev === "portrait") return "landscape";
       return "auto";
     });
-  }, [driveOrientation, embed?.layout, isDriveFile]);
+  }, [embed?.layout, isDriveFile, resolvedDriveOrientation]);
 
   const canUseAuditControls =
     Boolean(safeUrl) && ((embedKind === "video" && !videoError) || isYoutubeIframe);
+  const canReplayInline =
+    Boolean(safeUrl) &&
+    Boolean(embed) &&
+    !isInstagram &&
+    !(isDriveFolder && isEmbeddedFrame && !forceInlinePreview);
 
-  // Keyboard shortcuts: audit frame-stepping/loop + playlist Prev/Next (ArrowLeft / ArrowRight)
+  const handleStageTouchStart = useCallback(
+    (e: React.TouchEvent<HTMLDivElement>) => {
+      if (!hasPlaylist || isVideoZoomed || e.touches.length !== 1) {
+        playlistTouchRef.current = null;
+        return;
+      }
+      const target = e.target as HTMLElement | null;
+      const blocked = Boolean(
+        target?.closest(
+          '[data-no-swipe="true"], [data-swipe-handle="true"], button, a, input, select, textarea',
+        ),
+      );
+      const t0 = e.touches[0];
+      playlistTouchRef.current = {
+        x: t0.clientX,
+        y: t0.clientY,
+        t: Date.now(),
+        blocked,
+      };
+    },
+    [hasPlaylist, isVideoZoomed],
+  );
+
+  const handleStageTouchMove = useCallback(
+    (e: React.TouchEvent<HTMLDivElement>) => {
+      if (!playlistTouchRef.current) return;
+      if (isVideoZoomed || e.touches.length > 1) {
+        playlistTouchRef.current.blocked = true;
+      }
+    },
+    [isVideoZoomed],
+  );
+
+  const handleStageTouchEnd = useCallback(
+    (e: React.TouchEvent<HTMLDivElement>) => {
+      const start = playlistTouchRef.current;
+      playlistTouchRef.current = null;
+      if (!start || start.blocked || !hasPlaylist || isVideoZoomed) return;
+      const changed = e.changedTouches[0];
+      if (!changed) return;
+      const dt = Date.now() - start.t;
+      const dx = changed.clientX - start.x;
+      const dy = changed.clientY - start.y;
+      if (dt > 650 || Math.abs(dx) < 56 || Math.abs(dx) <= Math.abs(dy) * 1.5) return;
+      if (dx < 0 && canGoNext) {
+        selectVideoIndex(playlistIndex + 1);
+      } else if (dx > 0 && canGoPrev) {
+        selectVideoIndex(playlistIndex - 1);
+      }
+    },
+    [canGoNext, canGoPrev, hasPlaylist, isVideoZoomed, playlistIndex, selectVideoIndex],
+  );
+
+  // Keyboard shortcuts: audit frame-stepping/loop, K play/pause, S 0.5x slow-mo, R replay, + playlist Prev/Next
   useEffect(() => {
     if (!isOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -531,6 +644,13 @@ export const APWVideoModal: React.FC = () => {
         }
       }
 
+      const lowerKey = e.key.toLowerCase();
+      if (lowerKey === "r" && canReplayInline) {
+        e.preventDefault();
+        handleReplayMedia();
+        return;
+      }
+
       if (!canUseAuditControls) return;
 
       if (e.key === ",") {
@@ -548,6 +668,13 @@ export const APWVideoModal: React.FC = () => {
       } else if (e.key === "\\") {
         e.preventDefault();
         handleClearLoop();
+      } else if (lowerKey === "s") {
+        e.preventDefault();
+        handleSetPlaybackRate(playbackRate === 0.5 ? 1 : 0.5);
+      } else if (lowerKey === "k") {
+        if (handleTogglePlayPause()) {
+          e.preventDefault();
+        }
       } else if (
         e.key === " " &&
         (!target ||
@@ -556,22 +683,8 @@ export const APWVideoModal: React.FC = () => {
             target.tagName !== "VIDEO" &&
             target.tagName !== "IFRAME"))
       ) {
-        if (embedKind === "video") {
-          const video = videoRef.current;
-          if (!video) return;
+        if (handleTogglePlayPause()) {
           e.preventDefault();
-          if (video.paused) {
-            void video.play().catch(() => {});
-          } else {
-            video.pause();
-          }
-        } else if (isYoutubeIframe) {
-          e.preventDefault();
-          if (youtubePlayerStateRef.current === 1) {
-            postYoutubeCommand("pauseVideo");
-          } else {
-            postYoutubeCommand("playVideo");
-          }
         }
       }
     };
@@ -580,16 +693,18 @@ export const APWVideoModal: React.FC = () => {
   }, [
     canGoNext,
     canGoPrev,
+    canReplayInline,
     canUseAuditControls,
-    embedKind,
     handleClearLoop,
+    handleReplayMedia,
     handleSetLoopA,
     handleSetLoopB,
+    handleSetPlaybackRate,
+    handleTogglePlayPause,
     hasPlaylist,
     isOpen,
-    isYoutubeIframe,
+    playbackRate,
     playlistIndex,
-    postYoutubeCommand,
     selectVideoIndex,
     stepVideoFrame,
   ]);
@@ -617,7 +732,7 @@ export const APWVideoModal: React.FC = () => {
       : aspectOverride === "landscape"
         ? false
         : isDriveFile
-          ? driveOrientation === "portrait"
+          ? resolvedDriveOrientation === "portrait"
           : embed?.layout === "portrait";
 
   const canToggleOrientation =
@@ -1023,10 +1138,22 @@ export const APWVideoModal: React.FC = () => {
               </div>
             ) : (
               <>
-                <VideoPinchZoomStage
-                  resetKey={`${embed.src}#${replayNonce}`}
-                  className="flex-initial min-h-0 w-full bg-black flex items-center justify-center overflow-hidden"
+                <div
+                  data-testid="video-playlist-swipe-stage"
+                  onTouchStart={handleStageTouchStart}
+                  onTouchMove={handleStageTouchMove}
+                  onTouchEnd={handleStageTouchEnd}
+                  onTouchCancel={() => {
+                    playlistTouchRef.current = null;
+                  }}
+                  className="flex-initial min-h-0 w-full flex flex-col overflow-hidden"
                 >
+                  <VideoPinchZoomStage
+                    resetKey={`${embed.src}#${replayNonce}`}
+                    onZoomChange={setIsVideoZoomed}
+                    passthroughSingleFingerAt1x={hasPlaylist}
+                    className="flex-initial min-h-0 w-full bg-black flex items-center justify-center overflow-hidden"
+                  >
                   <video
                     ref={videoRef}
                     key={`${embed.src}#${replayNonce}`}
@@ -1070,7 +1197,8 @@ export const APWVideoModal: React.FC = () => {
                     onError={() => setVideoError(true)}
                     className="w-full max-h-[76dvh] h-full object-contain bg-black"
                   />
-                </VideoPinchZoomStage>
+                  </VideoPinchZoomStage>
+                </div>
                 {renderAuditControlBar()}
               </>
             )
@@ -1096,6 +1224,13 @@ export const APWVideoModal: React.FC = () => {
           ) : (
             <>
               <div
+                data-testid="video-playlist-swipe-stage"
+                onTouchStart={handleStageTouchStart}
+                onTouchMove={handleStageTouchMove}
+                onTouchEnd={handleStageTouchEnd}
+                onTouchCancel={() => {
+                  playlistTouchRef.current = null;
+                }}
                 className={cn(
                   "relative flex-initial min-h-0 w-full overflow-hidden",
                   iframeStageClass,
@@ -1109,6 +1244,14 @@ export const APWVideoModal: React.FC = () => {
                         alt=""
                         aria-hidden="true"
                         referrerPolicy="no-referrer"
+                        onLoad={(e) => {
+                          const learned = recordDriveVideoAspect(
+                            safeUrl,
+                            e.currentTarget.naturalWidth,
+                            e.currentTarget.naturalHeight,
+                          );
+                          if (learned) setDriveOrientation(learned);
+                        }}
                         onError={() => setPosterFailed(true)}
                         className="absolute inset-0 w-full h-full object-contain opacity-30 pointer-events-none"
                       />

@@ -1777,6 +1777,7 @@ export const MapView: React.FC<MapViewProps> = ({
       {selectedSpot && isMobileViewport && !isMobileSpotExpanded ? (
         <SpotPreviewCard
           spot={selectedSpot}
+          bySlug={bySlug}
           pinnedAthlete={pinnedAthlete}
           isCleared={selectedIsCleared}
           clearerCount={clearerCountBySpotId.get(selectedSpot.id) ?? selectedSpot.clearerCount ?? 0}

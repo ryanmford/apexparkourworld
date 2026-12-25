@@ -17,6 +17,7 @@ import { fetchAPWPayloads, type MemberTabCacheEntry } from "./src/lib/apw-sheets
 import {
   OG_IMAGE_CACHE_BUST,
   buildAthleteJsonLd,
+  buildDefaultWebApplicationJsonLd,
   buildRobotsTxt,
   buildSitemapXml,
   buildSpotJsonLd,
@@ -31,6 +32,7 @@ import {
   resolveSpotLookup,
   safeDecodeRouteSegment,
 } from "./src/lib/apw-meta.ts";
+import type { KpiStats } from "./src/types.ts";
 import type { EntityBackdropLookup, GlobalOgView } from "./src/lib/apw-og.ts";
 let ogModulePromise: Promise<typeof import("./src/lib/apw-og.ts")> | null = null;
 function loadOgModule() {
@@ -1011,7 +1013,12 @@ export function getDynamicMeta(
   };
 }
 
-function renderHtmlWithMeta(template: string, meta: DynamicMeta, origin: string): string {
+function renderHtmlWithMeta(
+  template: string,
+  meta: DynamicMeta,
+  origin: string,
+  kpiStats?: Partial<KpiStats> | null,
+): string {
   const imageUrl = origin ? `${origin}${meta.imagePath}` : meta.imagePath;
   const resolvedCanonical = origin ? `${origin}${meta.canonicalPath}` : meta.canonicalPath;
   const canonicalUrl = meta.notFound ? undefined : resolvedCanonical;
@@ -1022,7 +1029,7 @@ function renderHtmlWithMeta(template: string, meta: DynamicMeta, origin: string)
         ? buildAthleteJsonLd(meta.athlete, resolvedCanonical, imageUrl, meta.section)
         : meta.spot
           ? buildSpotJsonLd(meta.spot, resolvedCanonical, imageUrl)
-          : undefined;
+          : buildDefaultWebApplicationJsonLd(resolvedCanonical, kpiStats);
 
   let html = injectMetaTags(template, {
     title: meta.title,
@@ -1466,8 +1473,15 @@ export async function createApp(options: CreateAppOptions = {}) {
       warmed: Boolean(snapshotCache),
       uptimeSec: Math.floor((Date.now() - serverStartedAt) / 1000),
       fetchedAt: snapshotCache?.fetchedAt ?? null,
+      etag: snapshotCache?.directory.etag ?? null,
       athletes: snapshotCache?.data.allAthletes.length ?? 0,
+      players: snapshotCache?.data.kpiStats.totalPlayers ?? 0,
+      setters: snapshotCache?.data.kpiStats.totalSetters ?? snapshotCache?.data.setters.length ?? 0,
+      coaches: snapshotCache?.data.kpiStats.totalCoaches ?? 0,
+      countries: snapshotCache?.data.kpiStats.totalCountries ?? 0,
       spots: snapshotCache?.data.spots.length ?? 0,
+      runs: snapshotCache?.data.kpiStats.totalRuns ?? 0,
+      clips: snapshotCache?.data.kpiStats.totalClips ?? 0,
       degradedFallbacks: degradedSnapshotFallbacks,
       lastDegradedReason,
       lastDegradedAt,
@@ -1587,7 +1601,12 @@ export async function createApp(options: CreateAppOptions = {}) {
         const cache =
           isDeepProfile || isDeepMap ? await getSnapshotWithShortWait(coldWaitMs) : snapshotCache;
         const meta = getDynamicMeta(req.path, cache, { spot: spotQuery, setter: setterQuery });
-        const html = renderHtmlWithMeta(template, meta, resolveTrustedRequestOrigin(req));
+        const html = renderHtmlWithMeta(
+          template,
+          meta,
+          resolveTrustedRequestOrigin(req),
+          cache?.data.kpiStats,
+        );
         res
           .status(meta.notFound ? 404 : 200)
           .set({ "Content-Type": "text/html; charset=utf-8" })
@@ -1657,7 +1676,7 @@ export async function createApp(options: CreateAppOptions = {}) {
         let cachedHtml = htmlCache.get(htmlKey);
         if (!cachedHtml) {
           const meta = getDynamicMeta(req.path, cache, { spot: spotQuery, setter: setterQuery });
-          const html = renderHtmlWithMeta(activeTemplate, meta, origin);
+          const html = renderHtmlWithMeta(activeTemplate, meta, origin, cache?.data.kpiStats);
           const status = meta.notFound ? 404 : 200;
           const payload = await compressPayload(html, "html-");
           cachedHtml = { status, payload };

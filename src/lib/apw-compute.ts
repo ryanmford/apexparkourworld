@@ -704,6 +704,7 @@ export function computeAPWState(
   const athleteMap = new Map<string, Athlete>();
   const athleteNameLookup = new Map<string, string>();
   const athleteNormalizedLookup = new Map<string, string>();
+  const athleteCompactLookup = new Map<string, string>();
   const slugCount = new Map<string, number>();
 
   const normalizeNameKey = (rawName: string): string =>
@@ -712,9 +713,12 @@ export function computeAPWState(
   const findCanonicalAthleteName = (rawName: string): string | undefined => {
     const exactKey = normalizeNameKey(rawName);
     if (!exactKey) return undefined;
+    const norm = normalizeForSearch(exactKey);
+    const compact = norm.replace(/\s+/g, "");
     return (
       athleteNameLookup.get(exactKey) ||
-      athleteNormalizedLookup.get(normalizeForSearch(exactKey))
+      athleteNormalizedLookup.get(norm) ||
+      (compact ? athleteCompactLookup.get(compact) : undefined)
     );
   };
 
@@ -728,15 +732,22 @@ export function computeAPWState(
     return trimmed;
   };
 
+  const spots: SpotRecord[] = [];
+  const unmappedCourses: SetterCourseMeta[] = [];
+
   const getOrCreateAthlete = (name: string, division: string): Athlete | null => {
     const rawTrimmed = name.trim().replace(/\s+/g, " ");
     if (!rawTrimmed || rawTrimmed.toUpperCase() === "INTERIM TOP TIME") return null;
 
     const lookupKey = rawTrimmed.toLowerCase();
     const normKey = normalizeForSearch(rawTrimmed);
+    const compactKey = normKey.replace(/\s+/g, "");
+    const formattedIncoming = formatNewAthleteName(rawTrimmed);
     const existingCanonical =
-      athleteNameLookup.get(lookupKey) || athleteNormalizedLookup.get(normKey);
-    const cleanName = existingCanonical || formatNewAthleteName(rawTrimmed);
+      athleteNameLookup.get(lookupKey) ||
+      athleteNormalizedLookup.get(normKey) ||
+      (compactKey ? athleteCompactLookup.get(compactKey) : undefined);
+    const cleanName = existingCanonical || formattedIncoming;
     let athlete = athleteMap.get(cleanName);
     const resolvedGender =
       division === "F" ? "women" : division === "M" ? "men" : "open";
@@ -777,8 +788,67 @@ export function computeAPWState(
       if (normKey && !athleteNormalizedLookup.has(normKey)) {
         athleteNormalizedLookup.set(normKey, cleanName);
       }
-    } else if (athlete.gender === "open" && resolvedGender !== "open") {
-      athlete.gender = resolvedGender;
+      if (compactKey && !athleteCompactLookup.has(compactKey)) {
+        athleteCompactLookup.set(compactKey, cleanName);
+      }
+    } else {
+      if (athlete.gender === "open" && resolvedGender !== "open") {
+        athlete.gender = resolvedGender;
+      }
+      // Upgrade spaceless first-seen display name (e.g. "RyanFord") when a spaced canonical spelling ("Ryan Ford") arrives later
+      if (
+        !athlete.name.includes(" ") &&
+        formattedIncoming.includes(" ") &&
+        compactKey &&
+        normalizeForSearch(formattedIncoming).replace(/\s+/g, "") === compactKey &&
+        !athleteMap.has(formattedIncoming)
+      ) {
+        const oldName = athlete.name;
+        const oldSlug = athlete.slug;
+        athleteMap.delete(oldName);
+        athlete.name = formattedIncoming;
+        if (normKey) {
+          athlete.searchKey = normKey;
+        }
+
+        const nextBaseSlug = createSlug(formattedIncoming);
+        if (nextBaseSlug && nextBaseSlug !== oldSlug && !slugCount.has(nextBaseSlug)) {
+          slugCount.set(nextBaseSlug, 1);
+          athlete.slug = nextBaseSlug;
+          athlete.id = `ath-${nextBaseSlug}`;
+          for (const sp of spots) {
+            sp.leadSlugs = sp.leadSlugs.map((s) => (s === oldSlug ? nextBaseSlug : s));
+            sp.assistSlugs = sp.assistSlugs.map((s) => (s === oldSlug ? nextBaseSlug : s));
+            sp.leadNames = sp.leadNames.map((n) => (n === oldName ? formattedIncoming : n));
+            sp.assistNames = sp.assistNames.map((n) => (n === oldName ? formattedIncoming : n));
+          }
+          for (const um of unmappedCourses) {
+            um.leadSlugs = um.leadSlugs.map((s) => (s === oldSlug ? nextBaseSlug : s));
+            um.assistSlugs = um.assistSlugs.map((s) => (s === oldSlug ? nextBaseSlug : s));
+          }
+        } else {
+          for (const sp of spots) {
+            sp.leadNames = sp.leadNames.map((n) => (n === oldName ? formattedIncoming : n));
+            sp.assistNames = sp.assistNames.map((n) => (n === oldName ? formattedIncoming : n));
+          }
+        }
+
+        athleteMap.set(formattedIncoming, athlete);
+        athleteNameLookup.set(lookupKey, formattedIncoming);
+        for (const [k, v] of athleteNameLookup.entries()) {
+          if (v === oldName) athleteNameLookup.set(k, formattedIncoming);
+        }
+        if (normKey) {
+          athleteNormalizedLookup.set(normKey, formattedIncoming);
+        }
+        for (const [k, v] of athleteNormalizedLookup.entries()) {
+          if (v === oldName) athleteNormalizedLookup.set(k, formattedIncoming);
+        }
+        athleteCompactLookup.set(compactKey, formattedIncoming);
+        for (const [k, v] of athleteCompactLookup.entries()) {
+          if (v === oldName) athleteCompactLookup.set(k, formattedIncoming);
+        }
+      }
     }
     return athlete;
   };
@@ -1157,7 +1227,7 @@ export function computeAPWState(
       if (athlete) {
         // Deduplicate exact identical sheet rows (same athlete, track, course, date, video, and result)
         if (formattedDate !== "?" || videoUrl) {
-          const exactKey = `${athlete.slug}|${track}|${courseKey}|${formattedDate}|${videoUrl || ""}|${statusOrTime.toLowerCase()}`;
+          const exactKey = `${(athlete.searchKey || athlete.slug).replace(/\s+/g, "")}|${track}|${courseKey}|${formattedDate}|${videoUrl || ""}|${statusOrTime.toLowerCase()}`;
           if (seenExactRows.has(exactKey)) {
             continue;
           }
@@ -1271,7 +1341,7 @@ export function computeAPWState(
       if (athlete) {
         // Deduplicate exact identical Free Run feed rows per AGENTS.md rules
         if (formattedDate !== "?" || videoUrl) {
-          const exactKey = `${athlete.slug}|free|${course.trim().toLowerCase()}|${formattedDate}|${videoUrl || ""}|${status.toLowerCase()}`;
+          const exactKey = `${(athlete.searchKey || athlete.slug).replace(/\s+/g, "")}|free|${course.trim().toLowerCase()}|${formattedDate}|${videoUrl || ""}|${status.toLowerCase()}`;
           if (seenExactFreeRows.has(exactKey)) {
             continue;
           }
@@ -1544,8 +1614,6 @@ export function computeAPWState(
 
   // Pass 2: Link Setters & build mappable Spots AFTER Players/Coaches/Rankings so canonical casing
   // and flags from live feeds always win over course-sheet spelling differences.
-  const spots: SpotRecord[] = [];
-  const unmappedCourses: SetterCourseMeta[] = [];
   const spotSlugCount = new Map<string, number>();
 
   for (const record of parsedCourseRecords) {

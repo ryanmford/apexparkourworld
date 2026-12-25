@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   CheckCircle2,
   Circle,
@@ -13,16 +13,21 @@ import {
   cn,
   formatEntityFlags,
   isSafeHttpUrl,
+  prefetchDriveVideoAspect,
+  recordDriveVideoAspect,
   resolveVideoThumbnailUrl,
 } from "../../../lib/apw-utils";
 import { preloadRouteChunk } from "../../../lib/route-preload";
+import { prefetchAthleteDetail } from "../../../hooks/useAPWData";
 import { useSwipeSheet } from "../../../hooks/useSwipeSheet";
+import type { OpenVideoOptions } from "../../../store/useAppStore";
 import {
   MAX_SESSION_QUEUE_SPOTS,
   useSessionQueueStore,
 } from "../../../store/useSessionQueueStore";
 import type { Athlete, SpotRecord } from "../../../types";
 import {
+  buildSpotVideoPlaylist,
   buildStreetViewPanoUrl,
   formatCourseLength,
   formatDistance,
@@ -31,17 +36,19 @@ import {
 
 interface SpotPreviewCardProps {
   spot: SpotRecord;
+  bySlug?: Record<string, Athlete>;
   pinnedAthlete: Athlete | null;
   isCleared: boolean;
   clearerCount: number;
   distanceKm?: number;
   onExpand: () => void;
-  onOpenVideo?: (url: string, title: string) => void;
+  onOpenVideo?: (url: string, title: string, options?: OpenVideoOptions) => void;
   onClose: () => void;
 }
 
 export const SpotPreviewCard: React.FC<SpotPreviewCardProps> = ({
   spot,
+  bySlug,
   pinnedAthlete,
   isCleared,
   clearerCount,
@@ -76,11 +83,22 @@ export const SpotPreviewCard: React.FC<SpotPreviewCardProps> = ({
   const streetViewUrl = buildStreetViewPanoUrl(spot.lat, spot.lng);
 
   const previewVideo = useMemo(() => resolveSpotPreviewVideo(spot), [spot]);
+  const spotPlaylist = useMemo(() => buildSpotVideoPlaylist(spot, bySlug), [bySlug, spot]);
   const posterUrl = useMemo(() => {
     if (!previewVideo) return null;
     const resolved = resolveVideoThumbnailUrl(previewVideo.url);
     return resolved && resolved !== failedPosterUrl ? resolved : null;
   }, [failedPosterUrl, previewVideo]);
+
+  useEffect(() => {
+    if (previewVideo?.url) {
+      prefetchDriveVideoAspect(previewVideo.url);
+    }
+    const primarySlug = spot.leadSlugs?.[0] || spot.firstClear?.athleteSlug;
+    if (primarySlug) {
+      prefetchAthleteDetail(primarySlug);
+    }
+  }, [previewVideo?.url, spot.firstClear?.athleteSlug, spot.id, spot.leadSlugs]);
 
   const locationLabel =
     [spot.city, spot.state, spot.country].filter(Boolean).join(", ") ||
@@ -114,7 +132,19 @@ export const SpotPreviewCard: React.FC<SpotPreviewCardProps> = ({
             type="button"
             onMouseEnter={() => preloadRouteChunk("video")}
             onFocus={() => preloadRouteChunk("video")}
-            onClick={() => onOpenVideo(previewVideo.url, `${spot.name} — ${previewVideo.label}`)}
+            onClick={() => {
+              const initialIndex = Math.max(
+                0,
+                spotPlaylist.findIndex((item) => item.url === previewVideo.url),
+              );
+              onOpenVideo(
+                previewVideo.url,
+                `${spot.name} — ${previewVideo.label}`,
+                spotPlaylist.length > 1
+                  ? { playlist: spotPlaylist, initialIndex }
+                  : undefined,
+              );
+            }}
             aria-label={`Play ${previewVideo.label.toLowerCase()} video for ${spot.name}`}
             className="group relative w-[84px] h-[52px] mt-0.5 rounded-xl overflow-hidden border border-zinc-200 dark:border-white/12 bg-zinc-950 shrink-0 cursor-pointer"
           >
@@ -124,6 +154,13 @@ export const SpotPreviewCard: React.FC<SpotPreviewCardProps> = ({
                 alt=""
                 loading="lazy"
                 referrerPolicy="no-referrer"
+                onLoad={(e) =>
+                  recordDriveVideoAspect(
+                    previewVideo.url,
+                    e.currentTarget.naturalWidth,
+                    e.currentTarget.naturalHeight,
+                  )
+                }
                 onError={() => setFailedPosterUrl(posterUrl)}
                 className="w-full h-full object-cover"
               />

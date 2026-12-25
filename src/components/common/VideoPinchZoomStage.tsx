@@ -84,6 +84,10 @@ interface VideoPinchZoomStageProps {
   /** Key whose change resets zoom/pan back to 1x (e.g. `${embed.src}#${replayNonce}`). */
   resetKey: string;
   className?: string;
+  /** Fires whenever active zoom transitions between 1x (`false`) and >1x (`true`). */
+  onZoomChange?: (isZoomed: boolean) => void;
+  /** Allows 1-finger horizontal playlist swipe at 1x while locking out swipes when zoomed >1x. */
+  passthroughSingleFingerAt1x?: boolean;
   children: React.ReactNode;
 }
 
@@ -107,6 +111,8 @@ const IDENTITY_TRANSFORM: TransformState = {
 export const VideoPinchZoomStage: React.FC<VideoPinchZoomStageProps> = ({
   resetKey,
   className,
+  onZoomChange,
+  passthroughSingleFingerAt1x = false,
   children,
 }) => {
   const stageRef = useRef<HTMLDivElement>(null);
@@ -409,6 +415,10 @@ export const VideoPinchZoomStage: React.FC<VideoPinchZoomStageProps> = ({
 
   const isZoomed = displayScale > 1.02;
 
+  useEffect(() => {
+    onZoomChange?.(isZoomed);
+  }, [isZoomed, onZoomChange]);
+
   return (
     <div
       ref={stageRef}
@@ -416,7 +426,9 @@ export const VideoPinchZoomStage: React.FC<VideoPinchZoomStageProps> = ({
       data-no-swipe={isZoomed ? "true" : undefined}
       className={cn(
         "relative select-none overflow-hidden",
-        isZoomed && "touch-none cursor-grab active:cursor-grabbing",
+        isZoomed
+          ? "touch-none cursor-grab active:cursor-grabbing"
+          : passthroughSingleFingerAt1x && "touch-pan-y",
         className,
       )}
     >

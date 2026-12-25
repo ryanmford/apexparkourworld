@@ -13,7 +13,9 @@ import { ArrowUp, Crosshair, RotateCcw } from "lucide-react";
 import {
   FOUNDATIONS_REQUIRED_CLIPS,
   cn,
-  compareCoachesByCredentials,
+  compareAthletesChronologicalTiebreak,
+  compareCoachesByRecord,
+  comparePlayersByRecord,
   compareSettersByRecord,
   getEarnedCoachCertCount,
   getLevelConfig,
@@ -382,20 +384,29 @@ export const APWLeaderboardTable: React.FC<APWLeaderboardTableProps> = ({
         })
         .sort((a, b) => {
           if (playerSort === "speed") {
-            return b.speedRuns - a.speedRuns || b.skillRuns - a.skillRuns || b.totalRuns - a.totalRuns;
+            return (
+              b.speedRuns - a.speedRuns ||
+              b.skillRuns - a.skillRuns ||
+              b.totalRuns - a.totalRuns ||
+              compareAthletesChronologicalTiebreak(a, b)
+            );
           }
           if (playerSort === "skill") {
-            return b.skillRuns - a.skillRuns || b.totalRuns - a.totalRuns || b.speedRuns - a.speedRuns;
+            return (
+              b.skillRuns - a.skillRuns ||
+              b.totalRuns - a.totalRuns ||
+              b.speedRuns - a.speedRuns ||
+              compareAthletesChronologicalTiebreak(a, b)
+            );
           }
           if (playerSort === "free") {
-            return b.freeRuns - a.freeRuns || b.totalRuns - a.totalRuns;
+            return (
+              b.freeRuns - a.freeRuns ||
+              b.totalRuns - a.totalRuns ||
+              compareAthletesChronologicalTiebreak(a, b)
+            );
           }
-          return (
-            b.totalRuns - a.totalRuns ||
-            b.speedRuns - a.speedRuns ||
-            b.skillRuns - a.skillRuns ||
-            b.freeRuns - a.freeRuns
-          );
+          return comparePlayersByRecord(a, b);
         });
     }
 
@@ -520,12 +531,12 @@ export const APWLeaderboardTable: React.FC<APWLeaderboardTableProps> = ({
       .sort((a, b) => {
         const ca = a.coaching!;
         const cb = b.coaching!;
-        if (coachSort === "l1") return cb.l1 - ca.l1 || compareCoachesByCredentials(ca, cb);
+        if (coachSort === "l1") return cb.l1 - ca.l1 || compareCoachesByRecord(a, b);
         if (coachSort === "strength")
-          return cb.strength - ca.strength || compareCoachesByCredentials(ca, cb);
-        if (coachSort === "speed") return cb.speed - ca.speed || compareCoachesByCredentials(ca, cb);
-        if (coachSort === "l2") return cb.l2 - ca.l2 || compareCoachesByCredentials(ca, cb);
-        return compareCoachesByCredentials(ca, cb);
+          return cb.strength - ca.strength || compareCoachesByRecord(a, b);
+        if (coachSort === "speed") return cb.speed - ca.speed || compareCoachesByRecord(a, b);
+        if (coachSort === "l2") return cb.l2 - ca.l2 || compareCoachesByRecord(a, b);
+        return compareCoachesByRecord(a, b);
       });
   }, [
     mode,

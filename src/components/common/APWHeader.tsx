@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { ArrowUpRight, Check, ChevronDown, Moon, Plus, Search, Sun } from "lucide-react";
 import { useAppStore } from "../../store/useAppStore";
+import { useDataStore } from "../../store/useDataStore";
 import {
   CONFIG,
   buildSisterAppUrl,
@@ -205,6 +206,13 @@ export const APWHeader: React.FC<APWHeaderProps> = React.memo(
               onClick={() => {
                 if (location.pathname === "/" || location.pathname === "/home") {
                   scrollToTopSmooth();
+                  if (
+                    !location.search &&
+                    typeof window !== "undefined" &&
+                    window.scrollY < 40
+                  ) {
+                    useDataStore.getState().triggerRefresh();
+                  }
                 }
               }}
               className="min-h-[44px] inline-flex items-center font-display font-bold tracking-tight text-sm sm:text-base uppercase text-zinc-950 dark:text-white whitespace-nowrap shrink-0 hover:opacity-80 transition-opacity"
@@ -384,6 +392,14 @@ export const APWHeader: React.FC<APWHeaderProps> = React.memo(
                         return;
                       }
                       scrollToTopSmooth();
+                      if (
+                        location.pathname === link.to &&
+                        !location.search &&
+                        typeof window !== "undefined" &&
+                        window.scrollY < 40
+                      ) {
+                        useDataStore.getState().triggerRefresh();
+                      }
                     }
                   }}
                   aria-current={active ? "page" : undefined}

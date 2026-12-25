@@ -8,7 +8,8 @@ export type PreloadableRouteKey =
   | "search"
   | "onboarding"
   | "foundations"
-  | "video";
+  | "video"
+  | "compare";
 
 const preloaded = new Set<PreloadableRouteKey>();
 let mapboxPreconnected = false;
@@ -96,6 +97,9 @@ export function preloadRouteChunk(
       break;
     case "video":
       promise = import("../components/common/APWVideoModal");
+      break;
+    case "compare":
+      promise = import("../components/inspector/APWCompareDrawer");
       break;
   }
 

@@ -43,7 +43,10 @@ import {
   getLazyRetryEpoch,
   registerAutoReloadBusyCheck,
 } from "./lib/pwa-reload-guard";
-import { scheduleIdleCoreChunkWarmup } from "./lib/route-preload";
+import {
+  preloadRouteChunk,
+  scheduleIdleCoreChunkWarmup,
+} from "./lib/route-preload";
 import type { Athlete, ProfileSection } from "./types";
 
 async function retryImport<T>(factory: () => Promise<T>): Promise<T> {
@@ -193,6 +196,7 @@ export default function App() {
   const closeVideo = useAppStore((s) => s.closeVideo);
   const playingVideoUrl = useAppStore((s) => s.playingVideoUrl);
   const spots = useDataStore((s) => s.spots);
+  const kpiStats = useDataStore((s) => s.kpiStats);
   const clearDetailError = useDataStore((s) => s.clearDetailError);
   const isLoading = useDataStore((s) => s.isLoading);
 
@@ -501,7 +505,7 @@ export default function App() {
       document.title = `Spots set by ${matchedMapSetterName} | APEX PARKOUR WORLD`;
       syncClientJsonLd(
         document,
-        buildDefaultWebApplicationJsonLd(`${origin}${basePrefix}/map`),
+        buildDefaultWebApplicationJsonLd(`${origin}${basePrefix}/map`, kpiStats),
       );
       return;
     }
@@ -515,12 +519,16 @@ export default function App() {
       cleanPath === "/" || cleanPath === "/home"
         ? `${basePrefix}/`
         : `${basePrefix}${cleanPath === "/stats" ? "/players" : cleanPath}`;
-    syncClientJsonLd(document, buildDefaultWebApplicationJsonLd(`${origin}${canonicalPath}`));
+    syncClientJsonLd(
+      document,
+      buildDefaultWebApplicationJsonLd(`${origin}${canonicalPath}`, kpiStats),
+    );
   }, [
     activeAthlete,
     activeMapSpot,
     isActiveDetailLoading,
     isLoading,
+    kpiStats,
     location.pathname,
     matchedMapSetterName,
     profileMatch,
@@ -578,7 +586,17 @@ export default function App() {
       section: ProfileSection = "players",
       options?: { compareSlug?: string; openCompare?: boolean },
     ) => {
+      // Fire lazy chunk preload and detail JSON fetch synchronously on tap/click to eliminate serial waterfall
+      preloadRouteChunk("passport");
+      if (options?.openCompare || options?.compareSlug) {
+        preloadRouteChunk("compare");
+      }
       clearDetailError(slug.toLowerCase());
+      void fetchAthleteDetail(slug, false);
+      if (options?.compareSlug) {
+        void fetchAthleteDetail(options.compareSlug, false);
+      }
+
       const bg = profileMatch
         ? resolvedBackground
         : { pathname: location.pathname || "/", search: location.search || "" };
@@ -1144,6 +1162,12 @@ export default function App() {
         titlePrefix={activeAthlete?.flag ? formatEntityFlags(activeAthlete.flag) : undefined}
         canBack={modalNav.index > 0}
         canForward={modalNav.index >= 0 && modalNav.index < modalNav.items.length - 1}
+        prevSlug={modalNav.index > 0 ? modalNav.items[modalNav.index - 1]?.slug : undefined}
+        nextSlug={
+          modalNav.index >= 0 && modalNav.index < modalNav.items.length - 1
+            ? modalNav.items[modalNav.index + 1]?.slug
+            : undefined
+        }
         onBack={handleModalBack}
         onForward={handleModalForward}
         historyKey={

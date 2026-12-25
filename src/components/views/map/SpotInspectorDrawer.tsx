@@ -27,6 +27,7 @@ import {
   getNextLevelTarget,
   hasAthleteClearedSpot,
   isSafeHttpUrl,
+  recordDriveVideoAspect,
   resolveVideoThumbnailUrl,
 } from "../../../lib/apw-utils";
 import { cn } from "../../../lib/cn";
@@ -581,6 +582,13 @@ export const SpotInspectorDrawer: React.FC<SpotInspectorDrawerProps> = ({
                   alt={activeShowcaseVideo.modalTitle}
                   loading="lazy"
                   referrerPolicy="no-referrer"
+                  onLoad={(e) =>
+                    recordDriveVideoAspect(
+                      activeShowcaseVideo.url,
+                      e.currentTarget.naturalWidth,
+                      e.currentTarget.naturalHeight,
+                    )
+                  }
                   onError={() =>
                     setFailedPosterUrls((prev) => ({
                       ...prev,

@@ -1,10 +1,15 @@
-import React, { useId, useLayoutEffect, useRef, useState } from "react";
+import React, { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Check, CornerUpLeft, CornerUpRight, Share, X } from "lucide-react";
+import {
+  cancelPrefetchAthleteDetail,
+  prefetchAthleteDetail,
+} from "../../hooks/useAPWData";
 import { useModalBehavior } from "../../hooks/useModalBehavior";
 import { MOBILE_MODAL_SHEET_MAX_PX, useSwipeSheet } from "../../hooks/useSwipeSheet";
 import { useShareAction } from "../../hooks/useShareAction";
 import { useVisualViewportMaxHeight } from "../../hooks/useVisualViewportMaxHeight";
+import { useAppStore } from "../../store/useAppStore";
 
 interface APWBaseModalProps {
   isOpen: boolean;
@@ -13,6 +18,8 @@ interface APWBaseModalProps {
   titlePrefix?: React.ReactNode;
   canBack?: boolean;
   canForward?: boolean;
+  prevSlug?: string;
+  nextSlug?: string;
   onBack?: () => void;
   onForward?: () => void;
   historyKey?: string;
@@ -27,6 +34,8 @@ export const APWBaseModal: React.FC<APWBaseModalProps> = ({
   titlePrefix,
   canBack = false,
   canForward = false,
+  prevSlug,
+  nextSlug,
   onBack,
   onForward,
   historyKey,
@@ -65,6 +74,43 @@ export const APWBaseModal: React.FC<APWBaseModalProps> = ({
       setIsScrolled(false);
     }
   }, [isOpen, historyKey]);
+
+  useEffect(() => {
+    if (!isOpen || (!canBack && !canForward)) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (!e.altKey || e.metaKey || e.ctrlKey || e.shiftKey) return;
+      if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName;
+      if (
+        tag === "INPUT" ||
+        tag === "TEXTAREA" ||
+        tag === "SELECT" ||
+        target?.isContentEditable
+      ) {
+        return;
+      }
+      const appState = useAppStore.getState();
+      if (
+        appState.playingVideoUrl ||
+        appState.isSearchOpen ||
+        appState.isSubmitModalOpen ||
+        appState.isOnboardingOpen ||
+        appState.isFoundationsModalOpen
+      ) {
+        return;
+      }
+      if (e.key === "ArrowLeft" && canBack && onBack) {
+        e.preventDefault();
+        onBack();
+      } else if (e.key === "ArrowRight" && canForward && onForward) {
+        e.preventDefault();
+        onForward();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [canBack, canForward, isOpen, onBack, onForward]);
 
   if (!isOpen || typeof document === "undefined") return null;
 
@@ -113,6 +159,19 @@ export const APWBaseModal: React.FC<APWBaseModalProps> = ({
                     type="button"
                     disabled={!canBack}
                     onClick={onBack}
+                    onMouseEnter={() => {
+                      if (prevSlug) prefetchAthleteDetail(prevSlug);
+                    }}
+                    onMouseLeave={() => {
+                      if (prevSlug) cancelPrefetchAthleteDetail(prevSlug);
+                    }}
+                    onFocus={() => {
+                      if (prevSlug) prefetchAthleteDetail(prevSlug);
+                    }}
+                    onBlur={() => {
+                      if (prevSlug) cancelPrefetchAthleteDetail(prevSlug);
+                    }}
+                    title="Previous profile (Alt+←)"
                     aria-label="Previous profile"
                     className="min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/10 disabled:opacity-30 disabled:pointer-events-none transition-colors cursor-pointer"
                   >
@@ -122,6 +181,19 @@ export const APWBaseModal: React.FC<APWBaseModalProps> = ({
                     type="button"
                     disabled={!canForward}
                     onClick={onForward}
+                    onMouseEnter={() => {
+                      if (nextSlug) prefetchAthleteDetail(nextSlug);
+                    }}
+                    onMouseLeave={() => {
+                      if (nextSlug) cancelPrefetchAthleteDetail(nextSlug);
+                    }}
+                    onFocus={() => {
+                      if (nextSlug) prefetchAthleteDetail(nextSlug);
+                    }}
+                    onBlur={() => {
+                      if (nextSlug) cancelPrefetchAthleteDetail(nextSlug);
+                    }}
+                    title="Next profile (Alt+→)"
                     aria-label="Next profile"
                     className="min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/10 disabled:opacity-30 disabled:pointer-events-none transition-colors cursor-pointer"
                   >

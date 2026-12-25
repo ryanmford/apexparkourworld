@@ -33,18 +33,23 @@ import {
 } from "./geo-flags.ts";
 import {
   buildTimestampedVideoUrl,
+  clearDriveVideoAspectCacheForTests,
   extractGoogleDriveFileId,
   extractGoogleDriveResourceKey,
   extractInstagramShortcode,
   extractInstagramSlideIndex,
   extractYouTubeId,
   formatMediaTimestamp,
+  getCachedDriveVideoAspect,
   isInstagramUrl,
   isSafeHttpUrl,
   parseMediaTimestampSeconds,
+  prefetchDriveVideoAspect,
+  recordDriveVideoAspect,
   resolveExternalVideoHostMeta,
   resolveVideoEmbed,
   resolveVideoThumbnailUrl,
+  type DriveVideoAspect,
   type ExternalVideoHostMeta,
   type VideoEmbedSpec,
 } from "./video-embeds.ts";
@@ -75,15 +80,19 @@ export {
   resolveCountryFlag,
   resolveCountryFromFlag,
   buildTimestampedVideoUrl,
+  clearDriveVideoAspectCacheForTests,
   extractGoogleDriveFileId,
   extractGoogleDriveResourceKey,
   extractInstagramShortcode,
   extractInstagramSlideIndex,
   extractYouTubeId,
   formatMediaTimestamp,
+  getCachedDriveVideoAspect,
   isInstagramUrl,
   isSafeHttpUrl,
   parseMediaTimestampSeconds,
+  prefetchDriveVideoAspect,
+  recordDriveVideoAspect,
   resolveExternalVideoHostMeta,
   resolveVideoEmbed,
   resolveVideoThumbnailUrl,
@@ -94,6 +103,7 @@ export {
 };
 export type {
   ResolvedCountryEntity,
+  DriveVideoAspect,
   ExternalVideoHostMeta,
   VideoEmbedSpec,
   ShareOrCopyResult,
@@ -1134,6 +1144,47 @@ export const getEarnedCoachCertCount = (coaching?: CoachStats): number => {
   );
 };
 
+const ISO_DATE_TIEBREAKER_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * Deterministic chronological tiebreaker for equal records:
+ * 1. Valid ISO `YYYY-MM-DD` date always ranks ahead of missing or `"?"` undated records.
+ * 2. Between two valid ISO dates, the earlier date wins (rewarding who achieved the record first).
+ */
+export const compareIsoDatesEarliestFirst = (
+  dateA?: string | null,
+  dateB?: string | null,
+): number => {
+  const a = (dateA || "").trim();
+  const b = (dateB || "").trim();
+  const aValid = ISO_DATE_TIEBREAKER_RE.test(a);
+  const bValid = ISO_DATE_TIEBREAKER_RE.test(b);
+  if (aValid && !bValid) return -1;
+  if (!aValid && bValid) return 1;
+  if (!aValid && !bValid) return 0;
+  return a.localeCompare(b);
+};
+
+export const compareAthletesChronologicalTiebreak = (
+  a: Pick<Athlete, "name" | "latestActivityDate">,
+  b: Pick<Athlete, "name" | "latestActivityDate">,
+): number => {
+  return (
+    compareIsoDatesEarliestFirst(a.latestActivityDate, b.latestActivityDate) ||
+    a.name.localeCompare(b.name)
+  );
+};
+
+export const comparePlayersByRecord = (a: Athlete, b: Athlete): number => {
+  return (
+    b.totalRuns - a.totalRuns ||
+    b.speedRuns - a.speedRuns ||
+    b.skillRuns - a.skillRuns ||
+    b.freeRuns - a.freeRuns ||
+    compareAthletesChronologicalTiebreak(a, b)
+  );
+};
+
 export const compareCoachesByCredentials = (a: CoachStats, b: CoachStats): number => {
   return (
     getEarnedCoachCertCount(b) - getEarnedCoachCertCount(a) ||
@@ -1143,6 +1194,18 @@ export const compareCoachesByCredentials = (a: CoachStats, b: CoachStats): numbe
     b.speed - a.speed ||
     b.l2 - a.l2
   );
+};
+
+export const compareCoachesByRecord = (a: Athlete, b: Athlete): number => {
+  if (a.coaching && b.coaching) {
+    const credDiff = compareCoachesByCredentials(a.coaching, b.coaching);
+    if (credDiff !== 0) return credDiff;
+  } else if (b.coaching && !a.coaching) {
+    return 1;
+  } else if (a.coaching && !b.coaching) {
+    return -1;
+  }
+  return compareAthletesChronologicalTiebreak(a, b);
 };
 
 export const formatCoachCredentials = (
@@ -1216,7 +1279,10 @@ export const compareSettersByRecord = (a: Athlete, b: Athlete): number => {
   if (leadDiff !== 0) return leadDiff;
   const cityDiff = (sb?.uniqueCities || 0) - (sa?.uniqueCities || 0);
   if (cityDiff !== 0) return cityDiff;
-  const dateDiff = (sb?.latestSetDate || "").localeCompare(sa?.latestSetDate || "");
+  const dateDiff = compareIsoDatesEarliestFirst(
+    sa?.latestSetDate || a.latestActivityDate,
+    sb?.latestSetDate || b.latestActivityDate,
+  );
   if (dateDiff !== 0) return dateDiff;
   return a.name.localeCompare(b.name);
 };
@@ -1339,13 +1405,7 @@ export function derivePlayerAndCoachLists(allAthletes: Athlete[]): {
 } {
   const players = allAthletes
     .filter((a) => a.totalRuns > 0)
-    .sort(
-      (a, b) =>
-        b.totalRuns - a.totalRuns ||
-        b.speedRuns - a.speedRuns ||
-        b.skillRuns - a.skillRuns ||
-        b.freeRuns - a.freeRuns,
-    );
+    .sort(comparePlayersByRecord);
 
   const setters = allAthletes
     .filter((a) => (a.setterStats?.totalSets || 0) > 0)
@@ -1353,7 +1413,7 @@ export function derivePlayerAndCoachLists(allAthletes: Athlete[]): {
 
   const coaches = allAthletes
     .filter((a) => Boolean(a.coaching))
-    .sort((a, b) => compareCoachesByCredentials(a.coaching!, b.coaching!));
+    .sort(compareCoachesByRecord);
 
   return { players, setters, coaches };
 }

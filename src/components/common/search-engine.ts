@@ -57,6 +57,9 @@ export interface SearchItem {
   actionFlag?: string;
   actionRun?: () => void;
   actionIconKey?: SearchActionIconKey;
+  spotId?: string;
+  spotName?: string;
+  secondaryMapAction?: () => void;
 }
 
 export interface IndexedSpotEntry {
@@ -330,6 +333,23 @@ export function computeGlobalSearchItems(input: ComputeGlobalSearchInput): Searc
     closeSearch,
   } = handlers;
 
+  const buildAthleteSecondaryMapAction = (athlete: Athlete): (() => void) | undefined => {
+    if ((athlete.setterStats?.totalSets || 0) > 0) {
+      return () => {
+        addRecentSearch({ kind: "athlete", slug: athlete.slug });
+        navigateFromSearch(`/map?setter=${encodeURIComponent(athlete.slug)}`);
+      };
+    }
+    const primaryCountry = athlete.countries?.[0]?.trim();
+    if (primaryCountry) {
+      return () => {
+        addRecentSearch({ kind: "athlete", slug: athlete.slug });
+        navigateFromSearch(`/map?country=${encodeURIComponent(primaryCountry)}`);
+      };
+    }
+    return undefined;
+  };
+
   const norm = normalizeForSearch(query);
 
   if (!norm) {
@@ -341,6 +361,7 @@ export function computeGlobalSearchItems(input: ComputeGlobalSearchInput): Searc
         group: "Pinned",
         athlete: pinned,
         section: getAthleteDefaultSection(pinned),
+        secondaryMapAction: buildAthleteSecondaryMapAction(pinned),
       });
       list.push({
         key: `pinned-map-uncleared-${pinned.slug}`,
@@ -377,6 +398,7 @@ export function computeGlobalSearchItems(input: ComputeGlobalSearchInput): Searc
           group: "Recent",
           athlete: recent,
           section: getAthleteDefaultSection(recent),
+          secondaryMapAction: buildAthleteSecondaryMapAction(recent),
         });
       } else {
         const spot = spotBySlug.get(recentEntry.slug);
@@ -386,6 +408,8 @@ export function computeGlobalSearchItems(input: ComputeGlobalSearchInput): Searc
         list.push({
           key: `recent-spot-${spot.slug}`,
           group: "Recent",
+          spotId: spot.id,
+          spotName: spot.name,
           actionLabel: spot.name,
           actionMeta: `${trackLabel}${loc ? ` · ${loc}` : ""}`,
           actionIconKey: "map-pin",
@@ -463,6 +487,8 @@ export function computeGlobalSearchItems(input: ComputeGlobalSearchInput): Searc
         list.push({
           key: `suggested-spot-${spot.slug}`,
           group: "Spots",
+          spotId: spot.id,
+          spotName: spot.name,
           actionLabel: spot.name,
           actionMeta: `${trackLabel}${loc ? ` · ${loc}` : ""}${distTag}`,
           actionIconKey: "map-pin",
@@ -780,6 +806,7 @@ export function computeGlobalSearchItems(input: ComputeGlobalSearchInput): Searc
           group: "Coaches",
           athlete,
           section: "coaches",
+          secondaryMapAction: buildAthleteSecondaryMapAction(athlete),
         });
       } else if (defaultSection === "setters") {
         seenSetterSlugs.add(athlete.slug);
@@ -788,6 +815,7 @@ export function computeGlobalSearchItems(input: ComputeGlobalSearchInput): Searc
           group: "Setters",
           athlete,
           section: "setters",
+          secondaryMapAction: buildAthleteSecondaryMapAction(athlete),
         });
       } else {
         playerMatches.push({
@@ -795,6 +823,7 @@ export function computeGlobalSearchItems(input: ComputeGlobalSearchInput): Searc
           group: "Players",
           athlete,
           section: "players",
+          secondaryMapAction: buildAthleteSecondaryMapAction(athlete),
         });
       }
     }
@@ -810,6 +839,7 @@ export function computeGlobalSearchItems(input: ComputeGlobalSearchInput): Searc
         group: "Coaches",
         athlete,
         section: "coaches",
+        secondaryMapAction: buildAthleteSecondaryMapAction(athlete),
       });
     }
 
@@ -847,6 +877,7 @@ export function computeGlobalSearchItems(input: ComputeGlobalSearchInput): Searc
         athlete,
         section: "setters",
         matchedSetCourse,
+        secondaryMapAction: buildAthleteSecondaryMapAction(athlete),
       });
     }
 
@@ -886,6 +917,7 @@ export function computeGlobalSearchItems(input: ComputeGlobalSearchInput): Searc
           athlete,
           section: "players",
           matchedCourse: matchedCourseName,
+          secondaryMapAction: buildAthleteSecondaryMapAction(athlete),
         });
       }
     }
@@ -914,6 +946,8 @@ export function computeGlobalSearchItems(input: ComputeGlobalSearchInput): Searc
           item: {
             key: `spot-${spot.id}`,
             group: "Spots",
+            spotId: spot.id,
+            spotName: spot.name,
             actionLabel: spot.name,
             actionMeta: `${trackLabel}${loc ? ` · ${loc}` : ""}`,
             actionIconKey: "map-pin",

@@ -6,6 +6,7 @@ import {
   isSafeHttpUrl,
   normalizeForSearch,
   parseUtcDateTimestamp,
+  recordDriveVideoAspect,
   resolveVideoThumbnailUrl,
 } from "../../../lib/apw-utils";
 import { useDataStore } from "../../../store/useDataStore";
@@ -326,6 +327,14 @@ export const PassportSettersTab: React.FC<PassportSettersTabProps> = ({
                 alt={`${featuredSet.course.name} set showcase`}
                 loading="lazy"
                 decoding="async"
+                referrerPolicy="no-referrer"
+                onLoad={(e) => {
+                  recordDriveVideoAspect(
+                    featuredSet.videoUrl,
+                    e.currentTarget.naturalWidth,
+                    e.currentTarget.naturalHeight,
+                  );
+                }}
                 onError={() => setFeaturedThumbFailed(true)}
                 className="w-full h-full object-cover opacity-85"
               />

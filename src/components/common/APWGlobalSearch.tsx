@@ -7,6 +7,7 @@ import {
   CheckCircle2,
   Clock,
   Globe,
+  ListChecks,
   ListPlus,
   Map as MapIcon,
   MapPin,
@@ -21,7 +22,10 @@ import {
 } from "lucide-react";
 import { useDataStore } from "../../store/useDataStore";
 import { useAppStore } from "../../store/useAppStore";
-import { useSessionQueueStore } from "../../store/useSessionQueueStore";
+import {
+  MAX_SESSION_QUEUE_SPOTS,
+  useSessionQueueStore,
+} from "../../store/useSessionQueueStore";
 import {
   hasActiveModalHistorySlot,
   useModalBehavior,
@@ -88,7 +92,9 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({
   const addRecentSearch = useAppStore((s) => s.addRecentSearch);
   const clearRecentSearches = useAppStore((s) => s.clearRecentSearches);
   const userLocation = useAppStore((s) => s.userLocation);
-  const queuedSpotCount = useSessionQueueStore((s) => s.spotIds.length);
+  const queuedSpotIds = useSessionQueueStore((s) => s.spotIds);
+  const toggleQueueSpot = useSessionQueueStore((s) => s.toggleSpot);
+  const queuedSpotCount = queuedSpotIds.length;
 
   const allAthletes = useDataStore((s) => s.allAthletes);
   const bySlug = useDataStore((s) => s.bySlug);
@@ -275,7 +281,18 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({
       setActiveIndex((prev) => (prev <= 0 ? items.length - 1 : prev - 1));
     } else if (e.key === "Enter" && activeIndex >= 0 && items[activeIndex]) {
       e.preventDefault();
-      executeItem(items[activeIndex]);
+      const activeItem = items[activeIndex];
+      if (e.metaKey || e.ctrlKey) {
+        if (activeItem.secondaryMapAction) {
+          activeItem.secondaryMapAction();
+          return;
+        }
+        if (activeItem.spotId) {
+          toggleQueueSpot(activeItem.spotId);
+          return;
+        }
+      }
+      executeItem(activeItem);
     }
   };
 
@@ -576,8 +593,29 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({
 
                     const ActionIcon =
                       (item.actionIconKey && SEARCH_ACTION_ICONS[item.actionIconKey]) || ArrowRight;
+                    const isSpotRow = Boolean(item.spotId);
+                    const isQueuedSpot = Boolean(
+                      item.spotId && queuedSpotIds.includes(item.spotId),
+                    );
+                    const isQueueFullForSpot = Boolean(
+                      item.spotId &&
+                        !isQueuedSpot &&
+                        queuedSpotIds.length >= MAX_SESSION_QUEUE_SPOTS,
+                    );
+                    const spotLabel = item.spotName || item.actionLabel || "spot";
                     return (
-                      <li key={item.key} role="presentation">
+                      <li
+                        key={item.key}
+                        role="presentation"
+                        className={cn(
+                          isSpotRow &&
+                            "rounded-xl flex items-center gap-1 pr-1 transition-colors",
+                          isSpotRow &&
+                            (isHighlighted
+                              ? "bg-zinc-100 dark:bg-white/10"
+                              : "hover:bg-zinc-50 dark:hover:bg-white/[0.05]"),
+                        )}
+                      >
                         <button
                           ref={(el) => {
                             optionRefs.current[flatIndex] = el;
@@ -589,10 +627,15 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({
                           onMouseEnter={() => setActiveIndex(flatIndex)}
                           onClick={() => executeItem(item)}
                           className={cn(
-                            "w-full min-h-[48px] px-3 py-2.5 rounded-xl flex items-center justify-between gap-3 text-left transition-colors cursor-pointer",
-                            isHighlighted
-                              ? "bg-zinc-100 dark:bg-white/10"
-                              : "hover:bg-zinc-50 dark:hover:bg-white/[0.05]",
+                            "min-h-[48px] py-2.5 rounded-xl flex items-center justify-between gap-3 text-left transition-colors cursor-pointer",
+                            isSpotRow
+                              ? "flex-1 min-w-0 pl-3 pr-2"
+                              : cn(
+                                  "w-full px-3",
+                                  isHighlighted
+                                    ? "bg-zinc-100 dark:bg-white/10"
+                                    : "hover:bg-zinc-50 dark:hover:bg-white/[0.05]",
+                                ),
                           )}
                         >
                           <div className="flex items-center gap-2.5 min-w-0">
@@ -616,8 +659,44 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({
                               )}
                             </div>
                           </div>
-                          <ArrowRight className="w-4 h-4 text-zinc-400 shrink-0" />
+                          {!isSpotRow && (
+                            <ArrowRight className="w-4 h-4 text-zinc-400 shrink-0" />
+                          )}
                         </button>
+                        {item.spotId && (
+                          <button
+                            type="button"
+                            aria-disabled={isQueueFullForSpot}
+                            aria-pressed={isQueuedSpot}
+                            aria-label={
+                              isQueuedSpot
+                                ? `Remove ${spotLabel} from session queue`
+                                : `Add ${spotLabel} to session queue`
+                            }
+                            title={
+                              isQueueFullForSpot
+                                ? `Session queue limit (${MAX_SESSION_QUEUE_SPOTS} spots) reached`
+                                : isQueuedSpot
+                                  ? "Remove from session queue"
+                                  : "Add to session queue"
+                            }
+                            onClick={() => toggleQueueSpot(item.spotId!)}
+                            className={cn(
+                              "min-w-[44px] min-h-[44px] sm:min-w-[36px] sm:min-h-[36px] rounded-lg inline-flex items-center justify-center transition-colors shrink-0 cursor-pointer",
+                              isQueueFullForSpot
+                                ? "text-zinc-300 dark:text-zinc-700"
+                                : isQueuedSpot
+                                  ? "text-emerald-600 dark:text-emerald-400 bg-emerald-500/10"
+                                  : "text-zinc-400 dark:text-zinc-500 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-200/70 dark:hover:bg-white/10",
+                            )}
+                          >
+                            {isQueuedSpot ? (
+                              <ListChecks className="w-3.5 h-3.5" aria-hidden="true" />
+                            ) : (
+                              <ListPlus className="w-3.5 h-3.5" aria-hidden="true" />
+                            )}
+                          </button>
+                        )}
                       </li>
                     );
                   })}
@@ -633,7 +712,15 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({
 
         {/* Keyboard Hint Footer */}
         <div className="hidden sm:flex items-center justify-between px-4 py-2 border-t border-zinc-200 dark:border-white/10 bg-zinc-50/70 dark:bg-white/[0.02] text-xs text-zinc-500 dark:text-zinc-400">
-          <span>↑↓ Navigate · ↵ Open · Esc Close</span>
+          <span>
+            ↑↓ Navigate · ↵ Open
+            {activeIndex >= 0 && items[activeIndex]?.secondaryMapAction
+              ? ` · ${shortcutLabel.startsWith("⌘") ? "⌘↵" : "Ctrl+↵"} Map`
+              : activeIndex >= 0 && items[activeIndex]?.spotId
+                ? ` · ${shortcutLabel.startsWith("⌘") ? "⌘↵" : "Ctrl+↵"} Queue`
+                : ""}
+            {" · Esc Close"}
+          </span>
           <span className="font-mono text-[11px]">{shortcutLabel} or /</span>
         </div>
       </div>

@@ -27,7 +27,10 @@ import {
 import { cn } from "../../../lib/cn";
 import { preloadRouteChunk } from "../../../lib/route-preload";
 import { useShareAction } from "../../../hooks/useShareAction";
-import { useAppStore } from "../../../store/useAppStore";
+import {
+  useAppStore,
+  type VideoPlaylistItem,
+} from "../../../store/useAppStore";
 import { APWMapSheet } from "./APWMapSheet";
 import {
   MAX_CIRCUIT_TITLE_LENGTH,
@@ -42,6 +45,7 @@ import {
   formatDistance,
   haversineKm,
   optimizeNearestNeighborCircuit,
+  resolveSpotPreviewVideo,
   type CircuitElevationStats,
   type GeoCoords,
 } from "./map-utils";
@@ -176,6 +180,33 @@ export const SessionQueueDrawer: React.FC<SessionQueueDrawerProps> = ({
     setSpotIds(ordered.map((s) => s.id));
   };
 
+  const circuitVideoData = useMemo(() => {
+    const playlist: VideoPlaylistItem[] = [];
+    const bySpotId = new Map<
+      string,
+      { url: string; label: string; modalTitle: string; index: number }
+    >();
+    queuedSpots.forEach((spot, idx) => {
+      const preview = resolveSpotPreviewVideo(spot);
+      if (!preview) return;
+      const modalTitle = `${spot.name} — ${preview.label}`;
+      const itemIndex = playlist.length;
+      playlist.push({
+        url: preview.url,
+        title: modalTitle,
+        subtitle: `Stop ${idx + 1}/${queuedSpots.length}${spot.city ? ` · ${spot.city}` : ""}`,
+        badge: spot.track === "speed" ? "Speed" : "Skill",
+      });
+      bySpotId.set(spot.id, {
+        url: preview.url,
+        label: preview.label,
+        modalTitle,
+        index: itemIndex,
+      });
+    });
+    return { playlist, bySpotId };
+  }, [queuedSpots]);
+
   if (queuedSpots.length === 0) return null;
 
   const activeFieldSpot = activeFieldStopEntry?.spot ?? null;
@@ -193,6 +224,9 @@ export const SessionQueueDrawer: React.FC<SessionQueueDrawerProps> = ({
   const activeFieldHasRules = Boolean(
     activeFieldSpot?.rulesUrl && isSafeHttpUrl(activeFieldSpot.rulesUrl),
   );
+  const activeFieldVideo = activeFieldSpot
+    ? circuitVideoData.bySpotId.get(activeFieldSpot.id) ?? null
+    : null;
   const remainingAfterActive = queuedSpots.length - completedInQueueCount - (isActiveFieldSpotDone ? 0 : 1);
 
   const headerNode = (
@@ -544,21 +578,27 @@ export const SessionQueueDrawer: React.FC<SessionQueueDrawerProps> = ({
                     </a>
                   )}
 
-                  {activeFieldHasRules && activeFieldSpot.rulesUrl && (
+                  {activeFieldVideo && (
                     <button
                       type="button"
                       onMouseEnter={() => preloadRouteChunk("video")}
                       onFocus={() => preloadRouteChunk("video")}
                       onClick={() =>
                         openVideo(
-                          activeFieldSpot.rulesUrl!,
-                          `${activeFieldSpot.name} — Walkthrough`,
+                          activeFieldVideo.url,
+                          activeFieldVideo.modalTitle,
+                          circuitVideoData.playlist.length > 1
+                            ? {
+                                playlist: circuitVideoData.playlist,
+                                initialIndex: activeFieldVideo.index,
+                              }
+                            : undefined,
                         )
                       }
                       className="col-span-2 min-h-[44px] px-2.5 rounded-xl border border-zinc-200 dark:border-white/12 bg-zinc-50 dark:bg-zinc-950 hover:bg-zinc-100 dark:hover:bg-white/10 text-xs font-medium text-zinc-800 dark:text-zinc-200 inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
                     >
                       <Play className="w-3.5 h-3.5 fill-current shrink-0" aria-hidden="true" />
-                      <span>Watch walkthrough</span>
+                      <span>{activeFieldHasRules ? "Watch walkthrough" : "Watch spot clip"}</span>
                     </button>
                   )}
                 </div>
@@ -691,6 +731,7 @@ export const SessionQueueDrawer: React.FC<SessionQueueDrawerProps> = ({
           {queuedSpots.map((spot, idx) => {
             const isCleared = clearedSpotIdSet.has(spot.id);
             const isFieldDone = fieldMode && completedSet.has(spot.id);
+            const stopVideo = circuitVideoData.bySpotId.get(spot.id) ?? null;
             const distKm = userCoords
               ? haversineKm(userCoords, { lat: spot.lat, lng: spot.lng })
               : null;
@@ -759,6 +800,31 @@ export const SessionQueueDrawer: React.FC<SessionQueueDrawerProps> = ({
                     </div>
                   </div>
                 </button>
+
+                {stopVideo && (
+                  <button
+                    type="button"
+                    onMouseEnter={() => preloadRouteChunk("video")}
+                    onFocus={() => preloadRouteChunk("video")}
+                    onClick={() =>
+                      openVideo(
+                        stopVideo.url,
+                        stopVideo.modalTitle,
+                        circuitVideoData.playlist.length > 1
+                          ? {
+                              playlist: circuitVideoData.playlist,
+                              initialIndex: stopVideo.index,
+                            }
+                          : undefined,
+                      )
+                    }
+                    aria-label={`Play ${stopVideo.label.toLowerCase()} video for ${spot.name}`}
+                    title={`Play ${stopVideo.label.toLowerCase()}`}
+                    className="min-w-[44px] min-h-[44px] sm:min-w-[36px] sm:min-h-[36px] rounded-lg inline-flex items-center justify-center text-zinc-500 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors shrink-0 cursor-pointer"
+                  >
+                    <Play className="w-3.5 h-3.5 fill-current" />
+                  </button>
+                )}
 
                 {queuedSpots.length > 1 && (
                   <div className="flex items-center shrink-0">

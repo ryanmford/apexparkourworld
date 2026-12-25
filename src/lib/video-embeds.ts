@@ -190,6 +190,94 @@ export const resolveVideoThumbnailUrl = (
   return null;
 };
 
+export type DriveVideoAspect = "portrait" | "landscape";
+
+const MAX_GDRIVE_ASPECT_CACHE_ENTRIES = 500;
+const GDRIVE_ASPECT_CACHE = new Map<string, DriveVideoAspect>();
+const GDRIVE_ASPECT_INFLIGHT = new Set<string>();
+
+function setDriveAspectCacheEntry(fileId: string, aspect: DriveVideoAspect): void {
+  if (GDRIVE_ASPECT_CACHE.has(fileId)) {
+    GDRIVE_ASPECT_CACHE.delete(fileId);
+  } else if (GDRIVE_ASPECT_CACHE.size >= MAX_GDRIVE_ASPECT_CACHE_ENTRIES) {
+    const oldest = GDRIVE_ASPECT_CACHE.keys().next().value;
+    if (oldest) GDRIVE_ASPECT_CACHE.delete(oldest);
+  }
+  GDRIVE_ASPECT_CACHE.set(fileId, aspect);
+}
+
+/**
+ * Returns a pre-learned orientation (`"portrait"` | `"landscape"`) for a Google Drive video
+ * so `APWVideoModal` opens at its exact aspect ratio on Frame 0 with zero `16:9 -> 9:16` snap.
+ */
+export const getCachedDriveVideoAspect = (
+  url: string | null | undefined,
+): DriveVideoAspect | null => {
+  const fileId = extractGoogleDriveFileId(url);
+  if (!fileId) return null;
+  return GDRIVE_ASPECT_CACHE.get(fileId) ?? null;
+};
+
+/**
+ * Records natural poster dimensions from any rendered Google Drive thumbnail (`APWVideoThumb`,
+ * spotlight cards, map preview/inspector stages, or modal probes) into the shared aspect cache.
+ */
+export const recordDriveVideoAspect = (
+  url: string | null | undefined,
+  naturalWidth: number,
+  naturalHeight: number,
+): DriveVideoAspect | null => {
+  const fileId = extractGoogleDriveFileId(url);
+  if (!fileId || !(naturalWidth > 0) || !(naturalHeight > 0)) return null;
+  const aspect: DriveVideoAspect =
+    naturalHeight > naturalWidth * 1.05 ? "portrait" : "landscape";
+  setDriveAspectCacheEntry(fileId, aspect);
+  return aspect;
+};
+
+/**
+ * Speculatively probes a Google Drive video's thumbnail dimensions in the background
+ * (e.g. on map preview card mount or adjacent playlist items) to warm the Frame-0 aspect cache.
+ */
+export const prefetchDriveVideoAspect = (url: string | null | undefined): void => {
+  if (typeof Image === "undefined") return;
+  const fileId = extractGoogleDriveFileId(url);
+  if (!fileId || GDRIVE_ASPECT_CACHE.has(fileId) || GDRIVE_ASPECT_INFLIGHT.has(fileId)) return;
+
+  const resourceKey = extractGoogleDriveResourceKey(url);
+  const primarySrc = resourceKey
+    ? `https://drive.google.com/thumbnail?id=${fileId}&sz=w320&resourcekey=${encodeURIComponent(resourceKey)}`
+    : `https://lh3.googleusercontent.com/d/${fileId}=w320`;
+  const fallbackSrc = `https://drive.google.com/thumbnail?id=${fileId}&sz=w320${
+    resourceKey ? `&resourcekey=${encodeURIComponent(resourceKey)}` : ""
+  }`;
+
+  GDRIVE_ASPECT_INFLIGHT.add(fileId);
+  let triedFallback = primarySrc === fallbackSrc;
+  const probe = new Image();
+  probe.referrerPolicy = "no-referrer";
+  probe.onload = () => {
+    GDRIVE_ASPECT_INFLIGHT.delete(fileId);
+    if (probe.naturalWidth > 0 && probe.naturalHeight > 0) {
+      recordDriveVideoAspect(url, probe.naturalWidth, probe.naturalHeight);
+    }
+  };
+  probe.onerror = () => {
+    if (!triedFallback) {
+      triedFallback = true;
+      probe.src = fallbackSrc;
+      return;
+    }
+    GDRIVE_ASPECT_INFLIGHT.delete(fileId);
+  };
+  probe.src = primarySrc;
+};
+
+export const clearDriveVideoAspectCacheForTests = (): void => {
+  GDRIVE_ASPECT_CACHE.clear();
+  GDRIVE_ASPECT_INFLIGHT.clear();
+};
+
 export const parseMediaTimestampSeconds = (
   raw: string | null | undefined,
 ): number | null => {

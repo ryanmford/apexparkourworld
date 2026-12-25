@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { Check, Play } from "lucide-react";
 import { cancelPrefetchAthleteDetail, prefetchAthleteDetail } from "../../../hooks/useAPWData";
 import {
@@ -12,10 +12,15 @@ import {
   getEarnedPlayerLevels,
   getLevelConfig,
   isSafeHttpUrl,
+  recordDriveVideoAspect,
   resolveVideoThumbnailUrl,
 } from "../../../lib/apw-utils";
 import { preloadRouteChunk } from "../../../lib/route-preload";
-import { useAppStore } from "../../../store/useAppStore";
+import {
+  useAppStore,
+  type OpenVideoOptions,
+  type VideoPlaylistItem,
+} from "../../../store/useAppStore";
 import { LevelMark, FoundationsMark } from "../../common/LevelMark";
 import type { Athlete, ProfileSection } from "../../../types";
 
@@ -71,6 +76,13 @@ const SpotlightClipPreviewStage: React.FC<{
           alt={`${athlete.name} — ${clip.course}`}
           loading="lazy"
           referrerPolicy="no-referrer"
+          onLoad={(e) => {
+            recordDriveVideoAspect(
+              videoUrl,
+              e.currentTarget.naturalWidth,
+              e.currentTarget.naturalHeight,
+            );
+          }}
           onError={() => setThumbFailed(true)}
           className="w-full h-full object-cover transition-transform duration-200 group-hover/clip:scale-[1.03]"
         />
@@ -372,7 +384,48 @@ export const HomeSpotlights: React.FC<HomeSpotlightsProps> = ({
 }) => {
   const openVideo = useAppStore((s) => s.openVideo);
 
+  const spotlightPlaylist = useMemo<VideoPlaylistItem[]>(() => {
+    const entries: Array<{ athlete: Athlete | null | undefined; badge: string }> = [
+      { athlete: dailyPlayer, badge: "Player of the Day" },
+      { athlete: dailySetter, badge: "Setter of the Day" },
+      { athlete: dailyCoach, badge: "Coach of the Day" },
+      { athlete: dailyFoundations, badge: "Foundations" },
+    ];
+    const seen = new Set<string>();
+    const items: VideoPlaylistItem[] = [];
+    for (const { athlete, badge } of entries) {
+      const clip = athlete?.featuredClip;
+      const rawUrl = clip?.videoUrl?.trim();
+      if (!athlete || !clip || !rawUrl || !isSafeHttpUrl(rawUrl) || seen.has(rawUrl)) {
+        continue;
+      }
+      seen.add(rawUrl);
+      const trackLabel =
+        clip.track === "speed" ? "Speed" : clip.track === "skill" ? "Skill" : "Free";
+      const subtitleParts = [trackLabel, clip.city, clip.date !== "?" ? clip.date : ""].filter(
+        Boolean,
+      );
+      items.push({
+        url: rawUrl,
+        title: `${athlete.name} — ${clip.course}`,
+        subtitle: subtitleParts.join(" · ") || undefined,
+        badge,
+      });
+    }
+    return items;
+  }, [dailyCoach, dailyFoundations, dailyPlayer, dailySetter]);
+
   if (!dailyPlayer && !dailySetter && !dailyCoach && !dailyFoundations) return null;
+
+  const handlePlaySpotlight = (url: string, title: string) => {
+    const trimmed = url.trim();
+    const idx = spotlightPlaylist.findIndex((item) => item.url === trimmed);
+    const options: OpenVideoOptions | undefined =
+      spotlightPlaylist.length > 1
+        ? { playlist: spotlightPlaylist, initialIndex: idx >= 0 ? idx : 0 }
+        : undefined;
+    openVideo(trimmed, title, options);
+  };
 
   return (
     <section aria-label="Daily spotlights" className="space-y-3.5">
@@ -384,21 +437,21 @@ export const HomeSpotlights: React.FC<HomeSpotlightsProps> = ({
           <PlayerSpotlightCard
             athlete={dailyPlayer}
             onSelect={() => onSelectAthlete(dailyPlayer, "players")}
-            onPlay={openVideo}
+            onPlay={handlePlaySpotlight}
           />
         )}
         {dailySetter && (
           <SetterSpotlightCard
             athlete={dailySetter}
             onSelect={() => onSelectAthlete(dailySetter, "setters")}
-            onPlay={openVideo}
+            onPlay={handlePlaySpotlight}
           />
         )}
         {dailyCoach && (
           <CoachSpotlightCard
             athlete={dailyCoach}
             onSelect={() => onSelectAthlete(dailyCoach, "coaches")}
-            onPlay={openVideo}
+            onPlay={handlePlaySpotlight}
           />
         )}
         {dailyFoundations && (
@@ -407,7 +460,7 @@ export const HomeSpotlights: React.FC<HomeSpotlightsProps> = ({
             onSelect={() =>
               onSelectAthlete(dailyFoundations, getAthleteDefaultSection(dailyFoundations))
             }
-            onPlay={openVideo}
+            onPlay={handlePlaySpotlight}
           />
         )}
       </div>

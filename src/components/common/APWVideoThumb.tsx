@@ -2,7 +2,7 @@ import React, { useMemo, useState } from "react";
 import { Play } from "lucide-react";
 import { cn } from "../../lib/cn";
 import { preloadRouteChunk } from "../../lib/route-preload";
-import { resolveVideoThumbnailUrl } from "../../lib/video-embeds";
+import { recordDriveVideoAspect, resolveVideoThumbnailUrl } from "../../lib/video-embeds";
 
 export interface APWVideoThumbProps {
   videoUrl?: string | null;
@@ -54,6 +54,13 @@ export const APWVideoThumb: React.FC<APWVideoThumbProps> = ({
               loading="lazy"
               decoding="async"
               referrerPolicy="no-referrer"
+              onLoad={(e) => {
+                recordDriveVideoAspect(
+                  videoUrl,
+                  e.currentTarget.naturalWidth,
+                  e.currentTarget.naturalHeight,
+                );
+              }}
               onError={() => setFailedUrl(activePoster)}
               className="w-full h-full object-cover transition-transform duration-150 group-hover:scale-105"
             />

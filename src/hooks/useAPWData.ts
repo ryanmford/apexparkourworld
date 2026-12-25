@@ -17,7 +17,7 @@ const STATIC_POLL_INTERVAL_MS = 10 * 60 * 1000;
 const STATIC_VISIBILITY_THROTTLE_MS = 5 * 60 * 1000;
 const SERVER_VISIBILITY_THROTTLE_MS = 60 * 1000;
 const STATIC_SNAPSHOT_FRESH_MS = 70 * 60 * 1000;
-const ETAG_HINT_STORAGE_KEY = "apw_etag_hint_v1";
+export const ETAG_HINT_STORAGE_KEY = "apw_etag_hint_v1";
 const PREFETCH_HOVER_DEBOUNCE_MS = 130;
 const MAX_CONCURRENT_PREFETCH = 2;
 const ATHLETE_LRU_KEY = "apw_athlete_detail_lru_v3";
@@ -30,6 +30,21 @@ const inflightPrefetches = new Map<string, Promise<Athlete | null>>();
 const inMemoryAthleteDetails = new Map<string, Athlete>();
 const prefetchTimers = new Map<string, number>();
 let primedInitialSnapshotPromise: Promise<Response> | null = null;
+let primedSentEtagHint = false;
+
+/**
+ * Purges the localStorage ETag hint used by `primeInitialSnapshotFetch` so an empty or evicted
+ * IndexedDB snapshot never receives a 304 Not Modified without a local payload to hydrate.
+ */
+export function clearSyncEtagHint(): void {
+  try {
+    if (typeof localStorage !== "undefined") {
+      localStorage.removeItem(ETAG_HINT_STORAGE_KEY);
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
 
 function setInMemoryAthleteDetail(slug: string, athlete: Athlete): void {
   inMemoryAthleteDetails.delete(slug);
@@ -97,6 +112,8 @@ export function clearInMemoryAthleteDetailsForTests(): void {
   inMemoryAthleteDetails.clear();
   inflightPrefetches.clear();
   inflightDetails.clear();
+  primedInitialSnapshotPromise = null;
+  primedSentEtagHint = false;
 }
 
 /**
@@ -106,6 +123,7 @@ export function clearInMemoryAthleteDetailsForTests(): void {
 export function primeInitialSnapshotFetch(): void {
   if (typeof window === "undefined" || primedInitialSnapshotPromise) return;
   try {
+    primedSentEtagHint = false;
     if (IS_STATIC_DEPLOY) {
       primedInitialSnapshotPromise = fetch(`${import.meta.env.BASE_URL}snapshot-directory.json`, {
         cache: "no-cache",
@@ -114,7 +132,10 @@ export function primeInitialSnapshotFetch(): void {
       const headers: Record<string, string> = {};
       try {
         const etagHint = localStorage.getItem(ETAG_HINT_STORAGE_KEY);
-        if (etagHint) headers["If-None-Match"] = etagHint;
+        if (etagHint) {
+          headers["If-None-Match"] = etagHint;
+          primedSentEtagHint = true;
+        }
       } catch {
         // ignore storage errors
       }
@@ -126,6 +147,7 @@ export function primeInitialSnapshotFetch(): void {
     primedInitialSnapshotPromise.catch(() => {});
   } catch {
     primedInitialSnapshotPromise = null;
+    primedSentEtagHint = false;
   }
 }
 
@@ -613,6 +635,10 @@ export const useAPWData = (initialProfileSlug?: string | null) => {
         } catch {
           // ignore IndexedDB errors
         }
+        if (!restoredFromCache) {
+          clearSyncEtagHint();
+          void idbCache.removeItem(CONFIG.ETAG_KEY).catch(() => {});
+        }
       }
 
       setFetchStatus({
@@ -624,7 +650,9 @@ export const useAPWData = (initialProfileSlug?: string | null) => {
       try {
         let snapshotDone = false;
         const primed = isInitial && !forceRefresh ? primedInitialSnapshotPromise : null;
+        const primedUsedConditionalHint = primedSentEtagHint;
         primedInitialSnapshotPromise = null;
+        primedSentEtagHint = false;
 
         if (!IS_STATIC_DEPLOY) {
           // Fast path: server-aggregated lean directory snapshot with ETag + compression
@@ -634,7 +662,7 @@ export const useAPWData = (initialProfileSlug?: string | null) => {
                 ? await idbCache.getItem<string>(CONFIG.ETAG_KEY)
                 : null;
             let res: Response;
-            if (primed && (restoredFromCache || !savedEtag)) {
+            if (primed && (restoredFromCache || (!savedEtag && !primedUsedConditionalHint))) {
               res = await primed;
             } else {
               const headers: Record<string, string> = {};
@@ -644,14 +672,15 @@ export const useAPWData = (initialProfileSlug?: string | null) => {
               const endpoint = forceRefresh ? "/api/snapshot?refresh=1" : "/api/snapshot";
               res = await fetch(endpoint, {
                 headers,
-                cache: forceRefresh ? "no-store" : "no-cache",
+                cache: forceRefresh || !restoredFromCache ? "no-store" : "no-cache",
               });
             }
             if (res.status === 304 && restoredFromCache) {
               setFetchStatus({ isLoading: false, isSyncing: false, hasError: false });
               snapshotDone = true;
             } else if (res.status === 304 && !restoredFromCache) {
-              // Stale ETag hint after IndexedDB eviction: re-fetch full directory cleanly
+              // Stale ETag hint after IndexedDB eviction: clear hint and re-fetch full directory cleanly
+              clearSyncEtagHint();
               const retryRes = await fetch("/api/snapshot", { cache: "no-store" });
               if (retryRes.ok && (retryRes.headers.get("content-type") || "").includes("application/json")) {
                 const payload = (await retryRes.json()) as ComputedAPWState | SerializedAPWSnapshot;

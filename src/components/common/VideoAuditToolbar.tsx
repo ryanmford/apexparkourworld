@@ -69,6 +69,7 @@ export const VideoAuditToolbar: React.FC<VideoAuditToolbarProps> = ({
           <button
             type="button"
             onClick={onReplay}
+            title="Replay clip (R)"
             className="inline-flex items-center gap-1 min-h-[44px] sm:min-h-[32px] px-2.5 rounded-lg font-mono tabular-nums text-zinc-300 hover:text-white hover:bg-white/10 transition-colors cursor-pointer whitespace-nowrap"
           >
             <RotateCcw className="w-3 h-3 text-zinc-400 shrink-0" aria-hidden="true" />
@@ -212,6 +213,7 @@ export const VideoAuditToolbar: React.FC<VideoAuditToolbarProps> = ({
                   type="button"
                   onClick={() => onSetPlaybackRate(rate)}
                   aria-pressed={active}
+                  title={rate === 0.5 ? "0.5× slow motion (S)" : `${rate}× playback speed`}
                   className={cn(
                     "min-h-[44px] sm:min-h-[32px] px-2 rounded-md font-mono text-[11px] tabular-nums transition-colors cursor-pointer whitespace-nowrap",
                     active

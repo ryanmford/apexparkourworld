@@ -1,9 +1,10 @@
-import type { Athlete, ComputedAPWState, SpotRecord } from "../types.ts";
+import type { Athlete, ComputedAPWState, KpiStats, SpotRecord } from "../types.ts";
 import {
   createFoldedSlug,
   formatCoachCredentials,
   formatSetterSummary,
   getAthleteTotalClips,
+  normalizeForSearch,
   resolveCountryFromFlag,
 } from "./apw-utils.ts";
 
@@ -76,7 +77,8 @@ export function resolveSpotLookup(
 
 /**
  * Resolves an athlete by exact slug first, then falls back to diacritic/special-Latin
- * folded slug matching (e.g. `soren-hansen` or `søren-hansen` -> `Søren Hansen`).
+ * folded slug matching (e.g. `soren-hansen` or `søren-hansen` -> `Søren Hansen`)
+ * and spaceless normalized matching (e.g. `ryanford` -> `Ryan Ford`).
  */
 export function resolveAthleteLookup(
   rawSlug: string,
@@ -94,15 +96,29 @@ export function resolveAthleteLookup(
   if (exact) return exact;
 
   const folded = createFoldedSlug(trimmed);
-  if (!folded) return null;
-  if (bySlug && folded !== key) {
-    const directFolded = bySlug instanceof Map ? bySlug.get(folded) : bySlug[folded];
-    if (directFolded) return directFolded;
-  }
-  return (
-    athletes.find(
+  if (folded) {
+    if (bySlug && folded !== key) {
+      const directFolded = bySlug instanceof Map ? bySlug.get(folded) : bySlug[folded];
+      if (directFolded) return directFolded;
+    }
+    const foldedMatch = athletes.find(
       (a) => a.slug.toLowerCase() === folded || createFoldedSlug(a.name) === folded,
-    ) || null
+    );
+    if (foldedMatch) return foldedMatch;
+  }
+
+  const norm = normalizeForSearch(trimmed);
+  if (!norm) return null;
+  const compact = norm.replace(/\s+/g, "");
+  return (
+    athletes.find((a) => {
+      const nameNorm = normalizeForSearch(a.name);
+      return (
+        nameNorm === norm ||
+        (Boolean(compact) && nameNorm.replace(/\s+/g, "") === compact) ||
+        a.searchKey === norm
+      );
+    }) || null
   );
 }
 
@@ -213,6 +229,32 @@ export function buildSpotJsonLd(
   imageUrl: string,
 ): Record<string, unknown> {
   const hasAddress = Boolean(spot.city || spot.state || spot.country);
+  const additionalProperty: Array<Record<string, unknown>> = [
+    {
+      "@type": "PropertyValue",
+      name: "Discipline",
+      value: spot.track === "speed" ? "Speed Course" : "Skill Challenge",
+    },
+  ];
+  if (
+    typeof spot.lengthMeters === "number" &&
+    Number.isFinite(spot.lengthMeters) &&
+    spot.lengthMeters > 0
+  ) {
+    additionalProperty.push({
+      "@type": "PropertyValue",
+      name: "Length",
+      value: Math.round(spot.lengthMeters),
+      unitCode: "MTR",
+    });
+  }
+  if (spot.courseType && spot.courseType.trim()) {
+    additionalProperty.push({
+      "@type": "PropertyValue",
+      name: "Course Type",
+      value: spot.courseType.trim(),
+    });
+  }
   return {
     "@context": "https://schema.org",
     "@type": "SportsActivityLocation",
@@ -235,6 +277,7 @@ export function buildSpotJsonLd(
           },
         }
       : {}),
+    additionalProperty,
   };
 }
 
@@ -367,7 +410,16 @@ export function injectMetaTags(template: string, meta: PageMeta): string {
   return html;
 }
 
-export function buildDefaultWebApplicationJsonLd(canonicalUrl?: string): Record<string, unknown> {
+export function buildDefaultWebApplicationJsonLd(
+  canonicalUrl?: string,
+  kpiStats?: Partial<KpiStats> | null,
+): Record<string, unknown> {
+  const hasLiveKpis = Boolean(kpiStats && (kpiStats.totalPlayers || 0) > 0);
+  const spotsCount = kpiStats?.mappedSpots ?? kpiStats?.totalSpots ?? 0;
+  const clipsCount = kpiStats?.totalClips ?? kpiStats?.totalRuns ?? 0;
+  const description = hasLiveKpis
+    ? `Track level-up progressions across Speed, Skill, and Free, Foundations video proofs, and Coaching Certifications across ${(kpiStats!.totalPlayers || 0).toLocaleString("en-US")} players, ${(kpiStats!.totalCountries || 0).toLocaleString("en-US")} countries, ${spotsCount.toLocaleString("en-US")} spots, and ${clipsCount.toLocaleString("en-US")} verified clips on the public record.`
+    : "Track level-up progressions across Speed, Skill, and Free, Foundations video proofs, and Coaching Certifications on the public record.";
   return {
     "@context": "https://schema.org",
     "@type": "WebApplication",
@@ -375,8 +427,7 @@ export function buildDefaultWebApplicationJsonLd(canonicalUrl?: string): Record<
     ...(canonicalUrl ? { url: canonicalUrl } : {}),
     applicationCategory: "SportsApplication",
     operatingSystem: "All",
-    description:
-      "Track level-up progressions across Speed, Skill, and Free, Foundations video proofs, and Coaching Certifications on the public record.",
+    description,
     offers: {
       "@type": "Offer",
       price: "0",
