@@ -1,5 +1,28 @@
 import React from "react";
 
+/**
+ * Exact geometric vector mark matching Apex Movement CO's chevron emblem (`256×195`).
+ * Renders via `currentColor` with zero image fetch and zero `dark:invert` repaint artifacts.
+ */
+export const ApexLogoMark: React.FC<React.SVGProps<SVGSVGElement>> = ({
+  className,
+  ...props
+}) => (
+  <svg
+    viewBox="0 0 256 195"
+    fill="currentColor"
+    aria-hidden="true"
+    className={className}
+    {...props}
+  >
+    <path
+      fillRule="evenodd"
+      clipRule="evenodd"
+      d="M128 1L255 194L168 149L128 194L88 149L1 194L128 1ZM128 26L41 157L91 133L128 172L165 133L215 157L128 26Z"
+    />
+  </svg>
+);
+
 export const InstagramIcon: React.FC<React.SVGProps<SVGSVGElement>> = ({
   className,
   ...props

@@ -15,6 +15,7 @@ import {
 } from "../../lib/apw-utils";
 import { preloadRouteChunk, type PreloadableRouteKey } from "../../lib/route-preload";
 import { PWAInstallButton } from "./PWAInstallButton";
+import { ApexLogoMark } from "./SocialIcons";
 
 interface APWHeaderProps {
   activeAthleteSlug?: string | null;
@@ -196,9 +197,9 @@ export const APWHeader: React.FC<APWHeaderProps> = React.memo(
         data-apw-no-page-zoom="true"
         className="sticky top-0 z-[60] w-full border-b border-zinc-200/80 dark:border-white/[0.07] bg-white/95 dark:bg-zinc-950/95 sm:bg-white/90 sm:dark:bg-zinc-950/85 sm:backdrop-blur-xl pt-[var(--safe-top)]"
       >
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-[calc(3.5rem-1px)] sm:h-[calc(4rem-1px)] flex items-center justify-between gap-2 sm:gap-6">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-[calc(3.5rem-1px)] sm:h-[calc(4rem-1px)] flex items-center justify-between gap-2 md:gap-3 lg:gap-6">
           {/* Zone 1: Brand Wordmark + Ecosystem Switcher */}
-          <div ref={switcherRef} className="relative flex items-center gap-1 shrink-0 min-w-0">
+          <div ref={switcherRef} className="relative flex items-center gap-1 sm:gap-1.5 shrink-0 min-w-0">
             <Link
               to="/"
               onPointerEnter={() => preloadRouteChunk("home")}
@@ -215,9 +216,13 @@ export const APWHeader: React.FC<APWHeaderProps> = React.memo(
                   }
                 }
               }}
-              className="min-h-[44px] inline-flex items-center font-display font-bold tracking-tight text-sm sm:text-base uppercase text-zinc-950 dark:text-white whitespace-nowrap shrink-0 hover:opacity-80 transition-opacity"
+              aria-label="APEX PARKOUR WORLD Home"
+              className="min-h-[44px] pr-1 inline-flex items-center gap-2 sm:gap-2.5 text-zinc-950 dark:text-white whitespace-nowrap shrink-0 hover:opacity-80 transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950 dark:focus-visible:ring-white rounded-lg"
             >
-              APEX PARKOUR WORLD
+              <ApexLogoMark className="h-5 sm:h-6 w-auto shrink-0 pointer-events-none" />
+              <span className="font-display font-bold tracking-tight text-sm sm:text-base uppercase whitespace-nowrap">
+                APEX PARKOUR WORLD
+              </span>
             </Link>
             <button
               ref={triggerRef}
@@ -428,7 +433,7 @@ export const APWHeader: React.FC<APWHeaderProps> = React.memo(
               type="button"
               onClick={() => setSearchOpen(true)}
               aria-label={`Search APEX PARKOUR WORLD (${shortcutLabel})`}
-              className="hidden md:inline-flex items-center justify-between gap-2.5 w-40 lg:w-64 min-h-[44px] px-3.5 rounded-xl bg-zinc-50 dark:bg-zinc-900/80 border border-zinc-200 dark:border-white/10 text-zinc-500 dark:text-zinc-400 hover:border-zinc-300 dark:hover:border-white/20 hover:text-zinc-900 dark:hover:text-zinc-200 transition-colors cursor-pointer"
+              className="hidden md:inline-flex items-center justify-between gap-2.5 w-28 lg:w-64 min-h-[44px] px-3.5 rounded-xl bg-zinc-50 dark:bg-zinc-900/80 border border-zinc-200 dark:border-white/10 text-zinc-500 dark:text-zinc-400 hover:border-zinc-300 dark:hover:border-white/20 hover:text-zinc-900 dark:hover:text-zinc-200 transition-colors cursor-pointer"
             >
               <span className="inline-flex items-center gap-2 text-xs font-medium min-w-0 overflow-hidden">
                 <Search className="w-4 h-4 shrink-0" />

@@ -570,6 +570,11 @@ describe("APW-044 — Multi-clip playlists, modal/search shortcuts, header refre
         </MemoryRouter>,
       );
     });
+    const homeBrandLink = container.querySelector('a[aria-label="APEX PARKOUR WORLD Home"]')!;
+    expect(homeBrandLink).toBeTruthy();
+    expect(homeBrandLink.querySelector('svg[viewBox="0 0 256 195"]')).toBeTruthy();
+    expect(homeBrandLink.textContent).toBe("APEX PARKOUR WORLD");
+
     const rankingsLink = Array.from(container.querySelectorAll("a")).find(
       (a) => a.textContent === "Rankings",
     )!;
