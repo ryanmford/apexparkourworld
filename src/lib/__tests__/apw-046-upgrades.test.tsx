@@ -473,4 +473,25 @@ describe("APW-046 Cross-App Sync & Hardening Suite", () => {
       expect(["verify-progress", "parkour-skool", "setter-cert"]).toContain(offer.id);
     }
   });
+
+  it("places proportional sans-serif ahead of color emoji fonts in .emoji-font so multi-flag spaces do not render 1em wide, and omits Foundations heading above leaderboards", () => {
+    const srcRoot = path.resolve(process.cwd(), "src");
+    const css = fs.readFileSync(path.join(srcRoot, "index.css"), "utf-8");
+    const emojiFontMatch = css.match(/\.emoji-font\s*\{([^}]*)\}/);
+    expect(emojiFontMatch).toBeTruthy();
+    const emojiFontRule = emojiFontMatch![1];
+    const interIdx = emojiFontRule.indexOf('"Inter"');
+    const appleEmojiIdx = emojiFontRule.indexOf('"Apple Color Emoji"');
+    const notoEmojiIdx = emojiFontRule.indexOf('"Noto Color Emoji"');
+    expect(interIdx).toBeGreaterThanOrEqual(0);
+    expect(appleEmojiIdx).toBeGreaterThan(interIdx);
+    expect(notoEmojiIdx).toBeGreaterThan(interIdx);
+
+    const toolbarSrc = fs.readFileSync(
+      path.join(srcRoot, "components/list/leaderboard/LeaderboardToolbar.tsx"),
+      "utf-8",
+    );
+    expect(toolbarSrc).not.toContain("onOpenFoundations");
+    expect(toolbarSrc).not.toContain("<span>Foundations ({FOUNDATIONS_REQUIRED_CLIPS})</span>");
+  });
 });

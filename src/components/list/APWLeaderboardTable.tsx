@@ -69,7 +69,6 @@ export const APWLeaderboardTable: React.FC<APWLeaderboardTableProps> = ({
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const pinnedAthleteSlug = useAppStore((s) => s.pinnedAthleteSlug);
-  const setIsFoundationsModalOpen = useAppStore((s) => s.setIsFoundationsModalOpen);
   const spots = useDataStore((s) => s.spots);
   const unmappedCourses = useDataStore((s) => s.unmappedCourses);
   const urlQuery = searchParams.get("q") || "";
@@ -957,7 +956,6 @@ export const APWLeaderboardTable: React.FC<APWLeaderboardTableProps> = ({
         playerSort={playerSort}
         onModeChange={onModeChange}
         onJumpToPinned={handleJumpToPinned}
-        onOpenFoundations={() => setIsFoundationsModalOpen(true)}
         onResetFilters={resetAllFilters}
         onSearchChange={handleSearchChange}
         onToggleFilters={() => setFiltersOpen((v) => !v)}

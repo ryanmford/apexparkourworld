@@ -49,7 +49,6 @@ interface LeaderboardToolbarProps {
   playerSort: PlayerSortColumn;
   onModeChange: (mode: LeaderboardMode) => void;
   onJumpToPinned: () => void;
-  onOpenFoundations?: () => void;
   onResetFilters: () => void;
   onSearchChange: (value: string) => void;
   onToggleFilters: () => void;
@@ -83,7 +82,6 @@ export const LeaderboardToolbar: React.FC<LeaderboardToolbarProps> = ({
   playerSort,
   onModeChange,
   onJumpToPinned,
-  onOpenFoundations,
   onResetFilters,
   onSearchChange,
   onToggleFilters,
@@ -189,21 +187,6 @@ export const LeaderboardToolbar: React.FC<LeaderboardToolbarProps> = ({
                   <span>
                     {pinnedRank !== null ? `Jump to my rank (#${pinnedRank})` : "Jump to my rank"}
                   </span>
-                </button>
-              </>
-            )}
-            {mode === "players" && onOpenFoundations && (
-              <>
-                <span aria-hidden="true">·</span>
-                <button
-                  type="button"
-                  onMouseEnter={() => preloadRouteChunk("foundations")}
-                  onFocus={() => preloadRouteChunk("foundations")}
-                  onClick={onOpenFoundations}
-                  className="inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-[32px] font-semibold text-emerald-700 dark:text-emerald-400 hover:underline cursor-pointer"
-                >
-                  <FoundationsMark size="xs" />
-                  <span>Foundations ({FOUNDATIONS_REQUIRED_CLIPS})</span>
                 </button>
               </>
             )}

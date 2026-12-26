@@ -57,9 +57,9 @@ export const HomeHero: React.FC<HomeHeroProps> = ({
           </h1>
 
           <p className="text-[15px] sm:text-[17px] text-zinc-600 dark:text-zinc-400 leading-[1.5] sm:leading-relaxed max-w-2xl">
-            Film real-world challenges to build your permanent parkour record. Every verified run
+            Do parkour in the real-world to build your permanent parkour record. Every verified run
             in Speed, Skill, and Free earns +1 level—alongside verified credentials for Foundations,
-            Course Setting, and Coaching.
+            Setting, and Coaching.
           </p>
 
           <div className="flex flex-wrap items-center gap-2 sm:gap-3 pt-1">
