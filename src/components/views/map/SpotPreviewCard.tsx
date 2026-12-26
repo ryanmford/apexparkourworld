@@ -275,7 +275,7 @@ export const SpotPreviewCard: React.FC<SpotPreviewCardProps> = ({
         <button
           type="button"
           onClick={onExpand}
-          className="min-h-[44px] px-3 rounded-xl bg-zinc-950 text-white dark:bg-white dark:text-zinc-950 text-xs font-semibold inline-flex items-center justify-center hover:opacity-90 active:scale-[0.98] transition-[opacity,transform] duration-150 cursor-pointer whitespace-nowrap"
+          className="min-h-[44px] px-2.5 min-[390px]:px-3 rounded-xl bg-zinc-950 text-white dark:bg-white dark:text-zinc-950 text-xs font-semibold inline-flex items-center justify-center hover:opacity-90 active:scale-[0.98] transition-[opacity,transform] duration-150 cursor-pointer whitespace-nowrap"
         >
           Inspect
         </button>
@@ -293,7 +293,7 @@ export const SpotPreviewCard: React.FC<SpotPreviewCardProps> = ({
                 : "Add to session queue"
           }
           className={cn(
-            "min-h-[44px] px-2.5 rounded-xl border text-xs font-medium inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer",
+            "min-h-[44px] px-2 min-[390px]:px-2.5 rounded-xl border text-xs font-medium inline-flex items-center justify-center gap-1 min-[390px]:gap-1.5 transition-colors whitespace-nowrap cursor-pointer",
             queueFull
               ? "border-zinc-200 dark:border-white/10 bg-zinc-50/50 dark:bg-zinc-900/40 text-zinc-400 dark:text-zinc-600"
               : isQueued
@@ -320,7 +320,7 @@ export const SpotPreviewCard: React.FC<SpotPreviewCardProps> = ({
           rel="noopener noreferrer"
           aria-label={`Open ${spot.name} in Google Maps`}
           title="Google Maps"
-          className="min-h-[44px] px-2.5 rounded-xl border border-zinc-200 dark:border-white/12 bg-zinc-50 dark:bg-zinc-900 hover:bg-zinc-100 dark:hover:bg-white/10 text-xs font-medium text-zinc-800 dark:text-zinc-200 inline-flex items-center justify-center gap-1 transition-colors whitespace-nowrap"
+          className="min-h-[44px] px-2 min-[390px]:px-2.5 rounded-xl border border-zinc-200 dark:border-white/12 bg-zinc-50 dark:bg-zinc-900 hover:bg-zinc-100 dark:hover:bg-white/10 text-xs font-medium text-zinc-800 dark:text-zinc-200 inline-flex items-center justify-center gap-1 transition-colors whitespace-nowrap"
         >
           <Navigation className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
           <span>Maps</span>
@@ -333,10 +333,10 @@ export const SpotPreviewCard: React.FC<SpotPreviewCardProps> = ({
             rel="noopener noreferrer"
             aria-label={`Open Street View 360° at ${spot.name}`}
             title="Street View 360°"
-            className="min-w-[44px] min-h-[44px] px-2.5 rounded-xl border border-zinc-200 dark:border-white/12 bg-zinc-50 dark:bg-zinc-900 hover:bg-zinc-100 dark:hover:bg-white/10 text-xs font-medium text-zinc-800 dark:text-zinc-200 inline-flex items-center justify-center gap-1 transition-colors whitespace-nowrap"
+            className="min-w-[44px] min-h-[44px] px-2 min-[390px]:px-2.5 rounded-xl border border-zinc-200 dark:border-white/12 bg-zinc-50 dark:bg-zinc-900 hover:bg-zinc-100 dark:hover:bg-white/10 text-xs font-medium text-zinc-800 dark:text-zinc-200 inline-flex items-center justify-center gap-1 transition-colors whitespace-nowrap"
           >
             <Eye className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-            <span>360°</span>
+            <span className="hidden min-[380px]:inline">360°</span>
           </a>
         )}
       </div>

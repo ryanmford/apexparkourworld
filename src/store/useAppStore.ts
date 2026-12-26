@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import type { UserLocationState } from "../components/views/map/map-utils";
 import { CONFIG } from "../lib/config";
+import { isSafeHttpUrl } from "../lib/text-normalize";
 import type { AuditPostTemplateInput } from "../lib/apw-utils";
 import type { ProfileSection, ThemeMode } from "../types";
 
@@ -336,24 +337,57 @@ export const useAppStore = create<AppStoreState>((set) => ({
   playingVideoPlaylist: [],
   playingVideoIndex: 0,
   openVideo: (url, title, options) => {
-    const rawPlaylist = options?.playlist?.filter((item) => Boolean(item?.url?.trim())) ?? [];
-    if (rawPlaylist.length > 0) {
-      let idx =
-        typeof options?.initialIndex === "number" && Number.isFinite(options.initialIndex)
-          ? Math.max(0, Math.min(rawPlaylist.length - 1, Math.floor(options.initialIndex)))
-          : rawPlaylist.findIndex((item) => item.url === url);
+    const trimmedTarget = (url || "").trim();
+    const rawHintIndex =
+      typeof options?.initialIndex === "number" && Number.isFinite(options.initialIndex)
+        ? Math.floor(options.initialIndex)
+        : -1;
+    const hintedRawUrl =
+      rawHintIndex >= 0 && options?.playlist && rawHintIndex < options.playlist.length
+        ? (options.playlist[rawHintIndex]?.url || "").trim()
+        : "";
+    const targetHintUrl = isSafeHttpUrl(hintedRawUrl)
+      ? hintedRawUrl
+      : isSafeHttpUrl(trimmedTarget)
+        ? trimmedTarget
+        : "";
+
+    const seenUrls = new Set<string>();
+    const validPlaylist: VideoPlaylistItem[] = [];
+    if (options?.playlist) {
+      for (const item of options.playlist) {
+        const itemUrl = (item?.url || "").trim();
+        if (!itemUrl || !isSafeHttpUrl(itemUrl) || seenUrls.has(itemUrl)) continue;
+        seenUrls.add(itemUrl);
+        validPlaylist.push({ ...item, url: itemUrl });
+      }
+    }
+
+    if (validPlaylist.length > 0) {
+      let idx = targetHintUrl
+        ? validPlaylist.findIndex((item) => item.url === targetHintUrl)
+        : -1;
+      if (idx < 0 && isSafeHttpUrl(trimmedTarget)) {
+        idx = validPlaylist.findIndex((item) => item.url === trimmedTarget);
+      }
+      if (idx < 0 && rawHintIndex >= 0) {
+        idx = Math.max(0, Math.min(validPlaylist.length - 1, rawHintIndex));
+      }
       if (idx < 0) idx = 0;
-      const active = rawPlaylist[idx];
+      const active = validPlaylist[idx];
+      const multiClipPlaylist = validPlaylist.length > 1 ? validPlaylist : [];
       set({
         playingVideoUrl: active.url,
         playingVideoTitle: active.title || title || "Video Proof",
-        playingVideoPlaylist: rawPlaylist,
-        playingVideoIndex: idx,
+        playingVideoPlaylist: multiClipPlaylist,
+        playingVideoIndex: multiClipPlaylist.length > 1 ? idx : 0,
       });
       return;
     }
+
+    if (!trimmedTarget || !isSafeHttpUrl(trimmedTarget)) return;
     set({
-      playingVideoUrl: url,
+      playingVideoUrl: trimmedTarget,
       playingVideoTitle: title || "Video Proof",
       playingVideoPlaylist: [],
       playingVideoIndex: 0,

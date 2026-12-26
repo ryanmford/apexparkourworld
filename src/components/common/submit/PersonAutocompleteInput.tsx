@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Plus, User, X } from "lucide-react";
+import { Pencil, Plus, User, X } from "lucide-react";
 import {
   PERSON_LIST_DELIMITER_REGEX,
   cn,
@@ -43,6 +43,7 @@ export const PersonAutocompleteInput: React.FC<PersonAutocompleteInputProps> = (
   const [hasMultiDraft, setHasMultiDraft] = useState(false);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const blurTimerRef = useRef<number | null>(null);
+  const restoreSingleOnCancelRef = useRef<string | null>(null);
 
   useEffect(() => {
     return () => {
@@ -147,12 +148,14 @@ export const PersonAutocompleteInput: React.FC<PersonAutocompleteInputProps> = (
   const commitSingleToken = (rawName: string, matchedPerson?: PersonSuggestion) => {
     const clean = rawName.replace(/\s+/g, " ").trim();
     if (!clean) {
+      restoreSingleOnCancelRef.current = null;
       onChange("");
       setIsSingleEditing(true);
       return;
     }
     const resolved = matchedPerson || resolvePersonMeta(clean) || undefined;
     const canonical = resolved?.name || clean;
+    restoreSingleOnCancelRef.current = null;
     onChange(canonical);
     if (resolved) {
       onSelectPerson?.(resolved);
@@ -193,6 +196,7 @@ export const PersonAutocompleteInput: React.FC<PersonAutocompleteInputProps> = (
             id={id}
             type="button"
             onClick={() => {
+              restoreSingleOnCancelRef.current = singleResolved?.name || value.trim();
               setIsSingleEditing(true);
               setOpen(true);
               window.requestAnimationFrame(() => {
@@ -213,17 +217,21 @@ export const PersonAutocompleteInput: React.FC<PersonAutocompleteInputProps> = (
               )}
               <span className="truncate">{singleResolved?.name || value.trim()}</span>
             </span>
-            {singleResolved?.subtitle && (
-              <span className="font-mono text-[11px] tabular-nums text-zinc-500 dark:text-zinc-400 shrink-0">
-                {singleResolved.subtitle}
-              </span>
-            )}
+            <span className="inline-flex items-center gap-2 shrink-0">
+              {singleResolved?.subtitle && (
+                <span className="font-mono text-[11px] tabular-nums text-zinc-500 dark:text-zinc-400">
+                  {singleResolved.subtitle}
+                </span>
+              )}
+              <Pencil className="w-3.5 h-3.5 text-zinc-400" aria-hidden="true" />
+            </span>
           </button>
 
           {showClear && (
             <button
               type="button"
               onClick={() => {
+                restoreSingleOnCancelRef.current = null;
                 onChange("");
                 setIsSingleEditing(true);
                 setOpen(true);
@@ -318,6 +326,11 @@ export const PersonAutocompleteInput: React.FC<PersonAutocompleteInputProps> = (
                 }
               } else if (value.trim()) {
                 commitSingleToken(value);
+              } else if (restoreSingleOnCancelRef.current) {
+                const prev = restoreSingleOnCancelRef.current;
+                restoreSingleOnCancelRef.current = null;
+                onChange(prev);
+                setIsSingleEditing(false);
               }
             }, 160);
           }}
@@ -416,11 +429,20 @@ export const PersonAutocompleteInput: React.FC<PersonAutocompleteInputProps> = (
             ) {
               e.preventDefault();
               handleRemoveMultiAt(committedMultiNames.length - 1);
-            } else if (e.key === "Escape" && open) {
+            } else if (
+              e.key === "Escape" &&
+              (open || (!multi && Boolean(restoreSingleOnCancelRef.current)))
+            ) {
               e.preventDefault();
               e.stopPropagation();
               setOpen(false);
               setActiveIndex(-1);
+              if (!multi && restoreSingleOnCancelRef.current) {
+                const prev = restoreSingleOnCancelRef.current;
+                restoreSingleOnCancelRef.current = null;
+                onChange(prev);
+                setIsSingleEditing(false);
+              }
             }
           }}
           placeholder={
@@ -441,6 +463,7 @@ export const PersonAutocompleteInput: React.FC<PersonAutocompleteInputProps> = (
                 setHasMultiDraft(false);
                 onChange(committedMultiNames.join(", "));
               } else {
+                restoreSingleOnCancelRef.current = null;
                 onChange("");
               }
               setOpen(true);

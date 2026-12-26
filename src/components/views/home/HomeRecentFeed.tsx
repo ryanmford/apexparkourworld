@@ -83,10 +83,13 @@ export const HomeRecentFeed: React.FC<HomeRecentFeedProps> = ({
 
   const feedPlaylist = useMemo<VideoPlaylistItem[]>(() => {
     const items: VideoPlaylistItem[] = [];
+    const seen = new Set<string>();
     for (const ev of visibleEvents) {
-      if (!ev.videoUrl || !isSafeHttpUrl(ev.videoUrl)) continue;
+      const url = ev.videoUrl?.trim();
+      if (!url || !isSafeHttpUrl(url) || seen.has(url)) continue;
+      seen.add(url);
       items.push({
-        url: ev.videoUrl,
+        url,
         title: `${ev.athleteName} — ${ev.title}`,
         subtitle: ev.date,
         badge: ev.athleteName,
@@ -248,9 +251,10 @@ export const HomeRecentFeed: React.FC<HomeRecentFeedProps> = ({
                 <APWVideoThumb
                   videoUrl={ev.videoUrl}
                   onClick={() => {
-                    const idx = feedPlaylist.findIndex((item) => item.url === ev.videoUrl);
+                    const targetUrl = ev.videoUrl!.trim();
+                    const idx = feedPlaylist.findIndex((item) => item.url === targetUrl);
                     openVideo(
-                      ev.videoUrl!,
+                      targetUrl,
                       `${ev.athleteName} — ${ev.title}`,
                       feedPlaylist.length > 1 && idx >= 0
                         ? { playlist: feedPlaylist, initialIndex: idx }

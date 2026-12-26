@@ -52,3 +52,18 @@ export const splitPersonList = (raw: string | null | undefined): string[] => {
     .filter(Boolean);
 };
 
+export const parseSafeHttpUrl = (raw: string | undefined | null): URL | null => {
+  if (!raw) return null;
+  try {
+    const parsed = new URL(raw.trim());
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+};
+
+export const isSafeHttpUrl = (raw: string | undefined | null): raw is string =>
+  parseSafeHttpUrl(raw) !== null;
+
+

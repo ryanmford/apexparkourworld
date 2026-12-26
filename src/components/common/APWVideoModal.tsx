@@ -215,11 +215,11 @@ export const APWVideoModal: React.FC = () => {
   useModalBehavior(isOpen, handleClose, dialogRef);
   useModalHistoryEntry(isOpen, modalHistoryId, closeVideo, { kind: "video" });
 
-  // Restrict swipe-to-dismiss to the top grab handle so video scrubbing & iframe gestures never dismiss the modal
+  // Restrict swipe-to-dismiss to the top grab handle and lock it out while direct <video> is pinch-zoomed
   const swipeHandlers = useSwipeSheet({
     panelRef: dialogRef,
     backdropRef,
-    enabled: isOpen,
+    enabled: isOpen && !isVideoZoomed,
     handleOnly: true,
     maxWidthPx: MOBILE_MODAL_SHEET_MAX_PX,
     dismissDistancePx: 90,

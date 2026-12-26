@@ -94,6 +94,9 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({
   const userLocation = useAppStore((s) => s.userLocation);
   const queuedSpotIds = useSessionQueueStore((s) => s.spotIds);
   const toggleQueueSpot = useSessionQueueStore((s) => s.toggleSpot);
+  const lastCapRejectedAt = useSessionQueueStore((s) => s.lastCapRejectedAt);
+  const dismissCapWarning = useSessionQueueStore((s) => s.dismissCapWarning);
+  const setSessionQueueOpen = useSessionQueueStore((s) => s.setIsOpen);
   const queuedSpotCount = queuedSpotIds.length;
 
   const allAthletes = useDataStore((s) => s.allAthletes);
@@ -148,6 +151,14 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({
     }
     setQuery("");
   }, [isOpen]);
+
+  useEffect(() => {
+    if (!isOpen || !lastCapRejectedAt) return;
+    const timer = window.setTimeout(() => {
+      dismissCapWarning();
+    }, 4000);
+    return () => window.clearTimeout(timer);
+  }, [dismissCapWarning, isOpen, lastCapRejectedAt]);
 
   const selectAthlete = useCallback(
     (athlete: Athlete, preferredSection?: ProfileSection) => {
@@ -709,6 +720,45 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({
             </div>
           )}
         </div>
+
+        {lastCapRejectedAt > 0 && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="px-3 py-1.5 border-t border-amber-500/30 bg-amber-500/10 flex items-center justify-between gap-2 text-xs text-zinc-900 dark:text-zinc-100"
+          >
+            <span className="inline-flex items-center gap-1.5 min-w-0 font-medium">
+              <ListChecks
+                className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0"
+                aria-hidden="true"
+              />
+              <span className="truncate">
+                Session queue max reached ({MAX_SESSION_QUEUE_SPOTS} spots)
+              </span>
+            </span>
+            <div className="flex items-center gap-1 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  dismissCapWarning();
+                  setSessionQueueOpen(true);
+                  navigateFromSearch("/map");
+                }}
+                className="min-h-[44px] sm:min-h-[36px] px-2 rounded-lg font-semibold text-zinc-950 dark:text-white underline cursor-pointer whitespace-nowrap"
+              >
+                Open session
+              </button>
+              <button
+                type="button"
+                onClick={dismissCapWarning}
+                aria-label="Dismiss session queue limit notice"
+                className="min-w-[44px] min-h-[44px] sm:min-w-[36px] sm:min-h-[36px] rounded-lg inline-flex items-center justify-center text-zinc-500 hover:text-zinc-950 dark:hover:text-white transition-colors cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* Keyboard Hint Footer */}
         <div className="hidden sm:flex items-center justify-between px-4 py-2 border-t border-zinc-200 dark:border-white/10 bg-zinc-50/70 dark:bg-white/[0.02] text-xs text-zinc-500 dark:text-zinc-400">

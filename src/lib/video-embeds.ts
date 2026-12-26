@@ -1,3 +1,7 @@
+import { isSafeHttpUrl, parseSafeHttpUrl } from "./text-normalize.ts";
+
+export { isSafeHttpUrl };
+
 const YOUTUBE_HOSTS = new Set([
   "youtube.com",
   "www.youtube.com",
@@ -37,20 +41,6 @@ const STREAMABLE_ID_RE = /^[A-Za-z0-9]{4,16}$/;
 const VIMEO_HASH_RE = /^[A-Za-z0-9]{6,32}$/;
 
 const MAX_MEDIA_TIMESTAMP_SECONDS = 7 * 24 * 60 * 60;
-
-const parseSafeHttpUrl = (raw: string | undefined | null): URL | null => {
-  if (!raw) return null;
-  try {
-    const parsed = new URL(raw.trim());
-    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return null;
-    return parsed;
-  } catch {
-    return null;
-  }
-};
-
-export const isSafeHttpUrl = (raw: string | undefined | null): raw is string =>
-  parseSafeHttpUrl(raw) !== null;
 
 export const extractYouTubeId = (url: string | null | undefined): string | null => {
   const parsed = parseSafeHttpUrl(url);

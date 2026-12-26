@@ -127,9 +127,9 @@ export function extractCoordsFromMapsUrl(
   const bangMatches = Array.from(
     s.matchAll(/!3d(-?\d{1,2}(?:\.\d+)?)!4d(-?\d{1,3}(?:\.\d+)?)/g),
   );
-  if (bangMatches.length > 0) {
-    const last = bangMatches[bangMatches.length - 1];
-    const parsed = parseAndFormatCoordinates(`${last[1]}, ${last[2]}`);
+  for (let i = bangMatches.length - 1; i >= 0; i--) {
+    const match = bangMatches[i];
+    const parsed = parseAndFormatCoordinates(`${match[1]}, ${match[2]}`);
     if (parsed) return parsed;
   }
 

@@ -6,38 +6,92 @@ import path from 'path';
 import { defineConfig, loadEnv, type Plugin } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
+const NO_WS_VITE_CLIENT_SHIM = `
+const sheetsMap = new Map();
+export function updateStyle(id, content) {
+  let style = sheetsMap.get(id);
+  if (!style) {
+    style = document.createElement('style');
+    style.setAttribute('type', 'text/css');
+    style.setAttribute('data-vite-dev-id', id);
+    style.textContent = content;
+    document.head.appendChild(style);
+    sheetsMap.set(id, style);
+  } else {
+    style.textContent = content;
+  }
+}
+export function removeStyle(id) {
+  const style = sheetsMap.get(id);
+  if (style) {
+    document.head.removeChild(style);
+    sheetsMap.delete(id);
+  }
+}
+export function createHotContext() {
+  return {
+    data: {},
+    accept() {},
+    acceptExports() {},
+    dispose() {},
+    prune() {},
+    invalidate() {},
+    on() {},
+    off() {},
+    send() {},
+  };
+}
+export function injectQuery(url) {
+  return url;
+}
+`;
+
 function disableHmrClientWsPlugin(): Plugin {
   return {
     name: 'disable-hmr-client-ws',
     apply: 'serve',
-    transform(code, id) {
-      if (id.replace(/\\/g, '/').endsWith('/vite/dist/client/client.mjs')) {
-        return {
-          code: code.replace(
-            'transport.connect(createHMRHandler(handleMessage));',
-            '// HMR WebSocket disabled via DISABLE_HMR=true',
-          ),
-          map: null,
-        };
-      }
-      return null;
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        const reqPath = (req.url || '').split('?')[0];
+        if (reqPath === '/@vite/client') {
+          res.statusCode = 200;
+          res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+          res.setHeader('Cache-Control', 'no-cache');
+          res.end(NO_WS_VITE_CLIENT_SHIM);
+          return;
+        }
+        next();
+      });
+    },
+    transformIndexHtml(html) {
+      return html.replace(/<script type="module" src="\/@vite\/client"><\/script>/g, '');
     },
   };
 }
 
 function stripPlatformArtifactsPlugin(): Plugin {
-  return {
-    name: 'strip-platform-artifacts',
-    apply: 'build',
-    closeBundle() {
-      const artifactDir = path.resolve(__dirname, 'dist', 'assets', 'aistudio');
+  const cleanScratch = () => {
+    for (const rel of [
+      'public/assets/aistudio',
+      'dist/assets/aistudio',
+      'bun.lock',
+      'bun.lockb',
+    ]) {
       try {
-        if (fs.existsSync(artifactDir)) {
-          fs.rmSync(artifactDir, { recursive: true, force: true });
-        }
+        fs.rmSync(path.resolve(__dirname, rel), { recursive: true, force: true });
       } catch {
         // Non-fatal cleanup
       }
+    }
+  };
+  return {
+    name: 'strip-platform-artifacts',
+    apply: 'build',
+    buildStart() {
+      cleanScratch();
+    },
+    closeBundle() {
+      cleanScratch();
     },
   };
 }
@@ -153,6 +207,13 @@ export default defineConfig(({ mode }) => {
             '**/submit/**',
             '**/stats/**',
             '**/mapbox-vendor-*.js',
+            '**/mapbox-vendor-*.css',
+            '**/MapView-*.js',
+            '**/MapView-*.css',
+            '**/map-utils-*.js',
+            '**/MapListView-*.js',
+            '**/video-embeds-*.js',
+            '**/NotFoundView-*.js',
             '**/apw-sheets-*.js',
             '**/apw-compute-*.js',
             '**/papaparse-*.js',
