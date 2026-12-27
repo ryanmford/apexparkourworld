@@ -149,10 +149,10 @@ export const MapTopBar: React.FC<MapTopBarProps> = ({
             onValueChange={onSearchChange}
             placeholder={
               totalSpotsCount > 0
-                ? `search ${totalSpotsCount.toLocaleString()} activities...`
-                : "search activities..."
+                ? `search ${totalSpotsCount.toLocaleString()} ${totalSpotsCount === 1 ? "spot" : "spots"}...`
+                : "search spots..."
             }
-            aria-label="Search activities"
+            aria-label="Search spots"
             containerClassName="flex-1 min-w-0"
           />
 

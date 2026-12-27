@@ -506,7 +506,7 @@ export function computeGlobalSearchItems(input: ComputeGlobalSearchInput): Searc
             {
               key: "jump-session-queue",
               group: "Quick Jump" as const,
-              actionLabel: `Map session queue (${queuedSpotCount})`,
+              actionLabel: `Session (${queuedSpotCount})`,
               actionMeta: "Open your planned walking session & level-up projection",
               actionIconKey: "list-plus" as const,
               actionRun: () => {
@@ -518,7 +518,7 @@ export function computeGlobalSearchItems(input: ComputeGlobalSearchInput): Searc
       {
         key: "jump-map",
         group: "Quick Jump",
-        actionLabel: "Global spot map",
+        actionLabel: "Map",
         actionMeta: "Explore verified Speed & Skill spots",
         actionIconKey: "map",
         actionRun: () => {
@@ -528,7 +528,7 @@ export function computeGlobalSearchItems(input: ComputeGlobalSearchInput): Searc
       {
         key: "jump-players",
         group: "Quick Jump",
-        actionLabel: "Players leaderboard",
+        actionLabel: "Players",
         actionMeta: "Speed, Skill & Free level-ups",
         actionIconKey: "users",
         actionRun: () => {
@@ -538,7 +538,7 @@ export function computeGlobalSearchItems(input: ComputeGlobalSearchInput): Searc
       {
         key: "jump-foundations",
         group: "Quick Jump",
-        actionLabel: "Foundations curriculum (24 clips)",
+        actionLabel: "Foundations",
         actionMeta: "Browse all 24 beginner assignments & community video proofs",
         actionIconKey: "check-circle",
         actionRun: () => {
@@ -549,7 +549,7 @@ export function computeGlobalSearchItems(input: ComputeGlobalSearchInput): Searc
       {
         key: "jump-setters",
         group: "Quick Jump",
-        actionLabel: "Setters leaderboard",
+        actionLabel: "Setters",
         actionMeta: "Course designers & spot leads",
         actionIconKey: "waypoints",
         actionRun: () => {
@@ -559,7 +559,7 @@ export function computeGlobalSearchItems(input: ComputeGlobalSearchInput): Searc
       {
         key: "jump-coaches",
         group: "Quick Jump",
-        actionLabel: "Coaches leaderboard",
+        actionLabel: "Coaches",
         actionMeta: "LVL 1, Strength, Speed & LVL 2",
         actionIconKey: "medal",
         actionRun: () => {
@@ -569,7 +569,7 @@ export function computeGlobalSearchItems(input: ComputeGlobalSearchInput): Searc
       {
         key: "jump-hof",
         group: "Quick Jump",
-        actionLabel: "Hall of Fame",
+        actionLabel: "HOF",
         actionMeta: "All-time global records",
         actionIconKey: "trophy",
         actionRun: () => {
@@ -579,7 +579,7 @@ export function computeGlobalSearchItems(input: ComputeGlobalSearchInput): Searc
       {
         key: "jump-verify",
         group: "Quick Jump",
-        actionLabel: "Verify progress",
+        actionLabel: "Verify",
         actionMeta: "Submit a clip or coaching proof",
         actionIconKey: "plus",
         actionRun: () => {

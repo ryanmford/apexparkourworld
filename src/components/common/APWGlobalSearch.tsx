@@ -40,7 +40,6 @@ import {
   getAthleteFoundationsClips,
   getCoachCertSummary,
   getEarnedPlayerLevels,
-  getSearchShortcutLabel,
 } from "../../lib/apw-utils";
 import { cn } from "../../lib/cn";
 import { APWSearchInput } from "./APWSearchInput";
@@ -106,7 +105,6 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({
   const courseIndex = useDataStore((s) => s.courseIndex);
   const courseLabels = useDataStore((s) => s.courseLabels);
   const navigate = useNavigate();
-  const shortcutLabel = useMemo(() => getSearchShortcutLabel(), []);
 
   const [query, setQuery] = useState("");
   const deferredQuery = useDeferredValue(query);
@@ -369,7 +367,7 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({
             type="button"
             onClick={handleClose}
             aria-label="Close search"
-            className="min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors shrink-0 cursor-pointer"
+            className="sm:[@media(pointer:fine)]:hidden min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors shrink-0 cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -759,20 +757,6 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({
             </div>
           </div>
         )}
-
-        {/* Keyboard Hint Footer */}
-        <div className="hidden sm:flex items-center justify-between px-4 py-2 border-t border-zinc-200 dark:border-white/10 bg-zinc-50/70 dark:bg-white/[0.02] text-xs text-zinc-500 dark:text-zinc-400">
-          <span>
-            ↑↓ Navigate · ↵ Open
-            {activeIndex >= 0 && items[activeIndex]?.secondaryMapAction
-              ? ` · ${shortcutLabel.startsWith("⌘") ? "⌘↵" : "Ctrl+↵"} Map`
-              : activeIndex >= 0 && items[activeIndex]?.spotId
-                ? ` · ${shortcutLabel.startsWith("⌘") ? "⌘↵" : "Ctrl+↵"} Queue`
-                : ""}
-            {" · Esc Close"}
-          </span>
-          <span className="font-mono text-[11px]">{shortcutLabel} or /</span>
-        </div>
       </div>
     </div>,
     document.body,

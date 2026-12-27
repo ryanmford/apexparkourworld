@@ -83,6 +83,11 @@ function stripPlatformArtifactsPlugin(): Plugin {
         // Non-fatal cleanup
       }
     }
+    try {
+      fs.rmdirSync(path.resolve(__dirname, 'public/assets'));
+    } catch {
+      // Non-empty or absent directory — leave intact
+    }
   };
   return {
     name: 'strip-platform-artifacts',
@@ -135,7 +140,7 @@ export default defineConfig(({ mode }) => {
         manifest: {
           id: basePath,
           name: 'APEX PARKOUR WORLD',
-          short_name: 'APW',
+          short_name: 'Apex Parkour World',
           description:
             'Track level-up progressions across Speed, Skill, and Free, Foundations video proofs, and Coaching Certifications on the public record.',
           theme_color: '#030303',

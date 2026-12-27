@@ -2766,7 +2766,7 @@ describe("APW-035 ecosystem parity, broadcast ticker & zero-cost Mapbox scouting
       "utf-8",
     );
     expect(mapTopBarSrc).not.toContain("All countries");
-    expect(mapTopBarSrc).toContain("activities...");
+    expect(mapTopBarSrc).toContain("spots...");
     expect(mapTopBarSrc).toContain("displayedSpotCount");
 
     const tickerSrc = fs.readFileSync(

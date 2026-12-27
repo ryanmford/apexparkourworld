@@ -72,6 +72,7 @@ export class ModalChunkErrorBoundary extends React.Component<
       <div
         role="dialog"
         aria-modal="true"
+        data-apw-no-page-zoom="true"
         aria-label={isOffline ? "Offline — panel not cached yet" : "Connection interrupted"}
         onClick={this.props.onDismiss}
         className="apw-backdrop-in touch-none fixed inset-0 z-[270] flex items-center justify-center p-4 bg-black/45 dark:bg-black/75 sm:backdrop-blur-xs"

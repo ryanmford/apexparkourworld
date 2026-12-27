@@ -427,25 +427,18 @@ export const APWHeader: React.FC<APWHeaderProps> = React.memo(
             })}
           </nav>
 
-          {/* Zone 3: Search Trigger + Verify CTA + Install + Theme Toggle */}
-          <div className="flex items-center gap-1 sm:gap-2 shrink-0 justify-end">
+          {/* Zone 3: Unified 44x44 Action Squares (Search, Verify, Install, Theme) */}
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 justify-end">
             <button
               type="button"
+              onPointerEnter={() => preloadRouteChunk("search")}
+              onFocus={() => preloadRouteChunk("search")}
               onClick={() => setSearchOpen(true)}
               aria-label={`Search APEX PARKOUR WORLD (${shortcutLabel})`}
-              className="hidden md:inline-flex items-center justify-between gap-2.5 w-28 lg:w-64 min-h-[44px] px-3.5 rounded-xl bg-zinc-50 dark:bg-zinc-900/80 border border-zinc-200 dark:border-white/10 text-zinc-500 dark:text-zinc-400 hover:border-zinc-300 dark:hover:border-white/20 hover:text-zinc-900 dark:hover:text-zinc-200 transition-colors cursor-pointer"
+              title={`Search (${shortcutLabel})`}
+              className="hidden md:flex w-11 h-11 rounded-xl border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-zinc-900/80 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 hover:text-zinc-950 dark:hover:text-white items-center justify-center transition-colors active:scale-95 shrink-0 cursor-pointer"
             >
-              <span className="inline-flex items-center gap-2 text-xs font-medium min-w-0 overflow-hidden">
-                <Search className="w-4 h-4 shrink-0" />
-                <span className="truncate lg:hidden">search...</span>
-                <span className="hidden lg:inline truncate">search Apex Parkour World...</span>
-              </span>
-              <kbd
-                aria-hidden="true"
-                className="hidden lg:inline-flex items-center px-1.5 py-0.5 rounded-md border border-zinc-300 dark:border-white/15 bg-white/80 dark:bg-zinc-800/80 font-mono text-[10px] font-semibold text-zinc-500 dark:text-zinc-400 shrink-0"
-              >
-                {shortcutLabel}
-              </kbd>
+              <Search className="w-4 h-4" aria-hidden="true" />
             </button>
 
             <button
@@ -453,10 +446,11 @@ export const APWHeader: React.FC<APWHeaderProps> = React.memo(
               onPointerEnter={() => preloadRouteChunk("submit")}
               onFocus={() => preloadRouteChunk("submit")}
               onClick={() => openSubmitModal(null)}
-              className="hidden md:inline-flex items-center gap-1.5 min-h-[44px] px-4 rounded-xl bg-zinc-950 text-white dark:bg-white dark:text-zinc-950 text-xs font-semibold hover:opacity-90 active:scale-95 transition-all whitespace-nowrap shrink-0 cursor-pointer"
+              aria-label="Verify progress or set a spot"
+              title="Verify progress or set a spot"
+              className="hidden md:flex w-11 h-11 rounded-xl border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-zinc-900/80 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 hover:text-zinc-950 dark:hover:text-white items-center justify-center transition-colors active:scale-95 shrink-0 cursor-pointer"
             >
-              <Plus className="w-3.5 h-3.5" />
-              <span>Verify</span>
+              <Plus className="w-4 h-4" aria-hidden="true" />
             </button>
 
             <PWAInstallButton />
@@ -465,7 +459,8 @@ export const APWHeader: React.FC<APWHeaderProps> = React.memo(
               type="button"
               onClick={toggleTheme}
               aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} theme`}
-              className="min-w-[44px] min-h-[44px] rounded-xl border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-zinc-900/80 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 flex items-center justify-center transition-colors active:scale-95 cursor-pointer"
+              title={`Switch to ${theme === "dark" ? "light" : "dark"} theme`}
+              className="w-11 h-11 rounded-xl border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-zinc-900/80 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 hover:text-zinc-950 dark:hover:text-white flex items-center justify-center transition-colors active:scale-95 shrink-0 cursor-pointer"
             >
               {theme === "dark" ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
             </button>

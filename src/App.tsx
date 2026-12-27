@@ -206,11 +206,6 @@ export default function App() {
     };
   }, [isSearchOpen, setIsSearchOpen]);
 
-  // Keep <html class="dark">, color-scheme, and <meta name="theme-color"> synced pre-paint (forcing #030303 over dark-locked APWVideoModal)
-  useLayoutEffect(() => {
-    syncThemeDom(theme, { forceDarkThemeColor: Boolean(playingVideoUrl) });
-  }, [theme, playingVideoUrl]);
-
   // Prevent browser heuristic scroll restoration from dropping SPA route changes mid-page
   // and schedule low-priority idle warmup for core modal chunks (`passport`, `search`, `submit`, `video`)
   useEffect(() => {
@@ -916,6 +911,12 @@ export default function App() {
   );
   const hasAnyModalOpenRef = useRef(hasAnyModalOpen);
   hasAnyModalOpenRef.current = hasAnyModalOpen;
+
+  // Keep <html class="dark">, color-scheme, and <meta name="theme-color"> synced pre-paint
+  // (forcing #030303 whenever any dark-scrim modal, search palette, passport, or video stage is open)
+  useLayoutEffect(() => {
+    syncThemeDom(theme, { forceDarkThemeColor: hasAnyModalOpen });
+  }, [theme, hasAnyModalOpen]);
 
   useEffect(() => {
     return registerAutoReloadBusyCheck(() => hasAnyModalOpenRef.current);
