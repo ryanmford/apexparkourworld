@@ -1100,7 +1100,8 @@ export default function App() {
       {/* Global Command Palette Search Modal (Cmd+K / /) */}
       <ModalChunkErrorBoundary
         modalKey="global-search"
-        isOpen={Boolean(isSearchOpen || hasOpenedSearch)}
+        isOpen={isSearchOpen}
+        keepMountedWhenClosed={hasOpenedSearch}
         onDismiss={() => {
           setIsSearchOpen(false);
           setHasOpenedSearch(false);

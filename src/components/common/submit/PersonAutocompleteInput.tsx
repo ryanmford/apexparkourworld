@@ -458,12 +458,15 @@ export const PersonAutocompleteInput: React.FC<PersonAutocompleteInputProps> = (
         {hasClear && (
           <button
             type="button"
+            onMouseDown={(e) => e.preventDefault()}
             onClick={() => {
               if (multi) {
                 setHasMultiDraft(false);
                 onChange(committedMultiNames.join(", "));
               } else {
-                restoreSingleOnCancelRef.current = null;
+                if (!isSingleEditing) {
+                  restoreSingleOnCancelRef.current = null;
+                }
                 onChange("");
               }
               setOpen(true);

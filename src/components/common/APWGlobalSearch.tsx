@@ -352,7 +352,7 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({
               activeIndex >= 0 ? `${listboxId}-opt-${activeIndex}` : undefined
             }
             value={query}
-            clearOnEscape={false}
+            clearOnEscape
             onKeyDown={handleInputKeyDown}
             onValueChange={setQuery}
             onClear={() => {
@@ -363,6 +363,17 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({
             aria-label="Search Apex Parkour World"
             containerClassName="flex-1"
           />
+          {query.length === 0 && (
+            <button
+              type="button"
+              onClick={handleClose}
+              aria-label="Dismiss search (Escape)"
+              title="Close (Esc)"
+              className="hidden sm:[@media(pointer:fine)]:inline-flex items-center justify-center h-7 px-2 rounded-lg border border-zinc-200 dark:border-white/12 bg-zinc-50 dark:bg-zinc-900 font-mono text-[11px] font-medium text-zinc-500 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white hover:border-zinc-300 dark:hover:border-white/25 transition-colors shrink-0 cursor-pointer"
+            >
+              Esc
+            </button>
+          )}
           <button
             type="button"
             onClick={handleClose}

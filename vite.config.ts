@@ -53,7 +53,7 @@ function disableHmrClientWsPlugin(): Plugin {
     configureServer(server) {
       server.middlewares.use((req, res, next) => {
         const reqPath = (req.url || '').split('?')[0];
-        if (reqPath === '/@vite/client') {
+        if (reqPath === '/@vite/client' || reqPath.endsWith('/@vite/client')) {
           res.statusCode = 200;
           res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
           res.setHeader('Cache-Control', 'no-cache');
@@ -64,7 +64,7 @@ function disableHmrClientWsPlugin(): Plugin {
       });
     },
     transformIndexHtml(html) {
-      return html.replace(/<script type="module" src="\/@vite\/client"><\/script>/g, '');
+      return html.replace(/<script\s+type="module"\s+src="[^"]*\/@vite\/client"><\/script>/g, '');
     },
   };
 }
@@ -313,7 +313,9 @@ export default defineConfig(({ mode }) => {
             },
             {
               urlPattern: ({ url }) =>
-                url.hostname === 'api.mapbox.com' && !url.pathname.includes('/geocoding/'),
+                (url.hostname === 'api.mapbox.com' ||
+                  url.hostname.endsWith('.tiles.mapbox.com')) &&
+                !url.pathname.includes('/geocoding/'),
               handler: 'CacheFirst',
               options: {
                 cacheName: 'apw-map-tiles-cache',

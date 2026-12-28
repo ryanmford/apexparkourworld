@@ -14,7 +14,7 @@ export interface APWSearchInputProps
 
 /**
  * Unified APEX PARKOUR WORLD search input.
- * - Uses `.apw-input-text` (16px on touch/iOS to prevent Safari auto-zoom, 14px on pointer-fine desktop).
+ * - Uses `.apw-input-text` (unconditional 16px / 1rem across touch, iPadOS + Magic Keyboard, and desktop to prevent WebKit focus zoom).
  * - Attaches a clean rounded `focus-within` ring to the full container (icon + input + clear button).
  * - Guarantees >=44px touch target height and clear button hit area.
  * - Clears non-empty input on Escape (preventing parent modals from closing unexpectedly).

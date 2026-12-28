@@ -82,6 +82,9 @@
 
 /* Ease sticky headers out of the iOS standalone PWA top-edge status bar blur zone */
 @supports (-webkit-touch-callout: none) {
+  html[data-ios-pwa="true"] {
+    --pwa-top-clear: 10px;
+  }
   @media (display-mode: standalone) {
     :root {
       --pwa-top-clear: 10px;
@@ -184,7 +187,7 @@ html[data-theme-switching="true"] *::after {
 }
 
 .emoji-font {
-  font-family: "Inter", ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", "Android Emoji", "Segoe UI Symbol";
+  font-family: "Inter", ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", "Segoe UI Symbol";
 }
 
 .ticker-edge-mask {

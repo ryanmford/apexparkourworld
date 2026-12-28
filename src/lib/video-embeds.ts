@@ -527,7 +527,9 @@ export const resolveVideoEmbed = (url: string | null | undefined): VideoEmbedSpe
     };
   }
 
-  // 2. Instagram (/p/, /reel/, /reels/, /tv/, with or without username prefix; excludes /share/ tokens)
+  // 2. Instagram (/p/, /reel/, /reels/, /tv/, with or without username prefix; excludes /share/ tokens).
+  // Note: APWVideoModal intentionally intercepts `provider === "instagram"` with `renderExternalHostCard`
+  // (and `apw-static-csp.ts` omits `instagram.com` from `frame-src`) because Instagram blocks third-party inline playback.
   if (INSTAGRAM_HOSTS.has(host) && !/^\/share\//i.test(pathname)) {
     const igMatch = pathname.match(/^\/(?:[^/]+\/)?(p|reel|reels|tv)\/([A-Za-z0-9_-]+)(?:\/|$)/i);
     if (igMatch && igMatch[2]) {

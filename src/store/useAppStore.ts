@@ -35,11 +35,15 @@ export interface OpenVideoOptions {
 
 let themeCutoverRaf = 0;
 let themeCutoverTimer: ReturnType<typeof setTimeout> | null = null;
+let latchedForceDarkThemeColor = false;
 
 export function syncThemeDom(
   theme: ThemeMode,
   options?: { forceDarkThemeColor?: boolean; atomicCutover?: boolean },
 ) {
+  if (typeof options?.forceDarkThemeColor === "boolean") {
+    latchedForceDarkThemeColor = options.forceDarkThemeColor;
+  }
   if (typeof document === "undefined") return;
   const root = document.documentElement;
   const isDark = theme === "dark";
@@ -55,9 +59,10 @@ export function syncThemeDom(
   root.style.backgroundColor = isDark ? "#030303" : "#fafafa";
   root.style.color = isDark ? "#f4f4f5" : "#18181b";
 
+  const forceDark = options?.forceDarkThemeColor ?? latchedForceDarkThemeColor;
   const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
   if (meta) {
-    meta.content = options?.forceDarkThemeColor || isDark ? "#030303" : "#fafafa";
+    meta.content = forceDark || isDark ? "#030303" : "#fafafa";
   }
 
   if (shouldCutover && typeof window !== "undefined") {

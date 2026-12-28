@@ -272,19 +272,32 @@ describe("APW-044 — Frame-0 Drive aspect cache, K/S/R study hotkeys & 1x playl
     document.body.appendChild(container);
     const root = createRoot(container);
 
-    await act(async () => {
-      useAppStore.getState().openVideo(driveUrl, "Landscape Drive Proof");
-      root.render(<APWVideoModal />);
-    });
+    const origStderrWrite = process.stderr.write.bind(process.stderr);
+    const stderrSpy = vi
+      .spyOn(process.stderr, "write")
+      .mockImplementation(((chunk: string | Uint8Array, ...rest: unknown[]) => {
+        const text = typeof chunk === "string" ? chunk : Buffer.from(chunk).toString("utf-8");
+        if (text.includes("Iframe page loading is disabled")) return true;
+        return (origStderrWrite as (...args: unknown[]) => boolean)(chunk, ...rest);
+      }) as typeof process.stderr.write);
 
-    const toggleBtn = document.body.querySelector<HTMLButtonElement>(
-      'button[aria-label="Switch frame aspect ratio (currently 16:9)"]',
-    );
-    expect(toggleBtn).not.toBeNull();
+    try {
+      await act(async () => {
+        useAppStore.getState().openVideo(driveUrl, "Landscape Drive Proof");
+        root.render(<APWVideoModal />);
+      });
 
-    await act(async () => {
-      root.unmount();
-    });
+      const toggleBtn = document.body.querySelector<HTMLButtonElement>(
+        'button[aria-label="Switch frame aspect ratio (currently 16:9)"]',
+      );
+      expect(toggleBtn).not.toBeNull();
+
+      await act(async () => {
+        root.unmount();
+      });
+    } finally {
+      stderrSpy.mockRestore();
+    }
   });
 
   it("handles K (play/pause), S (0.5x slow-mo toggle), R (replay), and 1x horizontal playlist swipe", async () => {

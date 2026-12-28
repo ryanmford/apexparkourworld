@@ -46,61 +46,62 @@ export const PWAInstallButton: React.FC = () => {
           ariaLabel="Install APEX PARKOUR WORLD on iOS"
           zLayer="overlay"
           maxWidthClass="max-w-sm"
-          panelClassName="p-6 space-y-4"
         >
-          <div className="flex items-center justify-between gap-3">
-            <h3 className="font-display text-base font-bold text-zinc-950 dark:text-white">
-              Add to Home Screen
-            </h3>
+          <div className="p-6 pt-3 sm:pt-6 space-y-4">
+            <div className="flex items-center justify-between gap-3">
+              <h3 className="font-display text-base font-bold text-zinc-950 dark:text-white">
+                Add to Home Screen
+              </h3>
+              <button
+                type="button"
+                onClick={handleClose}
+                aria-label="Close install instructions"
+                className="min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center text-zinc-500 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/10 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            {isIOSNonSafari && (
+              <div className="rounded-xl border border-zinc-200 dark:border-white/15 bg-zinc-50 dark:bg-zinc-900 p-3 flex items-start gap-2.5 text-xs leading-relaxed text-zinc-700 dark:text-zinc-200">
+                <Compass className="w-4 h-4 text-zinc-900 dark:text-white shrink-0 mt-0.5" aria-hidden="true" />
+                <div>
+                  <div className="font-display font-bold uppercase tracking-wider text-[11px] text-zinc-950 dark:text-white">
+                    Open in Safari first
+                  </div>
+                  <p className="mt-0.5 text-zinc-600 dark:text-zinc-300">
+                    Inside Skool, Instagram, or another browser? Tap the Safari compass or{" "}
+                    <strong className="text-zinc-950 dark:text-white">Open in Safari</strong> first — iOS only installs Home Screen apps from Safari.
+                  </p>
+                </div>
+              </div>
+            )}
+            <ol className="space-y-2.5 text-sm text-zinc-600 dark:text-zinc-300 leading-relaxed">
+              <li className="flex items-start gap-2">
+                <span className="font-mono font-bold text-zinc-500 dark:text-zinc-400">1.</span>
+                <span>
+                  Tap the{" "}
+                  <span className="inline-flex items-center gap-1 font-semibold text-zinc-950 dark:text-white">
+                    <Share className="w-3.5 h-3.5" /> Share
+                  </span>{" "}
+                  button in Safari.
+                </span>
+              </li>
+              <li className="flex items-start gap-2">
+                <span className="font-mono font-bold text-zinc-500 dark:text-zinc-400">2.</span>
+                <span>
+                  Scroll down and tap{" "}
+                  <strong className="text-zinc-950 dark:text-white">Add to Home Screen</strong>.
+                </span>
+              </li>
+            </ol>
             <button
               type="button"
               onClick={handleClose}
-              aria-label="Close install instructions"
-              className="min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center text-zinc-500 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/10 cursor-pointer"
+              className="w-full min-h-[44px] rounded-xl bg-zinc-950 text-white dark:bg-white dark:text-zinc-950 text-sm font-semibold cursor-pointer"
             >
-              <X className="w-4 h-4" />
+              Done
             </button>
           </div>
-          {isIOSNonSafari && (
-            <div className="rounded-xl border border-zinc-200 dark:border-white/15 bg-zinc-50 dark:bg-zinc-900 p-3 flex items-start gap-2.5 text-xs leading-relaxed text-zinc-700 dark:text-zinc-200">
-              <Compass className="w-4 h-4 text-zinc-900 dark:text-white shrink-0 mt-0.5" aria-hidden="true" />
-              <div>
-                <div className="font-display font-bold uppercase tracking-wider text-[11px] text-zinc-950 dark:text-white">
-                  Open in Safari first
-                </div>
-                <p className="mt-0.5 text-zinc-600 dark:text-zinc-300">
-                  Inside Skool, Instagram, or another browser? Tap the Safari compass or{" "}
-                  <strong className="text-zinc-950 dark:text-white">Open in Safari</strong> first — iOS only installs Home Screen apps from Safari.
-                </p>
-              </div>
-            </div>
-          )}
-          <ol className="space-y-2.5 text-sm text-zinc-600 dark:text-zinc-300 leading-relaxed">
-            <li className="flex items-start gap-2">
-              <span className="font-mono font-bold text-zinc-500 dark:text-zinc-400">1.</span>
-              <span>
-                Tap the{" "}
-                <span className="inline-flex items-center gap-1 font-semibold text-zinc-950 dark:text-white">
-                  <Share className="w-3.5 h-3.5" /> Share
-                </span>{" "}
-                button in Safari.
-              </span>
-            </li>
-            <li className="flex items-start gap-2">
-              <span className="font-mono font-bold text-zinc-500 dark:text-zinc-400">2.</span>
-              <span>
-                Scroll down and tap{" "}
-                <strong className="text-zinc-950 dark:text-white">Add to Home Screen</strong>.
-              </span>
-            </li>
-          </ol>
-          <button
-            type="button"
-            onClick={handleClose}
-            className="w-full min-h-[44px] rounded-xl bg-zinc-950 text-white dark:bg-white dark:text-zinc-950 text-sm font-semibold cursor-pointer"
-          >
-            Done
-          </button>
         </APWModalShell>
       </>
     );

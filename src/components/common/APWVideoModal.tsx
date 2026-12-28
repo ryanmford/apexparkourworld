@@ -115,6 +115,7 @@ export const APWVideoModal: React.FC = () => {
   const videoRef = useRef<HTMLVideoElement>(null);
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const currentTimeRef = useRef<number>(0);
+  const lastCommittedTimeRef = useRef<number>(0);
   const stepLockUntilRef = useRef<number>(0);
   const youtubeDurationRef = useRef<number>(Number.POSITIVE_INFINITY);
   const youtubePlayerStateRef = useRef<number>(-1);
@@ -227,12 +228,19 @@ export const APWVideoModal: React.FC = () => {
     onDismiss: handleClose,
   });
 
+  const commitCurrentTime = useCallback((nextTime: number, immediate = false) => {
+    currentTimeRef.current = nextTime;
+    if (immediate || Math.abs(nextTime - lastCommittedTimeRef.current) >= 0.08) {
+      lastCommittedTimeRef.current = nextTime;
+      setCurrentTime(nextTime);
+    }
+  }, []);
+
   // Reset per-clip playback & audit state whenever the active clip URL changes
   useEffect(() => {
     const initialTime = embed?.startSeconds ?? 0;
     setReplayNonce(0);
-    setCurrentTime(initialTime);
-    currentTimeRef.current = initialTime;
+    commitCurrentTime(initialTime, true);
     stepLockUntilRef.current = 0;
     setHasYtTelemetry(false);
     setPlaybackRate(1);
@@ -256,6 +264,7 @@ export const APWVideoModal: React.FC = () => {
     embedSrc,
     embed?.startSeconds,
     clearYoutubeHandshakeTimers,
+    commitCurrentTime,
     resetTimestampCopy,
     resetSourceLinkCopy,
   ]);
@@ -381,12 +390,10 @@ export const APWVideoModal: React.FC = () => {
             if (loopA !== null && loopB !== null && loopB > loopA && t >= loopB) {
               postYoutubeCommand("seekTo", [loopA, true]);
               postYoutubeCommand("playVideo");
-              currentTimeRef.current = loopA;
-              setCurrentTime(loopA);
+              commitCurrentTime(loopA, true);
               return;
             }
-            currentTimeRef.current = t;
-            setCurrentTime(t);
+            commitCurrentTime(t, info.playerState !== 1);
           }
         }
       } catch {
@@ -396,7 +403,7 @@ export const APWVideoModal: React.FC = () => {
 
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-  }, [clearYoutubeHandshakeTimers, isOpen, isYoutubeIframe, loopA, loopB, postYoutubeCommand]);
+  }, [clearYoutubeHandshakeTimers, commitCurrentTime, isOpen, isYoutubeIframe, loopA, loopB, postYoutubeCommand]);
 
   const stepVideoFrame = useCallback(
     (direction: -1 | 1) => {
@@ -413,8 +420,7 @@ export const APWVideoModal: React.FC = () => {
           Math.min(maxTime, video.currentTime + direction * FRAME_STEP_SECONDS),
         );
         video.currentTime = next;
-        currentTimeRef.current = next;
-        setCurrentTime(next);
+        commitCurrentTime(next, true);
         return;
       }
 
@@ -426,12 +432,11 @@ export const APWVideoModal: React.FC = () => {
           Math.min(maxTime, currentTimeRef.current + direction * FRAME_STEP_SECONDS),
         );
         stepLockUntilRef.current = performance.now() + 380;
-        currentTimeRef.current = next;
         postYoutubeCommand("seekTo", [next, true]);
-        setCurrentTime(next);
+        commitCurrentTime(next, true);
       }
     },
-    [embedKind, isYoutubeIframe, postYoutubeCommand],
+    [commitCurrentTime, embedKind, isYoutubeIframe, postYoutubeCommand],
   );
 
   const handleSetPlaybackRate = useCallback(
@@ -466,17 +471,15 @@ export const APWVideoModal: React.FC = () => {
     setLoopB(t);
     if (video) {
       video.currentTime = baseA;
-      currentTimeRef.current = baseA;
-      setCurrentTime(baseA);
+      commitCurrentTime(baseA, true);
       void video.play().catch(() => {});
     } else if (isYoutubeIframe) {
       stepLockUntilRef.current = performance.now() + 250;
       postYoutubeCommand("seekTo", [baseA, true]);
       postYoutubeCommand("playVideo");
-      currentTimeRef.current = baseA;
-      setCurrentTime(baseA);
+      commitCurrentTime(baseA, true);
     }
-  }, [embed?.startSeconds, embedKind, isYoutubeIframe, loopA, postYoutubeCommand]);
+  }, [commitCurrentTime, embed?.startSeconds, embedKind, isYoutubeIframe, loopA, postYoutubeCommand]);
 
   const handleClearLoop = useCallback(() => {
     setLoopA(null);
@@ -489,8 +492,7 @@ export const APWVideoModal: React.FC = () => {
       const video = videoRef.current;
       if (!video) return;
       video.currentTime = target;
-      currentTimeRef.current = target;
-      setCurrentTime(target);
+      commitCurrentTime(target, true);
       void video.play().catch(() => {});
       return;
     }
@@ -498,12 +500,11 @@ export const APWVideoModal: React.FC = () => {
       stepLockUntilRef.current = performance.now() + 250;
       postYoutubeCommand("seekTo", [target, true]);
       postYoutubeCommand("playVideo");
-      currentTimeRef.current = target;
-      setCurrentTime(target);
+      commitCurrentTime(target, true);
       return;
     }
     setReplayNonce((n) => n + 1);
-  }, [embed?.startSeconds, embedKind, isYoutubeIframe, loopA, postYoutubeCommand]);
+  }, [commitCurrentTime, embed?.startSeconds, embedKind, isYoutubeIframe, loopA, postYoutubeCommand]);
 
   const handleCopyTimestampLink = useCallback(
     async (seconds: number) => {
@@ -1171,22 +1172,21 @@ export const APWVideoModal: React.FC = () => {
                       ) {
                         e.currentTarget.currentTime = embed.startSeconds;
                       }
-                      currentTimeRef.current = e.currentTarget.currentTime;
-                      setCurrentTime(e.currentTarget.currentTime);
+                      commitCurrentTime(e.currentTarget.currentTime, true);
                     }}
+                    onPause={(e) => commitCurrentTime(e.currentTarget.currentTime, true)}
+                    onSeeked={(e) => commitCurrentTime(e.currentTarget.currentTime, true)}
                     onTimeUpdate={(e) => {
                       const t = e.currentTarget.currentTime;
                       if (loopA !== null && loopB !== null && loopB > loopA && t >= loopB) {
                         e.currentTarget.currentTime = loopA;
-                        currentTimeRef.current = loopA;
-                        setCurrentTime(loopA);
+                        commitCurrentTime(loopA, true);
                         if (e.currentTarget.paused) {
                           void e.currentTarget.play().catch(() => {});
                         }
                         return;
                       }
-                      currentTimeRef.current = t;
-                      setCurrentTime(t);
+                      commitCurrentTime(t, e.currentTarget.paused);
                     }}
                     onRateChange={(e) => {
                       const r = e.currentTarget.playbackRate;

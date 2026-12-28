@@ -84,6 +84,9 @@
           } catch (mmErr) {}
           var isDark =
             effective === "dark" || effective === "light" ? effective === "dark" : !prefersLight;
+          if (window.navigator && window.navigator.standalone === true) {
+            document.documentElement.dataset.iosPwa = "true";
+          }
           document.documentElement.classList.toggle("dark", isDark);
           document.documentElement.style.colorScheme = isDark ? "dark" : "light";
           document.documentElement.style.backgroundColor = isDark ? "#030303" : "#fafafa";
