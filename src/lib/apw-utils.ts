@@ -1241,6 +1241,7 @@ export const buildCoachSearchKey = (
   coaching?: CoachStats,
   cities: string[] = [],
   countries: string[] = [],
+  extraTerms: string[] = [],
 ): string => {
   if (!coaching) return "";
   const summary = getCoachCertSummary(coaching);
@@ -1266,7 +1267,10 @@ export const buildCoachSearchKey = (
       ...trackTerms,
       ...cities,
       ...countries,
-    ].join(" "),
+      ...extraTerms,
+    ]
+      .filter(Boolean)
+      .join(" "),
   );
 };
 
@@ -1315,6 +1319,7 @@ export const buildSetterSearchKey = (
   courseNames: string[] = [],
   cities: string[] = [],
   countries: string[] = [],
+  extraTerms: string[] = [],
 ): string => {
   if (!stats || stats.totalSets <= 0) return "";
   const roleTerms: string[] = ["setter", "course setter"];
@@ -1323,7 +1328,9 @@ export const buildSetterSearchKey = (
   if (stats.speedSets > 0) roleTerms.push("speed");
   if (stats.skillSets > 0) roleTerms.push("skill");
   return normalizeForSearch(
-    [name, ...roleTerms, ...courseNames, ...cities, ...countries].join(" "),
+    [name, ...roleTerms, ...courseNames, ...cities, ...countries, ...extraTerms]
+      .filter(Boolean)
+      .join(" "),
   );
 };
 
@@ -1825,9 +1832,15 @@ export function hydrateSnapshot(
               : Array.from(spotCitiesBySetter.get(a.slug) || []).sort(),
         }
       : undefined;
+    const extraIdentityTerms = [
+      a.instagram ? `@${a.instagram}` : "",
+      a.hometown || "",
+    ].filter(Boolean);
     const coachSearchKey =
       a.coachSearchKey ||
-      (a.coaching ? buildCoachSearchKey(a.name, a.coaching, a.cities, a.countries) : "");
+      (a.coaching
+        ? buildCoachSearchKey(a.name, a.coaching, a.cities, a.countries, extraIdentityTerms)
+        : "");
 
     let setterSearchKey = a.setterSearchKey;
     if (!setterSearchKey && hydratedSetterStats) {
@@ -1843,6 +1856,7 @@ export function hydrateSnapshot(
         setterCourseNames,
         hydratedSetterStats.cities?.length ? hydratedSetterStats.cities : a.cities,
         hydratedSetterStats.countries?.length ? hydratedSetterStats.countries : a.countries,
+        extraIdentityTerms,
       );
     }
 

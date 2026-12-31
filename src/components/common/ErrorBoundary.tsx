@@ -1,6 +1,10 @@
 import React from "react";
 import { AlertTriangle, Home, RotateCcw } from "lucide-react";
-import { bumpLazyRetryEpoch, canAttemptChunkErrorReload } from "../../lib/pwa-reload-guard";
+import {
+  bumpLazyRetryEpoch,
+  canAttemptChunkErrorReload,
+  isChunkLoadError,
+} from "../../lib/pwa-reload-guard";
 
 interface ErrorBoundaryProps {
   children: React.ReactNode;
@@ -31,15 +35,9 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
     }
   }
 
-  private isChunkLoadError(): boolean {
-    return /Failed to fetch dynamically imported module|Importing a module script failed|Loading chunk/i.test(
-      this.state.message,
-    );
-  }
-
   render() {
     if (this.state.hasError) {
-      const isChunkError = this.isChunkLoadError();
+      const isChunkError = isChunkLoadError(this.state.message);
       const shouldHardReload = isChunkError && this.state.attemptedInPlaceChunkRetry;
       const homeHref = import.meta.env.BASE_URL || "/";
       return (

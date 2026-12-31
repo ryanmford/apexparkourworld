@@ -58,7 +58,7 @@ describe("APW-050 post-audit bugfixes, PWA resilience, video playback & search p
     const onDismissChunk = vi.fn();
 
     try {
-      const container = mountNode(
+      mountNode(
         <>
           <APWBaseModal isOpen={true} onClose={onDismissParent} title="Ryan Ford">
             <button type="button" data-testid="passport-btn">
@@ -75,7 +75,7 @@ describe("APW-050 post-audit bugfixes, PWA resilience, video playback & search p
         </>,
       );
 
-      const buttons = Array.from(container.querySelectorAll("button"));
+      const buttons = Array.from(document.body.querySelectorAll("button"));
       const retryBtn = buttons.find((b) => b.textContent?.includes("Retry")) ?? null;
       expect(retryBtn).not.toBeNull();
 
@@ -105,7 +105,7 @@ describe("APW-050 post-audit bugfixes, PWA resilience, video playback & search p
           </ModalChunkErrorBoundary>,
         );
       });
-      expect(container.querySelector('[role="dialog"]')).toBeNull();
+      expect(document.body.querySelector('[role="dialog"]')).toBeNull();
     } finally {
       errSpy.mockRestore();
     }

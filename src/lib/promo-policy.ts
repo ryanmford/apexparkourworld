@@ -16,8 +16,7 @@ export type PromoId =
   | "apex-youtube"
   | "coach-mentorship"
   | "apex-denver"
-  | "apex-merch"
-  | "apex-co";
+  | "apex-merch";
 
 export type PromoIcon =
   | "upload"
@@ -367,20 +366,6 @@ export function getEligiblePromos(ctx: PromoContext): ResolvedPromoItem[] {
       subtitle: "Official Apex apparel & training essentials",
       href: appendPromoUtm(CONFIG.LINKS.SHOP, "apex-merch", scope),
       icon: "shopping-bag",
-      accent: "zinc",
-      weight: 1,
-    },
-    {
-      id: "apex-co",
-      tier: "paid",
-      title: "Apex Movement CO",
-      subtitle: "Coaching mentorship & the full Apex ecosystem",
-      href: appendPromoUtm(
-        buildSisterAppUrl(CONFIG.LINKS.HQ, { theme, forwardUtms: false }),
-        "apex-co",
-        scope,
-      ),
-      icon: "compass",
       accent: "zinc",
       weight: 1,
     },

@@ -95,56 +95,96 @@
           if (meta) meta.setAttribute("content", isDark ? "#030303" : "#fafafa");
 
           window.__apwMounted = false;
-          var bootTimer = window.setTimeout(function () {
+          var recoveryTriggered = false;
+          var hadBootScriptError = false;
+          var bootTimer = null;
+
+          function purgeOnlineCaches() {
+            if (window.navigator && window.navigator.onLine === false) {
+              return Promise.resolve();
+            }
+            var clearTasks = [];
+            if ("serviceWorker" in navigator && navigator.serviceWorker.getRegistrations) {
+              clearTasks.push(
+                navigator.serviceWorker.getRegistrations().then(function (regs) {
+                  return Promise.all(
+                    regs.map(function (r) {
+                      return r.unregister();
+                    }),
+                  );
+                }),
+              );
+            }
+            if (window.caches && window.caches.keys) {
+              clearTasks.push(
+                window.caches.keys().then(function (keys) {
+                  return Promise.all(
+                    keys.map(function (k) {
+                      return window.caches.delete(k);
+                    }),
+                  );
+                }),
+              );
+            }
+            return Promise.all(clearTasks).catch(function () {});
+          }
+
+          function onBootScriptError(ev) {
             try {
               if (window.__apwMounted) return;
+              var t = ev && ev.target;
+              if (!t || t.tagName !== "SCRIPT") return;
+              var src = String(t.getAttribute("src") || t.src || "");
+              if (src.indexOf("/src/main") === -1 && src.indexOf("/assets/index-") === -1) return;
+              hadBootScriptError = true;
+              triggerBootRecovery(true);
+            } catch (err) {}
+          }
+
+          function cleanupBootListeners() {
+            if (bootTimer) {
+              window.clearTimeout(bootTimer);
+              bootTimer = null;
+            }
+            window.removeEventListener("error", onBootScriptError, true);
+          }
+
+          function triggerBootRecovery(allowAutoPurgeAndReload) {
+            try {
+              if (window.__apwMounted || recoveryTriggered) return;
               var rootEl = document.getElementById("root");
               if (!rootEl || rootEl.children.length > 0) return;
-              var now = Date.now();
-              var canAutoReload = false;
-              try {
-                var lastRecover = Number(window.sessionStorage.getItem("apw_boot_recover_ts") || "0");
-                if (!lastRecover || now - lastRecover > 20000) {
-                  window.sessionStorage.setItem("apw_boot_recover_ts", String(now));
-                  canAutoReload = true;
-                }
-              } catch (ssErr) {}
-              var clearTasks = [];
-              if ("serviceWorker" in navigator && navigator.serviceWorker.getRegistrations) {
-                clearTasks.push(
-                  navigator.serviceWorker.getRegistrations().then(function (regs) {
-                    return Promise.all(
-                      regs.map(function (r) {
-                        return r.unregister();
-                      }),
-                    );
-                  }),
-                );
-              }
-              if (window.caches && window.caches.keys) {
-                clearTasks.push(
-                  window.caches.keys().then(function (keys) {
-                    return Promise.all(
-                      keys.map(function (k) {
-                        return window.caches.delete(k);
-                      }),
-                    );
-                  }),
-                );
-              }
-              if (canAutoReload) {
-                Promise.all(clearTasks)
-                  .catch(function () {})
-                  .then(function () {
+              recoveryTriggered = true;
+              cleanupBootListeners();
+
+              var isOffline = Boolean(window.navigator && window.navigator.onLine === false);
+              if (allowAutoPurgeAndReload && !isOffline) {
+                var now = Date.now();
+                var canAutoReload = false;
+                try {
+                  var lastRecover = Number(
+                    window.sessionStorage.getItem("apw_boot_recover_ts") || "0",
+                  );
+                  if (!lastRecover || now - lastRecover > 20000) {
+                    window.sessionStorage.setItem("apw_boot_recover_ts", String(now));
+                    canAutoReload = true;
+                  }
+                } catch (ssErr) {}
+                if (canAutoReload) {
+                  purgeOnlineCaches().then(function () {
                     window.location.reload();
                   });
-                return;
+                  return;
+                }
               }
+
               var wrap = document.createElement("div");
               wrap.style.cssText =
                 "min-height:100dvh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center;font-family:system-ui,-apple-system,sans-serif;";
               var msg = document.createElement("p");
-              msg.textContent = "Connection took too long while loading APEX PARKOUR WORLD.";
+              msg.textContent = isOffline
+                ? "Offline — connect once to finish loading APEX PARKOUR WORLD."
+                : "Connection took too long while loading APEX PARKOUR WORLD.";
               msg.style.cssText = "margin:0;font-size:14px;opacity:0.8;";
               var btn = document.createElement("button");
               btn.type = "button";
@@ -156,19 +196,27 @@
                 (isDark ? "#09090b" : "#ffffff") +
                 ";";
               btn.onclick = function () {
+                if (hadBootScriptError && !(window.navigator && window.navigator.onLine === false)) {
+                  purgeOnlineCaches().then(function () {
+                    window.location.reload();
+                  });
+                  return;
+                }
                 window.location.reload();
               };
               wrap.appendChild(msg);
               wrap.appendChild(btn);
               rootEl.appendChild(wrap);
             } catch (wdErr) {}
+          }
+
+          window.addEventListener("error", onBootScriptError, true);
+          bootTimer = window.setTimeout(function () {
+            triggerBootRecovery(false);
           }, 15000);
           window.__apwMarkMounted = function () {
             window.__apwMounted = true;
-            if (bootTimer) {
-              window.clearTimeout(bootTimer);
-              bootTimer = null;
-            }
+            cleanupBootListeners();
           };
         } catch (e) {}
       })();

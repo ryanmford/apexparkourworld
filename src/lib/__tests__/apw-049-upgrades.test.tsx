@@ -198,12 +198,12 @@ describe("APW-049 4-app ecosystem convergence, security, iOS/PWA & search declut
     };
     const spy = vi.spyOn(console, "error").mockImplementation(() => {});
     try {
-      const container = mountNode(
+      mountNode(
         <ModalChunkErrorBoundary modalKey="test-modal" isOpen={true} onDismiss={() => {}}>
           <Boom />
         </ModalChunkErrorBoundary>,
       );
-      const dialog = container.querySelector('[role="dialog"]');
+      const dialog = document.body.querySelector('[role="dialog"]');
       expect(dialog).not.toBeNull();
       expect(dialog?.getAttribute("data-apw-no-page-zoom")).toBe("true");
     } finally {

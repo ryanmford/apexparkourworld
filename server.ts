@@ -208,14 +208,50 @@ function compressedPayloadBytes(payload: CompressedPayload): number {
   return payload.raw.length + payload.gzip.length + payload.brotli.length;
 }
 
-function createCompressedStaticMiddleware(distPath: string) {
+interface StaticCachedAsset extends CompressedPayload {
+  mtimeMs: number;
+  size: number;
+}
+
+export function createCompressedStaticMiddleware(distPath: string) {
   const MAX_STATIC_CACHE = 80;
   const MAX_STATIC_CACHE_BYTES = 16 * 1024 * 1024;
-  const assetCache = new ByteBoundedLru<CompressedPayload>(
+  const assetCache = new ByteBoundedLru<StaticCachedAsset>(
     MAX_STATIC_CACHE,
     MAX_STATIC_CACHE_BYTES,
   );
+  const inflightStatic = new Map<string, Promise<StaticCachedAsset | null>>();
   const resolvedRoot = path.resolve(distPath);
+
+  const loadAndCompress = (
+    fullPath: string,
+    inflightKey: string,
+    knownStat?: fsSync.Stats,
+  ): Promise<StaticCachedAsset | null> => {
+    const existing = inflightStatic.get(inflightKey);
+    if (existing) return existing;
+
+    const task = (async (): Promise<StaticCachedAsset | null> => {
+      const stat = knownStat ?? (await fs.stat(fullPath));
+      if (!stat.isFile() || stat.size < 512 || stat.size > 4 * 1024 * 1024) {
+        return null;
+      }
+      const raw = await fs.readFile(fullPath);
+      const compressed = await compressBuffer(raw, "st-");
+      const entry: StaticCachedAsset = {
+        ...compressed,
+        mtimeMs: stat.mtimeMs,
+        size: stat.size,
+      };
+      assetCache.set(fullPath, entry, compressedPayloadBytes(entry));
+      return entry;
+    })().finally(() => {
+      inflightStatic.delete(inflightKey);
+    });
+
+    inflightStatic.set(inflightKey, task);
+    return task;
+  };
 
   return async (req: express.Request, res: express.Response, next: express.NextFunction) => {
     if (req.method !== "GET" && req.method !== "HEAD") return next();
@@ -231,26 +267,35 @@ function createCompressedStaticMiddleware(distPath: string) {
     const fullPath = path.resolve(resolvedRoot, cleanPath);
     if (!fullPath.startsWith(`${resolvedRoot}${path.sep}`)) return next();
 
+    const normalized = fullPath.replace(/\\/g, "/");
+    const isImmutable = normalized.includes("/assets/") || normalized.includes("/fonts/");
+
     try {
       let cached = assetCache.get(fullPath);
-      if (!cached) {
+      if (isImmutable) {
+        if (!cached) {
+          cached = (await loadAndCompress(fullPath, fullPath)) ?? undefined;
+          if (!cached) return next();
+        }
+      } else {
         const stat = await fs.stat(fullPath);
         if (!stat.isFile() || stat.size < 512 || stat.size > 4 * 1024 * 1024) {
           return next();
         }
-        const raw = await fs.readFile(fullPath);
-        cached = await compressBuffer(raw, "st-");
-        assetCache.set(fullPath, cached, compressedPayloadBytes(cached));
+        if (!cached || cached.mtimeMs !== stat.mtimeMs || cached.size !== stat.size) {
+          const inflightKey = `${fullPath}:${stat.mtimeMs}:${stat.size}`;
+          cached = (await loadAndCompress(fullPath, inflightKey, stat)) ?? undefined;
+          if (!cached) return next();
+        }
       }
 
-      const normalized = fullPath.replace(/\\/g, "/");
       if (
         normalized.endsWith("/sw.js") ||
         normalized.endsWith("/registerSW.js") ||
         normalized.endsWith("/manifest.webmanifest")
       ) {
         res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
-      } else if (normalized.includes("/assets/") || normalized.includes("/fonts/")) {
+      } else if (isImmutable) {
         res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
       } else {
         res.setHeader("Cache-Control", "public, max-age=3600");
@@ -730,37 +775,74 @@ function getConfiguredSiteHost(): string {
 
 const CANONICAL_SITE_HOST = getConfiguredSiteHost();
 
-function isTrustedHost(host: string): boolean {
-  const lower = host.toLowerCase();
-  const hostname = lower.split(":")[0];
+function isCustomApexDomainHost(host: string): boolean {
+  if (!host || !/^[a-z0-9.-]+(:\d+)?$/i.test(host)) return false;
+  const hostname = host.toLowerCase().split(":")[0];
+  const explicitSiteHost = process.env.SITE_HOST?.trim().toLowerCase().split(":")[0];
   return (
-    lower === CANONICAL_SITE_HOST.toLowerCase() ||
-    hostname === CANONICAL_SITE_HOST.toLowerCase().split(":")[0] ||
+    (Boolean(explicitSiteHost) && hostname === explicitSiteHost) ||
     hostname === "apexparkourworld.com" ||
     hostname === "www.apexparkourworld.com" ||
-    hostname === "ryanmford.github.io" ||
-    hostname === "localhost" ||
-    hostname === "127.0.0.1" ||
-    hostname.endsWith(".run.app") ||
-    hostname.endsWith(".onrender.com") ||
     hostname.endsWith(".apexparkourworld.com")
   );
 }
 
-function resolveTrustedRequestOrigin(req: express.Request): string {
+export function isTrustedHost(host: string): boolean {
+  if (!host || !/^[a-z0-9.-]+(:\d+)?$/i.test(host)) return false;
+  const lower = host.toLowerCase();
+  const hostname = lower.split(":")[0];
+  const configuredSiteHost = getConfiguredSiteHost().toLowerCase();
+  if (
+    lower === configuredSiteHost ||
+    hostname === configuredSiteHost.split(":")[0] ||
+    isCustomApexDomainHost(lower) ||
+    hostname === "ryanmford.github.io" ||
+    hostname === "localhost" ||
+    hostname === "127.0.0.1"
+  ) {
+    return true;
+  }
+  if (hostname.endsWith(".run.app") && hostname.length > ".run.app".length) {
+    const sub = hostname.slice(0, -".run.app".length);
+    return (
+      sub.startsWith("ais-dev-") ||
+      sub.startsWith("ais-pre-") ||
+      sub.startsWith("apw-") ||
+      sub.includes("apexparkourworld")
+    );
+  }
+  if (hostname.endsWith(".onrender.com") && hostname.length > ".onrender.com".length) {
+    const sub = hostname.slice(0, -".onrender.com".length);
+    return sub.startsWith("apw-") || sub.includes("apexparkourworld");
+  }
+  return false;
+}
+
+export function resolveTrustedRequestOrigin(req: express.Request): string {
   const configured = process.env.APP_URL?.trim().replace(/\/+$/, "");
   if (configured && /^https?:\/\//i.test(configured)) {
     return configured;
   }
+  const fallbackHost = getConfiguredSiteHost();
   const forwardedRaw = (req.get("x-forwarded-host") || "").split(",")[0]?.trim() || "";
   const directHost = (req.get("host") || "").trim();
-  const candidateHost = forwardedRaw || directHost;
-  if (
-    !candidateHost ||
-    !/^[a-z0-9.-]+(:\d+)?$/i.test(candidateHost) ||
-    !isTrustedHost(candidateHost)
-  ) {
-    return `https://${CANONICAL_SITE_HOST}`;
+
+  let candidateHost: string;
+  if (isCustomApexDomainHost(directHost)) {
+    // Prefer a direct custom-domain Host unless X-Forwarded-Host is also an owned custom domain
+    candidateHost = isCustomApexDomainHost(forwardedRaw) ? forwardedRaw : directHost;
+  } else if (forwardedRaw) {
+    // Never fall through to internal loopback Host when an explicit X-Forwarded-Host was rejected
+    if (!isTrustedHost(forwardedRaw)) {
+      return `https://${fallbackHost}`;
+    }
+    candidateHost = forwardedRaw;
+  } else {
+    candidateHost = directHost;
+  }
+
+  if (!candidateHost || !isTrustedHost(candidateHost)) {
+    return `https://${fallbackHost}`;
   }
   const hostname = candidateHost.toLowerCase().split(":")[0];
   const isLoopback = hostname === "localhost" || hostname === "127.0.0.1";

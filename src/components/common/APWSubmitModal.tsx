@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
-import { AlertCircle, ArrowUpRight, Check, Copy, MapPin, X } from "lucide-react";
+import React, { Suspense, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { AlertCircle, ArrowUpRight, Check, Copy, LocateFixed, MapPin, RotateCcw, X } from "lucide-react";
 import { useAppStore } from "../../store/useAppStore";
 import { useDataStore } from "../../store/useDataStore";
 import {
@@ -16,7 +16,9 @@ import {
 import { cn } from "../../lib/cn";
 import { useShareAction } from "../../hooks/useShareAction";
 import { resolveAthleteLookup } from "../../lib/apw-meta";
+import { createResettableLazy } from "../../lib/lazy-with-retry";
 import { setSubmitSessionReloadLock } from "../../lib/pwa-reload-guard";
+import { isUnbundledViteDevRuntime } from "../../lib/route-preload";
 import {
   buildAthletePersonSuggestions,
   parseAndFormatCoordinates,
@@ -27,8 +29,18 @@ import type { GeoCoords } from "../views/map/map-utils";
 import type { SpotRecord } from "../../types";
 import { APWModalShell } from "./APWModalShell";
 import { APWSearchInput } from "./APWSearchInput";
+import { InlineChunkErrorBoundary } from "./ModalChunkBoundary";
 import { PersonAutocompleteInput } from "./submit/PersonAutocompleteInput";
-import { SpotPinPicker } from "./submit/SpotPinPicker";
+
+const loadSpotPinPicker = () =>
+  import("./submit/SpotPinPicker").then((m) => ({ default: m.SpotPinPicker }));
+
+const SpotPinPicker = createResettableLazy(loadSpotPinPicker);
+
+function preloadSpotPinPicker(): void {
+  if (isUnbundledViteDevRuntime()) return;
+  void loadSpotPinPicker().catch(() => {});
+}
 
 const SUBMISSION_CATEGORIES: Array<{
   id: AuditSubmissionCategory;
@@ -519,6 +531,9 @@ export const APWSubmitModal: React.FC = () => {
           <button
             type="button"
             aria-pressed={mode === "set-spot"}
+            onPointerEnter={preloadSpotPinPicker}
+            onFocus={preloadSpotPinPicker}
+            onTouchStart={preloadSpotPinPicker}
             onClick={() => {
               setMode("set-spot");
               setCopiedTemplate(false);
@@ -818,27 +833,87 @@ export const APWSubmitModal: React.FC = () => {
                 />
               </label>
 
-              <SpotPinPicker
-                idPrefix={titleId}
-                track={setTrack}
-                theme={theme}
-                spots={spots}
-                coordsInput={newSpotCoords}
-                onCoordsChange={(val) => {
-                  setNewSpotCoords(val);
-                  setCopiedTemplate(false);
-                }}
-                onApplyCoordsAndGeocode={handleApplyCoordsAndGeocode}
-                onSelectGeocodedPlace={handleSelectGeocodedPlace}
-                userCoords={userCoords}
-                sessionAnchorCoords={sessionAnchorCoords}
-                onUseCurrentGps={handleUseCurrentGps}
-                isLocatingCoords={isLocatingCoords}
-                isReverseGeocoding={isReverseGeocoding}
-                coordsGeoError={coordsGeoError}
-                onCoordsGeoError={setCoordsGeoError}
-                gpsButtonLabel="Use GPS"
-              />
+              <InlineChunkErrorBoundary
+                resetKey={mode}
+                renderFallback={({ isOffline, isChunkError, onRetry }) => (
+                  <div className="sm:col-span-2 space-y-2 rounded-xl border border-zinc-200 dark:border-white/12 bg-zinc-50/80 dark:bg-zinc-900/60 p-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-xs font-medium text-zinc-700 dark:text-zinc-300">
+                        GPS coordinates (lat, lng)
+                      </span>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={handleUseCurrentGps}
+                          disabled={isLocatingCoords}
+                          className="min-h-[44px] sm:min-h-[34px] px-2.5 rounded-lg border border-zinc-200 dark:border-white/12 bg-white dark:bg-zinc-900 text-xs font-semibold text-zinc-800 dark:text-zinc-200 inline-flex items-center gap-1.5 hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors cursor-pointer"
+                        >
+                          <LocateFixed className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span>{isLocatingCoords ? "Locating..." : "Use GPS"}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={onRetry}
+                          className="min-h-[44px] sm:min-h-[34px] px-2.5 rounded-lg bg-zinc-950 text-white dark:bg-white dark:text-zinc-950 text-xs font-semibold inline-flex items-center gap-1.5 hover:opacity-90 transition-opacity cursor-pointer"
+                        >
+                          <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span>Retry map</span>
+                        </button>
+                      </div>
+                    </div>
+                    <input
+                      type="text"
+                      value={newSpotCoords}
+                      onChange={(e) => {
+                        setNewSpotCoords(e.target.value);
+                        setCopiedTemplate(false);
+                      }}
+                      placeholder="e.g. 39.739200, -104.990300"
+                      aria-label="GPS coordinates"
+                      className="w-full min-h-[44px] px-3 rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-zinc-900 apw-input-text font-mono text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-zinc-900 dark:focus:border-white"
+                    />
+                    <p role="status" className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                      {coordsGeoError ||
+                        (isChunkError && isOffline
+                          ? "Map picker is not cached offline yet — enter coordinates or tap Use GPS."
+                          : "Map picker unavailable — enter coordinates manually or tap Retry map.")}
+                    </p>
+                  </div>
+                )}
+              >
+                <Suspense
+                  fallback={
+                    <div
+                      aria-busy="true"
+                      className="sm:col-span-2 min-h-[88px] rounded-xl border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-zinc-900/60 px-3.5 py-3 flex items-center justify-between text-xs text-zinc-500 dark:text-zinc-400"
+                    >
+                      <span>Loading GPS &amp; map pin picker...</span>
+                    </div>
+                  }
+                >
+                  <SpotPinPicker
+                    idPrefix={titleId}
+                    track={setTrack}
+                    theme={theme}
+                    spots={spots}
+                    coordsInput={newSpotCoords}
+                    onCoordsChange={(val) => {
+                      setNewSpotCoords(val);
+                      setCopiedTemplate(false);
+                    }}
+                    onApplyCoordsAndGeocode={handleApplyCoordsAndGeocode}
+                    onSelectGeocodedPlace={handleSelectGeocodedPlace}
+                    userCoords={userCoords}
+                    sessionAnchorCoords={sessionAnchorCoords}
+                    onUseCurrentGps={handleUseCurrentGps}
+                    isLocatingCoords={isLocatingCoords}
+                    isReverseGeocoding={isReverseGeocoding}
+                    coordsGeoError={coordsGeoError}
+                    onCoordsGeoError={setCoordsGeoError}
+                    gpsButtonLabel="Use GPS"
+                  />
+                </Suspense>
+              </InlineChunkErrorBoundary>
 
               <div className="space-y-1">
                 <label

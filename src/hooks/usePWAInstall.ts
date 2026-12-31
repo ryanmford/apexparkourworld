@@ -64,6 +64,9 @@ export function usePWAInstall() {
 
     const handleStandaloneChange = (e: MediaQueryListEvent) => {
       if (e.matches) {
+        if (detected.isIOS) {
+          document.documentElement.dataset.iosPwa = "true";
+        }
         setIsInstalled(true);
         setDeferredPrompt(null);
       }
@@ -93,15 +96,21 @@ export function usePWAInstall() {
   }, []);
 
   const install = async () => {
-    if (!deferredPrompt) return false;
-    await deferredPrompt.prompt();
-    const { outcome } = await deferredPrompt.userChoice;
-    if (outcome === "accepted") {
-      setIsInstalled(true);
-      setDeferredPrompt(null);
-      return true;
+    const promptEvent = deferredPrompt;
+    if (!promptEvent) return false;
+    try {
+      await promptEvent.prompt();
+      const { outcome } = await promptEvent.userChoice;
+      if (outcome === "accepted") {
+        setIsInstalled(true);
+        return true;
+      }
+      return false;
+    } catch {
+      return false;
+    } finally {
+      setDeferredPrompt((curr) => (curr === promptEvent ? null : curr));
     }
-    return false;
   };
 
   return {

@@ -37,7 +37,6 @@ describe("APW promo & commercialization policy", () => {
     expect(ids).not.toContain("coach-mentorship");
     expect(ids).not.toContain("apex-denver");
     expect(ids).not.toContain("apex-merch");
-    expect(ids).not.toContain("apex-co");
   });
 
   it("hides Course Setter Certification on profiles of athletes who already have sets", () => {
@@ -69,7 +68,7 @@ describe("APW promo & commercialization policy", () => {
     expect(speedIds).toContain("coach-mentorship");
     expect(speedIds).toContain("apex-denver");
     expect(speedIds).toContain("apex-merch");
-    expect(speedIds).toContain("apex-co");
+    expect(speedIds).not.toContain("apex-co");
 
     const skillSpotPromos = getEligiblePromos({
       scope: "spot",

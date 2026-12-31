@@ -735,6 +735,69 @@ export function computeAPWState(
   const spots: SpotRecord[] = [];
   const unmappedCourses: SetterCourseMeta[] = [];
 
+  const maybePromoteSpacedAthleteName = (athlete: Athlete, rawIncomingName: string): void => {
+    const rawTrimmed = rawIncomingName.trim().replace(/\s+/g, " ");
+    if (!rawTrimmed || athlete.name.includes(" ")) return;
+    const formattedIncoming = formatNewAthleteName(rawTrimmed);
+    if (!formattedIncoming.includes(" ") || athleteMap.has(formattedIncoming)) return;
+
+    const lookupKey = rawTrimmed.toLowerCase();
+    const normKey = normalizeForSearch(rawTrimmed);
+    const compactKey = normKey.replace(/\s+/g, "");
+    if (
+      !compactKey ||
+      normalizeForSearch(formattedIncoming).replace(/\s+/g, "") !== compactKey
+    ) {
+      return;
+    }
+
+    const oldName = athlete.name;
+    const oldSlug = athlete.slug;
+    athleteMap.delete(oldName);
+    athlete.name = formattedIncoming;
+    if (normKey) {
+      athlete.searchKey = normKey;
+    }
+
+    const nextBaseSlug = createSlug(formattedIncoming);
+    if (nextBaseSlug && nextBaseSlug !== oldSlug && !slugCount.has(nextBaseSlug)) {
+      slugCount.set(nextBaseSlug, 1);
+      athlete.slug = nextBaseSlug;
+      athlete.id = `ath-${nextBaseSlug}`;
+      for (const sp of spots) {
+        sp.leadSlugs = sp.leadSlugs.map((s) => (s === oldSlug ? nextBaseSlug : s));
+        sp.assistSlugs = sp.assistSlugs.map((s) => (s === oldSlug ? nextBaseSlug : s));
+        sp.leadNames = sp.leadNames.map((n) => (n === oldName ? formattedIncoming : n));
+        sp.assistNames = sp.assistNames.map((n) => (n === oldName ? formattedIncoming : n));
+      }
+      for (const um of unmappedCourses) {
+        um.leadSlugs = um.leadSlugs.map((s) => (s === oldSlug ? nextBaseSlug : s));
+        um.assistSlugs = um.assistSlugs.map((s) => (s === oldSlug ? nextBaseSlug : s));
+      }
+    } else {
+      for (const sp of spots) {
+        sp.leadNames = sp.leadNames.map((n) => (n === oldName ? formattedIncoming : n));
+        sp.assistNames = sp.assistNames.map((n) => (n === oldName ? formattedIncoming : n));
+      }
+    }
+
+    athleteMap.set(formattedIncoming, athlete);
+    athleteNameLookup.set(lookupKey, formattedIncoming);
+    for (const [k, v] of athleteNameLookup.entries()) {
+      if (v === oldName) athleteNameLookup.set(k, formattedIncoming);
+    }
+    if (normKey) {
+      athleteNormalizedLookup.set(normKey, formattedIncoming);
+    }
+    for (const [k, v] of athleteNormalizedLookup.entries()) {
+      if (v === oldName) athleteNormalizedLookup.set(k, formattedIncoming);
+    }
+    athleteCompactLookup.set(compactKey, formattedIncoming);
+    for (const [k, v] of athleteCompactLookup.entries()) {
+      if (v === oldName) athleteCompactLookup.set(k, formattedIncoming);
+    }
+  };
+
   const getOrCreateAthlete = (name: string, division: string): Athlete | null => {
     const rawTrimmed = name.trim().replace(/\s+/g, " ");
     if (!rawTrimmed || rawTrimmed.toUpperCase() === "INTERIM TOP TIME") return null;
@@ -796,59 +859,7 @@ export function computeAPWState(
         athlete.gender = resolvedGender;
       }
       // Upgrade spaceless first-seen display name (e.g. "RyanFord") when a spaced canonical spelling ("Ryan Ford") arrives later
-      if (
-        !athlete.name.includes(" ") &&
-        formattedIncoming.includes(" ") &&
-        compactKey &&
-        normalizeForSearch(formattedIncoming).replace(/\s+/g, "") === compactKey &&
-        !athleteMap.has(formattedIncoming)
-      ) {
-        const oldName = athlete.name;
-        const oldSlug = athlete.slug;
-        athleteMap.delete(oldName);
-        athlete.name = formattedIncoming;
-        if (normKey) {
-          athlete.searchKey = normKey;
-        }
-
-        const nextBaseSlug = createSlug(formattedIncoming);
-        if (nextBaseSlug && nextBaseSlug !== oldSlug && !slugCount.has(nextBaseSlug)) {
-          slugCount.set(nextBaseSlug, 1);
-          athlete.slug = nextBaseSlug;
-          athlete.id = `ath-${nextBaseSlug}`;
-          for (const sp of spots) {
-            sp.leadSlugs = sp.leadSlugs.map((s) => (s === oldSlug ? nextBaseSlug : s));
-            sp.assistSlugs = sp.assistSlugs.map((s) => (s === oldSlug ? nextBaseSlug : s));
-            sp.leadNames = sp.leadNames.map((n) => (n === oldName ? formattedIncoming : n));
-            sp.assistNames = sp.assistNames.map((n) => (n === oldName ? formattedIncoming : n));
-          }
-          for (const um of unmappedCourses) {
-            um.leadSlugs = um.leadSlugs.map((s) => (s === oldSlug ? nextBaseSlug : s));
-            um.assistSlugs = um.assistSlugs.map((s) => (s === oldSlug ? nextBaseSlug : s));
-          }
-        } else {
-          for (const sp of spots) {
-            sp.leadNames = sp.leadNames.map((n) => (n === oldName ? formattedIncoming : n));
-            sp.assistNames = sp.assistNames.map((n) => (n === oldName ? formattedIncoming : n));
-          }
-        }
-
-        athleteMap.set(formattedIncoming, athlete);
-        athleteNameLookup.set(lookupKey, formattedIncoming);
-        for (const [k, v] of athleteNameLookup.entries()) {
-          if (v === oldName) athleteNameLookup.set(k, formattedIncoming);
-        }
-        if (normKey) {
-          athleteNormalizedLookup.set(normKey, formattedIncoming);
-        }
-        for (const [k, v] of athleteNormalizedLookup.entries()) {
-          if (v === oldName) athleteNormalizedLookup.set(k, formattedIncoming);
-        }
-        athleteCompactLookup.set(compactKey, formattedIncoming);
-        for (const [k, v] of athleteCompactLookup.entries()) {
-          if (v === oldName) athleteCompactLookup.set(k, formattedIncoming);
-        }
-      }
+      maybePromoteSpacedAthleteName(athlete, rawTrimmed);
     }
     return athlete;
   };
@@ -1539,6 +1550,7 @@ export function computeAPWState(
       const canonicalName = findCanonicalAthleteName(name) || name;
       const athlete = athleteMap.get(canonicalName);
       if (!athlete) continue;
+      maybePromoteSpacedAthleteName(athlete, name);
 
       if (athlete.gender === "open") {
         athlete.gender = division === "F" ? "women" : "men";
@@ -2381,8 +2393,18 @@ export function computeAPWState(
     athlete.currentMonthStreak = activityStreaks.currentMonthStreak;
     athlete.bestMonthStreak = activityStreaks.bestMonthStreak;
     athlete.courseSearchKey = Array.from(courseSearchSet).join(" ");
+    const extraIdentityTerms = [
+      athlete.instagram ? `@${athlete.instagram}` : "",
+      athlete.hometown || "",
+    ].filter(Boolean);
     athlete.coachSearchKey = athlete.coaching
-      ? buildCoachSearchKey(athlete.name, athlete.coaching, athlete.cities, athlete.countries)
+      ? buildCoachSearchKey(
+          athlete.name,
+          athlete.coaching,
+          athlete.cities,
+          athlete.countries,
+          extraIdentityTerms,
+        )
       : "";
     athlete.setterSearchKey = athlete.setterStats
       ? buildSetterSearchKey(
@@ -2391,6 +2413,7 @@ export function computeAPWState(
           (athlete.setterCourses || []).map((c) => c.name),
           athlete.setterStats.cities || athlete.cities,
           athlete.setterStats.countries || athlete.countries,
+          extraIdentityTerms,
         )
       : "";
     athlete.courseIds = courseIdSet.size > 0 ? Array.from(courseIdSet) : undefined;
@@ -2403,7 +2426,9 @@ export function computeAPWState(
       foundations: athlete.foundations,
     });
     athlete.searchKey = normalizeForSearch(
-      [athlete.name, ...athlete.cities, ...athlete.countries].join(" "),
+      [athlete.name, ...extraIdentityTerms, ...athlete.cities, ...athlete.countries]
+        .filter(Boolean)
+        .join(" "),
     );
   });
 

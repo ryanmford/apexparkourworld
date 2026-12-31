@@ -123,6 +123,18 @@ export function bumpLazyRetryEpoch(): number {
   return lazyRetryEpoch;
 }
 
+export function isChunkLoadError(error: unknown): boolean {
+  const msg =
+    typeof error === "string"
+      ? error
+      : error instanceof Error
+        ? `${error.name}: ${error.message}`
+        : String((error as { message?: unknown })?.message ?? "");
+  return /Failed to fetch dynamically imported module|Importing a module script failed|error loading dynamically imported module|Loading (?:CSS )?chunk [\w-]+ failed|ChunkLoadError|Unable to preload CSS|\bchunk\b.*\b(?:offline|failed|error)\b/i.test(
+    msg,
+  );
+}
+
 /** Test-only reset helper */
 export function __resetPwaReloadGuardForTests(): void {
   submitSessionLocked = false;

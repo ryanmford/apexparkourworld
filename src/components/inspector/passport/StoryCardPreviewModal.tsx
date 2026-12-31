@@ -86,7 +86,9 @@ export const StoryCardPreviewModal: React.FC<StoryCardPreviewModalProps> = ({
   const [renderedBlob, setRenderedBlob] = useState<Blob | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [isRendering, setIsRendering] = useState(false);
-  const [exportStatus, setExportStatus] = useState<"idle" | "downloaded" | "shared">("idle");
+  const [exportStatus, setExportStatus] = useState<
+    "idle" | "downloaded" | "shared" | "failed-download" | "failed-share"
+  >("idle");
   const {
     status: copyLinkStatus,
     triggerCopy: triggerCopyCanonicalUrl,
@@ -179,26 +181,39 @@ export const StoryCardPreviewModal: React.FC<StoryCardPreviewModalProps> = ({
   if (!isOpen || typeof document === "undefined" || (!spot && !athlete)) return null;
 
   const handleExport = async (mode: "download" | "share") => {
-    if (spot) {
-      const blob = renderedBlob || (await renderSpotStoryCardBlob(spot, spotStats));
-      if (!blob) return;
-      const outcome = await exportSpotStoryCardBlob(blob, spot, mode);
+    const failedState = mode === "share" ? "failed-share" : "failed-download";
+    try {
+      if (spot) {
+        const blob = renderedBlob || (await renderSpotStoryCardBlob(spot, spotStats));
+        if (!blob) {
+          setExportStatus(failedState);
+          return;
+        }
+        const outcome = await exportSpotStoryCardBlob(blob, spot, mode);
+        if (outcome === "downloaded") setExportStatus("downloaded");
+        else if (outcome === "shared") setExportStatus("shared");
+        else if (outcome === "failed") setExportStatus(failedState);
+        return;
+      }
+      if (!athlete) return;
+      const blob =
+        renderedBlob ||
+        (opponent
+          ? await renderCompareStoryCardBlob(athlete, opponent, { section: activeSection })
+          : await renderAthleteStoryCardBlob(athlete, { section: activeSection }));
+      if (!blob) {
+        setExportStatus(failedState);
+        return;
+      }
+      const outcome = opponent
+        ? await exportCompareStoryCardBlob(blob, athlete, opponent, mode)
+        : await exportStoryCardBlob(blob, athlete, activeSection, mode);
       if (outcome === "downloaded") setExportStatus("downloaded");
       else if (outcome === "shared") setExportStatus("shared");
-      return;
+      else if (outcome === "failed") setExportStatus(failedState);
+    } catch {
+      setExportStatus(failedState);
     }
-    if (!athlete) return;
-    const blob =
-      renderedBlob ||
-      (opponent
-        ? await renderCompareStoryCardBlob(athlete, opponent, { section: activeSection })
-        : await renderAthleteStoryCardBlob(athlete, { section: activeSection }));
-    if (!blob) return;
-    const outcome = opponent
-      ? await exportCompareStoryCardBlob(blob, athlete, opponent, mode)
-      : await exportStoryCardBlob(blob, athlete, activeSection, mode);
-    if (outcome === "downloaded") setExportStatus("downloaded");
-    else if (outcome === "shared") setExportStatus("shared");
   };
 
   const canonicalDisplayUrl = spot
@@ -366,6 +381,8 @@ export const StoryCardPreviewModal: React.FC<StoryCardPreviewModalProps> = ({
                   <Check className="w-3.5 h-3.5 text-emerald-400 dark:text-emerald-600" aria-hidden="true" />
                   <span>Saved PNG</span>
                 </>
+              ) : exportStatus === "failed-download" ? (
+                <span className="text-amber-400 dark:text-amber-600">Export failed</span>
               ) : (
                 <>
                   <Download className="w-3.5 h-3.5" aria-hidden="true" />
@@ -388,6 +405,8 @@ export const StoryCardPreviewModal: React.FC<StoryCardPreviewModalProps> = ({
                     <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
                     <span>Shared</span>
                   </>
+                ) : exportStatus === "failed-share" ? (
+                  <span className="text-amber-600 dark:text-amber-400">Share failed</span>
                 ) : (
                   <>
                     <Share className="w-3.5 h-3.5" aria-hidden="true" />

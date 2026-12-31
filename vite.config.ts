@@ -225,6 +225,7 @@ export default defineConfig(({ mode }) => {
             '**/dataWorker-*.js',
             '**/PlayerPassport-*.js',
             '**/APWSubmitModal-*.js',
+            '**/SpotPinPicker-*.js',
             '**/APWVideoModal-*.js',
             '**/APWGlobalSearch-*.js',
             '**/APWFoundationsModal-*.js',
