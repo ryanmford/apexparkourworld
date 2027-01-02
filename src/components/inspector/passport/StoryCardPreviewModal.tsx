@@ -98,7 +98,7 @@ export const StoryCardPreviewModal: React.FC<StoryCardPreviewModalProps> = ({
   const canShareFiles = useMemo(() => (isOpen ? canNativeShareStoryCard() : false), [isOpen]);
   const inSocialWebView = useMemo(() => (isOpen ? isEmbeddedSocialWebView() : false), [isOpen]);
 
-  useModalBehavior(isOpen, handleClose, dialogRef);
+  useModalBehavior(isOpen, handleClose, dialogRef, { topChrome: "scrim" });
   useModalHistoryEntry(isOpen, modalHistoryId, onClose, { kind: "lightbox" });
 
   const swipeHandlers = useSwipeSheet({
@@ -235,7 +235,7 @@ export const StoryCardPreviewModal: React.FC<StoryCardPreviewModalProps> = ({
   return createPortal(
     <div
       data-apw-no-page-zoom="true"
-      className="fixed inset-0 z-[125] flex items-end sm:items-center justify-center sm:p-6 overflow-hidden"
+      className="fixed inset-0 z-[125] flex items-end sm:items-center justify-center pt-[max(0.75rem,calc(var(--safe-top)+0.5rem))] px-0 pb-0 sm:p-6 overflow-hidden"
       role="dialog"
       aria-modal="true"
       aria-labelledby={titleId}
@@ -251,7 +251,7 @@ export const StoryCardPreviewModal: React.FC<StoryCardPreviewModalProps> = ({
         tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
         {...swipeHandlers}
-        className="apw-sheet-in relative w-full sm:max-w-[440px] max-h-[94dvh] rounded-t-2xl sm:rounded-2xl border border-zinc-200 dark:border-white/12 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 shadow-2xl flex flex-col overflow-hidden outline-none"
+        className="apw-sheet-in relative w-full sm:max-w-[440px] max-h-[min(100%,94dvh)] rounded-t-2xl sm:rounded-2xl border border-zinc-200 dark:border-white/12 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 shadow-2xl flex flex-col overflow-hidden outline-none"
       >
         {/* Drag handle + Top Bar */}
         <div data-swipe-handle="true" className="shrink-0 touch-none">

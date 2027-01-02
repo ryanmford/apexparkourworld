@@ -237,7 +237,8 @@ describe("APW-050 post-audit bugfixes, PWA resilience, video playback & search p
       path.join(REPO_ROOT, "src/lib/route-preload.ts"),
       "utf-8",
     );
-    expect(preloadSrc).toContain('["passport", "search", "submit", "video", "hof"]');
+    expect(preloadSrc).toContain('"hof"');
+    expect(preloadSrc).toContain('"compare"');
 
     const viteCfg = fs.readFileSync(path.join(REPO_ROOT, "vite.config.ts"), "utf-8");
     expect(viteCfg).toContain("url.hostname.endsWith('.tiles.mapbox.com')");

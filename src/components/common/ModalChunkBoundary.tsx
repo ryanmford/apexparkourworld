@@ -33,7 +33,7 @@ const ModalChunkErrorDialog: React.FC<ModalChunkErrorDialogProps> = ({
   onRetry,
 }) => {
   const panelRef = useRef<HTMLDivElement>(null);
-  useModalBehavior(true, onDismiss, panelRef);
+  useModalBehavior(true, onDismiss, panelRef, { topChrome: "scrim" });
 
   const showOffline = isChunkError && isOffline;
   const ariaLabel = showOffline
@@ -59,7 +59,7 @@ const ModalChunkErrorDialog: React.FC<ModalChunkErrorDialogProps> = ({
       data-apw-no-page-zoom="true"
       aria-label={ariaLabel}
       onClick={onDismiss}
-      className="apw-backdrop-in touch-none fixed inset-0 z-[270] flex items-center justify-center p-4 bg-black/45 dark:bg-black/75 sm:backdrop-blur-xs"
+      className="apw-backdrop-in touch-none fixed inset-0 z-[270] flex items-center justify-center px-4 pt-[max(1rem,calc(var(--safe-top)+0.5rem))] pb-[max(1rem,calc(var(--safe-bottom)+0.5rem))] bg-black/45 dark:bg-black/75 sm:backdrop-blur-xs"
     >
       <div
         ref={panelRef}

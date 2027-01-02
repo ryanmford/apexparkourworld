@@ -46,6 +46,7 @@ export const APWModalShell: React.FC<APWModalShellProps> = ({
   useModalBehavior(isOpen, onClose, dialogRef, {
     preventDismiss,
     onPreventedDismiss,
+    topChrome: "scrim",
   });
 
   useModalHistoryEntry(isOpen, modalHistoryId, onClose, {
@@ -78,7 +79,7 @@ export const APWModalShell: React.FC<APWModalShellProps> = ({
   const modalNode = (
     <div
       className={cn(
-        "fixed inset-0 flex items-end sm:items-center justify-center p-0 sm:p-4 overflow-hidden",
+        "fixed inset-0 flex items-end sm:items-center justify-center pt-[max(0.75rem,calc(var(--safe-top)+0.5rem))] px-0 pb-0 sm:p-4 overflow-hidden",
         zLayer === "overlay" ? "z-[150]" : "z-[140]",
       )}
       role="dialog"
@@ -98,7 +99,7 @@ export const APWModalShell: React.FC<APWModalShellProps> = ({
         onClick={(e) => e.stopPropagation()}
         {...swipeHandlers}
         className={cn(
-          "apw-sheet-in relative w-full mb-[var(--apw-modal-vvh-bottom,0px)] sm:mb-0 max-h-[min(92dvh,var(--apw-modal-vvh,92dvh))] sm:max-h-[min(calc(100dvh-2rem),var(--apw-modal-vvh,calc(100dvh-2rem)))] flex flex-col rounded-t-3xl sm:rounded-2xl border border-zinc-200 dark:border-white/[0.08] bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 shadow-2xl overflow-hidden outline-none",
+          "apw-sheet-in relative w-full mb-[var(--apw-modal-vvh-bottom,0px)] sm:mb-0 max-h-[min(100%,92dvh,var(--apw-modal-vvh,92dvh))] sm:max-h-[min(100%,calc(100dvh-2rem),var(--apw-modal-vvh,calc(100dvh-2rem)))] flex flex-col rounded-t-3xl sm:rounded-2xl border border-zinc-200 dark:border-white/[0.08] bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 shadow-2xl overflow-hidden outline-none",
           maxWidthClass,
           panelClassName,
         )}

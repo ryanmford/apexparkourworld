@@ -45,6 +45,136 @@ function isValidSpotCoord(lat: number, lng: number): boolean {
   return true;
 }
 
+const COORD_PLACEHOLDER_RE = /^(?:tbd|unknown|none|n\/a|\?|-+|—+)$/i;
+
+function parseDmsComponent(
+  deg: string,
+  min: string,
+  sec: string,
+  hemi: string,
+): number | null {
+  const d = Number(deg);
+  const m = Number(min || 0);
+  const s = Number(sec || 0);
+  if (!Number.isFinite(d) || !Number.isFinite(m) || !Number.isFinite(s) || m >= 60 || s >= 60) {
+    return null;
+  }
+  const abs = Math.abs(d) + m / 60 + s / 3600;
+  const dir = hemi.toUpperCase();
+  const sign = dir === "S" || dir === "W" || d < 0 ? -1 : 1;
+  return sign * abs;
+}
+
+/**
+ * Canonical coordinate parser shared across server/worker sheet ingestion (`apw-compute.ts`)
+ * and client `/submit` spot verification (`submit-geo.ts`). Accepts standard decimal,
+ * parenthesized decimal, hemisphere-annotated decimal, and DMS coordinates while rejecting
+ * Null Island `(0, 0)` and QuickTime ISO-8601 `(-MM, -DD)` South Atlantic Ocean artifacts.
+ */
+export function parseGeoCoordinates(
+  raw: string | null | undefined,
+): { lat: number; lng: number } | null {
+  if (!raw) return null;
+  const trimmed = String(raw).trim().replace(/^\(\s*|\s*\)$/g, "").trim();
+  if (!trimmed || COORD_PLACEHOLDER_RE.test(trimmed)) return null;
+
+  // 1. Standard decimal or hemisphere-annotated decimal: "39.7392, -104.9903" or "39.7392° N, 104.9903° W"
+  const decMatch = trimmed.match(
+    /^([+-]?\d+(?:\.\d+)?)\s*°?\s*([NS])?\s*[,;\s]\s*([+-]?\d+(?:\.\d+)?)\s*°?\s*([EW])?$/i,
+  );
+  if (decMatch) {
+    let lat = Number(decMatch[1]);
+    let lng = Number(decMatch[3]);
+    if (decMatch[2]) {
+      lat = decMatch[2].toUpperCase() === "S" ? -Math.abs(lat) : Math.abs(lat);
+    }
+    if (decMatch[4]) {
+      lng = decMatch[4].toUpperCase() === "W" ? -Math.abs(lng) : Math.abs(lng);
+    }
+    if (isValidSpotCoord(lat, lng)) {
+      return { lat, lng };
+    }
+  }
+
+  // 2. Degrees-Minutes-Seconds (DMS): 39°44'21.1"N 104°59'25.1"W
+  const dmsMatch = trimmed.match(
+    /^(\d{1,2})\s*°\s*(\d{1,2})\s*['′]\s*(\d{1,2}(?:\.\d+)?)\s*(?:["″]|'')?\s*([NS])\s*[,;\s]+\s*(\d{1,3})\s*°\s*(\d{1,2})\s*['′]\s*(\d{1,2}(?:\.\d+)?)\s*(?:["″]|'')?\s*([EW])$/i,
+  );
+  if (dmsMatch) {
+    const lat = parseDmsComponent(dmsMatch[1], dmsMatch[2], dmsMatch[3], dmsMatch[4]);
+    const lng = parseDmsComponent(dmsMatch[5], dmsMatch[6], dmsMatch[7], dmsMatch[8]);
+    if (lat !== null && lng !== null && isValidSpotCoord(lat, lng)) {
+      return { lat, lng };
+    }
+  }
+
+  return null;
+}
+
+export function extractFirstUrlFromText(raw: string): string {
+  const match = String(raw || "").match(/https?:\/\/[^\s"'<>]+/i);
+  return match ? match[0].trim() : "";
+}
+
+/**
+ * Canonical Google Maps URL coordinate extractor shared across server/worker sheet ingestion
+ * and client `/submit` pasting. Walks `!3dLAT!4dLNG` pin pairs backward (resolving multi-stop
+ * destination pins past leading route pins and `!3d0!4d0` placeholders), inspects query params
+ * (`q`, `ll`, `query`, `destination`, `center`, `sll`) stripping trailing `(Place Label)` text,
+ * and falls back to `@lat,lng` viewport coordinates.
+ */
+export function extractGeoCoordsFromMapsUrl(
+  rawUrl: string | null | undefined,
+): { lat: number; lng: number } | null {
+  if (!rawUrl) return null;
+  const s = String(rawUrl).trim();
+  if (!s) return null;
+
+  const direct = parseGeoCoordinates(s);
+  if (direct) return direct;
+
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(s);
+  } catch {
+    decoded = s;
+  }
+
+  // 1. Prefer exact pin coordinates (!3dLAT!4dLNG) walking backward past leading route pins & !3d0!4d0
+  const bangMatches = Array.from(
+    decoded.matchAll(/!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)/g),
+  );
+  for (let i = bangMatches.length - 1; i >= 0; i--) {
+    const match = bangMatches[i];
+    const parsed = parseGeoCoordinates(`${match[1]}, ${match[2]}`);
+    if (parsed) return parsed;
+  }
+
+  // 2. Query parameters (?q=lat,lng, ll=, query=, destination=, center=, sll=) with optional (Place Label)
+  const candidateUrl = extractFirstUrlFromText(s) || s;
+  try {
+    const parsedUrl = new URL(candidateUrl);
+    for (const key of ["q", "ll", "query", "destination", "center", "sll"]) {
+      const val = parsedUrl.searchParams.get(key);
+      if (val) {
+        const cleanVal = val.replace(/\([^)]*\)/g, "").trim();
+        const parsed = parseGeoCoordinates(cleanVal);
+        if (parsed) return parsed;
+      }
+    }
+  } catch {
+    // Fall through to @lat,lng pattern
+  }
+
+  // 3. Viewport center (@LAT,LNG) fallback
+  const atMatch = decoded.match(/@(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)(?:,|\/|$)/);
+  if (atMatch) {
+    return parseGeoCoordinates(`${atMatch[1]}, ${atMatch[2]}`);
+  }
+
+  return null;
+}
+
 function isValidNonNegativeInt(n: number): boolean {
   return Number.isFinite(n) && n >= 0;
 }

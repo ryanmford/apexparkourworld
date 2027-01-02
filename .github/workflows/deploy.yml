@@ -109,6 +109,13 @@ jobs:
           key: apw-healthy-snapshot-v1-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Prune non-production assets from dist
         run: rm -rf dist/assets/aistudio
+      - name: Browser E2E smoke gate (desktop, mobile, light-theme handoff, 404 SEO)
+        run: |
+          npm install --no-save --no-package-lock --no-audit --no-fund playwright-core
+          node scripts/e2e-smoke.mjs
+        env:
+          E2E_REQUIRE_BROWSER: "1"
+          VITE_BASE_PATH: "/apexparkourworld/"
       - name: Setup Pages
         uses: actions/configure-pages@v6
       - name: Upload artifact

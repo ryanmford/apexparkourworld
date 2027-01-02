@@ -71,7 +71,8 @@ describe("APW-049 4-app ecosystem convergence, security, iOS/PWA & search declut
 
   it("forces dark #030303 status-bar theme-color whenever any dark-scrim modal is open in Light Mode", () => {
     const appSrc = fs.readFileSync(path.join(REPO_ROOT, "src/App.tsx"), "utf-8");
-    expect(appSrc).toContain("syncThemeDom(theme, { forceDarkThemeColor: hasAnyModalOpen })");
+    expect(appSrc).toContain("forceDarkThemeColor: hasAnyModalOpen");
+    expect(appSrc).toContain("forceDarkChrome: isDarkModalChrome");
     expect(appSrc).not.toContain("forceDarkThemeColor: Boolean(playingVideoUrl)");
 
     let meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');

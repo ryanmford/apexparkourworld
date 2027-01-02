@@ -4,9 +4,12 @@ import { useEffect, useId, useRef, useSyncExternalStore } from "react";
  * Global LIFO stack so only the top-most open modal responds to Escape
  * and document.body scroll lock is cleanly reference-counted.
  */
+export type ModalTopChrome = "dark" | "inspector" | "scrim";
+
 interface ModalEntry {
   id: string;
   allowGlobalSearch: boolean;
+  topChrome: ModalTopChrome;
 }
 
 const modalStack: ModalEntry[] = [];
@@ -300,7 +303,11 @@ export function useModalHistoryEntry(
   }, [isOpen, kind, modalHistoryId]);
 }
 
-function pushModal(id: string, allowGlobalSearch: boolean) {
+function pushModal(
+  id: string,
+  allowGlobalSearch: boolean,
+  topChrome: ModalTopChrome = "scrim",
+) {
   const existingIdx = modalStack.findIndex((m) => m.id === id);
   if (existingIdx !== -1) modalStack.splice(existingIdx, 1);
   if (modalStack.length === 0 && typeof document !== "undefined") {
@@ -322,7 +329,7 @@ function pushModal(id: string, allowGlobalSearch: boolean) {
     document.documentElement.style.overscrollBehaviorY = "none";
     document.documentElement.dataset.apwModalLock = "true";
   }
-  modalStack.push({ id, allowGlobalSearch });
+  modalStack.push({ id, allowGlobalSearch, topChrome });
   notifyModalStackListeners();
 }
 
@@ -363,11 +370,28 @@ export function subscribeModalStack(listener: () => void): () => void {
  * Reactive boolean indicating whether any blocking modal registered via `useModalBehavior`
  * is currently mounted (including locally-owned modals like Footer legal dialogs or Story Card preview).
  */
+export function getTopModalChrome(): ModalTopChrome | null {
+  return modalStack.length > 0 ? modalStack[modalStack.length - 1].topChrome : null;
+}
+
 export function useHasOpenModal(): boolean {
   return useSyncExternalStore(
     subscribeModalStack,
     () => modalStack.length > 0,
     () => false,
+  );
+}
+
+/**
+ * Reactive LIFO top-modal chrome polarity (`"dark" | "inspector" | "scrim" | null`)
+ * so dark full-viewport theaters (`APWVideoModal`) can sync iOS 26 status-bar `color-scheme`
+ * and `#030303` root background without darkening Light Mode sheets/passports.
+ */
+export function useTopModalChrome(): ModalTopChrome | null {
+  return useSyncExternalStore(
+    subscribeModalStack,
+    getTopModalChrome,
+    () => null,
   );
 }
 
@@ -394,6 +418,7 @@ export function useModalBehavior(
     allowGlobalSearch?: boolean;
     preventDismiss?: boolean;
     onPreventedDismiss?: () => void;
+    topChrome?: ModalTopChrome;
   },
 ) {
   const id = useId();
@@ -404,6 +429,7 @@ export function useModalBehavior(
   const onPreventedDismissRef = useRef(options?.onPreventedDismiss);
   onPreventedDismissRef.current = options?.onPreventedDismiss;
   const allowGlobalSearch = Boolean(options?.allowGlobalSearch);
+  const topChrome: ModalTopChrome = options?.topChrome ?? "scrim";
 
   useEffect(() => {
     if (!isOpen) return;
@@ -411,7 +437,7 @@ export function useModalBehavior(
     const previouslyFocused =
       typeof document !== "undefined" ? (document.activeElement as HTMLElement | null) : null;
 
-    pushModal(id, allowGlobalSearch);
+    pushModal(id, allowGlobalSearch, topChrome);
 
     // Move initial focus inside dialog if focus is still outside (skipping responsive hidden controls)
     const focusTimer = window.setTimeout(() => {
@@ -502,5 +528,5 @@ export function useModalBehavior(
         }
       }
     };
-  }, [isOpen, id, containerRef, allowGlobalSearch]);
+  }, [isOpen, id, containerRef, allowGlobalSearch, topChrome]);
 }

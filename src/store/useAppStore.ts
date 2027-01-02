@@ -36,13 +36,24 @@ export interface OpenVideoOptions {
 let themeCutoverRaf = 0;
 let themeCutoverTimer: ReturnType<typeof setTimeout> | null = null;
 let latchedForceDarkThemeColor = false;
+let latchedForceDarkChrome = false;
 
 export function syncThemeDom(
   theme: ThemeMode,
-  options?: { forceDarkThemeColor?: boolean; atomicCutover?: boolean },
+  options?: {
+    forceDarkThemeColor?: boolean;
+    forceDarkChrome?: boolean;
+    atomicCutover?: boolean;
+  },
 ) {
   if (typeof options?.forceDarkThemeColor === "boolean") {
     latchedForceDarkThemeColor = options.forceDarkThemeColor;
+    if (!options.forceDarkThemeColor && options.forceDarkChrome !== true) {
+      latchedForceDarkChrome = false;
+    }
+  }
+  if (typeof options?.forceDarkChrome === "boolean") {
+    latchedForceDarkChrome = options.forceDarkChrome;
   }
   if (typeof document === "undefined") return;
   const root = document.documentElement;
@@ -54,12 +65,22 @@ export function syncThemeDom(
     root.dataset.themeSwitching = "true";
   }
 
-  root.classList.toggle("dark", isDark);
-  document.documentElement.style.colorScheme = theme;
-  root.style.backgroundColor = isDark ? "#030303" : "#fafafa";
-  root.style.color = isDark ? "#f4f4f5" : "#18181b";
+  const forceDarkChrome = options?.forceDarkChrome ?? latchedForceDarkChrome;
+  const forceDark =
+    (options?.forceDarkThemeColor ?? latchedForceDarkThemeColor) || forceDarkChrome;
 
-  const forceDark = options?.forceDarkThemeColor ?? latchedForceDarkThemeColor;
+  root.classList.toggle("dark", isDark);
+  if (forceDarkChrome) {
+    document.documentElement.style.colorScheme = "dark";
+  } else {
+    document.documentElement.style.colorScheme = theme;
+  }
+  root.style.backgroundColor = forceDarkChrome || isDark ? "#030303" : "#fafafa";
+  root.style.color = isDark ? "#f4f4f5" : "#18181b";
+  if (document.body) {
+    document.body.style.backgroundColor = forceDarkChrome || isDark ? "#030303" : "";
+  }
+
   const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
   if (meta) {
     meta.content = forceDark || isDark ? "#030303" : "#fafafa";

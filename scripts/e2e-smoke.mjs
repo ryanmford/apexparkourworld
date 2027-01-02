@@ -35,6 +35,17 @@ const MIME_BY_EXT = {
   ".webmanifest": "application/manifest+json; charset=utf-8",
 };
 
+const NO_DBUS_UNIX_ADDRESS = "unix:path=/var/empty/apw-no-dbus";
+
+const HEADLESS_CHROMIUM_ARGS = [
+  "--no-sandbox",
+  "--disable-setuid-sandbox",
+  "--disable-dev-shm-usage",
+  "--disable-gpu",
+  "--disable-background-networking",
+  "--no-first-run",
+];
+
 async function loadPlaywright() {
   for (const pkg of ["playwright", "playwright-core"]) {
     try {
@@ -50,7 +61,15 @@ async function loadPlaywright() {
 function isRunnableBrowserBinary(binPath) {
   if (!binPath || !fs.existsSync(binPath)) return false;
   try {
-    execFileSync(binPath, ["--version"], { stdio: "ignore", timeout: 3000 });
+    execFileSync(binPath, ["--version"], {
+      stdio: "ignore",
+      timeout: 3000,
+      env: {
+        ...process.env,
+        DBUS_SESSION_BUS_ADDRESS: NO_DBUS_UNIX_ADDRESS,
+        DBUS_SYSTEM_BUS_ADDRESS: NO_DBUS_UNIX_ADDRESS,
+      },
+    });
     return true;
   } catch {
     return false;
@@ -64,6 +83,8 @@ function resolveChromeExecutable() {
     "/usr/bin/google-chrome-stable",
     "/usr/bin/google-chrome",
     "/opt/google/chrome/chrome",
+    "/usr/bin/chromium-browser",
+    "/usr/bin/chromium",
     "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
   ];
   for (const candidate of candidates) {
@@ -72,9 +93,38 @@ function resolveChromeExecutable() {
   return undefined;
 }
 
-function resolveDistFile(urlPathname) {
+function detectMountPrefix() {
+  const envBase = (process.env.VITE_BASE_PATH || "").trim();
+  if (envBase && envBase !== "/") {
+    return `/${envBase.replace(/^\/+|\/+$/g, "")}`;
+  }
+  const indexHtmlPath = path.join(DIST_DIR, "index.html");
+  if (fs.existsSync(indexHtmlPath)) {
+    try {
+      const html = fs.readFileSync(indexHtmlPath, "utf-8");
+      const match = html.match(/(?:src|href)="(\/[^"]+?)?\/assets\//);
+      if (match && match[1] && match[1] !== "/") {
+        return `/${match[1].replace(/^\/+|\/+$/g, "")}`;
+      }
+    } catch {
+      // Fall back to root mount
+    }
+  }
+  return "";
+}
+
+function resolveDistFile(urlPathname, mountPrefix = "") {
+  let pathname = decodeURIComponent(urlPathname || "/");
+  if (mountPrefix) {
+    if (pathname === mountPrefix) {
+      pathname = "/";
+    } else if (pathname.startsWith(`${mountPrefix}/`)) {
+      pathname = pathname.slice(mountPrefix.length) || "/";
+    }
+  }
+
   const safeRel = path.posix
-    .normalize(decodeURIComponent(urlPathname || "/"))
+    .normalize(pathname)
     .replace(/^(\.\.(\/|\\|$))+/, "")
     .replace(/^\/+/, "");
 
@@ -100,17 +150,57 @@ function resolveDistFile(urlPathname) {
 }
 
 async function startStaticDistServer() {
+  const mountPrefix = detectMountPrefix();
   const server = http.createServer((req, res) => {
     const parsed = new URL(req.url || "/", "http://127.0.0.1");
-    const resolved = resolveDistFile(parsed.pathname);
+    const resolved = resolveDistFile(parsed.pathname, mountPrefix);
     if (!resolved) {
       res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
-      res.end("Not Found");
+      res.end(req.method === "HEAD" ? undefined : "Not Found");
       return;
     }
+
+    const stat = fs.statSync(resolved.filePath);
+    const totalSize = stat.size;
     const ext = path.extname(resolved.filePath).toLowerCase();
     const contentType = MIME_BY_EXT[ext] || "application/octet-stream";
-    res.writeHead(resolved.status, { "Content-Type": contentType });
+    const rangeHeader = req.headers.range;
+
+    if (rangeHeader && resolved.status === 200 && totalSize > 0) {
+      const match = /^bytes=(\d*)-(\d*)$/.exec(String(rangeHeader).trim());
+      if (match) {
+        const start = match[1] ? Number.parseInt(match[1], 10) : 0;
+        const end = match[2] ? Math.min(totalSize - 1, Number.parseInt(match[2], 10)) : totalSize - 1;
+        if (Number.isFinite(start) && Number.isFinite(end) && start >= 0 && start <= end && start < totalSize) {
+          const chunkSize = end - start + 1;
+          res.writeHead(206, {
+            "Content-Type": contentType,
+            "Accept-Ranges": "bytes",
+            "Content-Range": `bytes ${start}-${end}/${totalSize}`,
+            "Content-Length": String(chunkSize),
+          });
+          if (req.method === "HEAD") {
+            res.end();
+            return;
+          }
+          fs.createReadStream(resolved.filePath, { start, end }).pipe(res);
+          return;
+        }
+      }
+      res.writeHead(416, { "Content-Range": `bytes */${totalSize}` });
+      res.end();
+      return;
+    }
+
+    res.writeHead(resolved.status, {
+      "Content-Type": contentType,
+      "Accept-Ranges": "bytes",
+      "Content-Length": String(totalSize),
+    });
+    if (req.method === "HEAD") {
+      res.end();
+      return;
+    }
     fs.createReadStream(resolved.filePath).pipe(res);
   });
 
@@ -122,7 +212,7 @@ async function startStaticDistServer() {
   const addr = server.address();
   const port = typeof addr === "object" && addr ? addr.port : 0;
   return {
-    baseUrl: `http://127.0.0.1:${port}`,
+    baseUrl: `http://127.0.0.1:${port}${mountPrefix}`,
     close: () => new Promise((resolve) => server.close(() => resolve())),
   };
 }
@@ -133,18 +223,54 @@ function assert(condition, message) {
   }
 }
 
+async function launchChromiumWithRetry(pw, executablePath, maxAttempts = 3) {
+  let lastErr;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      return await pw.chromium.launch({
+        headless: true,
+        timeout: 20_000,
+        args: HEADLESS_CHROMIUM_ARGS,
+        env: {
+          ...process.env,
+          DBUS_SESSION_BUS_ADDRESS: NO_DBUS_UNIX_ADDRESS,
+          DBUS_SYSTEM_BUS_ADDRESS: NO_DBUS_UNIX_ADDRESS,
+        },
+        ...(executablePath ? { executablePath } : {}),
+      });
+    } catch (err) {
+      lastErr = err;
+      if (attempt < maxAttempts) {
+        await new Promise((r) => setTimeout(r, 400 * attempt));
+      }
+    }
+  }
+  throw lastErr;
+}
+
 async function run() {
+  const explicitRequireBrowser = process.env.E2E_REQUIRE_BROWSER === "1";
   const pw = await loadPlaywright();
   if (!pw) {
+    if (explicitRequireBrowser) {
+      throw new Error(
+        "[e2e-smoke] Playwright (`playwright` or `playwright-core`) is required when E2E_REQUIRE_BROWSER=1.",
+      );
+    }
     console.log("[e2e-smoke] Skipping: Playwright is not installed in this environment.");
     process.exit(0);
   }
+
+  const requireBrowser = explicitRequireBrowser || process.env.GITHUB_ACTIONS === "true";
 
   let staticServer = null;
   let baseUrl = process.env.E2E_BASE_URL ? process.env.E2E_BASE_URL.replace(/\/+$/, "") : "";
 
   if (!baseUrl) {
     if (!fs.existsSync(path.join(DIST_DIR, "index.html"))) {
+      if (requireBrowser) {
+        throw new Error("[e2e-smoke] dist/index.html not found (run `npm run build` first).");
+      }
       console.log("[e2e-smoke] Skipping: dist/index.html not found (run `npm run build` first).");
       process.exit(0);
     }
@@ -155,15 +281,14 @@ async function run() {
   let browser;
   const executablePath = resolveChromeExecutable();
   try {
-    browser = await pw.chromium.launch({
-      headless: true,
-      ...(executablePath ? { executablePath } : {}),
-    });
+    browser = await launchChromiumWithRetry(pw, executablePath, 3);
   } catch (err) {
     await staticServer?.close();
-    console.log(
-      `[e2e-smoke] Skipping: Chromium binary unavailable (${err instanceof Error ? err.message.split("\n")[0] : String(err)}).`,
-    );
+    const summary = err instanceof Error ? err.message.split("\n")[0] : String(err);
+    if (requireBrowser) {
+      throw new Error(`[e2e-smoke] Chromium failed to launch in CI (${summary}).`);
+    }
+    console.log(`[e2e-smoke] Skipping: Chromium binary unavailable (${summary}).`);
     process.exit(0);
   }
 

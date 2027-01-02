@@ -133,7 +133,7 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({
   );
 
   const modalHistoryId = useId();
-  useModalBehavior(isOpen, handleClose, dialogRef);
+  useModalBehavior(isOpen, handleClose, dialogRef, { topChrome: "scrim" });
   useModalHistoryEntry(isOpen, modalHistoryId, handleClose, { kind: "shell" });
   useVisualViewportMaxHeight(isOpen, dialogRef, "--apw-search-max-h", {
     bottomGapPx: 12,
@@ -325,7 +325,7 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({
   return createPortal(
     <div
       data-apw-no-page-zoom="true"
-      className="fixed inset-0 z-[130] flex items-start justify-center pt-[max(12px,calc(var(--safe-top)+8px))] sm:pt-[12vh] px-3 sm:px-4"
+      className="fixed inset-0 z-[130] flex items-start justify-center pt-[max(12px,calc(var(--safe-top)+8px))] pb-[max(0.75rem,var(--safe-bottom))] sm:pt-[12vh] px-3 sm:px-4 overflow-hidden"
       role="dialog"
       aria-modal="true"
       aria-label="Search APEX PARKOUR WORLD"
@@ -338,7 +338,7 @@ export const APWGlobalSearch: React.FC<APWGlobalSearchProps> = ({
         ref={dialogRef}
         tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
-        className="apw-dialog-in relative w-full max-w-[560px] rounded-2xl border border-zinc-200 dark:border-white/12 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 shadow-2xl overflow-hidden flex flex-col max-h-[min(78dvh,var(--apw-search-max-h,78dvh))] outline-none"
+        className="apw-dialog-in relative w-full max-w-[560px] rounded-2xl border border-zinc-200 dark:border-white/12 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 shadow-2xl overflow-hidden flex flex-col max-h-[min(100%,78dvh,var(--apw-search-max-h,78dvh))] outline-none"
       >
         {/* Search Input Header */}
         <div className="flex items-center gap-2 p-3 border-b border-zinc-200 dark:border-white/10">

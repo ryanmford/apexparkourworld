@@ -125,8 +125,9 @@ export function preloadRouteChunk(
 
 /**
  * Low-priority background warmup for core interactive modals and manifest shortcut routes
- * (`passport`, `search`, `submit`, `video`, `hof`) after initial hydration settles so Workbox's
+ * (`passport`, `search`, `submit`, `video`, `hof`, `compare`) after initial hydration settles so Workbox's
  * `apw-lazy-assets-cache` stores them before an athlete walks into an offline park or subway tunnel.
+ * Intentionally excludes Mapbox-backed `SpotPinPicker` so non-Map sessions never download `mapbox-vendor`.
  * Skips offline, unbundled dev, and `Save-Data` / `2g` sessions.
  */
 export function scheduleIdleCoreChunkWarmup(): () => void {
@@ -149,7 +150,14 @@ export function scheduleIdleCoreChunkWarmup(): () => void {
     cancelIdleCallback?: (id: number) => void;
   };
 
-  const queueKeys: PreloadableRouteKey[] = ["passport", "search", "submit", "video", "hof"];
+  const queueKeys: PreloadableRouteKey[] = [
+    "passport",
+    "search",
+    "submit",
+    "video",
+    "hof",
+    "compare",
+  ];
   const runNext = (idx: number) => {
     if (cancelled || idx >= queueKeys.length) return;
     if (typeof navigator !== "undefined" && navigator.onLine === false) return;

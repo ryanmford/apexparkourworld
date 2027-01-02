@@ -213,7 +213,7 @@ export const APWVideoModal: React.FC = () => {
     closeVideo();
   }, [closeVideo]);
 
-  useModalBehavior(isOpen, handleClose, dialogRef);
+  useModalBehavior(isOpen, handleClose, dialogRef, { topChrome: "dark" });
   useModalHistoryEntry(isOpen, modalHistoryId, closeVideo, { kind: "video" });
 
   // Restrict swipe-to-dismiss to the top grab handle and lock it out while direct <video> is pinch-zoomed
@@ -853,7 +853,7 @@ export const APWVideoModal: React.FC = () => {
     slideIndex?: number;
     allowInlineOverride?: boolean;
   }) => (
-    <div className="flex-initial min-h-0 overflow-y-auto p-4 sm:p-5 space-y-4">
+    <div className="my-auto sm:my-0 flex-initial min-h-0 overflow-y-auto p-4 sm:p-5 space-y-4">
       {renderExternalPosterStage(options.providerLabel, options.slideIndex)}
       <div className="space-y-1 text-center max-w-md mx-auto">
         <p className="font-display text-sm sm:text-base font-bold text-white">
@@ -999,12 +999,12 @@ export const APWVideoModal: React.FC = () => {
           : "aspect-video bg-black";
 
   const modalWidthClass = isTikTok
-    ? "max-w-[380px]"
+    ? "sm:max-w-[380px]"
     : effectiveIsPortrait
-      ? "max-w-[420px]"
+      ? "sm:max-w-[420px]"
       : isInstagram || (!embed && !isDriveBlockedInFrame)
-        ? "max-w-lg"
-        : "max-w-4xl";
+        ? "sm:max-w-lg"
+        : "sm:max-w-4xl";
 
   const externalFallbackHeadline =
     hostMeta.kind === "document"
@@ -1030,7 +1030,7 @@ export const APWVideoModal: React.FC = () => {
   const modalNode = (
     <div
       data-apw-no-page-zoom="true"
-      className="fixed inset-0 z-[260] flex items-end sm:items-center justify-center p-0 sm:p-4 overflow-hidden"
+      className="fixed inset-0 z-[260] flex items-stretch sm:items-center justify-center p-0 sm:p-4 overflow-hidden"
       role="dialog"
       aria-modal="true"
       aria-labelledby={titleId}
@@ -1038,7 +1038,7 @@ export const APWVideoModal: React.FC = () => {
       <div
         ref={backdropRef}
         onClick={handleClose}
-        className="apw-backdrop-in absolute inset-0 touch-none bg-black/85 sm:bg-black/80 sm:backdrop-blur-sm"
+        className="apw-backdrop-in absolute inset-0 touch-none bg-[#030303] sm:bg-black/80 sm:backdrop-blur-sm"
       />
       <div
         ref={dialogRef}
@@ -1046,7 +1046,7 @@ export const APWVideoModal: React.FC = () => {
         onClick={(e) => e.stopPropagation()}
         {...swipeHandlers}
         className={cn(
-          "apw-sheet-in relative w-full rounded-t-2xl sm:rounded-2xl border border-white/15 bg-zinc-950 text-white [color-scheme:dark] shadow-2xl overflow-hidden flex flex-col max-h-[94dvh] pb-[var(--safe-bottom)] sm:pb-0 outline-none",
+          "apw-sheet-in relative w-full h-[100dvh] max-h-[100dvh] sm:h-auto sm:max-h-[94dvh] rounded-none sm:rounded-2xl border-0 sm:border sm:border-white/15 bg-[#030303] sm:bg-zinc-950 text-white [color-scheme:dark] shadow-2xl overflow-hidden flex flex-col pt-[max(0.5rem,calc(var(--safe-top)+0.25rem))] sm:pt-0 pb-[var(--safe-bottom)] sm:pb-0 outline-none",
           modalWidthClass,
         )}
       >
@@ -1107,7 +1107,7 @@ export const APWVideoModal: React.FC = () => {
         {embed ? (
           embed.kind === "video" ? (
             videoError ? (
-              <div className="p-8 sm:p-10 text-center space-y-4">
+              <div className="my-auto sm:my-0 p-8 sm:p-10 text-center space-y-4">
                 <div className="w-12 h-12 rounded-2xl bg-white/10 mx-auto flex items-center justify-center text-zinc-200">
                   <Play className="w-5 h-5" />
                 </div>
@@ -1147,7 +1147,7 @@ export const APWVideoModal: React.FC = () => {
                   onTouchCancel={() => {
                     playlistTouchRef.current = null;
                   }}
-                  className="flex-initial min-h-0 w-full flex flex-col overflow-hidden"
+                  className="my-auto sm:my-0 flex-initial min-h-0 w-full flex flex-col overflow-hidden"
                 >
                   <VideoPinchZoomStage
                     resetKey={`${embed.src}#${replayNonce}`}
@@ -1232,7 +1232,7 @@ export const APWVideoModal: React.FC = () => {
                   playlistTouchRef.current = null;
                 }}
                 className={cn(
-                  "relative flex-initial min-h-0 w-full overflow-hidden",
+                  "my-auto sm:my-0 relative flex-initial min-h-0 w-full overflow-hidden",
                   iframeStageClass,
                 )}
               >

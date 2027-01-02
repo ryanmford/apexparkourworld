@@ -27,6 +27,7 @@ import {
   hasActiveModalHistorySlot,
   hasBlockingModalForSearch,
   useHasOpenModal,
+  useTopModalChrome,
 } from "./hooks/useModalBehavior";
 import { useTouchZoomPolicy } from "./hooks/useTouchZoomPolicy";
 import { APWHeader } from "./components/common/APWHeader";
@@ -900,6 +901,7 @@ export default function App() {
   );
 
   const hasRegisteredModalOpen = useHasOpenModal();
+  const topModalChrome = useTopModalChrome();
   const hasAnyModalOpen = Boolean(
     hasRegisteredModalOpen ||
       profileMatch ||
@@ -909,14 +911,18 @@ export default function App() {
       isFoundationsModalOpen ||
       playingVideoUrl,
   );
+  const isDarkModalChrome =
+    topModalChrome === "dark" || (topModalChrome === null && Boolean(playingVideoUrl));
   const hasAnyModalOpenRef = useRef(hasAnyModalOpen);
   hasAnyModalOpenRef.current = hasAnyModalOpen;
 
-  // Keep <html class="dark">, color-scheme, and <meta name="theme-color"> synced pre-paint
-  // (forcing #030303 whenever any dark-scrim modal, search palette, passport, or video stage is open)
+  // Keep <html class="dark">, LIFO modal color-scheme, and <meta name="theme-color"> synced pre-paint
   useLayoutEffect(() => {
-    syncThemeDom(theme, { forceDarkThemeColor: hasAnyModalOpen });
-  }, [theme, hasAnyModalOpen]);
+    syncThemeDom(theme, {
+      forceDarkThemeColor: hasAnyModalOpen,
+      forceDarkChrome: isDarkModalChrome,
+    });
+  }, [theme, hasAnyModalOpen, isDarkModalChrome]);
 
   useEffect(() => {
     return registerAutoReloadBusyCheck(() => hasAnyModalOpenRef.current);

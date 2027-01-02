@@ -49,7 +49,10 @@ export const APWBaseModal: React.FC<APWBaseModalProps> = ({
   const { status: shareState, triggerShare } = useShareAction();
   const [isScrolled, setIsScrolled] = useState(false);
 
-  useModalBehavior(isOpen, onClose, dialogRef, { allowGlobalSearch: true });
+  useModalBehavior(isOpen, onClose, dialogRef, {
+    allowGlobalSearch: true,
+    topChrome: "inspector",
+  });
   useVisualViewportMaxHeight(isOpen, dialogRef, "--apw-base-vvh", {
     bottomGapPx: 16,
     minHeightPx: 240,
@@ -123,7 +126,7 @@ export const APWBaseModal: React.FC<APWBaseModalProps> = ({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[110] flex items-end sm:items-center justify-center sm:p-6 overflow-hidden"
+      className="fixed inset-0 z-[110] flex items-end sm:items-center justify-center pt-[max(0.75rem,calc(var(--safe-top)+0.5rem))] px-0 pb-0 sm:p-6 overflow-hidden"
       role="dialog"
       aria-modal="true"
       aria-labelledby={titleId}
@@ -139,7 +142,7 @@ export const APWBaseModal: React.FC<APWBaseModalProps> = ({
         tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
         {...swipeHandlers}
-        className="apw-sheet-in relative w-full sm:max-w-3xl mb-[var(--apw-base-vvh-bottom,0px)] sm:mb-0 max-h-[min(92dvh,var(--apw-base-vvh,92dvh))] sm:max-h-[min(88dvh,var(--apw-base-vvh,88dvh))] rounded-t-2xl sm:rounded-2xl border border-zinc-200 dark:border-white/[0.08] bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 shadow-2xl flex flex-col overflow-hidden outline-none"
+        className="apw-sheet-in relative w-full sm:max-w-3xl mb-[var(--apw-base-vvh-bottom,0px)] sm:mb-0 max-h-[min(100%,92dvh,var(--apw-base-vvh,92dvh))] sm:max-h-[min(100%,88dvh,var(--apw-base-vvh,88dvh))] rounded-t-2xl sm:rounded-2xl border border-zinc-200 dark:border-white/[0.08] bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 shadow-2xl flex flex-col overflow-hidden outline-none"
       >
         {/* Mobile Bottom Sheet Swipe-to-Dismiss Handle + Header */}
         <div data-swipe-handle="true" data-apw-no-page-zoom="true" className="shrink-0 touch-none">

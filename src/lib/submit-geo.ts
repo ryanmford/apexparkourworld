@@ -9,7 +9,11 @@ import {
   normalizeForSearch,
   rankSearchMatch,
 } from "./apw-utils";
-import { isIsoDateArtifactOceanCoords } from "./snapshot-integrity";
+import {
+  extractFirstUrlFromText,
+  extractGeoCoordsFromMapsUrl,
+  parseGeoCoordinates,
+} from "./snapshot-integrity";
 import type { Athlete, SpotRecord } from "../types";
 
 export interface ParsedCoordinates {
@@ -71,42 +75,24 @@ function createAbortTimeoutSignal(timeoutMs: number): {
   return { signal: undefined, clear: () => {} };
 }
 
+export { extractFirstUrlFromText };
+
+function formatParsedCoordinates(coords: { lat: number; lng: number }): ParsedCoordinates {
+  return {
+    lat: coords.lat,
+    lng: coords.lng,
+    formatted: `${coords.lat.toFixed(6)}, ${coords.lng.toFixed(6)}`,
+  };
+}
+
 /**
- * Validates and normalizes a `lat, lng` coordinate string to 6 decimal places (~0.11m precision).
+ * Validates and normalizes a `lat, lng` (or DMS/hemisphere) coordinate string to 6 decimal places (~0.11m precision).
  */
 export function parseAndFormatCoordinates(
   raw: string | null | undefined,
 ): ParsedCoordinates | null {
-  if (!raw) return null;
-  const cleaned = String(raw).trim();
-  const match = cleaned.match(
-    /^(-?\d{1,2}(?:\.\d+)?)\s*[,;\s]\s*(-?\d{1,3}(?:\.\d+)?)$/,
-  );
-  if (!match) return null;
-  const lat = Number(match[1]);
-  const lng = Number(match[2]);
-  if (
-    !Number.isFinite(lat) ||
-    !Number.isFinite(lng) ||
-    lat < -90 ||
-    lat > 90 ||
-    lng < -180 ||
-    lng > 180 ||
-    (Math.abs(lat) < 1e-6 && Math.abs(lng) < 1e-6) ||
-    isIsoDateArtifactOceanCoords(lat, lng)
-  ) {
-    return null;
-  }
-  return {
-    lat,
-    lng,
-    formatted: `${lat.toFixed(6)}, ${lng.toFixed(6)}`,
-  };
-}
-
-export function extractFirstUrlFromText(raw: string): string {
-  const match = String(raw || "").match(/https?:\/\/[^\s"'<>]+/i);
-  return match ? match[0].trim() : "";
+  const coords = parseGeoCoordinates(raw);
+  return coords ? formatParsedCoordinates(coords) : null;
 }
 
 /**
@@ -116,45 +102,8 @@ export function extractFirstUrlFromText(raw: string): string {
 export function extractCoordsFromMapsUrl(
   rawUrl: string | null | undefined,
 ): ParsedCoordinates | null {
-  if (!rawUrl) return null;
-  const s = String(rawUrl).trim();
-  if (!s) return null;
-
-  const direct = parseAndFormatCoordinates(s);
-  if (direct) return direct;
-
-  // Prefer exact pin coordinates (!3dLAT!4dLNG) over viewport center (@LAT,LNG)
-  const bangMatches = Array.from(
-    s.matchAll(/!3d(-?\d{1,2}(?:\.\d+)?)!4d(-?\d{1,3}(?:\.\d+)?)/g),
-  );
-  for (let i = bangMatches.length - 1; i >= 0; i--) {
-    const match = bangMatches[i];
-    const parsed = parseAndFormatCoordinates(`${match[1]}, ${match[2]}`);
-    if (parsed) return parsed;
-  }
-
-  const candidateUrl = extractFirstUrlFromText(s) || s;
-  try {
-    const parsedUrl = new URL(candidateUrl);
-    for (const key of ["q", "ll", "query", "destination", "center", "sll"]) {
-      const val = parsedUrl.searchParams.get(key);
-      if (val) {
-        // Strip optional trailing place label e.g. `39.7392,-104.9903 (Civic Center)`
-        const cleanVal = val.replace(/\([^)]*\)/g, "").trim();
-        const parsed = parseAndFormatCoordinates(cleanVal);
-        if (parsed) return parsed;
-      }
-    }
-  } catch {
-    // Fall through to @lat,lng pattern
-  }
-
-  const atMatch = s.match(/@(-?\d{1,2}(?:\.\d+)?),(-?\d{1,3}(?:\.\d+)?)/);
-  if (atMatch) {
-    return parseAndFormatCoordinates(`${atMatch[1]}, ${atMatch[2]}`);
-  }
-
-  return null;
+  const coords = extractGeoCoordsFromMapsUrl(rawUrl);
+  return coords ? formatParsedCoordinates(coords) : null;
 }
 
 export function formatSpotCityCountry(fields: {
